@@ -840,6 +840,13 @@ an offline engine (`auEngineCreateOffline`, `auEngineRender`) and then looped
 on the live one as one sound (`auSoundFromPCM`). It takes some 30 ms on a
 desktop, once; N turns it off.
 
+Version 2.1 (2026-11-29) opened the worlds up: wide lands to cross on foot,
+levers, timed buttons, gates that ask for two crates, bridges a crate raises,
+arenas, cracked crates, and a boss at the end of each of the nine (in 2.0 the
+gate home opened with its guardian still standing). It carries models from
+fifteen more of Kenney's kits and, in `tools/build-game-sounds.py`, sounds
+from Kenney's audio packs.
+
 Version 2.0 (2026-11-29) made it a game of ten worlds. The island is the
 first; the other nine are laid out by `tools/build-game-worlds.py`, a turtle
 that walks each level, puts the next piece at the end of the last, and

@@ -1415,6 +1415,9 @@ command prSoundsHeard pAu
    prCheck "each sound is asked for: orb, jump, pad, splash, blast, kick, drop, win", tMissing is empty, tMissing
    if pAu is not true then exit prSoundsHeard
    oiSound "blast"
+   prCheck "Kenney's recorded sounds are all made", oiSampleCount() is the number of items of oiSoundNames() and oiSampleCount() > 20, oiSampleCount()
+   prCheck "one of them plays", oiSample("coin"), empty
+   prCheck "a name that is none of them does not", not oiSample("nosuch"), empty
    prCheck "a sound is a voice waiting to be freed", oiSoundVoices() > 0, oiSoundVoices()
    prSteps 150
    prCheck "and every voice is freed once it is done", oiSoundVoices() is 0, oiSoundVoices()
