@@ -2,8 +2,9 @@
 """check-script-vectors.py - RUN curlxt's shipped script layers against the
 real native library and a server on this machine, headlessly.
 
-WHY THIS EXISTS. The two script libraries (src/curl-helpers.livecodescript
-and src/tsnet.livecodescript) are where a tsNet-era stack meets curlxt, and
+WHY THIS EXISTS. The three script libraries (src/curl-helpers.livecodescript,
+src/tsnet.livecodescript and src/liburlhttp.livecodescript) are where a
+tsNet-era or LiveCode 11 stack meets curlxt, and
 the static gate can only say they parse. This loads the SHIPPED text into
 the family's headless interpreter (riptide's DemoInterp over the drift-gated
 lcs-interp.py, the runner nocloud and coinxt's wallet gate use too), binds
@@ -28,9 +29,12 @@ WHAT IT MODELS, named so the divergences are read rather than discovered
     header, and this file's tables are read FROM the .lcb at load time, so
     the model cannot use a name the binding does not have.
   - `dispatch M to T with A` calls handler M with A; every handler of the
-    three files lives in one namespace here, so the target is not used.
+    four files lives in one namespace here, so the target is not used.
   - `the long id of me`, `of this card` and `of the target` evaluate to
     fixed object names (the model has no message path to name).
+  - `return X for value` and `return X for error` come back as a ReturnFor
+    that run_cmd reads apart into (it, the result), as the engine's return
+    statement documents; the base interpreter has no such form.
   - A handler's `@` parameter is passed back to Python by name (call_ref):
     the base interpreter has no by-reference parameters, and the tsNet
     synchronous calls return through them.
@@ -76,7 +80,8 @@ def sibling(name):
 RUNNER = os.path.join(sibling("riptide"), "tools", "check-demo-boot.py")
 LCB = os.path.join(MEMBER, "src", "curl.lcb")
 SOURCES = [os.path.join(MEMBER, "src", "curl-helpers.livecodescript"),
-           os.path.join(MEMBER, "src", "tsnet.livecodescript")]
+           os.path.join(MEMBER, "src", "tsnet.livecodescript"),
+           os.path.join(MEMBER, "src", "liburlhttp.livecodescript")]
 
 
 def find_library():
@@ -126,6 +131,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send(302, b"", [("Location", "/hello")])
         elif p == "/missing":
             self._send(404, b"nope")
+        elif p == "/utf8":
+            self._send(200, "caf\u00e9 \u2713".encode("utf-8"), [("Content-Type", "text/plain; charset=utf-8")])
         elif p == "/binary":
             self._send(200, bytes(range(256)))
         elif p == "/big":
@@ -522,6 +529,15 @@ class StopAtFirst(Exception):
     pass
 
 
+class ReturnFor(object):
+    """What `return X for value` or `return X for error` hands back in the
+    model: the engine puts X into the caller's `it` (value) or into the
+    result (error); run_cmd below reads it apart again."""
+    def __init__(self, kind, value):
+        self.kind = kind
+        self.value = value
+
+
 class Checker(object):
     def __init__(self, fail_fast=False):
         self.n = 0
@@ -574,6 +590,10 @@ on cuTestReopens pSocket, pWhat, pValue
    end if
 end cuTestReopens
 
+on lhrTestThrows pUrl, pRequestId, pStatus, pBytesProcessed, pTotalBytes
+   throw "progress handler failed"
+end lhrTestThrows
+
 on cuTestSecond pSocket, pWhat, pValue
    put "second-" & pWhat & ";" after sCuTestLog
    if pWhat is "open" then
@@ -619,6 +639,9 @@ def make_interp(DB, world, src):
 
         def _exec_stmt(self, body, i, env):
             line = body[i].strip()
+            m = re.match(r"return\s+(.*?)\s+for\s+(value|error)$", line, re.I)
+            if m:
+                raise LCS._Return(ReturnFor(m.group(2).lower(), LCS._copy(self.eval_expr(m.group(1), env))))
             m = re.match(r"dispatch\s+(.+?)\s+to\s+(.+?)(?:\s+with\s+(.*))?$", line, re.I)
             if m:
                 name = str(LCS._disp(self.eval_expr(m.group(1), env)))
@@ -1186,6 +1209,170 @@ def drive(c, ip, base, smtp_port, tmp, ws=None, wss=None, cert=None):
     ck("tsNet works again after tsNetClose", s(r), "hello world")
     ip.call("tsNetClose", [])
 
+    drive_liburlhttp(c, ip, base, tmp)
+
+
+def run_cmd(ip, name, args):
+    """Call a command that ends with `return X for value|error`, the way a
+    script sees it: (it, the result)."""
+    r = ip.call(name, args)
+    if isinstance(r, ReturnFor):
+        return (r.value, "") if r.kind == "value" else ("", r.value)
+    return ("", r)
+
+
+def drive_liburlhttp(c, ip, base, tmp):
+    """LiveCode 11's liburlHttpRequest calls (src/liburlhttp.livecodescript),
+    the article's examples first, then each setting."""
+    ck = c.ck
+
+    def s(v):
+        return str(v)
+
+    def arr(**kw):
+        a = DB_LCS.LcsArray()
+        for k, v in kw.items():
+            a[k.replace("_", "-")] = v
+        return a
+
+    def done(name="reqDone"):
+        return [a for n, a in ip.callbacks if n == name]
+
+    # ---- synchronous: `it` is the array, the result is empty
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/hello", "GET"])
+    ck("lhr sync: the result is empty", s(res), "")
+    ck("lhr sync: status", s(it["status"]), "complete")
+    ck("lhr sync: status-code", s(it["status-code"]), "200")
+    ck("lhr sync: response", s(it["response"]), "hello world")
+    ck("lhr sync: error-message empty", s(it["error-message"]), "")
+    c.ok("lhr sync: response-headers", "X-Served: yes" in s(it["response-headers"]))
+    c.ok("lhr sync: response-headers without CR", "\r" not in s(it["response-headers"]))
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/hello"])
+    ck("lhr: the method defaults to GET", s(it["response"]), "hello world")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/missing", "GET"])
+    ck("lhr: a 404 is still complete", s(it["status"]), "complete")
+    ck("lhr: and its code is 404", s(it["status-code"]), "404")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "post", "Content-Type: application/json", '{"a":1}'])
+    ck("lhr: POST with a body (method case-blind)", s(it["response"]), 'POST:{"a":1}')
+    ck("lhr: request-headers are what was sent", s(it["request-headers"]), "Content-Type: application/json\n")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "PATCH", "", "x"])
+    ck("lhr: any method", s(it["response"]), "PATCH:x")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/header", "GET", "X-Test: by-line\r\n"])
+    ck("lhr: header lines (CRLF tolerated)", s(it["response"]), "by-line")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/header", "GET", arr(X_Test="by-array")])
+    ck("lhr: headers as an array", s(it["response"]), "by-array")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/utf8", "GET"])
+    ck("lhr: text is decoded from UTF-8", s(it["response"]), "caf\u00e9 \u2713")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/utf8", "GET", "", "", "", "", arr(is_binary="true")])
+    ck("lhr: is-binary keeps the bytes", s(it["response"]), "caf\u00e9 \u2713".encode("utf-8").decode("latin-1"))
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "POST", "", "\u00e9"])
+    # Decoded as UTF-8 on the way back, so only the two bytes C3 A9 sent
+    # come back as one e-acute (a lone E9 would decode to U+FFFD).
+    ck("lhr: a text body goes as UTF-8", s(it["response"]), "POST:\u00e9")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "POST", "", "\u00e9", "", "", arr(is_binary="true")])
+    ck("lhr: an is-binary body goes as bytes", s(it["response"]), "POST:\u00e9")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/redirect", "GET"])
+    ck("lhr: redirects are followed", s(it["response"]), "hello world")
+    it, res = run_cmd(ip, "liburlHttpRequest", ["http://127.0.0.1:1/", "GET"])
+    ck("lhr: a refused connection is not an error in the result", s(res), "")
+    ck("lhr: its status is error", s(it["status"]), "error")
+    ck("lhr: and its code is 0", s(it["status-code"]), "0")
+    c.ok("lhr: with an error-message", s(it["error-message"]) != "")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "", "", arr(timeout=300)])
+    ck("lhr: timeout (ms) ends the request", s(it["status"]), "timeout")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/hello", "GET", "", "", "", "", arr(timeout="soon")])
+    c.ok("lhr: a bad timeout is refused in the result", s(res).startswith("liburlhttp:"))
+    ck("lhr: and it is empty", s(it), "")
+    it, res = run_cmd(ip, "liburlHttpRequest", ["", "GET"])
+    c.ok("lhr: no URL is refused in the result", s(res).startswith("liburlhttp:"))
+    dl = os.path.join(tmp, "lhr-big.bin")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/big", "GET", "", "", "", "", arr(download_file=dl)])
+    ck("lhr: download-file completes", s(it["status"]), "complete")
+    ck("lhr: with no response in memory", s(it["response"]), "")
+    with open(dl, "rb") as fh:
+        ck("lhr: download-file wrote the file", len(fh.read()), 200000)
+    up = os.path.join(tmp, "lhr-up.txt")
+    with open(up, "wb") as fh:
+        fh.write(b"from-a-file")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "POST", "", "ignored", "", "", arr(upload_file=up)])
+    ck("lhr: upload-file is the body", s(it["response"]), "POST:from-a-file")
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "PUT", "", "", "", "", arr(upload_file=up)])
+    ck("lhr: upload-file with PUT", s(it["response"]), "PUT:from-a-file")
+    ip.callbacks.clear()
+    it, res = run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "", "syncProgress"])
+    ck("lhr: a sync request with a progress message", s(it["response"]), "late")
+    prog = [a for n, a in ip.callbacks if n == "syncProgress"]
+    c.ok("lhr: progress arrives during a sync wait", len(prog) >= 2)
+    c.ok("lhr: progress has five parameters", prog and len(prog[0]) == 5)
+    c.ok("lhr: progress names its URL", prog and s(prog[0][0]) == base + "/slow")
+    ck("lhr: nothing left behind by sync calls", s(DB_LCS.HASHES["culivecount"]([])), "0")
+    thrown = ""
+    try:
+        run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "", "lhrTestThrows"])
+    except Exception as exc:
+        thrown = str(exc)
+    c.ok("lhr: a progress handler's throw reaches the caller", "progress handler failed" in thrown)
+    ck("lhr: and the request it interrupted is freed", s(DB_LCS.HASHES["culivecount"]([])), "0")
+
+    # ---- asynchronous: `it` is the request ID, the callback has seven
+    ip.callbacks.clear()
+    id1, res = run_cmd(ip, "liburlHttpRequest", [base + "/hello", "GET", "", "", "reqDone"])
+    ck("lhr async: the result is empty", s(res), "")
+    c.ok("lhr async: it is a request ID", s(id1) != "")
+    id2, res = run_cmd(ip, "liburlHttpRequest", [base + "/echo", "POST", "", "body", "reqDone", "", arr(request_id="mine")])
+    ck("lhr async: request-id names the request", s(id2), "mine")
+    again, res = run_cmd(ip, "liburlHttpRequest", [base + "/hello", "GET", "", "", "reqDone", "", arr(request_id="mine")])
+    c.ok("lhr async: a running request-id is refused", s(res).startswith("liburlhttp:"))
+    pump_until(ip, lambda: len(done()) >= 2)
+    got = {s(a[1]): a for a in done()}
+    ck("lhr async: one callback each", sorted(got), sorted([s(id1), "mine"]))
+    a = got.get(s(id1), [""] * 7)
+    ck("lhr async: seven parameters", len(a), 7)
+    ck("lhr async: pUrl", s(a[0]), base + "/hello")
+    ck("lhr async: pStatus", s(a[2]), "complete")
+    ck("lhr async: pStatusCode", s(a[3]), "200")
+    ck("lhr async: pResponse", s(a[4]), "hello world")
+    c.ok("lhr async: pResponseHeaders", "X-Served: yes" in s(a[6]))
+    ck("lhr async: the POST's response", s(got.get("mine", [""] * 7)[4]), "POST:body")
+    ck("lhr async: a finished request is freed", s(DB_LCS.HASHES["culivecount"]([])), "0")
+    id3, res = run_cmd(ip, "liburlHttpRequest", [base + "/hello", "GET", "", "", "reqDone", "", arr(request_id="mine")])
+    ck("lhr async: a finished request-id may be reused", s(res), "")
+
+    pump_until(ip, lambda: len(done()) >= 3)
+    ip.callbacks.clear()
+    idp, res = run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "reqDone", "reqProgress"])
+    pump_until(ip, lambda: len(done()) >= 1)
+    prog = [a for n, a in ip.callbacks if n == "reqProgress"]
+    c.ok("lhr async: progress messages while it runs", len(prog) >= 2)
+    c.ok("lhr async: progress carries the ID", prog and s(prog[0][1]) == s(idp))
+    c.ok("lhr async: progress says downloading", prog and s(prog[-1][2]) == "downloading")
+    c.ok("lhr async: the progress timer stops", not any(s(x[0]).lower() == "lhrxtick" for x in ip.world.sends))
+
+    # ---- cancelling
+    ip.callbacks.clear()
+    idx, res = run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "reqDone"])
+    it, res = run_cmd(ip, "liburlHttpRequestAbort", [idx])
+    ck("lhr abort: the result is empty", s(res), "")
+    pump_until(ip, lambda: len(done()) >= 1)
+    ck("lhr abort: the callback arrives once", len(done()), 1)
+    ck("lhr abort: with the status aborted", s(done()[0][2]) if done() else "", "aborted")
+    it, res = run_cmd(ip, "liburlHttpRequestAbort", [idx])
+    c.ok("lhr abort: an ended ID is refused", s(res).startswith("liburlhttp:"))
+    ip.callbacks.clear()
+    idq, res = run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "reqDone", "", arr(send_abort="false")])
+    run_cmd(ip, "liburlHttpRequestAbort", [idq])
+    pump_until(ip, lambda: False, limit=30)
+    ck("lhr abort: send-abort false aborts silently", done(), [])
+    ip.callbacks.clear()
+    run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "reqDone", "reqProgress"])
+    run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "reqDone"])
+    it, res = run_cmd(ip, "liburlHttpRequestDestroyAll", [])
+    ck("lhr destroy-all: the result is empty", s(res), "")
+    pump_until(ip, lambda: False, limit=40)
+    ck("lhr destroy-all: no callbacks at all", ip.callbacks, [])
+    ck("lhr destroy-all: every request freed", s(DB_LCS.HASHES["culivecount"]([])), "0")
+    ck("lhr: liburlHttpVersion", s(ip.call("liburlHttpVersion", [])), "1.0.0")
+
 
 DB_LCS = None
 
@@ -1288,7 +1475,7 @@ def main(argv):
     if c.n < FLOOR:
         print("check-script-vectors: FAIL - only %d checks ran (floor %d)" % (c.n, FLOOR))
         return 1
-    print("check-script-vectors: OK (%d checks: the shipped helpers and tsNet layers over %s%s)"
+    print("check-script-vectors: OK (%d checks: the shipped helpers, tsNet and liburlHttp layers over %s%s)"
           % (c.n, os.path.basename(lib), note))
     return 0
 

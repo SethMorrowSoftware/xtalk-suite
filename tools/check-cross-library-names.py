@@ -91,6 +91,10 @@ SCRIPT_LIBS = {
     # whose private ones are tsnx*.
     "curlxt/src/curl-helpers.livecodescript": ("cu",),
     "curlxt/src/tsnet.livecodescript": ("tsNet", "tsnx"),
+    # LiveCode 11's liburlHttpRequest calls joined curlxt 2026-11-29: public
+    # names are LiveCode's own (liburlHttpRequest*, plus liburlHttpVersion),
+    # private ones lhrx*.
+    "curlxt/src/liburlhttp.livecodescript": ("liburlHttp", "lhrx"),
     # The ShowControl helpers joined 2026-11-21 with oscxt, midixt and
     # artnetxt. Their prefixes are scOsc, scMidi and scArtnet, never a bare
     # "sc": that is also the demo boot self-check block's (scBegin, scAssert,

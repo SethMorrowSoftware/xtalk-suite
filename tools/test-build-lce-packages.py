@@ -331,7 +331,8 @@ def test_workflow_paths():
     expect('paths: (the fixture finds its line)', line in text)
     problems = lce.check_workflow_paths(text.replace(line, ''))
     expect('paths: without curlxt/src/** every curlxt package is refused, by name',
-           sum(p.startswith('curlxt ') for p in problems) == 3)
+           sum(p.startswith('curlxt ') for p in problems)
+           == sum(row['member'] == 'curlxt' for row in lce.PACKAGES))
     problems = lce.check_workflow_paths(text.replace(line, line + "      - '!curlxt/src/*.livecodescript'\n"))
     expect('paths: a later ! pattern takes files out again',
            any(p.startswith('curlxt curlHelpers:') for p in problems)

@@ -7,7 +7,7 @@
 -- tools/run-engine-selftest.py starts the servers it talks to (HTTP, ws://
 -- and wss://, all on 127.0.0.1) and runs it:
 --
---   server-community tests/engine-selftest.lc MODULE LIBRARY HELPERS TSNET HTTP WS WSS CERT
+--   server-community tests/engine-selftest.lc MODULE LIBRARY HELPERS TSNET HTTP WS WSS CERT LIBURLHTTP
 --      MODULE   curl.lcm, compiled from src/curl.lcb by lc-compile
 --      LIBRARY  the built native library WITHOUT its extension
 --               (.../curlxt for .../curlxt.so)
@@ -17,6 +17,7 @@
 --      WS       ws://127.0.0.1:<port>, its WebSocket server (an echo)
 --      WSS      wss://127.0.0.1:<port>, the same behind TLS
 --      CERT     the PEM file of the certificate WSS presents
+--      LIBURLHTTP src/liburlhttp.livecodescript
 --
 -- tests/curl_smoke_test.cpp proves the C shim, and tools/check-script-vectors.py
 -- runs the two script libraries on the family's interpreter over the built
@@ -28,7 +29,9 @@
 -- message queue. Five parts:
 --
 --   REQUESTS, the surface stacks used before WebSockets existed, on the
---     library that added them: the binding, the helpers and the tsNet calls;
+--     library that added them: the binding, the helpers, the tsNet calls and
+--     LiveCode 11's liburlHttpRequest calls (whose `return ... for value`
+--     only an engine can prove);
 --   SOCKETS through the binding, read with cuWsWait: every kind of message,
 --     every way a socket ends, and the limits;
 --   SOCKETS through the helpers: cuWsOpen's messages, sent by the timer;
@@ -48,6 +51,7 @@
 local sPassed, sFailed
 local sEvtN, sEvtSocket, sEvtWhat, sEvtValue
 local sGotIt, sTestLog, sReopenURL, sSecond
+local sLhrDone, sLhrProgress
 
 on check pName, pOk, pDetail
    if pOk then
@@ -108,6 +112,15 @@ end wsEvt
 on gotIt pRequest
    put pRequest & comma after sGotIt
 end gotIt
+
+-- liburlHttpRequest's completion and progress messages.
+on lhrDone pUrl, pRequestId, pStatus, pStatusCode, pResponse, pRequestHeaders, pResponseHeaders
+   put pRequestId & tab & pStatus & tab & pStatusCode & tab & pResponse & return after sLhrDone
+end lhrDone
+
+on lhrProgress pUrl, pRequestId, pStatus, pBytesProcessed, pTotalBytes
+   put pRequestId & tab & pStatus & tab & pBytesProcessed & return after sLhrProgress
+end lhrProgress
 
 -- A handler that frees its socket inside its first message.
 on freesInside pSocket, pWhat, pValue
@@ -318,6 +331,52 @@ command testTsNet pTsNet, pBase
    check "with its result and byte count", tResult is 200 and tBytes is 11, tResult && tBytes
    check "and the response headers", tOutHeaders contains "X-Served: yes", oneLine(tOutHeaders)
 end testTsNet
+
+-- LiveCode 11's calls: `it` and the result as its article uses them, the
+-- seven-parameter callback through the helpers' timer, and an abort.
+command testLiburlHttp pLib, pBase
+   local tId, tEnd, tSettings
+   start using stack pLib
+   check "the liburlHttp layer starts", "liburlHttp" is among the lines of the stacksInUse, the stacksInUse
+   check "liburlHttpVersion", same(liburlHttpVersion(), "1.0.0"), liburlHttpVersion()
+   liburlHttpRequest pBase & "/hello", "GET"
+   check "liburlHttpRequest sync: the result is empty", the result is empty, oneLine(the result)
+   check "liburlHttpRequest sync: it is the array", it is an array, oneLine(it)
+   check "and its status is complete", same(it["status"], "complete"), it["status"]
+   check "and its status-code is 200", it["status-code"] is 200, it["status-code"]
+   check "and its response is the body", same(it["response"], "hello world"), oneLine(it["response"])
+   check "and its response-headers are there", it["response-headers"] contains "X-Served: yes", oneLine(it["response-headers"])
+   liburlHttpRequest pBase & "/missing", "GET"
+   check "a 404 is complete, with its code", it["status"] is "complete" and it["status-code"] is 404, it["status"] && it["status-code"]
+   liburlHttpRequest "", "GET"
+   check "no URL: the reason is in the result", the result begins with "liburlhttp:", oneLine(the result)
+   check "and it is empty", it is empty, oneLine(it)
+   put empty into sLhrDone
+   put empty into sLhrProgress
+   liburlHttpRequest pBase & "/slow", "GET", empty, empty, "lhrDone", "lhrProgress"
+   put it into tId
+   check "liburlHttpRequest async: the result is empty", the result is empty, oneLine(the result)
+   check "and it is the request ID", tId is not empty, oneLine(tId)
+   put the milliseconds + 10000 into tEnd
+   repeat while sLhrDone is empty and the milliseconds < tEnd
+      wait 10 milliseconds with messages
+   end repeat
+   check "the completion message arrives with its seven parameters", same(sLhrDone, tId & tab & "complete" & tab & 200 & tab & "late" & return), oneLine(sLhrDone)
+   check "progress messages arrived while it ran", line 1 of sLhrProgress begins with tId & tab & "downloading", oneLine(sLhrProgress)
+   put empty into sLhrDone
+   put "engine-abort" into tSettings["request-id"]
+   liburlHttpRequest pBase & "/slow", "GET", empty, empty, "lhrDone", empty, tSettings
+   check "request-id names the request", same(it, "engine-abort"), oneLine(it)
+   liburlHttpRequestAbort "engine-abort"
+   check "liburlHttpRequestAbort: the result is empty", the result is empty, oneLine(the result)
+   put the milliseconds + 10000 into tEnd
+   repeat while sLhrDone is empty and the milliseconds < tEnd
+      wait 10 milliseconds with messages
+   end repeat
+   check "an aborted request calls back with aborted", line 1 of sLhrDone begins with "engine-abort" & tab & "aborted" & tab, oneLine(sLhrDone)
+   liburlHttpRequestDestroyAll
+   check "liburlHttpRequestDestroyAll: the result is empty", the result is empty, oneLine(the result)
+end testLiburlHttp
 
 -- ---------------------------------------------------------------------
 -- Sockets through the binding, read by hand
@@ -792,6 +851,7 @@ try
       testSocketHelpers $5, $4
       testSecure $6, $7
       testTsNet $3, $4
+      testLiburlHttp $8, $4
       sweepEveryHandler
       tsNetClose
       check "the helpers give their hold back", cuCleanup() is 0, "holds left after the self-test's own"
