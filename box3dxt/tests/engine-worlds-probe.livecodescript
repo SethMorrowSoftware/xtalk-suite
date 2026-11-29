@@ -2,11 +2,20 @@
 --
 -- This is the script of a button on the card of the Orb Island stack, as
 -- engine-demo-probe.livecodescript is. It PLAYS all ten worlds from their
--- start to their gate home with nothing but held keys (W, Space and
--- F, through b3kInputInject, and the camera turned as Q and E turn it),
--- along the way tests/orb-routes.txt gives: it walks, jumps, rides, climbs,
+-- start to their gate home with nothing but keys: W, A, S and D held to
+-- walk as the camera sees it, Q and E to turn the camera, Space to jump (all
+-- through b3kInputInject, which the Kit reads in place of the keyboard), and
+-- F sent to the stack as the engine sends a key. The camera and the player
+-- are never placed, aimed or pushed from here (until 2026-11-29's second
+-- draft this set the camera itself and called the pick-up). It goes along
+-- the way tests/orb-routes.txt gives: it walks, jumps, rides, climbs,
 -- carries a crate, fetches keys, jumps on foes, waits for saws, and beats
 -- the guardians. A world is winnable when the game itself says it is won.
+--
+-- What it has that a person has not: it knows the way and where every foe
+-- and ferry is to the centimetre, it answers within a frame, and each frame
+-- is a sixtieth of a second. So it proves that a level CAN be finished with
+-- the keys, not how hard that is for a person.
 --
 -- The player it plays is a patient one, not a clever one: it looks where
 -- the next place is, jumps when the ground ahead ends or rises, and is put
@@ -17,7 +26,6 @@ global gPrOut, gPrPassed, gPrFailed, gPrRoutes, gPrWorlds, gPrTrace
 
 local sRoute          -- [world name][route] -> its lines
 local sFrames         -- frames played in this world
-local sCamYaw         -- where the player's camera looks, degrees
 local sStuckAt, sStuckX, sStuckZ, sStuckN
 local sSteps          -- frames hand-stepped in all
 local sWhere          -- the place the player is after, for the report
@@ -326,24 +334,23 @@ function prTo pLine, pNext
             prBoss
             next repeat
          case "g"
+            -- after a fall the crate may stand on the plate already
+            if oiPlateIsDown() then return "ok"
             -- walk at the crate until it is in reach, and pick it up
             if tD < 1.35 then
                b3kInputInject empty
                prFrames 10
-               b3kResume
-               oiGrab
-               b3kPause
+               prPressF
                if oiHeld() is not empty then return "ok"
             end if
             prSteer tX, tY, tZ, "nojump"
             next repeat
          case "d"
+            if oiHeld() is empty and oiPlateIsDown() then return "ok"
             if tD < 0.3 then
                b3kInputInject empty
                prFrames 12
-               b3kResume
-               oiGrab
-               b3kPause
+               prPressF
                prFrames 60
                return "ok"
             end if
@@ -352,6 +359,7 @@ function prTo pLine, pNext
          case "o"
             if tD < 0.6 then
                if oiPlateIsDown() then
+                  b3kInputInject empty
                   prFrames 90
                   return "ok"
                end if
@@ -403,6 +411,54 @@ command prStand
    prFrames 1
 end prStand
 
+-- F, as the engine sends it (the game answers it only while it runs)
+command prPressF
+   b3kInputInject empty
+   prFrames 2
+   b3kResume
+   dispatch "keyDown" to stack "OrbIsland" with "f"
+   b3kPause
+end prPressF
+
+-- how far the camera would have to turn to look along pFx,pFz: degrees,
+-- above 0 to the left
+function prOff pFx, pFz
+   local tOff
+   put atan2(0 - pFx, 0 - pFz) * 180 / pi - b3kCamYaw() into tOff
+   return ((tOff mod 360) + 540) mod 360 - 180
+end prOff
+
+-- of the eight ways the walking keys give, how far the nearest to pOff is
+-- from it, degrees
+function prSlip pOff
+   return pOff - 45 * round(pOff / 45)
+end prSlip
+
+-- one frame with keys held: pWay "w" to go along pFx,pFz, "s" to go the
+-- other way, empty to stay; pSpace holds the jump. The walking keys are the
+-- pair nearest to that way as the camera sees it, and Q or E is held until
+-- the camera looks along it.
+command prHold pWay, pFx, pFz, pSpace
+   local tKeys, tOff
+   put empty into tKeys
+   if pFx is not 0 or pFz is not 0 then
+      put prOff(pFx, pFz) into tOff
+      if tOff > 1.5 then put "q," into tKeys
+      if tOff < -1.5 then put "e," into tKeys
+      if pWay is not empty then
+         put round(tOff / 45) into tOff
+         if pWay is "s" then add 4 to tOff
+         set the itemDelimiter to ";"
+         put item (((tOff mod 8) + 8) mod 8) + 1 of "w;w,a;a;s,a;s;s,d;d;w,d" & comma after tKeys
+         set the itemDelimiter to comma
+      end if
+   end if
+   if pSpace is true then put "space," after tKeys
+   delete the last char of tKeys
+   b3kInputInject tKeys
+   prFrames 1
+end prHold
+
 command prFrames pN
    repeat pN times
       b3kStepOnce
@@ -411,10 +467,10 @@ command prFrames pN
    end repeat
 end prFrames
 
--- one frame of going to a place: the camera turned at it, W held, Space
--- when the ground ahead ends or steps up. pHow: "nojump", "jump", "ride".
+-- one frame of going to a place: the camera turned toward it, the walking
+-- keys held, Space when the ground ahead ends or steps up. pHow: "nojump", "jump", "ride".
 command prSteer pX, pY, pZ, pHow
-   local tP, tDx, tDz, tD, tYaw, tKeys, tV, tSpeed, tFeet, tFx, tFz, tAhead, tGround, tJump, tHigh, tTo, tT, tLand, tOver
+   local tP, tDx, tDz, tD, tWay, tV, tSpeed, tFeet, tFx, tFz, tAhead, tGround, tJump, tTo, tT, tOver, tTrue
    set the itemDelimiter to comma
    put b3kPosition(b3kPlayer()) into tP
    put b3kVelocity(b3kPlayer()) into tV
@@ -423,12 +479,10 @@ command prSteer pX, pY, pZ, pHow
    put sqrt(tDx * tDx + tDz * tDz) into tD
    put item 2 of tP - 0.8 into tFeet
    put b3kPlayerOnGround() into tGround
-   put empty into tKeys
+   put empty into tWay
    if tD > 0.02 then
       put tDx / tD into tFx
       put tDz / tD into tFz
-      put atan2(0 - tDx, 0 - tDz) * 180 / pi into tYaw
-      b3kCamOrbit tYaw, 22, 10, item 1 of tP, item 2 of tP, item 3 of tP
    else
       put 0 into tFx
       put 0 into tFz
@@ -436,13 +490,12 @@ command prSteer pX, pY, pZ, pHow
    put item 1 of tV * tFx + item 3 of tV * tFz into tSpeed
    if pHow is "ride" then
       -- keep to the middle of what carries
-      if tD > 0.35 then put "w" into tKeys
-      b3kInputInject tKeys
-      prFrames 1
+      if tD > 0.35 then put "w" into tWay
+      prHold tWay, tFx, tFz, false
       exit prSteer
    end if
    if tGround then
-      if tD > 0.12 + max(0, tSpeed) * max(0, tSpeed) / 88 then put "w" into tKeys
+      if tD > 0.12 + max(0, tSpeed) * max(0, tSpeed) / 88 then put "w" into tWay
       put false into tJump
       if pHow is "jump" then put true into tJump
       if pHow is empty and tD > 0.4 then
@@ -453,8 +506,15 @@ command prSteer pX, pY, pZ, pHow
          put 0.35 + max(0, tSpeed) * 0.07 into tTo
          if tD > tTo and not prGroundAt(item 1 of tP + tTo * tFx, tFeet + 0.3, item 3 of tP + tTo * tFz, 1.1) then put true into tJump
       end if
-      if tJump and sHold is 0 then
+      -- a step or a jump only once the keys point the right way: until the
+      -- camera has come round, stand
+      put (abs(prSlip(prOff(tFx, tFz))) < 8) into tTrue
+      if tD < 1 then put (abs(prSlip(prOff(tFx, tFz))) < 16) into tTrue
+      if tJump and tTrue and sHold is 0 then
          put 26 into sHold
+      end if
+      if not tTrue and sHold is 0 then
+         put empty into tWay
       end if
    else
       -- in the air: make for the place, and arrive there slowly
@@ -467,22 +527,14 @@ command prSteer pX, pY, pZ, pHow
          if tD > 0.25 then
             put sqrt(2 * 26 * max(0, tD - 0.1)) into tT
             if tSpeed < tT then
-               put "w" into tKeys
+               put "w" into tWay
             else if tSpeed > tT + 1.2 then
-               put "s" into tKeys
+               put "s" into tWay
             end if
          end if
       end if
       -- pushed past it, or a spring's throw: hold still
-      if tSpeed > 0.5 and not tOver then put "s" into tKeys
-   end if
-   if sHold > 0 then
-      subtract 1 from sHold
-      if tKeys is empty then
-         put "space" into tKeys
-      else
-         put ",space" after tKeys
-      end if
+      if tSpeed > 0.5 and not tOver then put "s" into tWay
    end if
    -- no nearer for a second and a half: something is in the way, so jump
    -- and go round it, first on one side, then the other
@@ -505,8 +557,12 @@ command prSteer pX, pY, pZ, pHow
       put b3kZ(b3kPlayer()) into sStuckZ
       put sFrames into sStuckAt
    end if
-   b3kInputInject tKeys
-   prFrames 1
+   if sHold > 0 then
+      subtract 1 from sHold
+      prHold tWay, tFx, tFz, true
+   else
+      prHold tWay, tFx, tFz, false
+   end if
 end prSteer
 
 -- true when what the player stands on does not give way
@@ -566,7 +622,7 @@ end prStomp
 
 -- a frame of it: on the ground, jump when it is near; in the air, over it
 command prAtFoe pF
-   local tP, tDx, tDz, tD, tKeys, tV, tSpeed, tFx, tFz, tWant
+   local tP, tDx, tDz, tD, tWay, tV, tSpeed, tFx, tFz, tWant
    put b3kPosition(b3kPlayer()) into tP
    put b3kVelocity(b3kPlayer()) into tV
    put item 1 of pF - item 1 of tP into tDx
@@ -574,44 +630,39 @@ command prAtFoe pF
    put max(0.001, sqrt(tDx * tDx + tDz * tDz)) into tD
    put tDx / tD into tFx
    put tDz / tD into tFz
-   b3kCamOrbit atan2(0 - tDx, 0 - tDz) * 180 / pi, 22, 10, item 1 of tP, item 2 of tP, item 3 of tP
    put item 1 of tV * tFx + item 3 of tV * tFz into tSpeed
-   put empty into tKeys
+   put empty into tWay
    if b3kPlayerOnGround() then
       if tD < 1.2 then
          -- too near to jump on: back off
-         put "s" into tKeys
+         put "s" into tWay
       else if tD < 3.2 then
          put 26 into sHold
-         put "w" into tKeys
+         put "w" into tWay
       else
-         put "w" into tKeys
+         put "w" into tWay
       end if
       -- never over an edge for it
-      if tKeys is "w" and sHold is 0 then
-         if not prGroundAt(item 1 of tP + 0.8 * tFx, item 2 of tP - 0.5, item 3 of tP + 0.8 * tFz, 1.2) then put empty into tKeys
+      if tWay is "w" and sHold is 0 then
+         if not prGroundAt(item 1 of tP + 0.8 * tFx, item 2 of tP - 0.5, item 3 of tP + 0.8 * tFz, 1.2) then put empty into tWay
       end if
-      if tKeys is "s" then
-         if not prGroundAt(item 1 of tP - 0.8 * tFx, item 2 of tP - 0.5, item 3 of tP - 0.8 * tFz, 1.2) then put empty into tKeys
+      if tWay is "s" then
+         if not prGroundAt(item 1 of tP - 0.8 * tFx, item 2 of tP - 0.5, item 3 of tP - 0.8 * tFz, 1.2) then put empty into tWay
       end if
    else
       put sqrt(2 * 24 * max(0, tD - 0.05)) into tWant
       if tSpeed < tWant then
-         put "w" into tKeys
+         put "w" into tWay
       else if tSpeed > tWant + 1 then
-         put "s" into tKeys
+         put "s" into tWay
       end if
    end if
    if sHold > 0 then
       subtract 1 from sHold
-      if tKeys is empty then
-         put "space" into tKeys
-      else
-         put ",space" after tKeys
-      end if
+      prHold tWay, tFx, tFz, true
+   else
+      prHold tWay, tFx, tFz, false
    end if
-   b3kInputInject tKeys
-   prFrames 1
 end prAtFoe
 
 command prBoss

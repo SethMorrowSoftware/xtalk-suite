@@ -154,7 +154,9 @@ Joined the suite on 2026-11-20. What has run, and where:
   is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
   `b3kAddDecor` and the opt-in `ledgeHelp` knob. On OXT-Beyond's Windows server engine
   (9.7.1-BeyondEngine, 64-bit) with the committed libraries: `tests/engine-worlds.lc` won all
-  ten worlds with keys alone and reached all 247 orbs; `tests/engine-kit.lc` and
+  ten worlds and reached all 247 orbs with a player made of script that holds the game's keys
+  and nothing else (it knows the way and where every foe is, and answers within a frame: it
+  proves the levels can be finished, not how hard they are for a person); `tests/engine-kit.lc` and
   `tests/engine-demo.lc` passed with render3dxt and without, the latter with gamepadxt and
   audioxt too. In OXT-Beyond 0.2.8-dp.1's IDE on 64-bit Windows, at 225 per cent scaling on
   six cores, the nine new worlds drew 40 to 48 pictures a second and the island 35 to 43
