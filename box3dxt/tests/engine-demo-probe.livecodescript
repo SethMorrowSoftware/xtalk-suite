@@ -1023,7 +1023,7 @@ command prKeys
    b3kPlayerRespawn 10, 0.9, 5
    b3kCamOrbit 0, 17, 10
    prSteps 20
-   repeat for each item tKey in "space,z,j,shift"
+   repeat for each item tKey in "space,z,j,k"
       b3kInputInject tKey
       put 0 into tTop
       repeat 80 times

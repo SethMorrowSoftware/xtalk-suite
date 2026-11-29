@@ -66,7 +66,7 @@
 -- pushed crate stopped against); a crate lost in the sea comes back. Jumping
 -- with the keys is easier: higher, steered in the air, a press a little
 -- early or late still counts, an edge missed by a hand is climbed, and
--- Space, Shift, Z and J all jump, as many keyboards cannot send Space with
+-- Space, Z, J and K all jump, as many keyboards cannot send Space with
 -- two arrow keys. Nine new worlds follow, each 240 to 400 metres of way
 -- through one of Kenney's themes (pirates, a castle, a graveyard, snow,
 -- sweets, a factory, caverns, toys, a space station): coins, hearts, flags,
@@ -128,7 +128,7 @@
 --   3. Play. Restart (R) starts a new run at any time.
 --
 -- CONTROLS  WASD or the arrow keys walk (forward is away from the camera)
---           / Space, Shift, Z or J jumps / Q and E turn the camera / drag
+--           / Space, Z, J or K jumps / Q and E turn the camera / drag
 --           the view to look around / F picks up what is in front of you
 --           and puts it down / Tab is the map / click a crate or ball to
 --           kick it / X blasts what is in front of you / C drops crates /
@@ -1117,8 +1117,8 @@ command oiNewGame
    b3kPlayerSet "coyoteMs", 190
    b3kPlayerSet "bufferMs", 190
    b3kPlayerSet "ledgeHelp", 0.6
-   -- three jump keys: many keyboards cannot send Space with two arrow keys
-   b3kBindAction "jump", "space,z,j,shift"
+   -- four jump keys: many keyboards cannot send Space with two arrow keys
+   b3kBindAction "jump", "space,z,j,k"
    -- the orbit's target given too: the camera starts ON the player, where
    -- following alone would swoop in from the middle of the island
    if sOiWorld is 1 then
@@ -6397,7 +6397,7 @@ command oiBuildUI
    oiCheck "oiRail", "The camera follows the path", tL & ",340," & tR & ",358", (sOiRailOff is not true)
    uiSection "oiSecKeys", "3  Keys and gamepad", tL & ",360," & tR & ",380"
    uiWrap "oiKeys", "WASD or arrows: walk" & return & \
-         "Space, Shift, Z or J: jump; jump on foes" & return & \
+         "Space, Z, J or K: jump; jump on foes" & return & \
          "Q and E, or drag the view: turn the camera" & return & \
          "F: pick up or put down a crate or a ball" & return & \
          "Click a crate: kick it; X blast, C crates" & return & \
