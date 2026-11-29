@@ -571,6 +571,7 @@ empty value puts the default back:
 | turnSpeed | 720 | degrees a second it turns to face its way |
 | maxFall | 40 | the fastest it falls, metres a second |
 | carry | 1 | it rides moving platforms (0: it does not) |
+| ledgeHelp | 0 | metres: in the air and pushing against an edge no higher than this above its feet, it is lifted over it (0: it is not) |
 
 ```
 b3kPlayerSet "moveSpeed", 7
@@ -740,6 +741,19 @@ draws. The loop does both by itself.
   skipped: nothing else can have moved it. So a creature drawn by its pose
   on a still anchor (Orb Island's birds) costs the frame only while the game
   poses it; hide it and stop posing it when it is out of sight.
+- **Scenery in quantity is decor.** A thing costs the physics and the Kit a
+  little each, whether it moves or not. `b3kDecorModel` names a model and
+  `b3kAddDecor` places it as a picture alone: no body, no sensor, nothing to
+  step. Orb Island's worlds place 250 to 400 of them. Hide what is far off or
+  behind the camera with `b3kShowDecor` (the game keeps its decor by squares
+  of 12 metres and looks at a sixth of the squares each frame), and it costs
+  the picture nothing either. render3dxt draws it; box3dxt's renderer does
+  not, so what must be seen is a thing.
+- **Ask for the mouse once a frame.** `the mouse`, asked a second time with
+  no event between, makes the engine wait about 10 ms before it answers
+  (OXT-Beyond on Windows, 2026-11-29), and the Kit's camera has asked already
+  when `b3kCamMouseOrbit` is on. To know whether the player turned the
+  camera, compare `b3kCamYaw()` with what it was.
 - **Sound in a web page needs a turn.** There audioxt mixes on the page's
   own thread, between the engine's turns, about 46 ms at a time; a frame
   longer than that (a busy 3D frame runs 35 to 90 ms) leaves it nothing to
@@ -826,9 +840,23 @@ an offline engine (`auEngineCreateOffline`, `auEngineRender`) and then looped
 on the live one as one sound (`auSoundFromPCM`). It takes some 30 ms on a
 desktop, once; N turns it off.
 
+Version 2.0 (2026-11-29) made it a game of ten worlds. The island is the
+first; the other nine are laid out by `tools/build-game-worlds.py`, a turtle
+that walks each level, puts the next piece at the end of the last, and
+refuses a level whose path gets in its own way or asks for a jump the player
+cannot make. It writes each world as text, a piece a line, which the game
+reads (`oiWorldBuild`), and the way through it, which the camera follows and
+`tests/engine-worlds.lc` plays: a player made of script holds the game's
+keys (WASD, Q and E, Space and F) and nothing else, and must win all ten
+worlds and reach every orb. It proves that a level can be finished, not how
+hard it is for a person. Every level and hero is open from the start
+(`kOiAllOpen`; the tests play it both ways). Decor
+(`b3kAddDecor`) is the scenery, `ledgeHelp` is part of the easier jumps, and
+the rest of the Kit carries what it always did.
+
 The models are Kenney's (kenney.nl), from his Platformer, City Builder and
-FPS starter kits, CC0 (public domain): `examples/models/` holds them and says
-which is which.
+FPS starter kits and, for the worlds, twenty-five kits of his All-in-1, CC0
+(public domain): `examples/models/` holds them and says which is which.
 A web page has no folder of files beside a stack, so
 `tools/build-game-models.py` turns each into OBJ text with flat colours,
 fitted to the shape it is drawn on, and writes it into the game between its

@@ -125,6 +125,9 @@ command prRunAll pR3, pB3, pGp, pAu
    prButtonsAndKeys
    prGamepad pGp
    prPlatformer
+   prCarry
+   prKeys
+   prQuit pAu
    prLand
    prMotion
    prTiming pR3
@@ -142,12 +145,34 @@ command prBuild pR3
       exit prBuild
    end try
    prCheck "openStack builds the window and starts a game", true, empty
+   -- the map greets the player, and the game waits behind it (version 2.0)
+   prCheck "the map shows first, over a paused game", oiMapOn() and b3kIsPaused() and \
+         the visible of group "oiMap" of card 1 of stack "OrbIsland", oiMapOn() && b3kIsPaused()
+   repeat with tI = 1 to 10
+      prCheck "the map names world " & tI, prField("oiMapText" & tI) contains oiWorldTitle(tI), prField("oiMapText" & tI)
+   end repeat
+   prCheck "every level is open from the start", oiAllOpen() and prOpenWorlds() is 10 and not prMapHas("Locked"), prOpenWorlds()
+   prCheck "and every hero", prOpenHeroes() is 10, prOpenHeroes()
+   -- the game can also be played the other way, each level and hero earned
+   oiSetAllOpen false
+   oiMapShow
+   prCheck "or only the explorer, when they must be earned", prOpenHeroes() is 1 and prOpenWorlds() is 1, prOpenHeroes() && prOpenWorlds()
+   prCheck "all but the first are locked then", prField("oiMapText1") contains "Playing" and prField("oiMapText2") contains "Locked" and \
+         prField("oiMapText10") contains "Locked", prField("oiMapText2")
+   dispatch "keyDown" to stack "OrbIsland" with "5"
+   prCheck "a locked world's number does nothing", oiWorld() is 1 and oiMapOn(), oiWorld()
+   oiSetAllOpen true
+   oiMapShow
+   dispatch "mouseUp" to button "oiMapPlay" of card 1 of stack "OrbIsland" with 1
+   prCheck "Play puts the map away and plays", (not oiMapOn()) and b3kIsRunning() and \
+         the visible of group "oiMap" of card 1 of stack "OrbIsland" is false, oiMapOn() && b3kIsRunning()
+   oiNewGame
    prCheck "the window is 1104 by 640", the width of stack "OrbIsland" is 1104 and the height of stack "OrbIsland" is 640, \
          the width of stack "OrbIsland" && the height of stack "OrbIsland"
-   repeat for each item tName in "uiTitle,uiStatus,uiFooter,oiScore,oiTime,oiStats,oiKeys,oiBanner"
+   repeat for each item tName in "uiTitle,uiStatus,uiFooter,oiScore,oiTime,oiLife,oiStats,oiKeys,oiBanner,oiMapCode"
       prCheck "field " & tName & " is built", there is a field tName of card 1 of stack "OrbIsland", tName
    end repeat
-   repeat for each item tName in "oiRestart,oiPause,oiBlast,oiCrates,oiRender,oiSound,oiLook"
+   repeat for each item tName in "oiMapBtn,oiRestart,oiPause,oiGrab,oiBlast,oiCrates,oiRender,oiGfx,oiSound,oiLook,oiRail,oiMapPlay,oiMapUse"
       prCheck "button " & tName & " is built", there is a button tName of card 1 of stack "OrbIsland", tName
    end repeat
    prCheck "the view is the Kit's image, 768 by 456 at 16,58", \
@@ -155,7 +180,7 @@ command prBuild pR3
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "the win banner waits hidden", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 4, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 6, the uOiUIVersion of stack "OrbIsland"
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -215,8 +240,8 @@ command prBuild pR3
       prCheck "the island has its orb " & tName, b3kThingNamed("orb " & tName) is not empty, tName
    end repeat
    put b3kThingCount() into tCount
-   prCheck "the island is 249 things with the player (16 of them creatures)", tCount is 249, tCount
-   prCheck "C may drop sixty more", oiMaxThings() is 307, oiMaxThings()
+   prCheck "the island is 250 things with the player (16 of them creatures)", tCount is 250, tCount
+   prCheck "C may drop sixty more", oiMaxThings() is 308, oiMaxThings()
    prCheck "the player stands at the start", b3kPlayer() is not empty and \
          prNear(b3kX(b3kPlayer()), 0, 0.01) and prNear(b3kZ(b3kPlayer()), 22, 0.01), b3kPosition(b3kPlayer())
    prCheck "the player walks faster than the Kit's default", b3kPlayerGet("moveSpeed") is 6.5, b3kPlayerGet("moveSpeed")
@@ -225,6 +250,33 @@ command prBuild pR3
          the hilite of button "oiLook" of card 1 of stack "OrbIsland"
    b3kPause
 end prBuild
+
+function prOpenWorlds
+   local tI, tN
+   put 0 into tN
+   repeat with tI = 1 to 10
+      if oiWorldOpen(tI) then add 1 to tN
+   end repeat
+   return tN
+end prOpenWorlds
+
+-- the heroes whose buttons on the map can be pressed
+function prOpenHeroes
+   local tHero, tN
+   put 0 into tN
+   repeat for each item tHero in "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig"
+      if the enabled of button ("oiHero" & tHero) of card 1 of stack "OrbIsland" and oiHeroOpen(tHero) then add 1 to tN
+   end repeat
+   return tN
+end prOpenHeroes
+
+function prMapHas pText
+   local tI
+   repeat with tI = 1 to 10
+      if prField("oiMapText" & tI) contains pText then return true
+   end repeat
+   return false
+end prMapHas
 
 command prDraw
    local tSky, tGround
@@ -433,13 +485,13 @@ command prButtonsAndKeys
    prCheck "and ticks again", the hilite of button "oiLook" of card 1 of stack "OrbIsland" is true, \
          the hilite of button "oiLook" of card 1 of stack "OrbIsland"
    dispatch "keyDown" to stack "OrbIsland" with "r"
-   prCheck "R starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 249 and b3kIsRunning() is true, \
+   prCheck "R starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 250 and b3kIsRunning() is true, \
          prField("oiScore") && b3kThingCount() && b3kIsRunning()
    prCheck "with the clock and falls at zero", prField("oiTime") is "Time  0.0 s      Falls  0", prField("oiTime")
    b3kPause
    prSteps 30
    dispatch "mouseUp" to button "oiRestart" of card 1 of stack "OrbIsland" with 1
-   prCheck "the Restart button starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 249, \
+   prCheck "the Restart button starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 250, \
          prField("oiScore") && b3kThingCount()
    b3kPause
    dispatch "keyDown" to stack "OrbIsland" with "a"
@@ -905,6 +957,175 @@ end prCorners
 
 -- the platformer pieces: the plate and the vault's gate, the crumbling
 -- and turning platforms out east, and the checkpoint flags
+-- F (version 2.0): pick up the heavy crate, carry it, put it on the plate;
+-- and pushed there instead, it stops on it
+-- quitting with the game open: whichever stack the message goes to, the
+-- sound engine is freed (left running, it crashed the program, 2026-11-29)
+command prQuit pAu
+   local tWas
+   if not pAu then exit prQuit
+   put the defaultStack into tWas
+   prCheck "the sound plays before the quit", oiSoundOn(), oiSoundOn()
+   prCheck "what hears a quit is behind every stack", the backScripts contains the long id of button "oiQuit" of card 1 of stack "OrbIsland", the backScripts
+   create invisible stack "PrOther"
+   set the defaultStack to "PrOther"
+   dispatch "shutdown" to card 1 of stack "PrOther"
+   set the defaultStack to tWas
+   prCheck "a quit sent to another stack frees the sound", not oiSoundOn(), oiSoundOn()
+   delete stack "PrOther"
+   set the defaultStack to tWas
+   oiSoundStart
+end prQuit
+
+command prCarry
+   local tCrate, tGate, tX, tOrb
+   put b3kThingNamed("heavy crate") into tCrate
+   put b3kThingNamed("gate") into tGate
+   b3kResume
+   b3kMoveTo tCrate, 10, 0.62, -5
+   b3kPlayerRespawn 10, 0.9, -8
+   oiGrab
+   prCheck "with nothing in reach F picks nothing up", oiHeld() is empty and prStatus() begins with "Nothing to pick up", prStatus()
+   b3kPause
+   b3kCamOrbit 180, 17, 10
+   b3kInputInject "w"
+   prSteps 14
+   b3kInputInject empty
+   prSteps 10
+   b3kResume
+   oiGrab
+   b3kPause
+   prCheck "F picks up the crate in front of the player", oiHeld() is tCrate, oiHeld() && b3kPosition(b3kPlayer()) && b3kPosition(tCrate)
+   prSteps 5
+   prCheck "carried, it is over the player's head", prNear(b3kY(tCrate), b3kY(b3kPlayer()) + 1.5, 0.2) and \
+         prNear(b3kX(tCrate), b3kX(b3kPlayer()), 0.2), b3kPosition(tCrate) && b3kPosition(b3kPlayer())
+   b3kInputInject "space"
+   put 0 into tX
+   repeat 40 times
+      prSteps 1
+      put max(tX, b3kY(b3kPlayer())) into tX
+   end repeat
+   b3kInputInject empty
+   prCheck "and the player jumps with it", tX > 2.4, tX
+   prSteps 60
+   b3kPlayerRespawn 22, 0.9, -12.6
+   prSteps 10
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   repeat until b3kZ(b3kPlayer()) < -15.5
+      prSteps 1
+   end repeat
+   b3kInputInject empty
+   prSteps 20
+   b3kResume
+   oiGrab
+   b3kPause
+   prSteps 60
+   prCheck "F puts it down in front: on the plate", oiHeld() is empty and oiPlateIsDown() and b3kY(tCrate) < 0.8, \
+         b3kPosition(tCrate) && oiPlateIsDown()
+   prSteps 60
+   prCheck "which opens the vault", b3kY(tGate) < -1.5, b3kPosition(tGate)
+   b3kPlayerRespawn 26, 0.9, -21.5
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 70
+   b3kInputInject empty
+   prCheck "and the player walks in for orb P", b3kThingNamed("orb P") is empty, b3kPosition(b3kPlayer())
+   -- pushed: the plate is flush with the grass and the crate stops on it
+   b3kMoveTo tCrate, 17, 0.62, -17
+   b3kSetRotation tCrate, 0, 0, 0
+   b3kPlayerRespawn 15.6, 0.9, -17
+   prSteps 30
+   b3kCamOrbit -90, 17, 10
+   b3kInputInject "w"
+   repeat 160 times
+      prSteps 1
+      if b3kX(tCrate) > 21.6 then exit repeat
+   end repeat
+   b3kInputInject empty
+   prSteps 60
+   prCheck "the crate pushed along the grass goes onto the plate and stays", oiPlateIsDown() and b3kX(tCrate) > 21 and b3kX(tCrate) < 23, \
+         b3kPosition(tCrate) && oiPlateIsDown()
+   -- off the island it comes back, so the vault can always be opened
+   b3kMoveTo tCrate, 60, -8, 60
+   prSteps 40
+   put b3kThingNamed("heavy crate") into tCrate
+   prCheck "a crate lost in the sea is back where it began", tCrate is not empty and prNear(b3kX(tCrate), 19.5, 0.1) and prNear(b3kZ(tCrate), -19.5, 0.1), \
+         b3kPosition(tCrate)
+   -- dropped by a fall
+   b3kPlayerRespawn 19.5, 0.9, -21.3
+   b3kCamOrbit 180, 17, 10
+   b3kInputInject "w"
+   prSteps 14
+   b3kInputInject empty
+   prSteps 8
+   b3kResume
+   oiGrab
+   b3kPause
+   prCheck "it can be picked up again", oiHeld() is tCrate, oiHeld()
+   b3kPlayerRespawn 0, -5.5, 60
+   prSteps 60
+   prCheck "a fall lets go of what is carried", oiHeld() is empty and b3kType(b3kThingNamed("heavy crate")) is "dynamic", oiHeld()
+   b3kPlayerRespawn 0, 1, 22
+   prSteps 60
+end prCarry
+
+-- play with the keys alone is easier since 2.0: a jump goes higher, can be
+-- steered, forgives a late press, and an edge just missed is climbed
+command prKeys
+   local tTop, tX, tKey, tBox
+   b3kPlayerRespawn 10, 0.9, 5
+   b3kCamOrbit 0, 17, 10
+   prSteps 20
+   repeat for each item tKey in "space,z,j,k"
+      b3kInputInject tKey
+      put 0 into tTop
+      repeat 80 times
+         prSteps 1
+         put max(tTop, b3kY(b3kPlayer())) into tTop
+      end repeat
+      b3kInputInject empty
+      prSteps 10
+      prCheck tKey & " jumps, two metres high", tTop > 2.7 and tTop < 3.1, tTop
+   end repeat
+   -- a tap still clears a step
+   b3kInputInject "space"
+   prSteps 3
+   b3kInputInject empty
+   put 0 into tTop
+   repeat 80 times
+      prSteps 1
+      put max(tTop, b3kY(b3kPlayer())) into tTop
+   end repeat
+   prCheck "a short tap jumps lower, but over a step", tTop > 1.5 and tTop < 2.6, tTop
+   -- a box a little too high for the jump is climbed all the same
+   b3kAddStaticBox 10, 1.2, 0, 4, 2.4, 3, "gray"
+   put the result into tBox
+   b3kPlayerRespawn 10, 0.9, 4
+   prSteps 20
+   b3kInputInject "w,space"
+   prSteps 45
+   b3kInputInject "w"
+   prSteps 10
+   b3kInputInject empty
+   prSteps 30
+   prCheck "an edge just out of reach is climbed", b3kY(b3kPlayer()) > 3, b3kPosition(b3kPlayer())
+   b3kRemove tBox
+   b3kAddStaticBox 10, 1.6, 0, 4, 3.2, 3, "gray"
+   put the result into tBox
+   b3kPlayerRespawn 10, 0.9, 4
+   prSteps 20
+   b3kInputInject "w,space"
+   prSteps 45
+   b3kInputInject "w"
+   prSteps 90
+   b3kInputInject empty
+   prCheck "a wall well out of reach is not", b3kY(b3kPlayer()) < 2, b3kPosition(b3kPlayer())
+   b3kRemove tBox
+   b3kPlayerRespawn 0, 1, 22
+   prSteps 30
+end prKeys
+
 command prPlatformer
    local tCrate, tGate, tPlate, tTurn, tA, tCrumble, tFlag, tSpot
    put b3kThingNamed("heavy crate") into tCrate

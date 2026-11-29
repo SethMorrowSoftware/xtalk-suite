@@ -71,6 +71,10 @@
 --         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
 --         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
 --         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
+-- DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
+--         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
+--         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
+--         b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount()
 -- LAMPS   b3kAddLamp x,y,z[,color,range,intensity] (-> lamp) / b3kMoveLamp lamp,x,y,z /
 --         b3kRemoveLamp lamp / b3kLamps()
 -- MATERIAL b3kSetBounce thing,0..1 / b3kSetFriction thing,f / b3kSetDensity thing,d
@@ -173,6 +177,11 @@ local sPoseStale
 -- [thing] -> the sides its round shape is drawn with (b3kSetDetail); none
 -- set draws the Kit's own, so a game that never calls it draws as before
 local sSides
+-- decor (b3kAddDecor): pictures with no body. [name] -> the model's source,
+-- materials and mesh key; [decor] -> its model, its place
+-- "x,y,z,qx,qy,qz,qw,sx,sy,sz", its node, and true while hidden
+local sDecorSrc, sDecorMtl, sDecorKey
+local sDecor, sDecorAt, sDecorNode, sDecorHid, sDecorLast
 -- the camera: a target, an orbit round it and a lens
 local sCamTarget, sCamYaw, sCamPitch, sCamDist, sCamFov
 local sCamEye, sCamF, sCamR, sCamU, sCamLast
@@ -878,6 +887,10 @@ command b3kClear
    repeat for each line tThing in tAll
       b3kRemoveLamp tThing
    end repeat
+   put the keys of sDecor into tAll
+   repeat for each line tThing in tAll
+      b3kRemoveDecor tThing
+   end repeat
    b3kTablesReset
    put true into sStale
 end b3kClear
@@ -941,6 +954,10 @@ private command b3kTablesReset
    put empty into sPosed
    put empty into sPoseStale
    put empty into sSides
+   put empty into sDecor
+   put empty into sDecorAt
+   put empty into sDecorNode
+   put empty into sDecorHid
    put empty into sGeo
    put empty into sOwnLook
    put empty into sGlide
@@ -1355,6 +1372,9 @@ private command b3kSceneMake
    repeat for each key tThing in sLamp
       b3kLampMake tThing
    end repeat
+   repeat for each key tThing in sDecor
+      b3kDecorMake tThing
+   end repeat
 end b3kSceneMake
 
 -- the scene's background, ambient light, sun, fog and smoothing
@@ -1421,6 +1441,7 @@ private command b3kSceneFree
    put empty into sSun
    put empty into sLampR3
    put empty into sPartNode
+   put empty into sDecorNode
    put empty into sMeshes
    put empty into sMats
    put empty into sNode
@@ -4148,6 +4169,222 @@ private command b3kPoseSync pThing
 end b3kPoseSync
 
 /**
+Summary: Name a model, for <b3kAddDecor> to place as often as it likes.
+
+pName: The name, any words.
+
+pSource: OBJ text, or the full path of a .obj file; empty forgets the name.
+
+pMaterials: The text of the material (.mtl) file, for OBJ text; empty leaves it white.
+
+Example:
+b3kDecorModel "pine", tPineObj, tPineMtl
+
+Description:
+The model is read once, when the first decor that wears it is drawn, and
+shared by all of them. The names are kept until they are set again or the
+stack closes; <b3kTeardown> does not forget them.
+
+References: b3kAddDecor (handler)
+*/
+command b3kDecorModel pName, pSource, pMaterials
+   if pName is empty then exit b3kDecorModel
+   if pSource is empty then
+      delete variable sDecorSrc[pName]
+      delete variable sDecorMtl[pName]
+      delete variable sDecorKey[pName]
+      exit b3kDecorModel
+   end if
+   put pSource into sDecorSrc[pName]
+   put pMaterials into sDecorMtl[pName]
+   put "look:" & base64Encode(md5Digest(pSource & numToChar(1) & pMaterials)) into sDecorKey[pName]
+end b3kDecorModel
+
+/**
+Summary: Place a model that is only a picture: no body, nothing to bump into (render3dxt only).
+
+pName: The model's name, from <b3kDecorModel>.
+
+pX: The x of the model's origin.
+
+pY: The y of the model's origin.
+
+pZ: The z of the model's origin.
+
+pTurn: Degrees about y; empty means 0.
+
+pSx: A stretch across; empty means 1.
+
+pSy: A stretch up; empty means pSx.
+
+pSz: A stretch along; empty means pSx.
+
+Returns: (through the result) the decor's number, or empty when there is no world or no such model.
+
+Example:
+b3kAddDecor "pine", 4, 0, -7, 30, 1.2
+
+Description:
+For scenery in quantity. A thing costs the physics and the Kit a little
+each; decor costs only its drawing, so a level can hold hundreds. It is
+not a thing: it has no mass, answers no ray and is not in <b3kThings>.
+Move it with <b3kPlaceDecor>, hide it with <b3kShowDecor>. <b3kClear> and
+<b3kTeardown> remove it all. box3dxt's renderer draws none of it.
+
+References: b3kDecorModel (handler), b3kPlaceDecor (handler), b3kShowDecor (handler), b3kRemoveDecor (handler)
+*/
+command b3kAddDecor pName, pX, pY, pZ, pTurn, pSx, pSy, pSz
+   if sWorld is empty then return empty
+   if sDecorKey[pName] is empty then return empty
+   put b3kNum(pSx, 1) into pSx
+   put b3kNum(pSy, pSx) into pSy
+   put b3kNum(pSz, pSx) into pSz
+   put b3kNum(sDecorLast, 0) + 1 into sDecorLast
+   put pName into sDecor[sDecorLast]
+   put b3kPoseText(pX, pY, pZ, 0, pTurn, 0, pSx, pSy, pSz) into sDecorAt[sDecorLast]
+   b3kDecorMake sDecorLast
+   put true into sStale
+   return sDecorLast
+end b3kAddDecor
+
+-- one decor's node, when render3dxt draws
+private command b3kDecorMake pDecor
+   local tKey, tMesh, tNode, tAt
+   if sRenderer is not "render3dxt" or sScene is empty then exit b3kDecorMake
+   if sDecorNode[pDecor] is not empty then exit b3kDecorMake
+   put sDecorKey[sDecor[pDecor]] into tKey
+   if tKey is empty then exit b3kDecorMake
+   if sMeshes[tKey] is empty then
+      if sDecorSrc[sDecor[pDecor]] contains return then
+         put r3MeshParseObj(sDecorSrc[sDecor[pDecor]], sDecorMtl[sDecor[pDecor]]) into tMesh
+      else
+         put r3MeshLoadObj(sDecorSrc[sDecor[pDecor]]) into tMesh
+      end if
+      if tMesh is not a number or tMesh <= 0 then exit b3kDecorMake
+      put tMesh into sMeshes[tKey]
+   end if
+   put r3NodeCreate(sScene, sMeshes[tKey]) into tNode
+   if tNode is not a number or tNode <= 0 then exit b3kDecorMake
+   put tNode into sDecorNode[pDecor]
+   put sDecorAt[pDecor] into tAt
+   set the itemDelimiter to comma
+   r3NodeSetTransform tNode, item 1 of tAt, item 2 of tAt, item 3 of tAt, \
+         item 4 of tAt, item 5 of tAt, item 6 of tAt, item 7 of tAt
+   r3NodeSetScale tNode, item 8 of tAt, item 9 of tAt, item 10 of tAt
+   if sDecorHid[pDecor] is true then r3NodeSetVisible tNode, false
+end b3kDecorMake
+
+/**
+Summary: Move, turn and stretch a decor.
+
+pDecor: The decor, from <b3kAddDecor>.
+
+pX: The x of its origin.
+
+pY: The y of its origin.
+
+pZ: The z of its origin.
+
+pRx: Degrees about x; empty means 0.
+
+pRy: Degrees about y; empty means 0.
+
+pRz: Degrees about z; empty means 0.
+
+pSx: A stretch across; empty keeps the one it has.
+
+pSy: A stretch up; empty keeps the one it has.
+
+pSz: A stretch along; empty keeps the one it has.
+
+Example:
+b3kPlaceDecor tCoin, 3, 1, 4, 0, tAngle   -- a coin that spins
+
+References: b3kAddDecor (handler), b3kShowDecor (handler)
+*/
+command b3kPlaceDecor pDecor, pX, pY, pZ, pRx, pRy, pRz, pSx, pSy, pSz
+   local tAt, tNode, tQ
+   put sDecorAt[pDecor] into tAt
+   if tAt is empty then exit b3kPlaceDecor
+   set the itemDelimiter to comma
+   put b3kQuatEuler(b3kNum(pRx, 0), b3kNum(pRy, 0), b3kNum(pRz, 0)) into tQ
+   put sDecorNode[pDecor] into tNode
+   if tNode is not empty then
+      r3NodeSetTransform tNode, b3kNum(pX, item 1 of tAt), b3kNum(pY, item 2 of tAt), b3kNum(pZ, item 3 of tAt), \
+            item 1 of tQ, item 2 of tQ, item 3 of tQ, item 4 of tQ
+      if pSx is a number then
+         r3NodeSetScale tNode, pSx, b3kNum(pSy, item 9 of tAt), b3kNum(pSz, item 10 of tAt)
+      end if
+   end if
+   put b3kNum(pX, item 1 of tAt) & comma & b3kNum(pY, item 2 of tAt) & comma & b3kNum(pZ, item 3 of tAt) & comma & tQ & comma & \
+         b3kNum(pSx, item 8 of tAt) & comma & b3kNum(pSy, item 9 of tAt) & comma & b3kNum(pSz, item 10 of tAt) into sDecorAt[pDecor]
+   put true into sStale
+end b3kPlaceDecor
+
+/**
+Summary: Show or hide a decor.
+
+pDecor: The decor.
+
+pFlag: false hides it; anything else shows it.
+
+Example:
+b3kShowDecor tCoin, false
+
+Description:
+One that is hidden costs the picture nothing: hide what is far off or
+behind the camera.
+
+References: b3kAddDecor (handler), b3kRemoveDecor (handler)
+*/
+command b3kShowDecor pDecor, pFlag
+   if sDecorAt[pDecor] is empty then exit b3kShowDecor
+   if (pFlag is false) is (sDecorHid[pDecor] is true) then exit b3kShowDecor
+   if pFlag is false then
+      put true into sDecorHid[pDecor]
+   else
+      delete variable sDecorHid[pDecor]
+   end if
+   if sDecorNode[pDecor] is not empty then r3NodeSetVisible sDecorNode[pDecor], (pFlag is not false)
+   put true into sStale
+end b3kShowDecor
+
+/**
+Summary: Take a decor away.
+
+pDecor: The decor.
+
+Example:
+b3kRemoveDecor tCoin
+
+References: b3kAddDecor (handler), b3kShowDecor (handler)
+*/
+command b3kRemoveDecor pDecor
+   if sDecorAt[pDecor] is empty then exit b3kRemoveDecor
+   if sDecorNode[pDecor] is not empty then r3NodeDestroy sDecorNode[pDecor]
+   delete variable sDecor[pDecor]
+   delete variable sDecorAt[pDecor]
+   delete variable sDecorNode[pDecor]
+   delete variable sDecorHid[pDecor]
+   put true into sStale
+end b3kRemoveDecor
+
+/**
+Summary: Count the decor.
+
+Returns: How many there are, hidden ones too.
+
+Example:
+put b3kDecorCount() into field "Decor"
+
+References: b3kAddDecor (handler)
+*/
+function b3kDecorCount
+   if sDecor is not an array then return 0
+   return the number of elements of sDecor
+end b3kDecorCount
+
+/**
 Summary: Draw a round thing with fewer or more sides (render3dxt only).
 
 pThing: The thing: a ball, a capsule or a cylinder.
@@ -6252,7 +6489,7 @@ Summary: Set one of the player's knobs.
 
 pKey: The knob (case does not matter): moveSpeed, accel, airAccel,
 jumpSpeed, jumpCut, airJumps, coyoteMs, bufferMs, maxSlopeDeg, turnSpeed,
-maxFall or carry. Any other name is kept for your own use.
+maxFall, carry or ledgeHelp. Any other name is kept for your own use.
 
 pValue: The new value; empty puts the default back.
 
@@ -6268,8 +6505,10 @@ is let go early; 1 = always full height), airJumps 0, coyoteMs 120 (a jump
 still counts this long after walking off an edge), bufferMs 120 (a jump
 pressed this long before landing still happens), maxSlopeDeg 50 (steeper
 is a wall, not ground), turnSpeed 720 (degrees a second the player turns
-to face its way), maxFall 40 (m/s) and carry 1 (ride moving platforms; 0
-not). A change takes effect from the next frame. <b3kClear> keeps the
+to face its way), maxFall 40 (m/s), carry 1 (ride moving platforms; 0
+not) and ledgeHelp 0 (metres: a walking player in the air, pushing
+against an edge no higher than this above its feet, is lifted onto it,
+so a jump that falls a little short still lands). A change takes effect from the next frame. <b3kClear> keeps the
 knobs; <b3kTeardown> and <b3kPlayerRemove> put the defaults back.
 
 References: b3kPlayerGet (handler), b3kPlayerMake (handler)
@@ -6328,6 +6567,8 @@ private function b3kPlayerDefault pKey
          return 40
       case "carry"
          return 1
+      case "ledgehelp"
+         return 0
    end switch
    return empty
 end b3kPlayerDefault
@@ -6335,7 +6576,7 @@ end b3kPlayerDefault
 -- the knobs, resolved once per change: the tick reads them every frame
 private command b3kPlayerTune
    local tKey
-   repeat for each item tKey in "movespeed,accel,airaccel,jumpspeed,jumpcut,airjumps,coyotems,bufferms,turnspeed,maxfall,carry"
+   repeat for each item tKey in "movespeed,accel,airaccel,jumpspeed,jumpcut,airjumps,coyotems,bufferms,turnspeed,maxfall,carry,ledgehelp"
       put b3kPlayerGet(tKey) into sPlayT[tKey]
    end repeat
    put cos(b3kPlayerGet("maxSlopeDeg") * pi / 180) into sPlayT["cosslope"]
@@ -6593,6 +6834,11 @@ private command b3kPlayerTick
             b3kPlayerJumpState tNow
          end if
       end if
+      -- a jump that just misses an edge is lifted over it (the ledgeHelp
+      -- knob, 0 unless the game set it)
+      if sPlayT["ledgehelp"] > 0 and sPlayGround is not true and tLen > 0.3 and tVy < 3 and sPlayKind is "walk" then
+         put max(tVy, b3kPlayerLedge(tDx / tLen, tDz / tLen)) into tVy
+      end if
       -- let go early, fall sooner
       if sPlayCut is not true then
          if tVy <= 0 then
@@ -6630,6 +6876,52 @@ private command b3kPlayerTick
       b3BodySetVelocity sPlayer, tVx, tVy, tVz
    end if
 end b3kPlayerTick
+
+-- the upward speed that carries the player over an edge it is pushing
+-- against (pDx,pDz, of length 1), or -1000 when there is none within the
+-- ledgeHelp knob's reach. A ray down, a little past the player's side,
+-- finds the edge's top; one forward above that top finds whether the way
+-- over it is clear.
+private function b3kPlayerLedge pDx, pDz
+   local tPos, tReach, tPast, tRise, tFeet, tG
+   put sPlayT["ledgehelp"] into tReach
+   set the itemDelimiter to comma
+   put b3BodyPosition(sPlayer) into tPos
+   if tPos is empty then return -1000
+   put item 2 of tPos - sPlayHalf into tFeet
+   put sPlayRadius / 0.9 + 0.12 into tPast
+   b3QuerySetFilter kB3kAllBits, kB3kNoPlayerBits
+   put b3kLedgeRay(item 1 of tPos + pDx * tPast, tFeet + tReach, item 3 of tPos + pDz * tPast, 0, 0 - tReach, 0, true) into tRise
+   if tRise is not empty then
+      if b3kLedgeRay(item 1 of tPos, tFeet + tReach + 0.1, item 3 of tPos, pDx * (tPast + 0.1), 0, pDz * (tPast + 0.1), false) is not empty then
+         put empty into tRise
+      end if
+   end if
+   b3QueryResetFilter
+   if tRise is empty then return -1000
+   put tRise - tFeet into tRise
+   if tRise < 0.01 then return -1000
+   put 0 - item 2 of b3kGravity() into tG
+   if tG <= 0 then return -1000
+   return sqrt(2 * tG * (tRise + 0.12))
+end b3kPlayerLedge
+
+-- the height of the first solid, unmoved thing a ray meets, or empty;
+-- pFlat wants a top the player could stand on
+private function b3kLedgeRay pX, pY, pZ, pDx, pDy, pDz, pFlat
+   local tCount, i
+   put b3CastRay(sWorld, pX, pY, pZ, pDx, pDy, pDz) into tCount
+   set the itemDelimiter to comma
+   repeat with i = 1 to tCount
+      if sSensorOf[b3HitBody(i)] is true then next repeat
+      if b3BodyType(b3HitBody(i)) is 2 then next repeat
+      if pFlat is true then
+         if item 2 of b3HitNormal(i) < sPlayT["cosslope"] then return empty
+      end if
+      return item 2 of b3HitPoint(i)
+   end repeat
+   return empty
+end b3kLedgeRay
 
 -- the controller's own jump started now
 private command b3kPlayerJumpState pNow

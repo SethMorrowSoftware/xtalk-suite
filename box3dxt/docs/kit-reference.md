@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 184 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 190 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -74,6 +74,10 @@ LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cel
         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
+DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
+        b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
+        b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
+        b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount()
 LAMPS   b3kAddLamp x,y,z[,color,range,intensity] (-> lamp) / b3kMoveLamp lamp,x,y,z /
         b3kRemoveLamp lamp / b3kLamps()
 MATERIAL b3kSetBounce thing,0..1 / b3kSetFriction thing,f / b3kSetDensity thing,d
@@ -1902,6 +1906,117 @@ b3kSetLookPose b3kPlayer(), 0, -0.1, 0, 0, 0, 0, 1.2, 0.8, 1.2
 
 See also: [`b3kSetLook`](#b3ksetlook), [`b3kPoseLookPart`](#b3kposelookpart)
 
+### `b3kDecorModel`
+
+`b3kDecorModel pName, pSource, pMaterials`
+
+Name a model, for [`b3kAddDecor`](#b3kadddecor) to place as often as it likes.
+
+- `pName`: The name, any words.
+- `pSource`: OBJ text, or the full path of a .obj file; empty forgets the name.
+- `pMaterials`: The text of the material (.mtl) file, for OBJ text; empty leaves it white.
+
+The model is read once, when the first decor that wears it is drawn, and shared by all of them. The names are kept until they are set again or the stack closes; [`b3kTeardown`](#b3kteardown) does not forget them.
+
+```
+b3kDecorModel "pine", tPineObj, tPineMtl
+```
+
+See also: [`b3kAddDecor`](#b3kadddecor)
+
+### `b3kAddDecor`
+
+`b3kAddDecor pName, pX, pY, pZ, pTurn, pSx, pSy, pSz`
+
+Place a model that is only a picture: no body, nothing to bump into (render3dxt only).
+
+- `pName`: The model's name, from [`b3kDecorModel`](#b3kdecormodel).
+- `pX`: The x of the model's origin.
+- `pY`: The y of the model's origin.
+- `pZ`: The z of the model's origin.
+- `pTurn`: Degrees about y; empty means 0.
+- `pSx`: A stretch across; empty means 1.
+- `pSy`: A stretch up; empty means pSx.
+- `pSz`: A stretch along; empty means pSx.
+
+Returns: (through the result) the decor's number, or empty when there is no world or no such model.
+
+For scenery in quantity. A thing costs the physics and the Kit a little each; decor costs only its drawing, so a level can hold hundreds. It is not a thing: it has no mass, answers no ray and is not in [`b3kThings`](#b3kthings). Move it with [`b3kPlaceDecor`](#b3kplacedecor), hide it with [`b3kShowDecor`](#b3kshowdecor). [`b3kClear`](#b3kclear) and [`b3kTeardown`](#b3kteardown) remove it all. box3dxt's renderer draws none of it.
+
+```
+b3kAddDecor "pine", 4, 0, -7, 30, 1.2
+```
+
+See also: [`b3kDecorModel`](#b3kdecormodel), [`b3kPlaceDecor`](#b3kplacedecor), [`b3kShowDecor`](#b3kshowdecor), [`b3kRemoveDecor`](#b3kremovedecor)
+
+### `b3kPlaceDecor`
+
+`b3kPlaceDecor pDecor, pX, pY, pZ, pRx, pRy, pRz, pSx, pSy, pSz`
+
+Move, turn and stretch a decor.
+
+- `pDecor`: The decor, from [`b3kAddDecor`](#b3kadddecor).
+- `pX`: The x of its origin.
+- `pY`: The y of its origin.
+- `pZ`: The z of its origin.
+- `pRx`: Degrees about x; empty means 0.
+- `pRy`: Degrees about y; empty means 0.
+- `pRz`: Degrees about z; empty means 0.
+- `pSx`: A stretch across; empty keeps the one it has.
+- `pSy`: A stretch up; empty keeps the one it has.
+- `pSz`: A stretch along; empty keeps the one it has.
+
+```
+b3kPlaceDecor tCoin, 3, 1, 4, 0, tAngle   -- a coin that spins
+```
+
+See also: [`b3kAddDecor`](#b3kadddecor), [`b3kShowDecor`](#b3kshowdecor)
+
+### `b3kShowDecor`
+
+`b3kShowDecor pDecor, pFlag`
+
+Show or hide a decor.
+
+- `pDecor`: The decor.
+- `pFlag`: false hides it; anything else shows it.
+
+One that is hidden costs the picture nothing: hide what is far off or behind the camera.
+
+```
+b3kShowDecor tCoin, false
+```
+
+See also: [`b3kAddDecor`](#b3kadddecor), [`b3kRemoveDecor`](#b3kremovedecor)
+
+### `b3kRemoveDecor`
+
+`b3kRemoveDecor pDecor`
+
+Take a decor away.
+
+- `pDecor`: The decor.
+
+```
+b3kRemoveDecor tCoin
+```
+
+See also: [`b3kAddDecor`](#b3kadddecor), [`b3kShowDecor`](#b3kshowdecor)
+
+### `b3kDecorCount`
+
+`b3kDecorCount()`
+
+Count the decor.
+
+Returns: How many there are, hidden ones too.
+
+```
+put b3kDecorCount() into field "Decor"
+```
+
+See also: [`b3kAddDecor`](#b3kadddecor)
+
 ### `b3kSetDetail`
 
 `b3kSetDetail pThing, pSides`
@@ -3179,10 +3294,10 @@ See also: [`b3kPlayerAttach`](#b3kplayerattach), [`b3kRemove`](#b3kremove)
 
 Set one of the player's knobs.
 
-- `pKey`: The knob (case does not matter): moveSpeed, accel, airAccel, jumpSpeed, jumpCut, airJumps, coyoteMs, bufferMs, maxSlopeDeg, turnSpeed, maxFall or carry. Any other name is kept for your own use.
+- `pKey`: The knob (case does not matter): moveSpeed, accel, airAccel, jumpSpeed, jumpCut, airJumps, coyoteMs, bufferMs, maxSlopeDeg, turnSpeed, maxFall, carry or ledgeHelp. Any other name is kept for your own use.
 - `pValue`: The new value; empty puts the default back.
 
-The defaults: moveSpeed 5 (metres a second), accel 40 and airAccel 12 (m/s^2 toward the wanted speed, on the ground and in the air), jumpSpeed 5.5 (m/s up: about 1.5 m high), jumpCut 0.5 (rising speed kept when jump is let go early; 1 = always full height), airJumps 0, coyoteMs 120 (a jump still counts this long after walking off an edge), bufferMs 120 (a jump pressed this long before landing still happens), maxSlopeDeg 50 (steeper is a wall, not ground), turnSpeed 720 (degrees a second the player turns to face its way), maxFall 40 (m/s) and carry 1 (ride moving platforms; 0 not). A change takes effect from the next frame. [`b3kClear`](#b3kclear) keeps the knobs; [`b3kTeardown`](#b3kteardown) and [`b3kPlayerRemove`](#b3kplayerremove) put the defaults back.
+The defaults: moveSpeed 5 (metres a second), accel 40 and airAccel 12 (m/s^2 toward the wanted speed, on the ground and in the air), jumpSpeed 5.5 (m/s up: about 1.5 m high), jumpCut 0.5 (rising speed kept when jump is let go early; 1 = always full height), airJumps 0, coyoteMs 120 (a jump still counts this long after walking off an edge), bufferMs 120 (a jump pressed this long before landing still happens), maxSlopeDeg 50 (steeper is a wall, not ground), turnSpeed 720 (degrees a second the player turns to face its way), maxFall 40 (m/s), carry 1 (ride moving platforms; 0 not) and ledgeHelp 0 (metres: a walking player in the air, pushing against an edge no higher than this above its feet, is lifted onto it, so a jump that falls a little short still lands). A change takes effect from the next frame. [`b3kClear`](#b3kclear) keeps the knobs; [`b3kTeardown`](#b3kteardown) and [`b3kPlayerRemove`](#b3kplayerremove) put the defaults back.
 
 ```
 b3kPlayerSet "moveSpeed", 7
