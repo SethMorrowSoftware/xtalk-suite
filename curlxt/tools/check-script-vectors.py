@@ -590,6 +590,10 @@ on cuTestReopens pSocket, pWhat, pValue
    end if
 end cuTestReopens
 
+on lhrTestThrows pUrl, pRequestId, pStatus, pBytesProcessed, pTotalBytes
+   throw "progress handler failed"
+end lhrTestThrows
+
 on cuTestSecond pSocket, pWhat, pValue
    put "second-" & pWhat & ";" after sCuTestLog
    if pWhat is "open" then
@@ -1302,6 +1306,13 @@ def drive_liburlhttp(c, ip, base, tmp):
     c.ok("lhr: progress has five parameters", prog and len(prog[0]) == 5)
     c.ok("lhr: progress names its URL", prog and s(prog[0][0]) == base + "/slow")
     ck("lhr: nothing left behind by sync calls", s(DB_LCS.HASHES["culivecount"]([])), "0")
+    thrown = ""
+    try:
+        run_cmd(ip, "liburlHttpRequest", [base + "/slow", "GET", "", "", "", "lhrTestThrows"])
+    except Exception as exc:
+        thrown = str(exc)
+    c.ok("lhr: a progress handler's throw reaches the caller", "progress handler failed" in thrown)
+    ck("lhr: and the request it interrupted is freed", s(DB_LCS.HASHES["culivecount"]([])), "0")
 
     # ---- asynchronous: `it` is the request ID, the callback has seven
     ip.callbacks.clear()

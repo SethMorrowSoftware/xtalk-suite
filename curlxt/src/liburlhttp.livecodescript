@@ -367,21 +367,36 @@ end lhrxStartMade
 
 -- A synchronous request: wait in short slices, sending the progress
 -- message between them. Returns the result array, or an error as text.
+-- A progress handler that throws still gets its error, but only after the
+-- request is cancelled and freed: nothing else knows its handle, so
+-- liburlHttpRequestDestroyAll could never reach it.
 private function lhrxRunSync pPlan, pProgress, pTarget
-   local tReq, tR, tOut
+   local tReq, tR, tOut, tThrown
    put lhrxStart(pPlan) into tReq
    if tReq is not an integer then
       return tReq
    end if
+   put empty into tThrown
    repeat
       put cuWait(tReq, kLhrxSyncSliceMs) into tR
       if tR is not 0 then
          exit repeat
       end if
       if pProgress is not empty then
-         lhrxSendProgress tReq, pPlan["url"], "", pProgress, pTarget
+         try
+            lhrxSendProgress tReq, pPlan["url"], "", pProgress, pTarget
+         catch tThrown
+         end try
+         if tThrown is not empty then
+            exit repeat
+         end if
       end if
    end repeat
+   if tThrown is not empty then
+      get cuCancel(tReq)
+      get cuFree(tReq)
+      throw tThrown
+   end if
    if tR < 0 then
       get cuCancel(tReq)
    end if

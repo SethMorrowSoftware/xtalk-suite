@@ -63,6 +63,8 @@ CASES = [
      "      if pBinary is true then", "      if false then"),
     ("liburlHttp timeout ignored", "liburlhttp.livecodescript",
      '      put tWait into tPlan["options"]["timeout"]', '      get tWait'),
+    ("liburlHttp request kept after a progress throw", "liburlhttp.livecodescript",
+     "      get cuCancel(tReq)\n      get cuFree(tReq)\n      throw tThrown", "      throw tThrown"),
     ("liburlHttp sync result put into the result", "liburlhttp.livecodescript",
      "      return tOut for value", "      return tOut"),
 ]
