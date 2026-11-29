@@ -927,7 +927,7 @@ def bay():
     w.hops(3, 3, 1.6, 0.2, 0, block='p-dock')
     w.island(12, 10, 1.8, 0.2, pr, 7, so).walker('g-skeleton', 1.6, 1.6).orb_mid().coins_ring(-5, 0, 2.6, 6)
     w.sea_prop('p-boat', 4, 12, 20).sea_prop('p-sail', 10, -22, 200)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).walker('g-skeleton', 1.6, 1.6, True, -19).orb(-20, 8).orb(-12, -9).coins_ring(-13, 0, 5, 10).lever(-9, 8)
+    w.land(28, 26, 1.8, 0.2, ('y-camp', 'y-fish', 'y-sign', 'y-rock') + pr, 16, so).walker('g-skeleton', 1.6, 1.6, True, -19).orb(-20, 8).orb(-12, -9).coins_ring(-13, 0, 5, 10).lever(-9, 8)
     w.turn(45)
     w.ferry(9, 0, model='p-plank', size=(3, 0.4, 3))
     w.island(9, 9, 0.35, 0, pr, 5, so).flag(-6.5, 2).orb_mid(1.1, -2)
@@ -966,13 +966,13 @@ def bay():
     w.island(12, 12, 2.2, 0.2, pr, 8, so).walker('g-skeleton', 1.6, 2.2).hazard('p-ball', 1.1, 3.6, 5.2, -3.4, 0.55).orb(-9, -4).orb(-9, 4)
     w.sea_prop('p-wreck', 6, -20, 40, 1, -1)
     w.ferry(9, 0, model='p-plank', size=(3, 0.4, 3))
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
+    w.land(26, 24, 1.6, 0.2, ('y-camp', 'y-fish', 'y-sign', 'y-rock') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('p-palm', 'p-barrel', 'p-palm2', 'p-crate'))
     w.boss('slam', 'g-skeleton', 3, 2.9, 1.8, 'Captain Bones')
     w.goal(-2.6)
-    w.vistas(13, 'block-grass', ('p-palm', 'p-palm2', 'p-grass', 'p-barrel', 'p-crate', 'stones', 'barrel', 'hedge'), ('p-sand', 'p-tower', 'p-rocks', 'p-mast'))
+    w.vistas(13, 'block-grass', ('p-palm', 'p-palm2', 'p-grass', 'p-barrel', 'p-crate', 'stones', 'barrel', 'hedge'), ('p-sand', 'p-tower', 'p-rocks', 'p-mast') + ('y-house',))
     return w
 
 
@@ -985,7 +985,7 @@ def castle():
     w.begin(16, 14, pr, 12, so)
     w.prop('c-stall', -8, 6.2, 0, -90, 1, (1.6, 3, 1.6)).prop('c-stall2', -4.6, 6.2, 0, -90, 1, (1.6, 3, 1.6)).prop('c-cart', -8, -6, 0, 30).prop('c-lamp', -4, -3).prop('c-lamp', -4, 3)
     w.coins_row(4, -9, 1.8).orb(-6, 3.4).orb(-11, -5)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, -8).orb(-14, 9).foe('walk', 'c-knight', 1.7, 2, -13, -7, -13, 7).foe('walk', 'c-knight', 1.7, 2.2, -8, 7, -8, -7).arena(0)
+    w.land(28, 26, 1.8, 0.2, ('y-rack', 'y-statue', 'y-trophy', 'y-banner') + pr, 16, so).orb(-20, -8).orb(-14, 9).foe('walk', 'c-knight', 1.7, 2, -13, -7, -13, 7).foe('walk', 'c-knight', 1.7, 2.2, -8, 7, -8, -7).arena(0)
     w.bridge(8, 3, 0, 0, 'c-stone').orb_mid()
     w.prop('c-tower', 1, 4.6, -4, 0, 1.2).prop('c-tower', 1, -4.6, -4, 0, 1.2)
     w.island(13, 12, 0.6, 0.4, pr, 6, so).walker('c-knight', 1.7, 1.8).orb_mid().prop('c-fount', -6, 4.2, 0, 0, 0.9, (3.4, 1.2, 3.4)).coins_ring(-6, 4.2, 2.6, 6)
@@ -1024,13 +1024,13 @@ def castle():
     w.plat(4, 12, 0.4, 0.4, 0, 'c-stone', 1.6).spikes(-7.5, 4).spikes(-3, 4).coins_row(2, -9.6, 4.4, 0, 1.6).orb(-5.2, 0)
     w.island(9, 9, 0.3, 0, (), 0, (), 'c-stone').flag(-6, 2.6).heart(-4, -2.6).prop('c-tower', -2, 6.2, -7).prop('c-roof', -2, 6.2, 1)
     w.turner(1.5, 0.3, 45).turner(1.5, 0.3, -45).orb(-1.5, 0, 1.3)
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
+    w.land(26, 24, 1.6, 0.2, ('y-rack', 'y-statue', 'y-trophy', 'y-banner') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('c-tree2', 'c-banner', 'c-round', 'c-lamp'))
     w.boss('charge', 'c-knight', 3, 3.0, 1.8, 'Sir Grimwald')
     w.goal(-2.6)
-    w.vistas(13, 'block-grass', ('c-tree', 'c-tree2', 'c-round', 'c-hedge', 'tree', 'pine', 'fence', 'plant'), ('c-mill', 'c-water', 'c-arch', 'c-wall', 'c-ball', 'c-tower', 'c-house'))
+    w.vistas(13, 'block-grass', ('c-tree', 'c-tree2', 'c-round', 'c-hedge', 'tree', 'pine', 'fence', 'plant'), ('c-mill', 'c-water', 'c-arch', 'c-wall', 'c-ball', 'c-tower', 'c-house') + ('y-column', 'y-house2'))
     return w
 
 
@@ -1044,7 +1044,7 @@ def hollow():
     w.prop('g-lamp', -3, 2.4, 0, 90).prop('g-lamp', -3, -2.4, 0, -90).lamp(-3, 0, 3, '#ffbe78', 11)
     w.prop('g-fence', -0.3, 4).prop('g-fence', -0.3, 6.6).prop('g-fence', -0.3, -4).prop('g-fence', -0.3, -6.6)
     w.coins_row(4, -10, 2).orb(-8, 4.4).orb(-8, -4.4)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, 8).orb(-12, -9).foe('walk', 'g-zombie', 1.7, 1.4, -14, -5, -14, 5).lever(-8, -8)
+    w.land(28, 26, 1.8, 0.2, ('y-statue', 'y-logs') + pr, 16, so).orb(-20, 8).orb(-12, -9).foe('walk', 'g-zombie', 1.7, 1.4, -14, -5, -14, 5).lever(-8, -8)
     w.crumble(3, 1.3).orb(-1.2, 0, 1.2)
     w.island(12, 12, 1.4, 0.2, pr, 9, so).flyer('g-ghost', 1.5, 2, 4).orb(-9, -3).prop('g-small', -8, 4, 0, 0, 1, (3, 2.6, 3)).coins_ring(-4, 0, 2.2, 6)
     w.turn(45)
@@ -1080,13 +1080,13 @@ def hollow():
     w.turn(45)
     w.crumble(2, 1.6).turner(1.6, 0.3, -45).orb(-1.5, 0, 1.3)
     w.plat(5, 5, 1.6, 0.3, 0, 'g-wall').flag(-2.5, 1.4).heart(-1.4, -1.4)
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).timed(7, -11, 5)
+    w.land(26, 24, 1.6, 0.2, ('y-statue', 'y-logs') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).timed(7, -11, 5)
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('g-obelisk', 'g-pumpkin', 'g-column', 'g-cross'))
     w.boss('slam', 'g-vampire', 4, 3.0, 1.8, 'Count Nocturne')
     w.goal(-2.6)
-    w.vistas(12, 'block-grass', ('g-pine', 'g-fall', 'g-stone', 'g-cross', 'g-rocks', 'g-trunk', 'g-decor'), ('g-small', 'g-crypt', 'g-obelisk'))
+    w.vistas(12, 'block-grass', ('g-pine', 'g-fall', 'g-stone', 'g-cross', 'g-rocks', 'g-trunk', 'g-decor'), ('g-small', 'g-crypt', 'g-obelisk') + ('y-crypt', 'y-cavegate'))
     return w
 
 
@@ -1099,7 +1099,7 @@ def peaks():
     w.begin(16, 14, pr, 13, so)
     w.prop('f-xmas', -9, 6, 0, 0, 1, (1.4, 4, 1.4)).prop('f-lantern', -3, 2.6).prop('f-lantern', -3, -2.6).prop('f-sled', -8, -5.6, 0, 40).prop('f-reindeer', -5.4, -5.6, 0, 160)
     w.coins_row(4, -10, 2).orb(-7, 3).orb(-11, -4)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, 8).orb(-13, -9).foe('walk', 'f-man', 1.6, 2, -13, -6, -13, 6).two_crates()
+    w.land(28, 26, 1.8, 0.2, ('y-logs', 'y-sign', 'y-camp') + pr, 16, so).orb(-20, 8).orb(-13, -9).foe('walk', 'f-man', 1.6, 2, -13, -6, -13, 6).two_crates()
     w.hops(3, 3, 1.8, 0.4, 0.4)
     w.plat(5, 12, 1.4, 0.2, 0, 'block-snow', 0.8, 'ice').coins_row(4, -10.5, 2.6).orb(-1.4, 0)
     w.island(12, 11, 0.4, 0.2, pr, 8, so).walker('f-nut', 2.0, 1.8).orb_mid(1.1, 3)
@@ -1139,13 +1139,13 @@ def peaks():
     w.turn(-45)
     w.turner(1.5, 0.3, 40).turner(1.5, 0.3, -40).turner(1.5, 0.3, 40).orb(-1.5, 0, 1.3)
     w.plat(4, 12, 1.5, 0.2, 0, None, 1.0, 'ice').foe('walk', 'f-man', 1.6, 2.4, -9, -1.2, -9, 1.2).coins_row(4, -10.6, 2.8).orb(-3, 0)
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).bridge_up()
+    w.land(26, 24, 1.6, 0.2, ('y-logs', 'y-sign', 'y-camp') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).bridge_up()
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('f-cane', 'f-tree2', 'f-present', 'f-cane2'))
     w.boss('storm', 'f-nut', 4, 3.4, 1.6, 'General Frostnut')
     w.goal(-2.6)
-    w.vistas(13, 'block-snow', ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman', 'f-rocks2', 'f-bench', 'f-cane'), ('f-roof', 'f-rocks', 'f-xmas'))
+    w.vistas(13, 'block-snow', ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman', 'f-rocks2', 'f-bench', 'f-cane'), ('f-roof', 'f-rocks', 'f-xmas') + ('y-house', 'y-house2'))
     return w
 
 
@@ -1158,7 +1158,7 @@ def sweets():
     w.pave = 's-cookie'
     w.begin(15, 14, pr, 13, so)
     w.coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4).prop('s-sundae', -12, 6, 0, 0, 1.4).prop('s-frappe', -12, -6, 0, 0, 1.4)
-    w.land(28, 26, 1.8, 0.2, pr + fr, 30, so, 'block-snow').orb(-20, 8).orb(-13, -9).foe('walk', 's-egg', 1.2, 2.2, -15, -6, -15, 6).timed(7, -11, 5)
+    w.land(28, 26, 1.8, 0.2, ('y-gacha', 'y-fruit', 'y-bread', 'y-cart') + pr + fr, 16, so, 'block-snow').orb(-20, 8).orb(-13, -9).foe('walk', 's-egg', 1.2, 2.2, -15, -6, -15, 6).timed(7, -11, 5)
     w.hops(4, 2.8, 1.9, 0.4, 0.6, block='s-cookie').orb_mid()
     w.island(11, 10, 2, 0.4, pr, 8, so, 's-cake2').walker('f-man', 1.6, 1.8).orb_mid(1.1, 3).coins_ring(-5, 0, 2.4, 6)
     w.turner(1.5, 0.2, 30, 's-plate').turner(1.5, 0.3, -30, 's-plate').orb(-1.5, 0, 1.3)
@@ -1197,13 +1197,13 @@ def sweets():
     w.hops(5, 2, 2.5, 0.6, 0.8, block='s-pancakes').orb_mid()
     w.island(10, 10, 2.2, 0.3, pr, 7, so, 's-cake2').hazard('s-tomato', 1.3, 3.6, 4, None, 0, 1.2).orb(-2, 0).prop('s-soda', -8, 4, 0, 0, 1.2).prop('s-fries', -8, -4, 0, 0, 1.2)
     w.ferry(11, -1, model='s-plate', size=(3, 0.3, 3))
-    w.land(26, 24, 1.6, 0.2, pr + fr, 22, so, 'block-snow').coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
+    w.land(26, 24, 1.6, 0.2, ('y-gacha', 'y-fruit', 'y-bread', 'y-cart') + pr + fr, 13, so, 'block-snow').coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
     w.island(9, 8, 0, 0, pr, 4, so, 's-cake').flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, (), 'block-snow').orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('s-lolly', 's-cupcake', 's-popsicle', 's-icecream'))
     w.boss('charge', 'f-man', 4, 2.9, 1.8, 'Baron Gingersnap')
     w.goal(-2.6)
-    w.vistas(13, 's-cake2', ('s-lolly', 's-icecream', 's-popsicle', 's-cupcake', 's-pine', 's-fries', 's-straw'), ('s-sundae', 's-donut', 's-donut2', 's-burger', 's-bread'))
+    w.vistas(13, 's-cake2', ('s-lolly', 's-icecream', 's-popsicle', 's-cupcake', 's-pine', 's-fries', 's-straw'), ('s-sundae', 's-donut', 's-donut2', 's-burger', 's-bread') + ('y-shop',))
     return w
 
 
@@ -1215,7 +1215,7 @@ def works():
     w.pave = 'w-piston'
     w.begin(16, 14, pr, 10, so)
     w.prop('w-crane', -10, 10, -3, 30).prop('w-arm', -6, -9.4, -2).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, 8).orb(-13, -9).foe('walk', 'w-oopi', 1.5, 2, -13, -6, -13, 6).lever(-8, 8)
+    w.land(28, 26, 1.8, 0.2, ('y-tank', 'y-container', 'y-open') + pr, 16, so).orb(-20, 8).orb(-13, -9).foe('walk', 'w-oopi', 1.5, 2, -13, -6, -13, 6).lever(-8, 8)
     w.belt(10, 2.2, 3).orb_mid()
     w.island(11, 10, 0, 0, pr, 6, so).walker('w-oopi', 1.5, 1.8).orb_mid(1.1, 3)
     w.turner(1.4, 0.2, 35, 'w-cog').turner(1.4, 0.3, -35, 'w-cog').turner(1.4, 0.3, 35, 'w-cog').orb(-1.5, 0, 1.3)
@@ -1256,13 +1256,13 @@ def works():
     w.plat(4, 12, 0.3, 0, 0, None, 1.0).spikes(-8.4, 4).spikes(-3.4, 4).orb(-5.8, 0).coins_row(2, -10.4, 4.6)
     w.island(10, 10, 0.3, 0, pr, 5, so).hazard('saw', 2.4, 3.4, 4, -6.4, 0.6).hazard('saw', 2.4, 3.8, 4, -2.6, 0.6).orb(-8.6, -3).flag(-8.6, 3)
     w.turner(1.5, 0.3, 40, 'w-cog').turner(1.5, 0.3, -40, 'w-cog').orb(-1.5, 0, 1.3)
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).bridge_up()
+    w.land(26, 24, 1.6, 0.2, ('y-tank', 'y-container', 'y-open') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).bridge_up()
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('w-tall', 'w-cone', 'w-hopper', 'w-warn'))
     w.boss('storm', 'w-oopi', 4, 2.8, 1.9, 'The Foreman')
     w.goal(-2.6)
-    w.vistas(13, 'w-floor', ('w-box', 'w-hopper', 'w-cog2', 'w-cog3', 'w-warn', 'w-magnet', 'w-piston', 'pipe', 'w-lift'), ('w-tall', 'w-scan', 'w-pipe', 'w-arm2', 'w-crane', 'w-arm', 'mv-conveyor'))
+    w.vistas(13, 'w-floor', ('w-box', 'w-hopper', 'w-cog2', 'w-cog3', 'w-warn', 'w-magnet', 'w-piston', 'pipe', 'w-lift'), ('w-tall', 'w-scan', 'w-pipe', 'w-arm2', 'w-crane', 'w-arm', 'mv-conveyor') + ('y-plant', 'y-water', 'y-turbine', 'y-chimney'))
     return w
 
 
@@ -1275,7 +1275,7 @@ def caverns():
     w.begin(15, 14, pr, 13, so)
     w.lamp(-7, 0, 4, '#78d8ff', 13).prop('d-tent', -11, -5, 0, 30).prop('d-fire', -9, -3).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4.4)
     w.prop('d-column', -1, 4, 0, 0, 1, (1, 4, 1)).prop('d-column', -1, -4, 0, 0, 1, (1, 4, 1))
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, 8).orb(-13, -9).lamp(-13, 0, 6, '#b080ff', 18).foe('walk', 'g-skeleton', 1.6, 2, -15, -7, -15, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -9, 7, -9, -7).arena(0)
+    w.land(28, 26, 1.8, 0.2, ('y-rock', 'y-logs', 'y-column') + pr, 16, so).orb(-20, 8).orb(-13, -9).lamp(-13, 0, 6, '#b080ff', 18).foe('walk', 'y-orc', 1.7, 2, -15, -7, -15, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -9, 7, -9, -7).arena(0)
     w.hops(4, 2.4, 2, 0.4, 0.6).orb_mid()
     w.island(12, 11, 2, 0.2, pr, 8, so).walker('g-skeleton', 1.6, 1.8).orb_mid(1.1, 3).lamp(-5, 0, 4, '#b080ff', 12).coins_ring(-5, 0, 2.4, 6)
     w.crumble(3, 1.4, 0.2).orb(-1.2, 0, 1.2)
@@ -1316,13 +1316,13 @@ def caverns():
     w.plat(4, 12, 0.3, 0, 0, None, 1.0).spikes(-8.4, 4).spikes(-3.4, 4).orb(-5.8, 0).coins_row(2, -10.4, 4.6)
     w.island(10, 10, 0.3, 0, pr, 6, so).flag(-7, 2.8).hazard('bomb', 1.1, 3.6, 4, -3, 0.5, 1.3).orb(-7, -3).lamp(-5, 0, 4, '#78d8ff', 12)
     w.hops(4, 2, 2.4, 0.5, 0.7).orb_mid()
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
+    w.land(26, 24, 1.6, 0.2, ('y-rock', 'y-logs', 'y-column') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).two_crates()
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('d-column', 'd-crystal2', 'd-mush2', 'd-crystal3'))
-    w.boss('slam', 'g-skeleton', 4, 3.0, 1.9, 'King Marrow')
+    w.boss('slam', 'y-orc', 4, 3.0, 1.9, 'King Marrow')
     w.goal(-2.6)
-    w.vistas(13, 'd-stone', ('d-crystal', 'd-crystal2', 'd-crystal3', 'd-mush', 'd-mush2', 'd-potion', 'd-barrel', 'd-shield', 'd-sword', 'd-chest'), ('d-wall', 'd-wood', 'd-support', 'd-ladder', 'd-banner', 'd-table', 'd-column'))
+    w.vistas(13, 'd-stone', ('d-crystal', 'd-crystal2', 'd-crystal3', 'd-mush', 'd-mush2', 'd-potion', 'd-barrel', 'd-shield', 'd-sword', 'd-chest'), ('d-wall', 'd-wood', 'd-support', 'd-ladder', 'd-banner', 'd-table', 'd-column') + ('y-rockgate', 'y-cavegate'))
     return w
 
 
@@ -1335,11 +1335,11 @@ def toys():
     w.pave = 't-brickr'
     w.begin(16, 14, pr, 12, so)
     w.prop('t-loop', -6, 12, -2, 90).prop('t-castle', -10, -11, -2, 20, 1.3).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, 8).orb(-13, -9).foe('walk', 'f-nut', 2.0, 2, -15, -6, -15, 6).timed(7, -11, -5)
+    w.land(28, 26, 1.8, 0.2, ('y-box', 'y-board', 'y-kart', 'y-fan', 'y-fan2', 'y-checker') + pr, 16, so).orb(-20, 8).orb(-13, -9).foe('walk', 'f-nut', 2.0, 2, -15, -6, -15, 6).timed(7, -11, -5)
     for c in cols:
         w.stairs(1, 0.8, 3.2, 2.2, 0.3, c)
     w.orb_mid()
-    w.plat(5, 16, 0.4, 0.4, 0, 't-brick4', 1.0).foe('hard', 't-racer', 1.2, 4, -12, -4.4, -12, 4.4, 0.0).foe('hard', 't-vintage', 1.0, 4.6, -5.6, 4.4, -5.6, -4.4, 0.0).coins_row(3, -14.4, 5.2).orb(-9, 0)
+    w.plat(5, 16, 0.4, 0.4, 0, 't-brick4', 1.0).foe('hard', 'y-kart', 1.2, 4, -12, -4.4, -12, 4.4, 0.0).foe('hard', 't-vintage', 1.0, 4.6, -5.6, 4.4, -5.6, -4.4, 0.0).coins_row(3, -14.4, 5.2).orb(-9, 0)
     w.island(11, 10, 0, 0, pr, 7, so).flag(-7, 2.8).orb(-3, -3).walker('f-nut', 2.0, 1.8)
     w.spring(9, 9, 4.6, 1.0, island=(pr, 5, so)).orb_mid(1.2)
     w.branch().turn(-90)
@@ -1356,7 +1356,7 @@ def toys():
     w.ferry(11, 2).island(9, 9, 0.35, 0, pr, 5, so).orb_mid()
     w.prop('t-loco', 2, 9, -3, 30).prop('t-cont', 8, 10, -3, 30)
     w.belt(10, 2.6, 3).orb_mid()
-    w.plat(5, 14, 0, 0, 0, 't-brick4', 1.0).foe('hard', 't-suv', 1.2, 4.4, -10, 4.4, -10, -4.4, 0.0).foe('hard', 't-racer', 1.2, 5, -4.4, -4.4, -4.4, 4.4, 0.0).coins_row(2, -12.4, 5).orb(-7.2, 0)
+    w.plat(5, 14, 0, 0, 0, 't-brick4', 1.0).foe('hard', 't-suv', 1.2, 4.4, -10, 4.4, -10, -4.4, 0.0).foe('hard', 'y-kart', 1.2, 5, -4.4, -4.4, -4.4, 4.4, 0.0).coins_row(2, -12.4, 5).orb(-7.2, 0)
     w.island(10, 10, 0, 0.2, pr, 6, so).flag(-7, -2.8).heart(-3, 3).orb(-3, -3)
     w.turn(90)
     w.crumble(3, 1.5, 0.3).orb(-1.2, 0, 1.2)
@@ -1375,13 +1375,13 @@ def toys():
     w.island(10, 10, 0.3, 0, pr, 6, so).foe('hard', 't-vintage', 1.0, 4.6, -5, -4, -5, 4, 0.0).orb(-2, 3).flag(-8.4, 3)
     w.turner(1.5, 0.3, 45).hops(3, 2, 2.4, 0.5, 0.7).orb_mid()
     w.plat(5, 5, 1.8, 0.3).flag(-2.5, 1.4).heart(-1.4, -1.4)
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).bridge_up(model='mv-blue')
+    w.land(26, 24, 1.6, 0.2, ('y-box', 'y-board', 'y-kart', 'y-fan', 'y-fan2', 'y-checker') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).bridge_up(model='mv-blue')
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('t-flag', 't-cone', 't-tree', 't-lamp'))
     w.boss('charge', 't-truck', 5, 2.6, 1.7, 'Big Wheels')
     w.goal(-2.6)
-    w.vistas(13, 't-bricky', ('t-box', 't-banana', 't-ball', 't-crayon', 't-cone', 't-books', 't-radio', 'star', 'sign', 'jewel'), ('t-tank', 't-bullet', 't-hockey', 't-coaster', 't-tree', 't-stall', 't-lamp', 't-claw'))
+    w.vistas(13, 't-bricky', ('t-box', 't-banana', 't-ball', 't-crayon', 't-cone', 't-books', 't-radio', 'star', 'sign', 'jewel'), ('t-tank', 't-bullet', 't-hockey', 't-coaster', 't-tree', 't-stall', 't-lamp', 't-claw') + ('y-helix', 'y-bend', 'y-pipe', 'y-stand', 'y-fire', 'y-tractor', 'y-racer'))
     return w
 
 
@@ -1396,7 +1396,7 @@ def station():
     w.prop('x-speeder', 10, 16, 4, 40).prop('x-cargo', 20, -18, 6, 120)
     w.coins_row(4, -10, 2).orb(-8, 4).orb(-5, -4)
     w.lamp(-7, 0, 6, '#9ab8ff', 15)
-    w.land(28, 26, 1.8, 0.2, pr, 30, so).orb(-20, 8).orb(-13, -9).foe('walk', 'x-alien', 1.7, 2, -14, -6, -14, 6).lever(-8, -8)
+    w.land(28, 26, 1.8, 0.2, ('y-tank', 'y-container') + pr, 16, so).orb(-20, 8).orb(-13, -9).foe('walk', 'x-alien', 1.7, 2, -14, -6, -14, 6).lever(-8, -8)
     w.hops(3, 3, 4.2, 0.8, 0.8, block='x-floor').orb_mid()
     w.island(11, 10, 4, 0.6, pr, 6, so).walker('x-alien', 1.7, 1.8).orb_mid(1.1, 3).coins_ring(-5, 0, 2.4, 6)
     w.turner(3.4, 0.6, 30, 'x-pad').turner(3.4, 0.8, -30, 'x-pad').orb(-1.5, 0, 1.6)
@@ -1435,13 +1435,13 @@ def station():
     w.plat(4, 4, 0.35, 0).orb_mid()
     w.hops(5, 2.2, 5.2, 1.4, 1.2, block='x-floor').orb_mid()
     w.plat(5, 5, 4.4, 1.0).flag(-2.5, 1.4).heart(-1.4, -1.4)
-    w.land(26, 24, 1.6, 0.2, pr, 22, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).lever(-8, 8)
+    w.land(26, 24, 1.6, 0.2, ('y-tank', 'y-container') + pr, 13, so).coins_ring(-12, 0, 4, 10).orb(-20, 6).orb(-20, -6).lever(-8, 8)
     w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
     w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
     w.pillars(('x-gen', 'x-barrel', 'x-dish2', 'x-cont'))
     w.boss('mixed', 'x-ufoboss', 6, 2.6, 2.0, 'The Star Guardian')
     w.goal(-2.6)
-    w.vistas(14, 'x-floor', ('x-rock', 'x-rock2', 'x-crater', 'x-barrel', 'x-gen', 'x-dish2', 'x-cont'), ('x-racer', 'x-miner', 'x-hangar', 'x-glass', 'x-dish', 'x-struct', 'x-rocket'), -10, 10).stars(150)
+    w.vistas(14, 'x-floor', ('x-rock', 'x-rock2', 'x-crater', 'x-barrel', 'x-gen', 'x-dish2', 'x-cont'), ('x-racer', 'x-miner', 'x-hangar', 'x-glass', 'x-dish', 'x-struct', 'x-rocket') + ('y-tunnel', 'y-tower', 'y-arch', 'y-lasers'), -10, 10).stars(150)
     return w
 
 
