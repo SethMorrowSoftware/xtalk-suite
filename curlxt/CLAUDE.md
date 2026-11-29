@@ -11,7 +11,9 @@ libssh2 (static, PIC, FetchContent from pinned release tarballs with SHA256) -> 
 `kABIVersion` in `src/curl.lcb`) -> ONE library `curlxt.{so,dll,dylib}` (bare token) -> the
 LCB binding `src/curl.lcb` (`org.openxtalk.library.curl`, public `cu*`) -> the helpers
 `src/curl-helpers.livecodescript` (stack `curlHelpers`, public `cu*`) -> the tsNet calls
-`src/tsnet.livecodescript` (stack `tsNetCompat`, public `tsNet*`, private `tsnx*`).
+`src/tsnet.livecodescript` (stack `tsNetCompat`, public `tsNet*`, private `tsnx*`), and beside
+it LiveCode 11's calls `src/liburlhttp.livecodescript` (stack `liburlHttp`, public
+`liburlHttpRequest*` and `liburlHttpVersion`, private `lhrx*`; docs/liburlhttp-compat.md).
 TLS: Schannel on Windows; OpenSSL elsewhere (static 3.5.9 in the 64-bit Linux and mac release
 builds, the system's in the 32-bit Linux one: "Release builds" below).
 
@@ -43,6 +45,11 @@ builds, the system's in the 32-bit Linux one: "Release builds" below).
    callback parameters follow the public tsNet dictionary only (docs/tsnet-compat.md marks
    the two entries that could not be read). Never change one to taste; never take tsNet code.
    It must never touch libURL: a stack that does not use it must behave exactly as before.
+   The same holds for the liburlHttp layer and LiveCode Ltd's public description of its
+   calls (docs/liburlhttp-compat.md names what that description left open). Its commands
+   answer through `return ... for value` and `for error`, which the family interpreter does
+   not have: `check-script-vectors.py` models them (`ReturnFor`), and the engine test proves
+   them.
 8. **The engine run is `tests/engine-selftest.lc`** (since 2026-11-21): the root
    `native-curlxt.yml` `engine` job compiles the binding with OXT-Beyond's `lc-compile
    -Werror` and runs the test on that release's headless Linux server engine through

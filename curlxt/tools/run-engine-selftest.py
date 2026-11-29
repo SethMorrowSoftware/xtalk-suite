@@ -51,6 +51,7 @@ LCB = os.path.join(MEMBER, "src", "curl.lcb")
 TEST = os.path.join(MEMBER, "tests", "engine-selftest.lc")
 HELPERS = os.path.join(MEMBER, "src", "curl-helpers.livecodescript")
 TSNET = os.path.join(MEMBER, "src", "tsnet.livecodescript")
+LIBURLHTTP = os.path.join(MEMBER, "src", "liburlhttp.livecodescript")
 # The first full run (2026-11-21) made 138 checks. The floor sits a little
 # under that, so a run that stopped part way (a section that returned early,
 # a throw caught by the main handler) fails here even when it printed a
@@ -211,7 +212,7 @@ def main(argv):
                "http://127.0.0.1:%d" % httpd.server_address[1],
                "ws://127.0.0.1:%d" % wsd.server_address[1],
                "wss://127.0.0.1:%d" % wssd.server_address[1],
-               made[0]]
+               made[0], LIBURLHTTP]
         try:
             run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  timeout=TIMEOUT, cwd=MEMBER)

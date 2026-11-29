@@ -234,9 +234,10 @@ def assemble_staging(dry_run):
         dst = os.path.join(staging, rel_dst)
         actions.append((src, dst))
 
-    # The LCB binding and the two script libraries over it.
+    # The LCB binding and the three script libraries over it.
     stage(os.path.join("src", "curl.lcb"), "curl.lcb")
-    for lib in ("curl-helpers.livecodescript", "tsnet.livecodescript"):
+    for lib in ("curl-helpers.livecodescript", "tsnet.livecodescript",
+                "liburlhttp.livecodescript"):
         stage(os.path.join("src", lib), lib)
 
     # Every committed per-platform library currently in the tree.

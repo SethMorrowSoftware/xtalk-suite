@@ -478,3 +478,7 @@ Returns: A count.
 ## The tsNet calls
 
 See [tsnet-compat.md](tsnet-compat.md).
+
+## The liburlHttpRequest calls
+
+See [liburlhttp-compat.md](liburlhttp-compat.md).

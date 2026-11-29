@@ -8,7 +8,7 @@ Community never had it, so OpenXTalk never had it either: a stack that calls `ts
 `tsNetSmtpSync` stops at the first call, and the only built-in transport is libURL, a script
 library over the engine's sockets (HTTP/1.1 and FTP, no SFTP, no SMTP). curlxt binds
 [libcurl](https://curl.se/) 8.22.0 (with libssh2 1.11.1 for SFTP) behind the family's flat
-`extern "C"` shim and thin LCB layer, and adds two script libraries on top:
+`extern "C"` shim and thin LCB layer, and adds three script libraries on top:
 
 ```
 libcurl 8.22.0 + libssh2 1.11.1 (static)       the transfers
@@ -16,6 +16,7 @@ libcurl 8.22.0 + libssh2 1.11.1 (static)       the transfers
         |- LCB binding  src/curl.lcb        (org.openxtalk.library.curl; public cu*)
              |- src/curl-helpers.livecodescript   (the pump and everyday calls; cu*)
                   |- src/tsnet.livecodescript     (the tsNet calls, by name; tsNet*)
+                  |- src/liburlhttp.livecodescript  (LiveCode 11's liburlHttpRequest calls)
 ```
 
 It is ORIGINAL code. The tsNet layer was written from the public tsNet dictionary entries
@@ -23,7 +24,10 @@ only (its names, parameters, callbacks and `tsneterr:` errors); no tsNet code wa
 used. [docs/tsnet-compat.md](docs/tsnet-compat.md) lists every tsNet call it answers and
 every place it may differ. tsNet itself is Charles Warwick's (Techstrategies Solutions),
 whose design and documentation these calls follow; curlxt is not affiliated with him or
-with LiveCode Ltd.
+with LiveCode Ltd. The liburlHttp layer answers the three calls of LiveCode Create Classic
+11's LibURL HTTP Library (`liburlHttpRequest`, `liburlHttpRequestAbort`,
+`liburlHttpRequestDestroyAll`), written from LiveCode Ltd's public description of them only;
+[docs/liburlhttp-compat.md](docs/liburlhttp-compat.md) says where it may differ.
 
 **Nothing changes for a stack that does not use it.** libURL stays the engine's URL
 handler: `get url`, `put ... into url` and `load url` behave exactly as they did.
@@ -98,6 +102,25 @@ put tsNetGetSync("https://example.com/", tHeaders, tRespHeaders, tResult, tBytes
 if tData begins with "tsneterr:" then answer tData
 ```
 
+So does a script written for LiveCode 11's `liburlHttpRequest`, with `liburlHttp` in use:
+
+```livecodescript
+start using stack "curlHelpers"
+start using stack "liburlHttp"
+liburlHttpRequest "https://example.com/data", "GET"
+if the result is not empty then
+   answer "Error sending request:" && the result
+else if it["status"] is not "complete" then
+   answer "Request failed:" && it["status"]
+else
+   put it["response"] into tData           -- it["status-code"], it["response-headers"] too
+end if
+```
+
+Give it a completion message and it runs in the background: `it` is the request ID, the
+message gets the URL, the ID, the status, the status code, the response and both sets of
+headers, and `liburlHttpRequestAbort` stops it.
+
 ## The demo
 
 `examples/curlxt-live.livecodescript`, **curlxt Live**, shows the extension at work in
@@ -133,6 +156,14 @@ rebuilt 2026-11-15 with the file-download fixes); since 2026-11-21 every committ
 six desktop rows and the four Android ABIs, is an ABI 2 build: run 44825160471's (from ac22df8,
 commit 02b4238), then, with the 0.2.1 shim, run 44925581646's (from eadc350, commit a336ba5), the
 build committed now.
+
+**LiveCode 11's liburlHttpRequest calls (2026-11-29).** A new script library,
+`src/liburlhttp.livecodescript` (stack `liburlHttp`), over the helpers: no native change, no
+ABI change, and nothing that existed before behaves differently. It runs headlessly over the
+built library (`tools/check-script-vectors.py`, mutations in `tools/test-script-vectors.py`),
+and on 2026-11-29 OXT-Beyond 0.2.7-rc.6's headless Linux server engine ran it in
+`tests/engine-selftest.lc` (synchronous and asynchronous requests, progress, an abort; 160 of
+160 checks). The IDE, other engines and platforms need an OXT pass.
 
 **WebSockets (2026-11-20, ABI 2).** Added on libcurl's own WebSocket support, as new handlers only:
 every handler, option, number and result that existed before is as it was, `cuPoll` never lists a
@@ -286,6 +317,8 @@ extra. [docs/building.md](docs/building.md) has the details.
 
 - [docs/api-reference.md](docs/api-reference.md) - every `cu*` handler, option and field.
 - [docs/tsnet-compat.md](docs/tsnet-compat.md) - the tsNet calls, and where they may differ.
+- [docs/liburlhttp-compat.md](docs/liburlhttp-compat.md) - LiveCode 11's liburlHttpRequest calls,
+  and where they may differ.
 - [docs/building.md](docs/building.md) - dependencies, sanitizers, the gates.
 - [CLAUDE.md](CLAUDE.md) - rules and gotchas for anyone changing this member.
 

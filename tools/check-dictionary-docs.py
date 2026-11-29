@@ -127,6 +127,7 @@ CORPUS = [
     "curlxt/src/curl.lcb",
     "curlxt/src/curl-helpers.livecodescript",
     "curlxt/src/tsnet.livecodescript",
+    "curlxt/src/liburlhttp.livecodescript",
     # Not shipped by Beyond yet, like box3dxt and xlsxt above: ShowControl's
     # three bindings (2026-11-21). The IDE's Dictionary reads their blocks
     # through the same parser whenever the Extension Manager installs one,
@@ -146,6 +147,10 @@ EXEMPT = {
     "curlxt/src/tsnet.livecodescript": {
         "tsnxEnded": "the message curl-helpers sends when a tsNet transfer ends (cuRequestAsync's callback); not API",
         "tsnxStatusTick": "self-sent status-callback timer (send ... in); not API",
+    },
+    "curlxt/src/liburlhttp.livecodescript": {
+        "lhrxEnded": "the message curl-helpers sends when a liburlHttpRequest ends (cuWatch's callback); not API",
+        "lhrxTick": "self-sent progress-callback timer (send ... in); not API",
     },
     "enetxt/examples/enet-helpers.livecodescript": {
         "enetPollOnce": "send target of enStartPolling's pump timer (one pump pass that reschedules itself); not API",

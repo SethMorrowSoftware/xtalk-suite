@@ -348,6 +348,11 @@ PACKAGES = [
     P('lcs', 'curlxt', 'tsNetCompat', 'src/tsnet.livecodescript', 'curlxt-tsnet',
       'tsNetVersion()', r'^1\.4\.5$', stack='tsNetCompat', title='tsNet calls (curlxt)',
       author='Seth Morrow Software', requires=['curlHelpers']),
+    # LiveCode Create Classic 11's liburlHttpRequest calls over the helpers
+    # (2026-11-29). liburlHttpVersion() makes no request.
+    P('lcs', 'curlxt', 'liburlHttp', 'src/liburlhttp.livecodescript', 'curlxt-liburlhttp',
+      'liburlHttpVersion()', r'^1\.0\.0$', stack='liburlHttp', title='LibURL HTTP calls (curlxt)',
+      author='curlxt contributors', requires=['curlHelpers']),
     # box3dxt (2026-11-21, the day after it joined with its libraries): 3-D
     # rigid bodies and the software renderer. b3LibraryVersion() checks the
     # ABI first, so a library of another release fails the probe by name.

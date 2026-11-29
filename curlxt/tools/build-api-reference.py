@@ -106,6 +106,7 @@ def render():
             if elements.get("Returns"):
                 out += ["Returns: " + elements["Returns"], ""]
     out += ["## The tsNet calls", "", "See [tsnet-compat.md](tsnet-compat.md).", ""]
+    out += ["## The liburlHttpRequest calls", "", "See [liburlhttp-compat.md](liburlhttp-compat.md).", ""]
     return "\n".join(out)
 
 

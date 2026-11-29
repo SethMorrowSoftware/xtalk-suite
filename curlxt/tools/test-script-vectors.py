@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test-script-vectors.py - prove tools/check-script-vectors.py FIRES.
 
-Each case breaks one behaviour of the shipped tsNet or helpers layer in a
+Each case breaks one behaviour of the shipped tsNet, liburlHttp or helpers layer in a
 COPY, runs the execution gate over the copy with --source, and requires it
 to fail; the unbroken files must pass. Needs what the gate needs (a built
 library); without one the gate SKIPs, and so does this, saying so - unless
@@ -52,6 +52,19 @@ CASES = [
      '   if cuInfo(tSock, "wsState") is not 2 then', '   if false then'),
     ("integer options not validated", "curl-helpers.livecodescript",
      "            if tValue is not an integer then", "            if false then"),
+    # LiveCode 11's liburlHttpRequest calls (2026-11-29).
+    ("liburlHttp callback parameters out of order", "liburlhttp.livecodescript",
+     'with tUrl, tID, tA["status"], tA["status-code"]', 'with tID, tUrl, tA["status"], tA["status-code"]'),
+    ("liburlHttp a 404 not complete", "liburlhttp.livecodescript",
+     '   if tResult is 0 then\n      return "complete"', '   if tResult is 0 and cuInfo(pReq, "responseCode") < 400 then\n      return "complete"'),
+    ("liburlHttp abort sends no callback", "liburlhttp.livecodescript",
+     "   get cuCancel(tReq)\n   return empty for value", "   lhrxForget pRequestId\n   return empty for value"),
+    ("liburlHttp is-binary ignored", "liburlhttp.livecodescript",
+     "      if pBinary is true then", "      if false then"),
+    ("liburlHttp timeout ignored", "liburlhttp.livecodescript",
+     '      put tWait into tPlan["options"]["timeout"]', '      get tWait'),
+    ("liburlHttp sync result put into the result", "liburlhttp.livecodescript",
+     "      return tOut for value", "      return tOut"),
 ]
 
 
