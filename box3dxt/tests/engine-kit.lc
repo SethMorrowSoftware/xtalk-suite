@@ -1148,13 +1148,9 @@ command testDetail
    check "b3kClear forgets the sides", b3kDetail(tBall) is empty, b3kDetail(tBall)
 end testDetail
 
--- A posed thing that is static and has not been posed again is not placed
--- again each picture (b3kPosedSyncAll skips it): nothing else moves its
--- nodes, so the picture must be what placing every node again gives
--- (b3kSync places every one). Moving it by hand still moves it.
 -- decor: models with no body, for scenery in quantity
 command testDecor
-   local tObj, tA, tB, tThings, tCounts, tPic, tBodies
+   local tObj, tA, tB, tThings, tCounts, tPic, tBase
    freshWorld
    b3kViewMake 0, 0, 160, 120
    b3kSetBackground "0,0,0"
@@ -1164,6 +1160,8 @@ command testDecor
    check "no model of that name, no decor", b3kDecorCount() is 0 and decorMade("tri", 0, 0, 0) is empty, b3kDecorCount()
    b3kDecorModel "tri", tObj, "newmtl c" & return & "Kd 1 1 1" & return
    put b3kThingCount() into tThings
+   b3kDraw
+   put the imageData of image "b3kView" of stack "B3kHost" into tBase
    put decorMade("tri", 0, 0, 0) into tA
    check "b3kAddDecor answers a number", tA is an integer and tA > 0, tA
    check "decor is counted", b3kDecorCount() is 1, b3kDecorCount()
@@ -1172,26 +1170,26 @@ command testDecor
    if sR3 then
       b3kDraw
       put the imageData of image "b3kView" of stack "B3kHost" into tPic
-      check "render3dxt draws it", brightness(tPic) > 100, brightness(tPic)
+      check "render3dxt draws it", decorPixels(tPic, tBase) > 100, decorPixels(tPic, tBase)
       put item 3 of r3LiveCounts() into tCounts
       put decorMade("tri", 3, 0, 0) into tB
       check "decor of one model shares its mesh", item 3 of r3LiveCounts() is tCounts, tCounts && r3LiveCounts()
       b3kShowDecor tA, false
       b3kShowDecor tB, false
       b3kDraw
-      check "hidden, it is not drawn", brightness(the imageData of image "b3kView" of stack "B3kHost") is 0, \
-            brightness(the imageData of image "b3kView" of stack "B3kHost")
+      check "hidden, it is not drawn", decorPixels(the imageData of image "b3kView" of stack "B3kHost", tBase) is 0, \
+            decorPixels(the imageData of image "b3kView" of stack "B3kHost", tBase)
       b3kShowDecor tA, true
       b3kDraw
       check "shown again, the picture is what it was", the imageData of image "b3kView" of stack "B3kHost" is tPic, "the pictures differ"
       b3kPlaceDecor tA, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5
       b3kDraw
-      check "b3kPlaceDecor stretches it", brightness(the imageData of image "b3kView" of stack "B3kHost") < brightness(tPic) / 2, \
-            brightness(the imageData of image "b3kView" of stack "B3kHost")
+      check "b3kPlaceDecor stretches it", decorPixels(the imageData of image "b3kView" of stack "B3kHost", tBase) < decorPixels(tPic, tBase) / 2, \
+            decorPixels(the imageData of image "b3kView" of stack "B3kHost", tBase)
       b3kPlaceDecor tA, 0, 0, 0
       b3kDraw
-      check "and keeps the stretch when none is given", brightness(the imageData of image "b3kView" of stack "B3kHost") < brightness(tPic) / 2, \
-            brightness(the imageData of image "b3kView" of stack "B3kHost")
+      check "and keeps the stretch when none is given", decorPixels(the imageData of image "b3kView" of stack "B3kHost", tBase) < decorPixels(tPic, tBase) / 2, \
+            decorPixels(the imageData of image "b3kView" of stack "B3kHost", tBase)
       b3kPlaceDecor tA, 0, 0, 0, 0, 0, 0, 1, 1, 1
       b3kUseRenderer "box3dxt"
       b3kUseRenderer "render3dxt"
@@ -1223,15 +1221,18 @@ function decorMade pName, pX, pY, pZ
    return the result
 end decorMade
 
--- how many pixels of a picture are not black
-function brightness pData
-   local tI, tN
+-- how many pixels of a picture are not another's
+function decorPixels pData, pBase
+   local tI, tN, tLast
    put 0 into tN
-   repeat with tI = 2 to the number of bytes in pData step 4
-      if byteToNum(byte tI of pData) > 20 then add 1 to tN
+   put the number of bytes in pData into tLast
+   put 2 into tI
+   repeat while tI <= tLast
+      if byteToNum(byte tI of pData) is not byteToNum(byte tI of pBase) then add 1 to tN
+      add 4 to tI
    end repeat
    return tN
-end brightness
+end decorPixels
 
 -- the ledgeHelp knob: 0 unless a game sets it, so a jump that falls short
 -- of an edge falls; set, it is climbed when it is near enough and clear
@@ -1279,6 +1280,10 @@ function ledgeTry pHero
    return b3kY(pHero)
 end ledgeTry
 
+-- A posed thing that is static and has not been posed again is not placed
+-- again each picture (b3kPosedSyncAll skips it): nothing else moves its
+-- nodes, so the picture must be what placing every node again gives
+-- (b3kSync places every one). Moving it by hand still moves it.
 command testPoseSkip
    local tBox, tSq, tRed, tPic, tBall
    freshWorld
