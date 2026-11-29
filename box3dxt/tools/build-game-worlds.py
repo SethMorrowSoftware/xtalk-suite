@@ -60,6 +60,18 @@ def n(v):
     return '0' if t in ('-0', '') else t
 
 
+# what is loose: its width and height, metres. The rest of a world's props
+# stand where they are.
+TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-logs': (1.2, 0.5),
+        'g-pumpkin': (1.0, 1.0), 'g-pumpkin2': (0.9, 1.1), 'f-present': (1.0, 1.1), 'f-present2': (1.0, 1.1),
+        's-straw': (1.0, 1.2), 's-cherry': (1.1, 1.1), 's-cupcake': (1.1, 1.2), 's-muffin': (1.1, 1.0),
+        's-apple': (1.0, 1.1), 's-orange': (1.0, 1.0), 's-tomato': (1.0, 1.0), 's-melon': (1.2, 1.1), 's-soda': (0.8, 1.2),
+        's-fries': (0.9, 1.2), 'w-box': (1.1, 1.1), 'w-cone': (0.8, 0.9), 'y-open': (1.0, 1.2),
+        'd-barrel': (1.0, 1.2), 'd-pot': (0.8, 1.0), 'd-potion': (0.7, 0.9), 't-books': (1.1, 0.8), 't-cone': (0.8, 0.9),
+        't-radio': (1.2, 0.9), 't-ball': (1.2, 1.2), 'y-board': (1.4, 0.5), 'x-planet': (1.0, 1.3)}
+TOYS_MOST = 34
+
+
 class World:
     def __init__(self, name, sky, sea, sun, shade, fog, light, kill, gravity, need, sea_y, block, seed, thick=1.4):
         self.name, self.gravity, self.need, self.block, self.thick = name, gravity, need, block, thick
@@ -73,6 +85,7 @@ class World:
         self.pend, self.props = [], []
         self.cx = self.cz = self.cw = self.cd = 0.0
         self.sea_y = sea_y
+        self.toys = 0
         self.sources = self.chans = self.foes = 0
         self.openers, self.doors, self.opener_y, self.keys, self.locks = [], [], {}, 0, 0
         self.head = 'w,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s' % (
@@ -234,14 +247,24 @@ class World:
                 continue
             spots.append((px, pz))
             name = self.rng.choice(props)
-            self.decor_at(name, px, self.y, pz, self.rng.uniform(0, 360), self.rng.uniform(0.85, 1.15))
+            turn, scale = self.rng.uniform(0, 360), self.rng.uniform(0.85, 1.15)
+            loose = name in TOYS and self.toys < TOYS_MOST
+            if loose:
+                self.toy_at(name, px, self.y, pz, turn)
+            else:
+                self.decor_at(name, px, self.y, pz, turn, scale)
             i, j = len(self.lines) - 1, None
-            if name in solid:
+            if name in solid and not loose:
                 self.line('n', px, self.y + 1.0, pz, 0.7, 2.0, 0.7, 0.0)
                 j = i + 1
             self.props.append((i, j, px, pz))
         self.x, self.z = x, z
         return self
+
+    def toy_at(self, model, x, y, z, turn=0.0):
+        w, h = TOYS[model]
+        self.toys += 1
+        self.line('toy', model, float(x), float(y), float(z), float(turn % 360), float(w), float(h))
 
     def decor_at(self, model, x, y, z, turn=0.0, scale=1.0):
         self.line('d', model, float(x), float(y), float(z), float(turn % 360), float(scale))
@@ -525,7 +548,11 @@ class World:
         for i, model in enumerate(things):
             a = math.radians(-78 + 156.0 * i / max(1, len(things) - 1))
             f, s = fwd + 2.9 * math.sin(a), side + out * 2.9 * math.cos(a)
-            self.prop(model, f, s, turn=90 * out, box=(1.1, 1.8, 1.1))
+            if model in TOYS:
+                px, pz = self.at(f, s)
+                self.toy_at(model, px, self.y, pz, self.h)
+            else:
+                self.prop(model, f, s, turn=90 * out, box=(1.1, 1.8, 1.1))
         self.orb(fwd, side)
         self.crack(fwd + 1.5, side - out * 2.6, 3, 1 if self.nook == 2 else 0)
         return self

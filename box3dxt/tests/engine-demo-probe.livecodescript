@@ -129,6 +129,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prKeys
    prQuit pAu
    prSwitches
+   prToysThrown
    prBossFight
    oiGoWorld 1
    b3kPause
@@ -1156,6 +1157,7 @@ command prSwitches
    -- a cracked crate
    put oiState("breaks") into tBreaks
    oiBreakMake 0, 60, 9, 1.2, 3, 0
+   prSteps 20
    prCheck "a cracked crate stands", oiState("breaks") is tBreaks + 1, oiState("breaks")
    prAt 0, 7.2
    b3kCamOrbit 180, 17, 10
@@ -1167,6 +1169,65 @@ command prSwitches
    prCheck "X breaks it, for its coins", oiState("breaks") is tBreaks and oiState("coins") is tCoins + 3, oiState("breaks") && oiState("coins") - tCoins
    prSteps 200
 end prSwitches
+
+-- loose things: lifted, thrown at a foe, a cracked crate and a lever, and
+-- set on a plate
+command prToysThrown
+   local tToy, tN, tFoe, tBreaks, tLever
+   prFloor
+   oiToyMake "g-pumpkin", 0, 60, 4, 0, 1, 1
+   put the result into tToy
+   prSteps 30
+   prAt 0, 2.8
+   prFace 180
+   prPress "f"
+   prCheck "F lifts a pumpkin", oiHeld() is tToy, oiHeld() && b3kPosition(tToy)
+   prSteps 20
+   prCheck "with a hint that X throws", oiHint() contains "X throws", oiHint()
+   oiFoeMake "e,walk,g-skeleton,0,1.6,0,60,7,0.1,60,7,1"
+   put prLastFoe() into tFoe
+   prPress "x"
+   prCheck "X throws it", oiHeld() is empty and b3kSpeed(tToy) > 8, b3kSpeed(tToy)
+   prSteps 60
+   prCheck "and it beats the foe it hits", oiFoeAt(tFoe) is empty, oiFoeAt(tFoe)
+   prCheck "nothing was blasted by that", b3kFrameError() is empty, b3kFrameError()
+   b3kMoveTo tToy, 12, 60.6, 4
+   prSteps 20
+   prAt 12, 2.8
+   prFace 180
+   prPress "f"
+   oiBreakMake 12, 60, 8, 1.2, 2, 0
+   put oiState("breaks") into tBreaks
+   prPress "x"
+   prSteps 60
+   prCheck "it breaks a cracked crate", oiState("breaks") is tBreaks - 1, oiState("breaks")
+   b3kMoveTo tToy, -12, 60.6, 4
+   prSteps 20
+   oiSourceMake "lever,97,-12,60,8,0"
+   prAt -12, 2.8
+   prFace 180
+   prPress "f"
+   prCheck "lifted again", oiHeld() is tToy, oiHeld()
+   prPress "x"
+   prSteps 60
+   prCheck "it pulls a lever", oiChannel(97), b3kPosition(tToy)
+   oiSourceMake "plate,98,10,60,-10"
+   b3kMoveTo tToy, 10, 60.6, -10
+   prSteps 30
+   prCheck "it holds a plate", oiChannel(98), b3kPosition(tToy)
+   b3kMoveTo tToy, 80, 0, 80
+   prSteps 120
+   prCheck "lost over the edge it is forgotten", tToy is not among the lines of oiToys() and b3kFrameError() is empty, oiToys()
+end prToysThrown
+
+-- walk a step the way the camera looks, so the player faces it
+command prFace pYaw
+   b3kCamOrbit pYaw, 17, 10
+   b3kInputInject "w"
+   prSteps 6
+   b3kInputInject empty
+   prSteps 10
+end prFace
 
 function prLastFoe
    local tI, tMax

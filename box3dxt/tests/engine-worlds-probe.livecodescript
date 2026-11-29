@@ -385,6 +385,13 @@ function prTo pLine, pNext
          case "g"
             -- after a fall the crate may stand on the plate already
             if prPlateOn(word 5 of pLine) then return "ok"
+            -- where it is now, if something has pushed it
+            put prCrateNear(tX, tZ) into tFoe
+            if tFoe is not empty then
+               put item 1 of tFoe into tX
+               put item 3 of tFoe into tZ
+               put sqrt((tX - item 1 of tP) ^ 2 + (tZ - item 3 of tP) ^ 2) into tD
+            end if
             -- walk at the crate until it is in reach, and pick it up
             if tD < 1.35 then
                b3kInputInject empty
@@ -713,6 +720,22 @@ command prAtFoe pF
       prHold tWay, tFx, tFz, false
    end if
 end prAtFoe
+
+-- where the heavy crate nearest a place is, within eight metres of it
+function prCrateNear pX, pZ
+   local tThing, tP, tD, tNear, tBest
+   put 64 into tNear
+   repeat for each line tThing in b3kThings()
+      if b3kNameOf(tThing) is not "heavy crate" then next repeat
+      put b3kPosition(tThing) into tP
+      put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
+      if tD < tNear then
+         put tD into tNear
+         put tP into tBest
+      end if
+   end repeat
+   return tBest
+end prCrateNear
 
 -- a plate of the island (no number) or a numbered source
 function prPlateOn pN
