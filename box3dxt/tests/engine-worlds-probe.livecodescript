@@ -1,0 +1,660 @@
+-- engine-worlds-probe.livecodescript - the checks of tests/engine-worlds.lc.
+--
+-- This is the script of a button on the card of the Orb Island stack, as
+-- engine-demo-probe.livecodescript is. It PLAYS all ten worlds from their
+-- start to their gate home with nothing but held keys (W, Space and
+-- F, through b3kInputInject, and the camera turned as Q and E turn it),
+-- along the way tests/orb-routes.txt gives: it walks, jumps, rides, climbs,
+-- carries a crate, fetches keys, jumps on foes, waits for saws, and beats
+-- the guardians. A world is winnable when the game itself says it is won.
+--
+-- The player it plays is a patient one, not a clever one: it looks where
+-- the next place is, jumps when the ground ahead ends or rises, and is put
+-- back by the game's own flags when it falls. Falls are counted: a world
+-- that throws it off too often is too hard for a person.
+
+global gPrOut, gPrPassed, gPrFailed, gPrRoutes, gPrWorlds, gPrTrace
+
+local sRoute          -- [world name][route] -> its lines
+local sFrames         -- frames played in this world
+local sCamYaw         -- where the player's camera looks, degrees
+local sStuckAt, sStuckX, sStuckZ, sStuckN
+local sSteps          -- frames hand-stepped in all
+local sWhere          -- the place the player is after, for the report
+local sAway, sCameAt  -- whether a ferry was seen away, and when it came in
+local sHold           -- frames Space is still to be held
+
+command prCheck pName, pOk, pDetail
+   if pOk is true then
+      add 1 to gPrPassed
+      put "PASS " & pName & return after gPrOut
+   else
+      add 1 to gPrFailed
+      put "FAIL " & pName & " - " & pDetail & return after gPrOut
+      put "::error title=Orb Island worlds test::" & pName & " - " & pDetail & return after gPrOut
+   end if
+end prCheck
+
+command prInfo pText
+   put "INFO " & pText & return after gPrOut
+end prInfo
+
+command prRunAll pR3, pB3
+   local tErr, tWorld
+   put empty into gPrOut
+   put 0 into gPrPassed
+   put 0 into gPrFailed
+   put 0 into sSteps
+   set the randomSeed to 20261129
+   prRead
+   dispatch "openStack" to stack "OrbIsland"
+   prCheck "the map greets the player, and the game waits behind it", oiMapOn() and b3kIsPaused(), oiMapOn() && b3kIsPaused()
+   prCheck "a locked world does not open", prLocked(), oiWorld()
+   prHero
+   prCode
+   -- played in order, each world opens the next
+   if gPrWorlds is not empty and item 1 of gPrWorlds is not 1 then oiOpenAll 2
+   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10" into gPrWorlds
+   repeat for each item tWorld in gPrWorlds
+      if not oiWorldOpen(tWorld) then oiOpenAll tWorld
+      prBuild tWorld
+      prPlay tWorld
+   end repeat
+   prCheck "no frame of the game threw", b3kFrameError() is empty, b3kFrameError()
+   b3kInputInjectOff
+   b3kTeardown
+   prInfo "frames played: " & sSteps
+end prRunAll
+
+function prLocked
+   oiGoWorld 5
+   return oiWorld() is 1
+end prLocked
+
+-- the code on the map brings back what was beaten and found
+command prCode
+   local tEmpty
+   put oiCode() into tEmpty
+   prCheck "a new player's code has five letters", the number of chars of tEmpty is 5, tEmpty
+   prCheck "a wrong code is refused", oiCodeUse("AAAAA") is false and oiCodeUse("22") is false and oiCodeUse(empty) is false, empty
+   prCheck "the code reads back", oiCodeUse(tEmpty) is true, tEmpty
+end prCode
+
+-- a pet that has not been found cannot be played
+command prHero
+   prCheck "only the explorer can be played at first", oiHeroOpen("explorer") and not oiHeroOpen("cat"), empty
+   oiSetHero "cat"
+   prCheck "a hidden friend cannot be chosen", oiHeroModel() is "character", oiHeroModel()
+   oiPetFound "cat"
+   oiSetHero "cat"
+   prCheck "a found one can", oiHeroModel() is "cat", oiHeroModel()
+   oiSetHero "explorer"
+   prCheck "and the explorer again", oiHeroModel() is "character", oiHeroModel()
+end prHero
+
+-- the routes file: "route NAME N", then "kind x y z arg" a line
+command prRead
+   local tLine, tName, tN
+   put empty into sRoute
+   repeat for each line tLine in URL ("file:" & gPrRoutes)
+      if word 1 of tLine is "route" then
+         put word 2 to -2 of tLine into tName
+         put word -1 of tLine into tN
+         put empty into sRoute[tName][tN]
+      else
+         put tLine & return after sRoute[tName][tN]
+      end if
+   end repeat
+end prRead
+
+command prBuild pWorld
+   local tT0, tName
+   put the milliseconds into tT0
+   oiGoWorld pWorld
+   put oiWorldTitle(pWorld) into tName
+   prCheck tName & " is built", oiWorld() is pWorld and b3kPlayer() is not empty, oiWorld() && b3kLastError()
+   prInfo tName & " built in " & (the milliseconds - tT0) & " ms: " & b3kThingCount() & " things, " & b3kDecorCount() & " pieces of scenery in " & \
+         oiState("cells") & " cells, " & oiState("orbs") & " orbs, " & oiState("coincount") & " coins"
+   prCheck tName & " has more orbs than its gate home needs", oiState("orbs") >= oiState("need"), oiState("orbs") && oiState("need")
+   prCheck tName & " has its way for the camera to follow", the number of items of oiState("path") > 60 or pWorld is 1, the number of items of oiState("path")
+   prCheck tName & " is listed with its test route", sRoute[tName][0] is not empty, tName
+   b3kPause
+   b3kUseRenderer "none"
+   b3kInputInject empty
+end prBuild
+
+-- ---------------------------------------------------------------------
+-- The player
+-- ---------------------------------------------------------------------
+command prPlay pWorld
+   local tName, tDone, tLine, tFalls, tPet, tSecs
+   put oiWorldTitle(pWorld) into tName
+   put 0 into sFrames
+   put 0 into sHold
+   put empty into sWhere
+   prRoute tName, 0
+   put oiState("falls") into tFalls
+   put round(sFrames / 60) into tSecs
+   prCheck tName & " can be won with the keys alone", oiState("won") is true, \
+         "stopped at " & sWhere & ", player " & b3kPosition(b3kPlayer()) & ", orbs " & oiState("found") & " of " & oiState("need") & ", falls " & tFalls
+   prCheck tName & " is marked as beaten, so the next opens", oiState("beaten") is true, empty
+   prCheck tName & " can be won with few falls", tFalls <= 6, tFalls
+   prInfo tName & ": " & tSecs & " s of play, " & oiState("found") & " of " & oiState("orbs") & " orbs, " & oiState("coins") & " of " & \
+         oiState("coincount") & " coins, " & tFalls & " falls, hearts " & oiState("hearts")
+   prCheck tName & ": every orb of it can be reached", oiState("found") is oiState("orbs"), oiState("found") & " of " & oiState("orbs") & ": " & prLeft()
+end prPlay
+
+-- the orbs nobody reached, and where they are
+function prLeft
+   local tThing, tOut
+   repeat for each line tThing in b3kThings()
+      if b3kNameOf(tThing) begins with "orb " then put b3kNameOf(tThing) & " at " & b3kPosition(tThing) & "; " after tOut
+   end repeat
+   return tOut
+end prLeft
+
+-- one route from its first place to its last; a side way ("y n") is walked
+-- out and back. A fall puts the player at the last flag: the route goes on
+-- from the place nearest that flag.
+command prRoute pName, pN
+   local tLines, tI, tFalls, tK, tBack, tSide, tJ, tOut
+   put sRoute[pName][pN] into tLines
+   put 1 into tI
+   put oiState("falls") into tFalls
+   repeat while tI < the number of lines of tLines
+      add 1 to tI
+      if oiState("won") is true then exit repeat
+      if word 1 of line tI of tLines is "y" then
+         prSide pName, word 5 of line tI of tLines
+      else
+         put prTo(line tI of tLines, line tI + 1 of tLines) into tOut
+         if tOut is "lost" then exit repeat
+      end if
+      if oiState("falls") > tFalls then
+         put oiState("falls") into tFalls
+         if tFalls > 14 then exit repeat
+         put min(tI, prNearLine(tLines)) into tI
+      end if
+   end repeat
+end prRoute
+
+-- a side way, out and back along the same places
+command prSide pName, pN
+   local tLines, tI, tBack, tTries, tFalls, tOut, tAll
+   put sRoute[pName][pN] into tLines
+   put empty into tBack
+   repeat with tI = the number of lines of tLines down to 1
+      put "w " & word 2 to -1 of line tI of tLines & return after tBack
+   end repeat
+   put tLines & tBack into tAll
+   repeat 3 times
+      put oiState("falls") into tFalls
+      put true into tOut
+      repeat with tI = 2 to the number of lines of tAll
+         if prTo(line tI of tAll, line tI + 1 of tAll) is "lost" then exit repeat
+         if oiState("falls") > tFalls then exit repeat
+      end repeat
+      if oiState("falls") is tFalls then exit prSide
+      -- fell: from the flag to the side way's start, and again
+      prWalkBack pName, line 1 of tLines
+   end repeat
+end prSide
+
+-- along the main route from the flag to a place
+command prWalkBack pName, pLine
+   local tLines, tI, tD, tBest, tNear, tFrom
+   put sRoute[pName][0] into tLines
+   put prNearLine(tLines) into tFrom
+   put 1e9 into tNear
+   repeat with tI = 1 to the number of lines of tLines
+      if word 1 of line tI of tLines is "y" then next repeat
+      put (word 2 of line tI of tLines - word 2 of pLine) ^ 2 + (word 3 of line tI of tLines - word 3 of pLine) ^ 2 + \
+            (word 4 of line tI of tLines - word 4 of pLine) ^ 2 into tD
+      if tD < tNear then
+         put tD into tNear
+         put tI into tBest
+      end if
+   end repeat
+   repeat with tI = tFrom + 1 to tBest
+      if word 1 of line tI of tLines is "y" then next repeat
+      if prTo(line tI of tLines, line tI + 1 of tLines) is "lost" then exit prWalkBack
+   end repeat
+end prWalkBack
+
+-- the line of a route nearest where the player is
+function prNearLine pLines
+   local tI, tD, tBest, tNear, tP, tLine
+   set the itemDelimiter to comma
+   put b3kPosition(b3kPlayer()) into tP
+   put 1e9 into tNear
+   put 1 into tBest
+   repeat with tI = 1 to the number of lines of pLines
+      put line tI of pLines into tLine
+      if word 1 of tLine is "y" then next repeat
+      put (word 2 of tLine - item 1 of tP) ^ 2 + (word 3 of tLine + 0.8 - item 2 of tP) ^ 2 * 4 + (word 4 of tLine - item 3 of tP) ^ 2 into tD
+      if tD < tNear then
+         put tD into tNear
+         put tI into tBest
+      end if
+   end repeat
+   return tBest
+end prNearLine
+
+-- a ferry or a lift: a number in the worlds, a name (with its spaces as
+-- underscores) on the island
+function prMover pName
+   if pName is an integer then return b3kThingNamed("mover " & pName)
+   replace "_" with space in pName
+   return b3kThingNamed(pName)
+end prMover
+
+-- play until one place is reached: "ok", "fell" or "lost"
+function prTo pLine, pNext
+   local tKind, tX, tY, tZ, tFalls, tMax, tN, tP, tDx, tDz, tD, tMover, tM, tGo, tOut, tV, tGround, tFoe
+   put word 1 of pLine into tKind
+   put word 2 of pLine into tX
+   put word 3 of pLine into tY
+   put word 4 of pLine into tZ
+   put pLine into sWhere
+   put oiState("falls") into tFalls
+   put 1500 into tMax
+   if tKind is "q" then put 4200 into tMax
+   if tKind is "b" or tKind is "r" then put 2400 into tMax
+   put empty into sAway
+   put 0 into sCameAt
+   put 0 into sStuckN
+   put sFrames into sStuckAt
+   put empty into sStuckX
+   set the itemDelimiter to comma
+   if tKind is "b" or tKind is "r" then put prMover(word 5 of pLine) into tMover
+   repeat with tN = 1 to tMax
+      if oiState("falls") > tFalls then
+         prInfo "fell going to " & pLine & ", last at " & tP
+         return "fell"
+      end if
+      if oiState("won") is true then return "ok"
+      put b3kPosition(b3kPlayer()) into tP
+      put tX - item 1 of tP into tDx
+      put tZ - item 3 of tP into tDz
+      put sqrt(tDx * tDx + tDz * tDz) into tD
+      put b3kPlayerOnGround() into tGround
+      switch tKind
+         case "b"
+            -- wait until it is here, then step or jump on, and stand on it
+            put b3kPosition(tMover) into tM
+            put sqrt((item 1 of tM - item 1 of tP) ^ 2 + (item 3 of tM - item 3 of tP) ^ 2) into tD
+            if tD < 0.5 and tGround and item 2 of tP > item 2 of tM then return "ok"
+            if tD < 1.7 and item 2 of tP > item 2 of tM + 0.5 then
+               prSteer item 1 of tM, tY, item 3 of tM, "ride"
+            else
+               -- only when it has just come in: seen away, then here
+               if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.6 then
+                  if sAway is true then
+                     put false into sAway
+                     put sFrames into sCameAt
+                  end if
+               else
+                  put true into sAway
+               end if
+               if sAway is false and (sFrames - sCameAt < 40 or not tGround) then
+                  prSteer item 1 of tM, tY, item 3 of tM, empty
+               else
+                  prStand
+               end if
+            end if
+            next repeat
+         case "r"
+            put b3kPosition(tMover) into tM
+            if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.45 and tGround then return "ok"
+            prSteer item 1 of tM, item 2 of tM, item 3 of tM, "ride"
+            next repeat
+         case "j"
+            -- onto the spring, and thrown
+            if item 2 of b3kVelocity(b3kPlayer()) > 6 then return "ok"
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "l"
+            -- the run-up to a jump over spikes
+            if tD < 0.5 and tGround then
+               put 24 into sHold
+               prSteer word 2 of pNext, word 3 of pNext, word 4 of pNext, "jump"
+               return "ok"
+            end if
+            break
+         case "q"
+            if oiState("boss") is true then return "ok"
+            prBoss
+            next repeat
+         case "g"
+            -- walk at the crate until it is in reach, and pick it up
+            if tD < 1.35 then
+               b3kInputInject empty
+               prFrames 10
+               b3kResume
+               oiGrab
+               b3kPause
+               if oiHeld() is not empty then return "ok"
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "d"
+            if tD < 0.3 then
+               b3kInputInject empty
+               prFrames 12
+               b3kResume
+               oiGrab
+               b3kPause
+               prFrames 60
+               return "ok"
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "o"
+            if tD < 0.6 then
+               if oiPlateIsDown() then
+                  prFrames 90
+                  return "ok"
+               end if
+               prStand
+               next repeat
+            end if
+            break
+         case "k"
+            if tD < 0.6 and tGround then return "ok"
+            break
+         case "h"
+            -- into the gate home
+            if tD < 0.4 then
+               prStand
+               next repeat
+            end if
+            break
+         case "c"
+            if tD < 0.5 and abs(item 2 of tP - 0.8 - tY) < 0.8 then return "ok"
+            break
+         default
+            if tD < 0.55 and tGround and abs(item 2 of tP - 0.8 - tY) < 0.7 then return "ok"
+      end switch
+      -- a foe that can be jumped on, close ahead, is
+      put prFoeNear(tP, tDx, tDz, tD) into tFoe
+      if tFoe is not empty then
+         prStomp tFoe
+         next repeat
+      end if
+      if prSawAhead(tP, tDx, tDz, tD) then
+         prStand
+         next repeat
+      end if
+      -- a plank that has given way is waited for, from where it is safe
+      if tGround and (tKind is "w" or tKind is "c") and tD < 9 and tD > 0.6 then
+         if not prGroundAt(tX, tY + 0.6, tZ, 1.4) and prOnSolid() then
+            prStand
+            next repeat
+         end if
+      end if
+      prSteer tX, tY, tZ, empty
+   end repeat
+   prInfo "gave up on " & pLine & " at " & tP
+   return "lost"
+end prTo
+
+command prStand
+   b3kInputInject empty
+   prFrames 1
+end prStand
+
+command prFrames pN
+   repeat pN times
+      b3kStepOnce
+      add 1 to sFrames
+      add 1 to sSteps
+   end repeat
+end prFrames
+
+-- one frame of going to a place: the camera turned at it, W held, Space
+-- when the ground ahead ends or steps up. pHow: "nojump", "jump", "ride".
+command prSteer pX, pY, pZ, pHow
+   local tP, tDx, tDz, tD, tYaw, tKeys, tV, tSpeed, tFeet, tFx, tFz, tAhead, tGround, tJump, tHigh, tTo, tT, tLand, tOver
+   set the itemDelimiter to comma
+   put b3kPosition(b3kPlayer()) into tP
+   put b3kVelocity(b3kPlayer()) into tV
+   put pX - item 1 of tP into tDx
+   put pZ - item 3 of tP into tDz
+   put sqrt(tDx * tDx + tDz * tDz) into tD
+   put item 2 of tP - 0.8 into tFeet
+   put b3kPlayerOnGround() into tGround
+   put empty into tKeys
+   if tD > 0.02 then
+      put tDx / tD into tFx
+      put tDz / tD into tFz
+      put atan2(0 - tDx, 0 - tDz) * 180 / pi into tYaw
+      b3kCamOrbit tYaw, 22, 10, item 1 of tP, item 2 of tP, item 3 of tP
+   else
+      put 0 into tFx
+      put 0 into tFz
+   end if
+   put item 1 of tV * tFx + item 3 of tV * tFz into tSpeed
+   if pHow is "ride" then
+      -- keep to the middle of what carries
+      if tD > 0.35 then put "w" into tKeys
+      b3kInputInject tKeys
+      prFrames 1
+      exit prSteer
+   end if
+   if tGround then
+      if tD > 0.12 + max(0, tSpeed) * max(0, tSpeed) / 88 then put "w" into tKeys
+      put false into tJump
+      if pHow is "jump" then put true into tJump
+      if pHow is empty and tD > 0.4 then
+         -- a step up ahead, or a wall lower than a jump
+         put b3kRayHit(item 1 of tP, tFeet + 0.25, item 3 of tP, 1.1 * tFx, 0, 1.1 * tFz) into tAhead
+         if tAhead is not empty and b3kKind(tAhead) is not "sensor" and b3kType(tAhead) is not "dynamic" and tD > 0.9 then put true into tJump
+         -- no ground a stride ahead, and the place is beyond it
+         put 0.35 + max(0, tSpeed) * 0.07 into tTo
+         if tD > tTo and not prGroundAt(item 1 of tP + tTo * tFx, tFeet + 0.3, item 3 of tP + tTo * tFz, 1.1) then put true into tJump
+      end if
+      if tJump and sHold is 0 then
+         put 26 into sHold
+      end if
+   else
+      -- in the air: make for the place, and arrive there slowly
+      put true into tOver
+      if pY > tFeet + 0.25 and pY - tFeet < 12 then
+         -- under its top still: do not push against its side from below
+         if tD < 2.6 and pY - tFeet > 1.2 then put false into tOver
+      end if
+      if tOver then
+         if tD > 0.25 then
+            put sqrt(2 * 26 * max(0, tD - 0.1)) into tT
+            if tSpeed < tT then
+               put "w" into tKeys
+            else if tSpeed > tT + 1.2 then
+               put "s" into tKeys
+            end if
+         end if
+      end if
+      -- pushed past it, or a spring's throw: hold still
+      if tSpeed > 0.5 and not tOver then put "s" into tKeys
+   end if
+   if sHold > 0 then
+      subtract 1 from sHold
+      if tKeys is empty then
+         put "space" into tKeys
+      else
+         put ",space" after tKeys
+      end if
+   end if
+   -- no nearer for a second and a half: something is in the way, so jump
+   -- and go round it, first on one side, then the other
+   if sStuckX is empty then
+      put item 1 of tP into sStuckX
+      put item 3 of tP into sStuckZ
+      put sFrames into sStuckAt
+   end if
+   if sFrames - sStuckAt > 90 then
+      if (item 1 of tP - sStuckX) ^ 2 + (item 3 of tP - sStuckZ) ^ 2 < 0.35 and tD > 0.8 then
+         add 1 to sStuckN
+         if sStuckN mod 2 is 1 then
+            b3kInputInject "w,d,space"
+         else
+            b3kInputInject "w,a,space"
+         end if
+         prFrames 22 + 6 * min(6, sStuckN)
+      end if
+      put b3kX(b3kPlayer()) into sStuckX
+      put b3kZ(b3kPlayer()) into sStuckZ
+      put sFrames into sStuckAt
+   end if
+   b3kInputInject tKeys
+   prFrames 1
+end prSteer
+
+-- true when what the player stands on does not give way
+function prOnSolid
+   local tHit
+   put b3kRayHit(b3kX(b3kPlayer()), b3kY(b3kPlayer()) - 0.5, b3kZ(b3kPlayer()), 0, -1, 0) into tHit
+   if tHit is empty then return false
+   return not (b3kNameOf(tHit) begins with "crumble")
+end prOnSolid
+
+-- ground at most pDown under a point (a sensor is no ground)
+function prGroundAt pX, pY, pZ, pDown
+   local tHit, tN
+   put 0 into tN
+   put b3kRayHit(pX, pY, pZ, 0, 0 - pDown, 0) into tHit
+   repeat while tHit is not empty and tN < 3 and b3kKind(tHit) is "sensor"
+      add 1 to tN
+      put b3kRayHit(pX, item 2 of b3kHitPoint() - 0.02, pZ, 0, 0 - pDown, 0) into tHit
+   end repeat
+   return tHit is not empty and b3kKind(tHit) is not "sensor"
+end prGroundAt
+
+-- the nearest foe that can be jumped on, within three metres and not far
+-- off the way: its number
+function prFoeNear pP, pDx, pDz, pD
+   local tI, tF, tBest, tNear, tDx, tDz, tD
+   put 3.4 into tNear
+   put empty into tBest
+   repeat for each line tI in oiFoes()
+      put oiFoeAt(tI) into tF
+      if item 5 of tF is "hard" or item 5 of tF is "boss" then next repeat
+      if abs(item 2 of tF - item 2 of pP + 0.8) > 1.6 then next repeat
+      put item 1 of tF - item 1 of pP into tDx
+      put item 3 of tF - item 3 of pP into tDz
+      put sqrt(tDx * tDx + tDz * tDz) into tD
+      if tD < tNear then
+         put tD into tNear
+         put tI into tBest
+      end if
+   end repeat
+   return tBest
+end prFoeNear
+
+-- jump at a foe and come down on it
+command prStomp pFoe
+   local tN, tF, tFalls
+   put oiState("falls") into tFalls
+   repeat with tN = 1 to 90
+      put oiFoeAt(pFoe) into tF
+      if tF is empty or oiState("falls") > tFalls then exit repeat
+      prAtFoe tF
+      if tN > 20 and b3kPlayerOnGround() and sHold is 0 then
+         if (item 1 of tF - b3kX(b3kPlayer())) ^ 2 + (item 3 of tF - b3kZ(b3kPlayer())) ^ 2 > 25 then exit repeat
+      end if
+   end repeat
+end prStomp
+
+-- a frame of it: on the ground, jump when it is near; in the air, over it
+command prAtFoe pF
+   local tP, tDx, tDz, tD, tKeys, tV, tSpeed, tFx, tFz, tWant
+   put b3kPosition(b3kPlayer()) into tP
+   put b3kVelocity(b3kPlayer()) into tV
+   put item 1 of pF - item 1 of tP into tDx
+   put item 3 of pF - item 3 of tP into tDz
+   put max(0.001, sqrt(tDx * tDx + tDz * tDz)) into tD
+   put tDx / tD into tFx
+   put tDz / tD into tFz
+   b3kCamOrbit atan2(0 - tDx, 0 - tDz) * 180 / pi, 22, 10, item 1 of tP, item 2 of tP, item 3 of tP
+   put item 1 of tV * tFx + item 3 of tV * tFz into tSpeed
+   put empty into tKeys
+   if b3kPlayerOnGround() then
+      if tD < 1.2 then
+         -- too near to jump on: back off
+         put "s" into tKeys
+      else if tD < 3.2 then
+         put 26 into sHold
+         put "w" into tKeys
+      else
+         put "w" into tKeys
+      end if
+      -- never over an edge for it
+      if tKeys is "w" and sHold is 0 then
+         if not prGroundAt(item 1 of tP + 0.8 * tFx, item 2 of tP - 0.5, item 3 of tP + 0.8 * tFz, 1.2) then put empty into tKeys
+      end if
+      if tKeys is "s" then
+         if not prGroundAt(item 1 of tP - 0.8 * tFx, item 2 of tP - 0.5, item 3 of tP - 0.8 * tFz, 1.2) then put empty into tKeys
+      end if
+   else
+      put sqrt(2 * 24 * max(0, tD - 0.05)) into tWant
+      if tSpeed < tWant then
+         put "w" into tKeys
+      else if tSpeed > tWant + 1 then
+         put "s" into tKeys
+      end if
+   end if
+   if sHold > 0 then
+      subtract 1 from sHold
+      if tKeys is empty then
+         put "space" into tKeys
+      else
+         put ",space" after tKeys
+      end if
+   end if
+   b3kInputInject tKeys
+   prFrames 1
+end prAtFoe
+
+command prBoss
+   local tI, tF
+   repeat for each line tI in oiFoes()
+      put oiFoeAt(tI) into tF
+      if item 5 of tF is "boss" then
+         prAtFoe tF
+         exit prBoss
+      end if
+   end repeat
+   prStand
+end prBoss
+
+-- a saw, a ball or a car crossing a little ahead: wait for it to go by
+function prSawAhead pP, pDx, pDz, pD
+   local tI, tF, tAx, tAz, tNear, tAway
+   if not b3kPlayerOnGround() or pD < 0.3 then return false
+   repeat for each line tI in oiFoes()
+      put oiFoeAt(tI) into tF
+      if item 5 of tF is not "hard" then next repeat
+      if abs(item 2 of tF - item 2 of pP) > 2.4 then next repeat
+      put item 1 of tF - item 1 of pP into tAx
+      put item 3 of tF - item 3 of pP into tAz
+      put sqrt(tAx * tAx + tAz * tAz) into tAway
+      if tAway > 6.5 then next repeat
+      put prSawLine(tI, pP, pDx / pD, pDz / pD) into tNear
+      if tNear is empty then next repeat
+      -- metres ahead the foe's line crosses the way, and how far from the
+      -- crossing it is: stop short of it until it has gone by and away
+      if item 1 of tNear > 1.0 and item 1 of tNear < 2.6 and item 2 of tNear < 2.2 then return true
+   end repeat
+   return false
+end prSawAhead
+
+-- "how far ahead the line of foe pFoe crosses the way,how far off the foe is
+-- from there"
+function prSawLine pFoe, pP, pFx, pFz
+   local tF, tG, tAx, tAz, tD, tAhead, tSide
+   put oiFoeAt(pFoe) into tF
+   put item 1 of tF - item 1 of pP into tAx
+   put item 3 of tF - item 3 of pP into tAz
+   put tAx * pFx + tAz * pFz into tAhead
+   put abs(tAx * pFz - tAz * pFx) into tSide
+   return tAhead & comma & tSide
+end prSawLine

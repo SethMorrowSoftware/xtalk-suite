@@ -35,6 +35,7 @@ import json
 import os
 import struct
 import sys
+import zipfile
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -82,6 +83,331 @@ MODELS = [
 PARTED = [
     ('character', 'character.glb', 1.6, 30),
 ]
+# Version 2's worlds (2026-11-29): models from twenty-five of Kenney's kits,
+# in examples/models/kits.zip (each kit's folder holds its .glb files and its
+# own palette). One line a model: name, kit, file, how it is fitted, size.
+#   u   stretched to a cube one metre a side about the origin: a block the
+#       game stretches to any size
+#   h   its height made the size, its foot on y 0
+#   w   its longer side across made the size, its foot on y 0
+#   c   its longest side made the size, centred on the origin
+#   b   stretched to a box w,h,d centred on the origin: a moving platform
+# A last "#rrggbb" paints it in shades of that colour (a white toy brick).
+KITS = os.path.join(SRC, 'kits.zip')
+PACK = '''
+# name kit file mode size
+# --- every world
+block-grass platformer block-grass-large u
+block-snow platformer block-snow-large u
+block-hex platformer block-grass-hexagon u
+coin platformer coin-gold c 0.75
+heart platformer heart c 0.9
+key platformer key c 1.0
+lock platformer lock c 1.5
+spring platformer spring w 1.5
+goal toy gate-finish h 4.2
+flag2 platformer flag h 2.4
+saw platformer saw c 2.4
+spikeblock platformer spike-block c 1.7
+spikes platformer trap-spikes-large w 1.5
+crate platformer crate-strong c 1.0
+barrel platformer barrel h 1.1
+bomb platformer bomb h 0.9
+star platformer star c 1.0
+jewel platformer jewel c 0.9
+x-star platformer jewel c 0.35 #ffffff
+sign platformer arrow h 1.6
+mushrooms platformer mushrooms w 1.5
+flowers platformer flowers w 1.6
+flowers-tall platformer flowers-tall w 1.4
+rocks platformer rocks w 1.8
+stones platformer stones w 1.6
+plant platformer plant w 1.2
+fence platformer fence-straight w 2.6
+hedge platformer hedge w 2.6
+tree platformer tree h 4.2
+pine platformer tree-pine h 4.6
+pine-snow platformer tree-pine-snow h 4.6
+tree-snow platformer tree-snow h 4.2
+pipe platformer pipe w 2.2
+mv-wood platformer block-moving-large b 3,0.6,3
+mv-blue platformer block-moving-blue b 3,0.7,3
+mv-conveyor platformer conveyor-belt b 3,0.5,3
+door platformer brick b 4,3.2,0.8
+# --- pirates
+p-palm pirate palm-straight h 6
+p-palm2 pirate palm-bend h 5.4
+p-sand pirate patch-sand-foliage w 7
+p-barrel pirate barrel h 1.3
+p-crate pirate crate-bottles h 1.2
+p-cannon pirate cannon-mobile w 2.6
+p-chest pirate chest h 1.3
+p-rocks pirate rocks-sand-a w 5
+p-rocks2 pirate rocks-sand-b w 4.4
+p-ship pirate ship-pirate-medium h 12
+p-ghost pirate ship-ghost h 12
+p-wreck pirate ship-wreck h 10
+p-flag pirate flag-pirate-high h 4
+p-hut pirate structure-roof w 4
+p-grass pirate grass-patch w 1.6
+p-boat pirate boat-row-large w 3
+p-mast pirate mast-ropes h 8
+p-tower pirate tower-watch h 7
+p-sail watercraft boat-sail-a h 6
+p-fishing watercraft boat-fishing-small w 4.5
+p-plank pirate platform b 3,0.4,3
+p-dock pirate structure-platform-dock u
+p-ball pirate cannon-ball c 1.1
+# --- castle
+c-tower castle tower-square h 8
+c-roof castle tower-square-top-roof-high h 4
+c-hex castle tower-hexagon-base h 6
+c-wall castle wall w 4
+c-arch castle tower-square-arch h 4.4
+c-flag castle flag-wide h 3
+c-banner castle flag-banner-long h 4
+c-cat castle siege-catapult w 4
+c-treb castle siege-trebuchet w 4.4
+c-ball castle siege-ballista w 3.6
+c-tree castle tree-large h 5
+c-tree2 castle tree-small h 3.6
+c-rocks castle rocks-large w 3
+c-stone castle tower-square-base u
+c-bridge castle bridge-draw b 3,0.4,3
+c-mill fantasy windmill h 8
+c-water fantasy watermill h 4.6
+c-stall fantasy stall-red h 3
+c-stall2 fantasy stall-green h 3
+c-cart fantasy cart w 3
+c-fount fantasy fountain-round-detail w 5
+c-lamp fantasy lantern h 3
+c-hedge fantasy hedge-large w 2.4
+c-round fantasy tree-high-round h 6
+c-knight graveyard character-keeper h 1.7
+c-house hexagon building-house w 5
+c-wizard hexagon building-wizard-tower w 6
+# --- haunted
+g-crypt graveyard crypt-large w 6
+g-roof graveyard crypt-large-roof w 6.4
+g-small graveyard crypt-small w 4
+g-stone graveyard gravestone-round h 1.4
+g-cross graveyard gravestone-cross h 1.9
+g-decor graveyard gravestone-decorative h 1.5
+g-broken graveyard gravestone-broken h 1.1
+g-pine graveyard pine-crooked h 5.2
+g-fall graveyard pine-fall-crooked h 4.8
+g-pumpkin graveyard pumpkin-carved h 1.0
+g-pumpkin2 graveyard pumpkin-tall-carved h 1.1
+g-lamp graveyard lightpost-single h 3.2
+g-fence graveyard iron-fence w 2.8
+g-coffin graveyard coffin w 2.2
+g-column graveyard column-large h 3.4
+g-obelisk graveyard pillar-obelisk h 4
+g-candles graveyard candle-multiple h 0.6
+g-fire graveyard fire-basket w 1.2
+g-altar graveyard altar-stone w 2.8
+g-trunk graveyard trunk-long h 2.6
+g-rocks graveyard rocks-tall w 2.8
+g-ghost graveyard character-ghost h 1.5
+g-skeleton graveyard character-skeleton h 1.6
+g-zombie graveyard character-zombie h 1.7
+g-vampire graveyard character-vampire h 1.7
+g-wall graveyard stone-wall u
+# --- frost
+f-tree holiday tree-snow-a h 4.6
+f-tree2 holiday tree-snow-b h 4
+f-xmas holiday tree-decorated-snow h 5.6
+f-snowman holiday snowman-hat h 2.2
+f-cane holiday candy-cane-red h 2.4
+f-cane2 holiday candy-cane-green h 2.4
+f-present holiday present-a-cube h 1.2
+f-present2 holiday present-b-round h 1.1
+f-lantern holiday lantern h 2.6
+f-rocks holiday rocks-large w 5
+f-rocks2 holiday rocks-medium w 3.4
+f-pile holiday snow-pile w 2.2
+f-sled holiday sled w 2.2
+f-reindeer holiday reindeer h 2.2
+f-nut holiday nutcracker h 2.2
+f-wreath holiday wreath h 1.4
+f-man holiday gingerbread-man h 1.6
+f-loco holiday train-locomotive w 5
+f-wagon holiday train-wagon-short w 3
+f-cabin holiday cabin-window-a u
+f-roof holiday cabin-roof-snow w 5
+f-flake holiday snowflake-a c 1.6
+f-bench holiday bench w 2
+# --- sweets
+s-cake food cake u
+s-cake2 food cake-birthday u
+s-pie food pie u
+s-pizza food pizza u
+s-donut food donut-sprinkles w 3.4
+s-donut2 food donut-chocolate w 3.4
+s-cookie food cookie-chocolate u
+s-pancakes food pancakes u
+s-waffle food waffle u
+s-bread food loaf-round u
+s-burger food burger-cheese u
+s-cheese food cheese u
+s-choc food chocolate u
+s-icecream food ice-cream h 4
+s-lolly food lollypop h 3.6
+s-popsicle food popsicle h 3.2
+s-popsicle2 food popsicle-chocolate h 3.2
+s-cupcake food cupcake h 2.6
+s-muffin food muffin h 2
+s-straw food strawberry h 1.8
+s-cherry food cherries h 1.6
+s-apple food apple h 1.6
+s-orange food orange h 1.5
+s-banana food banana w 2.6
+s-pine food pineapple h 2.8
+s-melon food pumpkin h 1.6
+s-fries food fries h 2.4
+s-soda food soda-can h 2
+s-sundae food sundae h 3.4
+s-cream food whipped-cream h 1.6
+s-taco food taco w 2.6
+s-hotdog food hot-dog w 3
+s-egg food egg h 1.2
+s-frappe food frappe h 2.8
+s-tomato food tomato h 1.3
+s-croissant food croissant w 2.4
+s-plate food plate b 3,0.3,3
+s-mushroom food mushroom h 1.4
+# --- factory
+w-floor station floor-panel u - #9a8f84
+w-cog factory cog-a b 3.2,0.6,3.2
+w-cog2 factory cog-c w 3
+w-cog3 factory cog-e w 2.2
+w-machine factory machine w 3
+w-machine2 factory machine-window w 3.2
+w-fort factory machine-fortified w 3.2
+w-pipe factory pipe-large-bend w 4
+w-hopper factory hopper-round h 2.6
+w-arm factory robot-arm-a h 5
+w-arm2 factory robot-arm-b h 4.6
+w-screen factory screen-wide w 2.2
+w-crane factory crane h 8
+w-magnet factory crane-magnet h 1.6
+w-cone factory cone h 0.9
+w-warn factory warning-orange h 2
+w-box factory box-small w 1.4
+w-tall factory structure-yellow-tall h 5
+w-scan factory scanner-high h 4
+w-piston factory piston-square u
+w-oopi factory oopi h 1.5
+w-belt factory conveyor-long u
+w-lift factory top-large-checkerboard w 3
+w-screen2 factory screen-panel-wide w 2.4
+# --- caverns
+d-stone dungeon dirt u - #8d96b0
+d-wall dungeon wall w 3
+d-column dungeon column h 4
+d-rocks dungeon rocks w 2.4
+d-stones dungeon stones w 2
+d-chest dungeon chest h 1.2
+d-barrel dungeon barrel h 1.2
+d-pot dungeon pot h 1
+d-potion dungeon potion h 1
+d-banner dungeon banner h 2.4
+d-table dungeon table w 2.2
+d-wood dungeon wood-structure w 3
+d-support dungeon wood-support w 3
+d-shield dungeon shield-round h 1.2
+d-sword dungeon weapon-sword h 1.4
+d-crystal space rock_crystalsLargeA w 3.4
+d-crystal2 space rock_crystalsLargeB w 2.6
+d-crystal3 space rock_crystals w 2
+d-mush nature mushroom_redGroup w 2
+d-mush2 nature mushroom_tanTall h 2.2
+d-fire nature campfire_stones w 1.4
+d-ladder forest ladder h 3
+d-tent forest tent w 3
+d-arch nature statue_block h 2
+d-cart train train-carriage-coal w 4
+# --- toy box
+t-brick brick bevel-hq-brick-2x2 u - #4f9fe0
+t-brickr brick bevel-hq-brick-2x2 u - #e0574a
+t-bricky brick bevel-hq-brick-2x2 u - #f0c040
+t-brickg brick bevel-hq-brick-2x2 u - #58b868
+t-brick4 brick bevel-hq-brick-2x4 u - #e0574a
+t-brick4b brick bevel-hq-brick-2x4 u - #4f9fe0
+t-brick4y brick bevel-hq-brick-2x4 u - #f0c040
+t-loop toy track-narrow-looping h 8
+t-racer toy vehicle-racer w 2.4
+t-truck toy vehicle-monster-truck w 2.6
+t-suv toy vehicle-suv w 2.4
+t-vintage toy vehicle-vintage-racer w 2.4
+t-cone toy item-cone h 1
+t-box toy item-box c 1.4
+t-banana toy item-banana w 1.2
+t-loco train train-locomotive-a w 6
+t-tank train train-carriage-tank w 5
+t-cont train train-carriage-container-red w 5
+t-bullet train train-electric-bullet-a w 6
+t-arcade arcade arcade-machine h 2.6
+t-claw arcade claw-machine h 2.8
+t-wheel arcade prize-wheel h 2.8
+t-pinball arcade pinball h 2.4
+t-vend arcade vending-machine h 2.6
+t-hockey arcade air-hockey w 3
+t-dance arcade dance-machine w 3
+t-bear furniture bear h 2.2
+t-books furniture books h 1.4
+t-lamp furniture lampRoundFloor h 4
+t-tv furniture televisionVintage h 2
+t-radio furniture radio h 1.6
+t-tree coaster tree-large h 4.6
+t-stall coaster stall-food h 4
+t-info coaster stall-information h 3.6
+t-coaster coaster coaster-train-front w 3.4
+t-castle golf castle w 5
+t-flag golf flag-red h 4
+t-ball golf ball-red c 1.4
+t-mill golf windmill h 6
+t-crayon blaster target-large h 2.4
+# --- star station
+x-floor station floor-panel u
+x-struct space structure u
+x-alien space alien h 1.7
+x-astro space astronautA h 1.8
+x-rover space rover w 2.4
+x-dish space satelliteDish_large w 3
+x-dish2 space satelliteDish w 2
+x-hangar space hangar_roundA w 7
+x-hangar2 space hangar_largeA w 6
+x-glass space hangar_roundGlass w 6
+x-gen space machine_generatorLarge w 3
+x-barrel space barrels w 2
+x-rock space rock_largeA w 3.4
+x-rock2 space rocks_smallA w 2.4
+x-crater space craterLarge w 4
+x-meteor space meteor_detailed c 2.6
+x-meteor2 space meteor c 2.2
+x-speeder space craft_speederA w 5
+x-racer space craft_racer w 4
+x-miner space craft_miner w 5
+x-cargo space craft_cargoA w 6
+x-turret space turret_double w 2.4
+x-rocket space rocket_baseA h 4
+x-rocket2 space rocket_sidesA h 4
+x-rocket3 space rocket_topA h 3.2
+x-ring space pipe_ring h 2.6
+x-comp station computer h 2
+x-cont station container-tall h 1.8
+x-planet station table-display-planet h 2
+x-ufo towerdefense enemy-ufo-a w 2.2
+x-ufo2 towerdefense enemy-ufo-c w 2
+x-ufoboss towerdefense enemy-ufo-d w 2.2
+x-pad space platform_small b 3,0.4,3
+'''
+# the pets to rescue, drawn in moving parts as the hero is
+PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
+        'cat dog bunny panda penguin fox tiger bee pig'.split()]
+PET_ANIMS = ('idle', 'walk')
+# a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one
 PLACES = 3          # decimals kept in the OBJ text
 CHUNK = 760         # base64 characters a script line
@@ -89,20 +415,31 @@ CHUNK = 760         # base64 characters a script line
 
 # ---------------------------------------------------------------- PNG
 
+def read_file(path):
+    """A model or a palette: a file, or a member of kits.zip ("kit/file")."""
+    if os.path.exists(path):
+        return open(path, 'rb').read()
+    with zipfile.ZipFile(KITS) as z:
+        return z.read(os.path.relpath(path, SRC).replace(os.sep, '/'))
+
+
 def read_png(path):
-    """8-bit RGB or RGBA, not interlaced: what colormap.png is."""
-    data = open(path, 'rb').read()
+    """8-bit RGB, RGBA or palette, not interlaced: what colormap.png is."""
+    data = read_file(path)
+    plte = b''
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise SystemExit('build-game-models: %s is not a PNG' % path)
     pos, idat, width = 8, b'', 0
     while pos < len(data):
         length, kind = struct.unpack('>I4s', data[pos:pos + 8])
         body = data[pos + 8:pos + 8 + length]
+        if kind == b'PLTE':
+            plte = body
         if kind == b'IHDR':
             width, height, depth, ctype, _, _, inter = struct.unpack('>IIBBBBB', body)
-            if depth != 8 or ctype not in (2, 6) or inter:
-                raise SystemExit('build-game-models: %s: only 8-bit RGB(A), not interlaced' % path)
-            bpp = 3 if ctype == 2 else 4
+            if depth != 8 or ctype not in (2, 3, 6) or inter:
+                raise SystemExit('build-game-models: %s: only 8-bit RGB(A) or palette, not interlaced' % path)
+            bpp = {2: 3, 3: 1, 6: 4}[ctype]
         elif kind == b'IDAT':
             idat += body
         pos += 12 + length
@@ -130,6 +467,8 @@ def read_png(path):
                 line[i] = (line[i] + pr) & 255
         rows.append(line)
         prev = line
+    if ctype == 3:
+        return width, height, lambda x, y: tuple(plte[rows[y][x] * 3:rows[y][x] * 3 + 3])
     return width, height, lambda x, y: tuple(rows[y][x * bpp:x * bpp + 3])
 
 
@@ -140,7 +479,7 @@ COUNT = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
 
 def read_glb(path):
-    data = open(path, 'rb').read()
+    data = read_file(path)
     if data[:4] != b'glTF':
         raise SystemExit('build-game-models: %s is not a binary glTF' % path)
     pos, doc, blob = 12, None, b''
@@ -185,6 +524,20 @@ def node_matrix(node):
             [0, 0, 0, 1]]
 
 
+def flat_color(doc, prim):
+    """The colour of a material without a picture (linear, made sRGB), or None."""
+    if 'material' not in prim:
+        return (255, 255, 255)
+    pbr = doc['materials'][prim['material']].get('pbrMetallicRoughness', {})
+    if 'baseColorTexture' in pbr:
+        return None
+    out = []
+    for c in pbr.get('baseColorFactor', [1, 1, 1, 1])[:3]:
+        c = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+        out.append(max(0, min(255, int(round(c * 255)))))
+    return tuple(out)
+
+
 def triangles(path, palette):
     """[(three (x,y,z), three (nx,ny,nz), rgb)] in the model's own space."""
     doc, blob = read_glb(path)
@@ -204,13 +557,17 @@ def triangles(path, palette):
         for prim in doc['meshes'][node['mesh']]['primitives']:
             pts = accessor(doc, blob, prim['attributes']['POSITION'])
             nrm = accessor(doc, blob, prim['attributes']['NORMAL'])
-            uvs = accessor(doc, blob, prim['attributes']['TEXCOORD_0'])
-            idx = [v[0] for v in accessor(doc, blob, prim['indices'])]
+            flat = flat_color(doc, prim)
+            uvs = accessor(doc, blob, prim['attributes']['TEXCOORD_0']) if flat is None else None
+            idx = ([v[0] for v in accessor(doc, blob, prim['indices'])] if 'indices' in prim
+                   else list(range(len(pts))))
             for t in range(0, len(idx), 3):
                 tri = idx[t:t + 3]
-                u = sum(uvs[k][0] for k in tri) / 3
-                v = sum(uvs[k][1] for k in tri) / 3
-                rgb = pixel(min(width - 1, max(0, int(u * width))), min(height - 1, max(0, int(v * height))))
+                rgb = flat
+                if flat is None:
+                    u = sum(uvs[k][0] for k in tri) / 3 % 1.0
+                    v = sum(uvs[k][1] for k in tri) / 3 % 1.0
+                    rgb = pixel(min(width - 1, max(0, int(u * width))), min(height - 1, max(0, int(v * height))))
                 ps, ns = [], []
                 for k in tri:
                     x, y, z = pts[k]
@@ -241,10 +598,45 @@ def chosen(tris, choice):
 
 # ---------------------------------------------------------------- OBJ
 
-def num(value):
-    text = ('%.' + str(PLACES) + 'f') % value
+def num(value, places=PLACES):
+    text = ('%.' + str(places) + 'f') % value
     text = text.rstrip('0').rstrip('.')
     return '0' if text in ('-0', '') else text
+
+
+def tinted(tris, tint):
+    """The same triangles in shades of one colour, "#rrggbb"."""
+    want = [int(tint[i:i + 2], 16) for i in (1, 3, 5)]
+    light = max(sum(t[2]) for t in tris) or 1
+    return [(ps, ns, tuple(int(round(c * sum(rgb) / light)) for c in want)) for ps, ns, rgb in tris]
+
+
+def fitted(mode, size, tris):
+    """A PACK line's triangles, moved and scaled as its mode says."""
+    lo = [min(p[a] for t in tris for p in t[0]) for a in range(3)]
+    hi = [max(p[a] for t in tris for p in t[0]) for a in range(3)]
+    span = [max(1e-6, hi[a] - lo[a]) for a in range(3)]
+    mid = [(lo[a] + hi[a]) / 2 for a in range(3)]
+    if mode == 'u':
+        scale = [1 / span[a] for a in range(3)]
+    elif mode == 'b':
+        want = [float(v) for v in size.split(',')]
+        scale = [want[a] / span[a] for a in range(3)]
+    else:
+        across = {'h': span[1], 'w': max(span[0], span[2]), 'c': max(span)}[mode]
+        scale = [float(size) / across] * 3
+        if mode in 'hw':
+            mid[1] = lo[1]
+    out = []
+    for ps, ns, rgb in tris:
+        qs = [tuple((p[a] - mid[a]) * scale[a] for a in range(3)) for p in ps]
+        ms = []
+        for n in ns:
+            n = [n[a] / scale[a] for a in range(3)]
+            length = sum(q * q for q in n) ** 0.5 or 1.0
+            ms.append(tuple(q / length for q in n))
+        out.append((qs, ms, rgb))
+    return out
 
 
 def build(fit, mode, tris):
@@ -252,7 +644,12 @@ def build(fit, mode, tris):
     hi = [max(p[a] for t in tris for p in t[0]) for a in range(3)]
     span = [max(1e-6, hi[a] - lo[a]) for a in range(3)]
     mid = [(lo[a] + hi[a]) / 2 for a in range(3)]
-    if isinstance(mode, tuple):
+    places = PLACES
+    if mode == 'keep':
+        # placed by fitted() already; a big model needs fewer decimals
+        scale, mid = [1.0] * 3, [0.0] * 3
+        places = 2 if max(span) > 2.5 else 3
+    elif isinstance(mode, tuple):
         # a part: a set scale about its own origin, which it turns about
         scale = [mode[1]] * 3
         mid = [0.0, 0.0, 0.0]
@@ -280,8 +677,8 @@ def build(fit, mode, tris):
             # non-uniform scaling bends normals by the inverse scale
             n = [n[a] / scale[a] for a in range(3)]
             length = sum(q * q for q in n) ** 0.5 or 1.0
-            vk = ' '.join(num((p[a] - mid[a]) * scale[a]) for a in range(3))
-            nk = ' '.join(num(round(q / length, 2)) for q in n)
+            vk = ' '.join(num((p[a] - mid[a]) * scale[a], places) for a in range(3))
+            nk = ' '.join(num(round(q / length, 1 if mode == 'keep' else 2)) for q in n)
             if vk not in vindex:
                 vindex[vk] = len(verts) + 1
                 verts.append(vk)
@@ -352,7 +749,7 @@ def sample(times, values, at, path):
     return list(values[-1])
 
 
-def parted(source, height, fps, palette):
+def parted(source, height, fps, palette, only=None, places=PLACES):
     """{part: (obj, mtl)} and the animation text."""
     doc, blob = read_glb(os.path.join(SRC, source))
     nodes = doc['nodes']
@@ -407,6 +804,8 @@ def parted(source, height, fps, palette):
     # the animations, sampled; each part's pose in the look's space
     lines = []
     for anim in doc.get('animations', []):
+        if only and anim['name'] not in only:
+            continue
         chans = []
         for c in anim['channels']:
             smp = anim['samplers'][c['sampler']]
@@ -436,13 +835,24 @@ def parted(source, height, fps, palette):
                 last[i] = eu
                 pos = [(m[a][3] - mid[a]) * k for a in range(3)]
                 lines.append('%d %s %s' % (f + 1, nodes[i]['name'],
-                                           ','.join(num(v) for v in pos + eu + sc)))
+                                           ','.join(num(v, places) for v in pos + eu + sc)))
     return models, '\n'.join(lines) + '\n'
 
 
 def packed(text):
     # mtime 0: the same model always packs to the same bytes
     return base64.b64encode(gzip.compress(text.encode('ascii'), 9, mtime=0)).decode('ascii')
+
+
+def kit_palette(kit, cache):
+    """A kit's palette picture, or None for a kit of flat colours."""
+    key = 'kits/%s' % kit
+    if key not in cache:
+        try:
+            cache[key] = read_png(os.path.join(SRC, 'kits', kit, 'colormap.png'))
+        except KeyError:
+            cache[key] = (1, 1, lambda x, y: (255, 255, 255))
+    return cache[key]
 
 
 def block():
@@ -474,8 +884,30 @@ def block():
             for at in range(0, len(data), CHUNK):
                 lines.append('         put "%s" after tData' % data[at:at + CHUNK])
             lines.append('         break')
-    for name, source, height, fps in PARTED:
-        models, anim = parted(source, height, fps, palette)
+    worlds = []
+    for line in PACK.strip().split('\n'):
+        f = line.split()
+        if not f or f[0].startswith('#'):
+            continue
+        name, kit, model, mode, size = (f + ['-'])[:5]
+        path = os.path.join(SRC, 'kits', kit, model + '.glb')
+        pal = kit_palette(kit, palettes)
+        tris = triangles(path, pal)
+        if len(f) > 5:
+            tris = tinted(tris, f[5])
+        obj, mtl = build(None, 'keep', fitted(mode, size, tris))
+        for suffix, text in (('obj', obj), ('mtl', mtl)):
+            worlds.append(('%s.%s' % (name, suffix), text))
+    for key, text in worlds:
+        data = packed(text)
+        lines.append('      case "%s"' % key)
+        for at in range(0, len(data), CHUNK):
+            lines.append('         put "%s" after tData' % data[at:at + CHUNK])
+        lines.append('         break')
+    jobs = [(n, s, h, f, palette, None, PLACES) for n, s, h, f in PARTED]
+    jobs += [(n, 'kits/' + s, h, f, kit_palette('pets', palettes), PET_ANIMS, 2) for n, s, h, f in PETS]
+    for name, source, height, fps, pal, only, places in jobs:
+        models, anim = parted(source, height, fps, pal, only, places)
         texts = []
         for part in sorted(models):
             texts.append(('%s-%s.obj' % (name, part), models[part][0]))
@@ -537,7 +969,8 @@ def main():
         same = (game[:a] == want[:a] and game[b:] == want[a + len(made):]
                 and unpacked(game[a:b]) == unpacked(made))
     if same:
-        print('build-game-models: OK (%d model(s) and %d in parts carried, each matching examples/models/)' % (len(MODELS), len(PARTED)))
+        print('build-game-models: OK (%d model(s) and %d in parts carried, each matching examples/models/)'
+              % (len(MODELS) + sum(1 for l in PACK.strip().split('\n') if not l.startswith('#')), len(PARTED) + len(PETS)))
         return 0
     if check:
         # name the first line that differs, so a runner that disagrees says where
