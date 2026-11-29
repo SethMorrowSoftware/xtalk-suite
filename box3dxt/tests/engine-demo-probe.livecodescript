@@ -127,6 +127,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prPlatformer
    prCarry
    prKeys
+   prQuit pAu
    prLand
    prMotion
    prTiming pR3
@@ -150,10 +151,18 @@ command prBuild pR3
    repeat with tI = 1 to 10
       prCheck "the map names world " & tI, prField("oiMapText" & tI) contains oiWorldTitle(tI), prField("oiMapText" & tI)
    end repeat
-   prCheck "all but the first are locked", prField("oiMapText1") contains "Playing" and prField("oiMapText2") contains "Locked" and \
+   prCheck "every level is open from the start", oiAllOpen() and prOpenWorlds() is 10 and not prMapHas("Locked"), prOpenWorlds()
+   prCheck "and every hero", prOpenHeroes() is 10, prOpenHeroes()
+   -- the game can also be played the other way, each level and hero earned
+   oiSetAllOpen false
+   oiMapShow
+   prCheck "or only the explorer, when they must be earned", prOpenHeroes() is 1 and prOpenWorlds() is 1, prOpenHeroes() && prOpenWorlds()
+   prCheck "all but the first are locked then", prField("oiMapText1") contains "Playing" and prField("oiMapText2") contains "Locked" and \
          prField("oiMapText10") contains "Locked", prField("oiMapText2")
    dispatch "keyDown" to stack "OrbIsland" with "5"
    prCheck "a locked world's number does nothing", oiWorld() is 1 and oiMapOn(), oiWorld()
+   oiSetAllOpen true
+   oiMapShow
    dispatch "mouseUp" to button "oiMapPlay" of card 1 of stack "OrbIsland" with 1
    prCheck "Play puts the map away and plays", (not oiMapOn()) and b3kIsRunning() and \
          the visible of group "oiMap" of card 1 of stack "OrbIsland" is false, oiMapOn() && b3kIsRunning()
@@ -171,7 +180,7 @@ command prBuild pR3
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "the win banner waits hidden", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 5, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 6, the uOiUIVersion of stack "OrbIsland"
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -241,6 +250,33 @@ command prBuild pR3
          the hilite of button "oiLook" of card 1 of stack "OrbIsland"
    b3kPause
 end prBuild
+
+function prOpenWorlds
+   local tI, tN
+   put 0 into tN
+   repeat with tI = 1 to 10
+      if oiWorldOpen(tI) then add 1 to tN
+   end repeat
+   return tN
+end prOpenWorlds
+
+-- the heroes whose buttons on the map can be pressed
+function prOpenHeroes
+   local tHero, tN
+   put 0 into tN
+   repeat for each item tHero in "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig"
+      if the enabled of button ("oiHero" & tHero) of card 1 of stack "OrbIsland" and oiHeroOpen(tHero) then add 1 to tN
+   end repeat
+   return tN
+end prOpenHeroes
+
+function prMapHas pText
+   local tI
+   repeat with tI = 1 to 10
+      if prField("oiMapText" & tI) contains pText then return true
+   end repeat
+   return false
+end prMapHas
 
 command prDraw
    local tSky, tGround
@@ -923,6 +959,24 @@ end prCorners
 -- and turning platforms out east, and the checkpoint flags
 -- F (version 2.0): pick up the heavy crate, carry it, put it on the plate;
 -- and pushed there instead, it stops on it
+-- quitting with the game open: whichever stack the message goes to, the
+-- sound engine is freed (left running, it crashed the program, 2026-11-29)
+command prQuit pAu
+   local tWas
+   if not pAu then exit prQuit
+   put the defaultStack into tWas
+   prCheck "the sound plays before the quit", oiSoundOn(), oiSoundOn()
+   prCheck "what hears a quit is behind every stack", the backScripts contains the long id of button "oiQuit" of card 1 of stack "OrbIsland", the backScripts
+   create invisible stack "PrOther"
+   set the defaultStack to "PrOther"
+   dispatch "shutdown" to card 1 of stack "PrOther"
+   set the defaultStack to tWas
+   prCheck "a quit sent to another stack frees the sound", not oiSoundOn(), oiSoundOn()
+   delete stack "PrOther"
+   set the defaultStack to tWas
+   oiSoundStart
+end prQuit
+
 command prCarry
    local tCrate, tGate, tX, tOrb
    put b3kThingNamed("heavy crate") into tCrate

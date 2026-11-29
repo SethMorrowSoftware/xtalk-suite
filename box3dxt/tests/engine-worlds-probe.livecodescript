@@ -60,7 +60,9 @@ command prRunAll pR3, pB3
    prCheck "a locked world does not open", prLocked(), oiWorld()
    prHero
    prCode
-   -- played in order, each world opens the next
+   -- every hero's models load and are drawn, all of them open as the game
+   -- comes; then the worlds are played the other way, each opening the next
+   prHeroes
    if gPrWorlds is not empty and item 1 of gPrWorlds is not 1 then oiOpenAll 2
    if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10" into gPrWorlds
    repeat for each item tWorld in gPrWorlds
@@ -75,9 +77,43 @@ command prRunAll pR3, pB3
 end prRunAll
 
 function prLocked
+   oiSetAllOpen false
    oiGoWorld 5
    return oiWorld() is 1
 end prLocked
+
+-- each hero, chosen as its button on the map is pressed: its parts are there
+-- and no frame throws
+command prHeroes
+   local tHero, tModel
+   oiSetAllOpen true
+   oiMapHide
+   b3kPause
+   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,explorer"
+      dispatch "mouseUp" to button ("oiHero" & tHero) of card 1 of stack "OrbIsland" with 1
+      put oiHeroModel() into tModel
+      b3kInputInject "w"
+      prFrames 12
+      b3kInputInject empty
+      prCheck "the " & tHero & " can be played", (tModel is tHero or (tHero is "explorer" and tModel is "character")) and \
+            b3kFrameError() is empty and the number of lines of oiModel(tModel & ".parts") >= 4, tModel && b3kFrameError()
+   end repeat
+   prCheck "and every level starts from the map", prEveryLevel(), oiWorld()
+   oiSetAllOpen false
+   oiGoWorld 1
+   b3kPause
+end prHeroes
+
+function prEveryLevel
+   local tI
+   repeat with tI = 1 to 10
+      oiMapShow
+      dispatch "mouseUp" to button ("oiMapGo" & tI) of card 1 of stack "OrbIsland" with 1
+      if oiWorld() is not tI or b3kPlayer() is empty or b3kFrameError() is not empty then return false
+      b3kPause
+   end repeat
+   return true
+end prEveryLevel
 
 -- the code on the map brings back what was beaten and found
 command prCode

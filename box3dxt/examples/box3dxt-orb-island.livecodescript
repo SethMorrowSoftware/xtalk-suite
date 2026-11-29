@@ -72,8 +72,9 @@
 -- sweets, a factory, caverns, toys, a space station): coins, hearts, flags,
 -- ferries, lifts, springs, belts, ice, spikes, saws, foes to jump on, locked
 -- gates and keys, a crate that holds a gate open, two guardians and a last
--- one, a friend hidden on each (found, it can be played as), and a gate
--- home that opens the next. A map (Tab) goes between them; five letters
+-- one, a friend hidden on each, and a gate
+-- home to reach. Every level and every hero is open from the start
+-- (kOiAllOpen). A map (Tab) goes between them; five letters
 -- written down bring progress back, as a web page keeps nothing. The worlds
 -- are DATA, made by box3dxt/tools/build-game-worlds.py (see THE WORLDS
 -- below), and box3dxt/tests/engine-worlds.lc plays every one of the ten
@@ -664,7 +665,7 @@ end uiMenuSource
 -- the Kit (below) or the UI kit (above) uses.
 -- =====================================================================
 -- bump when the built chrome changes, so a newer paste rebuilds it once
-constant kOiUIVersion = "5"
+constant kOiUIVersion = "6"
 -- the view, in card pixels: 768 x 456, five by three
 constant kOiViewL = 16
 constant kOiViewT = 58
@@ -715,6 +716,11 @@ constant kOiHeroes = "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig"
 -- jump, more say over it in the air, and more forgiveness at an edge
 constant kOiAccel = 44
 constant kOiJump = 6.4
+-- every level and every hero can be played from the start: the game shows
+-- what can be made with OXT-Beyond, and whoever opens it should see all of
+-- it. false makes them be earned: a level by finishing the one before, a
+-- hero by finding it.
+constant kOiAllOpen = true
 -- the orbs of world 1 that light its gate home
 constant kOiIslandNeed = 16
 
@@ -949,6 +955,7 @@ local sOiSmoothNow    -- the samples a pixel side, 1 or 2
 local sOiSmoothAt
 local sOiSmoothTries
 local sOiAvgMs        -- a frame's length, averaged
+local sOiAllOpen      -- false when levels and heroes must be earned (oiAllOpen)
 local sOiMapOn        -- true while the map shows
 local sOiBeaten       -- [world] -> true once finished
 local sOiBestOrbs     -- [world] -> the most orbs found there
@@ -962,6 +969,7 @@ local sOiSeenTitle    -- true once the map has greeted the player
 -- =====================================================================
 on openStack
    oiBuildUI
+   oiQuitWatch true
    oiPadStart
    oiNewGame
    -- the map is the title as well: the game waits behind it
@@ -969,7 +977,29 @@ on openStack
    pass openStack
 end openStack
 
+-- OXT-Beyond is quitting with the game still open: the sound engine must be
+-- freed now, while audioxt is there to free it. Left running it crashed the
+-- program as its library went: 29 quits of 30 (OXT-Beyond on Windows,
+-- 2026-11-29), and none of 20 with it freed. The engine sends shutdown to
+-- the default stack's card, which need not be this one, so a hidden button's
+-- script, put behind every stack while the game is open, hears it wherever
+-- it goes and hands it to oiQuitting.
+command oiQuitWatch pOn
+   if there is no button "oiQuit" then exit oiQuitWatch
+   if pOn is true then
+      insert the script of button "oiQuit" into back
+   else
+      remove the script of button "oiQuit" from back
+   end if
+end oiQuitWatch
+
+command oiQuitting
+   oiSoundStop
+end oiQuitting
+
 on closeStack
+   set the defaultStack to the short name of this stack
+   oiQuitWatch false
    b3kTeardown
    oiSoundStop
    oiPadStop
@@ -4677,6 +4707,7 @@ function oiWorldTitle pN
 end oiWorldTitle
 
 function oiWorldOpen pN
+   if oiAllOpen() then return true
    if pN is 1 then return true
    return sOiBeaten[pN - 1] is true
 end oiWorldOpen
@@ -4783,6 +4814,17 @@ command oiGoWorld pN
    oiNewGame
 end oiGoWorld
 
+-- whether every level and hero is open; oiSetAllOpen changes it for the
+-- session (the tests play both ways)
+function oiAllOpen
+   if sOiAllOpen is empty then return kOiAllOpen
+   return sOiAllOpen
+end oiAllOpen
+
+command oiSetAllOpen pFlag
+   put (pFlag is not false) into sOiAllOpen
+end oiSetAllOpen
+
 -- every world up to pLast open (a tester's key, and the engine tests')
 command oiOpenAll pLast
    local tI
@@ -4796,6 +4838,7 @@ end oiOpenAll
 -- The heroes: the explorer, and each pet once it is found
 -- ---------------------------------------------------------------------
 function oiHeroOpen pHero
+   if oiAllOpen() then return true
    if pHero is "explorer" then return true
    return sOiPets[pHero] is true
 end oiHeroOpen
@@ -6418,6 +6461,11 @@ command oiBuildUI
    set the textStyle of field "oiBanner" to "bold"
    set the margins of field "oiBanner" to "8,24,8,8"
    hide field "oiBanner"
+   -- what hears OXT-Beyond quit (oiQuitWatch); never seen
+   oiButton "oiQuit", "quit", "2,2,4,4", false
+   set the script of button "oiQuit" to "on shutdown" & return & "   dispatch " & quote & "oiQuitting" & quote & " to me" & return & \
+         "   pass shutdown" & return & "end shutdown" & return
+   hide button "oiQuit"
    uiFooter "Orb Island: a demo of the b3k Kit, carried below its game code from box3dxt/src/box3dxt-kit.livecodescript. " & \
          "Ten isles of orbs, coins, foes and hidden friends, made with models by Kenney (kenney.nl, CC0); gamepadxt and audioxt are used when they are loaded.", \
          "16,524,784,600"
@@ -6455,7 +6503,7 @@ command oiBuildMap
    set the foregroundColor of graphic "oiMapBack" to "26,32,48"
    set the rect of graphic "oiMapBack" to kOiViewL & comma & kOiViewT & comma & (kOiViewL + kOiViewW) & comma & (kOiViewT + kOiViewH)
    oiMapField "oiMapTitle", "Orb Island", "36,62,420,112", 34, "255,214,92", true
-   oiMapField "oiMapWords", "Find each isle's orbs, reach its gate home, and rescue the friends hidden on the way." & return & \
+   oiMapField "oiMapWords", "Every isle and every hero is open. Find the orbs, and reach each isle's gate home." & return & \
          "Pick an isle (or press its number). Space or Return plays.", "38,108,620,146", 12, "190,200,220", false
    create button "oiMapPlay" in group "oiMap"
    set the label of button "oiMapPlay" to "Play"

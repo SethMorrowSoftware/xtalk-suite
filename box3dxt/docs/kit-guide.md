@@ -849,7 +849,8 @@ reads (`oiWorldBuild`), and the way through it, which the camera follows and
 `tests/engine-worlds.lc` plays: a player made of script holds the game's
 keys (WASD, Q and E, Space and F) and nothing else, and must win all ten
 worlds and reach every orb. It proves that a level can be finished, not how
-hard it is for a person. Decor
+hard it is for a person. Every level and hero is open from the start
+(`kOiAllOpen`; the tests play it both ways). Decor
 (`b3kAddDecor`) is the scenery, `ledgeHelp` is part of the easier jumps, and
 the rest of the Kit carries what it always did.
 

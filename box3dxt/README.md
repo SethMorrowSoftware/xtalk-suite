@@ -152,7 +152,11 @@ Joined the suite on 2026-11-20. What has run, and where:
   pass (the game's header lists what to look at).
 - **Orb Island 2.0 and the Kit's decor and ledge help** (2026-11-29): ten worlds, a crate that
   is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
-  `b3kAddDecor` and the opt-in `ledgeHelp` knob. On OXT-Beyond's Windows server engine
+  `b3kAddDecor` and the opt-in `ledgeHelp` knob. Every level and hero is open from the start
+  (`kOiAllOpen`). Quitting OXT-Beyond with the game open crashed in audioxt's unloaded library
+  29 times of 30 (9.7.1-BeyondEngine on 64-bit Windows, `-ui`); the game now frees its sound as
+  the program quits, whichever stack is in front, and 20 quits of 20 were clean. Quitting the
+  IDE itself that way: needs an OXT pass; audioxt's own half is still owed. On OXT-Beyond's Windows server engine
   (9.7.1-BeyondEngine, 64-bit) with the committed libraries: `tests/engine-worlds.lc` won all
   ten worlds and reached all 247 orbs with a player made of script that holds the game's keys
   and nothing else (it knows the way and where every foe is, and answers within a frame: it
