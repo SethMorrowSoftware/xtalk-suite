@@ -4336,18 +4336,14 @@ function oiHintNow
          return "Press F to pull the lever."
       end if
    end repeat
-   repeat for each key tThing in sOiBreak
-      if not b3kIsThing(tThing) then next repeat
-      if oiNear(b3kX(tThing), b3kY(tThing), b3kZ(tThing), 2.4) then return "A cracked crate: X breaks it open, F picks it up to throw."
+   -- what is in arm's reach, asked of the world once
+   put empty into tP
+   repeat for each line tThing in b3kOverlapSphere(sOiPx, sOiPy - 0.2, sOiPz, 1.9)
+      if sOiBreak[tThing] is not empty then return "A cracked crate: X breaks it open, F picks it up to throw."
+      if sOiCrateHome[tThing] is not empty then put "Press F to pick the crate up." into tP
+      if sOiToy[tThing] is not empty and tP is empty then put "F picks this up, then X throws it." into tP
    end repeat
-   repeat for each key tThing in sOiCrateHome
-      if not b3kIsThing(tThing) then next repeat
-      if oiNear(b3kX(tThing), b3kY(tThing), b3kZ(tThing), 1.9) then return "Press F to pick the crate up."
-   end repeat
-   repeat for each key tThing in sOiToy
-      if sOiToyHid[tThing] is true or not b3kIsThing(tThing) then next repeat
-      if oiNear(b3kX(tThing), b3kY(tThing), b3kZ(tThing), 1.5) then return "F picks this up, then X throws it."
-   end repeat
+   if tP is not empty then return tP
    repeat for each line tLine in sOiGates
       if not oiNear(item 2 of tLine, item 3 of tLine, item 4 of tLine, 7) then next repeat
       if oiChannel(item 5 of tLine) then next repeat
@@ -4706,12 +4702,21 @@ command oiTickToys
       oiToyForget tThing
       exit oiTickToys
    end if
-   put ((b3kX(tThing) - sOiPx) ^ 2 + (b3kZ(tThing) - sOiPz) ^ 2 > 2200) into tFar
-   if tFar is not (sOiToyHid[tThing] is true) then
-      put tFar into sOiToyHid[tThing]
-      b3kSetVisible tThing, not tFar
-   end if
+   oiToyCull tThing, sOiPx, sOiPz
 end oiTickToys
+
+-- a loose thing far off is not drawn: a web page, on one thread, sees them
+-- nearer than a desktop does
+command oiToyCull pThing, pX, pZ
+   local tFar, tReach
+   put 2200 into tReach
+   if oiOnWeb() then put 480 into tReach
+   put ((b3kX(pThing) - pX) ^ 2 + (b3kZ(pThing) - pZ) ^ 2 > tReach) into tFar
+   if tFar is not (sOiToyHid[pThing] is true) then
+      put tFar into sOiToyHid[pThing]
+      b3kSetVisible pThing, not tFar
+   end if
+end oiToyCull
 
 -- a foe beaten by something thrown
 command oiFoeBeat pN, pX, pY, pZ
