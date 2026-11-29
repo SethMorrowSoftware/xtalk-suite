@@ -184,7 +184,7 @@ command prBuild pR3
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "the win banner waits hidden", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 7, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 8, the uOiUIVersion of stack "OrbIsland"
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -1106,6 +1106,10 @@ command prSwitches
    oiSourceMake "plate,92,6,60,10"
    oiDoorMake "door,92,gate,5,3.2,0.6,0,0,61.6,20,0,58,20,0.5"
    put b3kThingNamed("door 92") into tDoor
+   oiWorldBuild "mouth,92,0,60.8,18"
+   prAt 0, 16
+   prSteps 20
+   prCheck "by a shut gate a hint says what opens it", oiHint() contains "crate on each yellow plate" and oiHint() contains "0 of 2", oiHint()
    prAt -6, 10
    prSteps 12
    prCheck "one plate of two pressed does not open the gate", oiSourceOn(tN + 1) and not oiChannel(92), oiSourceOn(tN + 1) && oiChannel(92)
@@ -1134,6 +1138,8 @@ command prSwitches
    prPress "f"
    prCheck "F out of reach of a lever does nothing", not oiChannel(94), empty
    prAt 0, -10.8
+   prSteps 20
+   prCheck "by a lever a hint says F", oiHint() contains "Press F", oiHint()
    prPress "f"
    prCheck "F by a lever pulls it", oiChannel(94), empty
    prPress "f"
