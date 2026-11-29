@@ -509,9 +509,13 @@ static void stay_loaded(void)
         done = 1;
     #else
     Dl_info info;
-    if (dladdr((const void *)&done, &info) && info.dli_fname &&
-        dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE))
-        done = 1;
+    if (dladdr((const void *)&done, &info) && info.dli_fname) {
+        /* Android before 6 refuses RTLD_NODELETE; there the reference this
+         * second open takes, and never gives back, does the holding. */
+        if (dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) ||
+            dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD))
+            done = 1;
+    }
     #endif
 #endif
 }
