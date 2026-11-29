@@ -99,6 +99,10 @@ stack hears is out of bounds.
   before an engine is made gets that much or more (`web_buffer_ms`); unset or nonsense, an
   engine opens as before. A JavaScript property, not an export: the ABI and every desktop
   library are unchanged, and only the web archive was rebuilt.
+- **The library pins itself** (`stay_loaded`, 0.1.2): an engine that quits unloads its
+  extensions while miniaudio's threads still run, and a thread cannot be joined from
+  `DllMain`. So the first engine, capture or device scan keeps the code loaded until the
+  process ends. Loading it again finds the handles of before. Held by `tests/unload_test.c`.
 - **JACK is compiled out** (`MA_NO_JACK`): asking for a JACK server can start one.
 - **No Ogg Vorbis.** miniaudio decodes it only through stb_vorbis, which is not in the header
   and has a history of memory-safety reports; WAV, FLAC and MP3 are miniaudio's own.

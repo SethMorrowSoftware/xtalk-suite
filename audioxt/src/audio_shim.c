@@ -58,12 +58,18 @@
  * machine for a JACK server can START one, which is not something a sound
  * effect in a stack should do. PulseAudio and ALSA cover Linux, and both
  * are found at run time (dlopen), so the library links against neither. */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+    #define _GNU_SOURCE     /* dladdr, for stay_loaded */
+#endif
 #define MA_NO_JACK
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
 
 #if defined(__EMSCRIPTEN__)
     #include <emscripten.h>
+#endif
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    #include <dlfcn.h>
 #endif
 #include <locale.h>
 #include <math.h>
@@ -484,8 +490,35 @@ static int        s_ctxState = 0;        /* 0 not tried, 1 ready, -1 failed */
 static ma_context s_nullCtx;
 static int        s_nullCtxState = 0;
 
+/* The library stays loaded, from its first engine, device or device list, until
+ * the process ends. An engine that quits unloads its extensions, and a thread
+ * of miniaudio's still running then returned into code that was gone: the
+ * crash in audioxt.dll_unloaded. They cannot be stopped at that moment
+ * instead: a Windows thread cannot end while the loader lock is held, so
+ * waiting for one in DllMain never returns. A library that was only loaded
+ * and asked its version unloads as before. */
+static void stay_loaded(void)
+{
+#if !defined(__EMSCRIPTEN__)
+    static int done = 0;
+    if (done) return;
+    #if defined(_WIN32)
+    HMODULE self = NULL;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                           (LPCSTR)(const void *)&done, &self))
+        done = 1;
+    #else
+    Dl_info info;
+    if (dladdr((const void *)&done, &info) && info.dli_fname &&
+        dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE))
+        done = 1;
+    #endif
+#endif
+}
+
 static ma_context *real_context(void)
 {
+    stay_loaded();
     if (s_ctxState == 0) {
         ma_context_config cfg = ma_context_config_init();
         s_ctxState = ma_context_init(NULL, 0, &cfg, &s_ctx) == MA_SUCCESS ? 1 : -1;
@@ -495,6 +528,7 @@ static ma_context *real_context(void)
 
 static ma_context *null_context(void)
 {
+    stay_loaded();
     if (s_nullCtxState == 0) {
         ma_backend backends[1] = { ma_backend_null };
         ma_context_config cfg = ma_context_config_init();
@@ -803,6 +837,7 @@ static int engine_make(int offline, int device, int sampleRate, int channels)
     if (offline && (sampleRate == 0 || channels == 0))
         return fail("an offline engine needs a sample rate and a channel count");
     if (s_engines.live >= s_engines.limit) return fail("too many engines are open (16 at most)");
+    stay_loaded();
     if (!offline && !device_pick(device, 0, &ctx, &id)) return 0;
 
     aux_engine *e = (aux_engine *)calloc(1, sizeof(aux_engine));
