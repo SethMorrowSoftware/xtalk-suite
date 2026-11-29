@@ -62,6 +62,12 @@ echo "== box3dxt: tools/test-build-game-models.py =="
 python3 tools/test-build-game-models.py
 echo "== box3dxt: tools/build-game-models.py --check =="
 python3 tools/build-game-models.py --check
+# and the worlds that tools/build-game-worlds.py lays out, with the routes
+# tests/engine-worlds.lc plays them by
+echo "== box3dxt: tools/test-build-game-worlds.py =="
+python3 tools/test-build-game-worlds.py
+echo "== box3dxt: tools/build-game-worlds.py --check =="
+python3 tools/build-game-worlds.py --check
 echo "== box3dxt: tools/test-kit-reference.py =="
 python3 tools/test-kit-reference.py
 echo "== box3dxt: tools/build-kit-reference.py --check =="

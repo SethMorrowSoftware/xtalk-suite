@@ -59,6 +59,27 @@
 -- web-2026.11.28) the game's turns to the page cost about 1 ms, not the
 -- browser's 4 ms timer.
 --
+-- Version 2.0 (2026-11-29) makes it a GAME OF TEN WORLDS. The island is the
+-- first, as it was, with its faults mended: the heavy crate can be picked
+-- up and carried (F), and the pressure plate is flush with the grass, so a
+-- crate pushed or set down stays on it (it was a box 24 cm high that a
+-- pushed crate stopped against); a crate lost in the sea comes back. Jumping
+-- with the keys is easier: higher, steered in the air, a press a little
+-- early or late still counts, an edge missed by a hand is climbed, and
+-- Space, Shift, Z and J all jump, as many keyboards cannot send Space with
+-- two arrow keys. Nine new worlds follow, each 240 to 400 metres of way
+-- through one of Kenney's themes (pirates, a castle, a graveyard, snow,
+-- sweets, a factory, caverns, toys, a space station): coins, hearts, flags,
+-- ferries, lifts, springs, belts, ice, spikes, saws, foes to jump on, locked
+-- gates and keys, a crate that holds a gate open, two guardians and a last
+-- one, a friend hidden on each (found, it can be played as), and a gate
+-- home that opens the next. A map (Tab) goes between them; five letters
+-- written down bring progress back, as a web page keeps nothing. The worlds
+-- are DATA, made by box3dxt/tools/build-game-worlds.py (see THE WORLDS
+-- below), and box3dxt/tests/engine-worlds.lc plays every one of the ten
+-- from start to end with keys alone. The models are from twenty-five of
+-- Kenney's kits (CC0).
+--
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
 --   * the world and the loop: b3kSetup, b3kSetStepMode, b3kStart, b3kPause,
@@ -107,15 +128,17 @@
 --   3. Play. Restart (R) starts a new run at any time.
 --
 -- CONTROLS  WASD or the arrow keys walk (forward is away from the camera)
---           / Space jumps / Q and E turn the camera / drag the view to
---           look around / click a crate or ball to kick it / X blasts what
---           is in front of you / C drops crates / V swaps the renderer /
---           M turns the sound off and on / N the music / P pauses /
---           R restarts
+--           / Space, Shift, Z or J jumps / Q and E turn the camera / drag
+--           the view to look around / F picks up what is in front of you
+--           and puts it down / Tab is the map / click a crate or ball to
+--           kick it / X blasts what is in front of you / C drops crates /
+--           V swaps the renderer / G the graphics / M turns the sound off
+--           and on / N the music / P pauses / R restarts the world
 -- GAMEPAD   left stick walks / right stick or the shoulders turn the
 --           camera / A (south) jumps / X (west) blasts / Y (north) drops
---           crates / B (east) swaps the renderer / Start pauses / Back
---           restarts
+--           crates / B (east) picks up and puts down / Start pauses / Back
+--           is the map. (Until 2.0 B swapped the renderer and Back
+--           restarted: V and R on the keyboard do.)
 --
 -- WHAT TO VERIFY (OXT pass)
 --   1. Paste and play: the window builds at 1104 x 640 with the island in
@@ -155,6 +178,10 @@
 --      butterflies flutter over the tufts; now and then a fish leaps off
 --      the shore with a splash; the clouds drift; the birds chirp and a
 --      gull cries, from their side of you.
+--  13. The worlds: the map shows first, with a picture of each; Play and
+--      the numbers start one, a locked one says so; each world's light and
+--      music are its own; the camera eases round to where the path goes
+--      unless you turn it; the gate home brings the map back.
 --  10. Every label is readable in the light and the dark appearance (each
 --      control sets its own colours).
 --

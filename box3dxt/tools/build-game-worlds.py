@@ -44,6 +44,16 @@ CHUNK = 760
 JUMP, SPEED, REACH_SHARE, RISE_SHARE = 6.4, 6.5, 0.72, 0.8
 
 
+def sin(a):
+    # rounded: C libraries differ in a sine's last bit, and the layout must
+    # not (the gate compares what another machine made)
+    return round(math.sin(a), 12)
+
+
+def cos(a):
+    return round(math.cos(a), 12)
+
+
 def n(v):
     t = '%.2f' % v
     t = t.rstrip('0').rstrip('.')
@@ -70,7 +80,7 @@ class World:
     # ---- where things are
     def at(self, fwd, side=0.0):
         a = math.radians(self.h)
-        return (self.x - math.sin(a) * fwd + math.cos(a) * side, self.z - math.cos(a) * fwd - math.sin(a) * side)
+        return (self.x - sin(a) * fwd + cos(a) * side, self.z - cos(a) * fwd - sin(a) * side)
 
     def line(self, kind, *vals):
         self.lines.append(','.join([kind] + [n(v) if isinstance(v, float) else str(v) for v in vals]))
@@ -263,7 +273,7 @@ class World:
     def coins_ring(self, fwd, side, radius, count, up=0.9):
         for i in range(count):
             a = 2 * math.pi * i / count
-            self.coin(fwd + radius * math.sin(a), side + radius * math.cos(a), up)
+            self.coin(fwd + radius * sin(a), side + radius * cos(a), up)
         return self
 
     def orb(self, fwd=0.0, side=0.0, up=1.1):
@@ -394,9 +404,9 @@ class World:
         # the box across and along, turned to the world's axes (a belt runs
         # along x or z: the turtle must face one of them)
         if round(self.h) % 180 == 0:
-            self.line('v', mx, self.y, mz, float(w), float(length), -math.sin(a) * push, -math.cos(a) * push)
+            self.line('v', mx, self.y, mz, float(w), float(length), -sin(a) * push, -cos(a) * push)
         else:
-            self.line('v', mx, self.y, mz, float(length), float(w), -math.sin(a) * push, -math.cos(a) * push)
+            self.line('v', mx, self.y, mz, float(length), float(w), -sin(a) * push, -cos(a) * push)
         for i in range(coins):
             self.coin(-length * (i + 1) / (coins + 1))
         return self
@@ -464,13 +474,13 @@ class World:
         self.line('n', gx, self.y + 4.6, gz, 5.6, 2.6, 0.6, float(self.h % 360))
         # the bot: to the crate, pick it up, to the plate, put it down, on
         a = math.radians(self.h)
-        sx, sz = kx + math.sin(a) * 1.5, kz + math.cos(a) * 1.5
+        sx, sz = kx + sin(a) * 1.5, kz + cos(a) * 1.5
         self.flush()
         self.route.append((sx, self.y, sz, 'w', ''))
         self.route.append((kx, self.y, kz, 'g', ''))
         # stand so that "in front" is the plate
-        tx, tz = px + math.sin(a) * 1.15, pz + math.cos(a) * 1.15
-        bx, bz = px + math.sin(a) * 3.0, pz + math.cos(a) * 3.0
+        tx, tz = px + sin(a) * 1.15, pz + cos(a) * 1.15
+        bx, bz = px + sin(a) * 3.0, pz + cos(a) * 3.0
         self.route.append((bx, self.y, bz, 'w', ''))
         self.route.append((tx, self.y, tz, 'd', ''))
         ex, ez = self.at(-4.6)
@@ -536,7 +546,7 @@ class World:
             tries += 1
             x, y, z = self.rng.choice(self.path)
             a, r = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(13, 30)
-            px, pz, py = x + r * math.sin(a), z + r * math.cos(a), y + self.rng.uniform(low, high)
+            px, pz, py = x + r * sin(a), z + r * cos(a), y + self.rng.uniform(low, high)
             if any(math.hypot(px - q[0], pz - q[1]) < 10 + max(q[2], q[3]) / 2 for q in self.pieces):
                 continue
             if any(math.hypot(px - q[0], pz - q[1]) < 17 for q in made):
@@ -549,7 +559,7 @@ class World:
                 self.lines.append('u,%s,%s,%s,%s,%s,%s,%s,%s' % (block, n(px), n(py - 1.5), n(pz), n(w), '3', n(w), n(turn)))
             for k in range(self.rng.randint(3, 5)):
                 b, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0.8, w / 2 - 1.1)
-                self.decor_at(self.rng.choice(sets), px + d * math.sin(b), py, pz + d * math.cos(b), self.rng.uniform(0, 360), self.rng.uniform(0.9, 1.3))
+                self.decor_at(self.rng.choice(sets), px + d * sin(b), py, pz + d * cos(b), self.rng.uniform(0, 360), self.rng.uniform(0.9, 1.3))
             if big and len(made) % 2:
                 self.decor_at(self.rng.choice(big), px, py, pz, self.rng.uniform(0, 360), self.rng.uniform(1.0, 1.4))
         return self
@@ -558,7 +568,7 @@ class World:
         for _ in range(count):
             x, y, z = self.rng.choice(self.path)
             a, r = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(16, 60)
-            self.decor_at('x-star', x + r * math.sin(a), y + self.rng.uniform(-18, 26), z + r * math.cos(a), self.rng.uniform(0, 360), self.rng.uniform(0.5, 1.4))
+            self.decor_at('x-star', x + r * sin(a), y + self.rng.uniform(-18, 26), z + r * cos(a), self.rng.uniform(0, 360), self.rng.uniform(0.5, 1.4))
         return self
 
     # ---- out
@@ -590,7 +600,7 @@ def corners(b):
     a = math.radians(h)
     out = []
     for s, f in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-        out.append((x - math.sin(a) * f * d / 2 + math.cos(a) * s * w / 2, z - math.cos(a) * f * d / 2 - math.sin(a) * s * w / 2))
+        out.append((x - sin(a) * f * d / 2 + cos(a) * s * w / 2, z - cos(a) * f * d / 2 - sin(a) * s * w / 2))
     return out
 
 

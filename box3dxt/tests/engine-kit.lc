@@ -1152,6 +1152,133 @@ end testDetail
 -- again each picture (b3kPosedSyncAll skips it): nothing else moves its
 -- nodes, so the picture must be what placing every node again gives
 -- (b3kSync places every one). Moving it by hand still moves it.
+-- decor: models with no body, for scenery in quantity
+command testDecor
+   local tObj, tA, tB, tThings, tCounts, tPic, tBodies
+   freshWorld
+   b3kViewMake 0, 0, 160, 120
+   b3kSetBackground "0,0,0"
+   b3kCamLookAt 0, 0.5, 6, 0, 0.5, 0, 40
+   put "mtllib m.mtl" & return & "v -1 0 0" & return & "v 1 0 0" & return & "v 0 2 0" & return & "vn 0 0 1" & return & \
+         "usemtl c" & return & "f 1//1 2//1 3//1" & return into tObj
+   check "no model of that name, no decor", b3kDecorCount() is 0 and decorMade("tri", 0, 0, 0) is empty, b3kDecorCount()
+   b3kDecorModel "tri", tObj, "newmtl c" & return & "Kd 1 1 1" & return
+   put b3kThingCount() into tThings
+   put decorMade("tri", 0, 0, 0) into tA
+   check "b3kAddDecor answers a number", tA is an integer and tA > 0, tA
+   check "decor is counted", b3kDecorCount() is 1, b3kDecorCount()
+   check "and is not a thing", b3kThingCount() is tThings and b3kIsThing(tA) is false, b3kThingCount() && tThings
+   check "no ray meets it", b3kRayHit(0, 0.6, 5, 0, 0, -8) is empty, b3kRayHit(0, 0.6, 5, 0, 0, -8)
+   if sR3 then
+      b3kDraw
+      put the imageData of image "b3kView" of stack "B3kHost" into tPic
+      check "render3dxt draws it", brightness(tPic) > 100, brightness(tPic)
+      put item 3 of r3LiveCounts() into tCounts
+      put decorMade("tri", 3, 0, 0) into tB
+      check "decor of one model shares its mesh", item 3 of r3LiveCounts() is tCounts, tCounts && r3LiveCounts()
+      b3kShowDecor tA, false
+      b3kShowDecor tB, false
+      b3kDraw
+      check "hidden, it is not drawn", brightness(the imageData of image "b3kView" of stack "B3kHost") is 0, \
+            brightness(the imageData of image "b3kView" of stack "B3kHost")
+      b3kShowDecor tA, true
+      b3kDraw
+      check "shown again, the picture is what it was", the imageData of image "b3kView" of stack "B3kHost" is tPic, "the pictures differ"
+      b3kPlaceDecor tA, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5
+      b3kDraw
+      check "b3kPlaceDecor stretches it", brightness(the imageData of image "b3kView" of stack "B3kHost") < brightness(tPic) / 2, \
+            brightness(the imageData of image "b3kView" of stack "B3kHost")
+      b3kPlaceDecor tA, 0, 0, 0
+      b3kDraw
+      check "and keeps the stretch when none is given", brightness(the imageData of image "b3kView" of stack "B3kHost") < brightness(tPic) / 2, \
+            brightness(the imageData of image "b3kView" of stack "B3kHost")
+      b3kPlaceDecor tA, 0, 0, 0, 0, 0, 0, 1, 1, 1
+      b3kUseRenderer "box3dxt"
+      b3kUseRenderer "render3dxt"
+      b3kDraw
+      check "it comes back with the renderer", the imageData of image "b3kView" of stack "B3kHost" is tPic, "the pictures differ"
+      b3kRemoveDecor tB
+   end if
+   b3kRemoveDecor tA
+   check "b3kRemoveDecor takes it away", b3kDecorCount() is 0, b3kDecorCount()
+   b3kRemoveDecor tA
+   b3kShowDecor tA, true
+   b3kPlaceDecor tA, 1, 1, 1
+   check "a decor that is gone is harmless", b3kDecorCount() is 0 and b3kFrameError() is empty, b3kFrameError()
+   get decorMade("tri", 0, 0, 0)
+   b3kClear
+   check "b3kClear removes the decor", b3kDecorCount() is 0, b3kDecorCount()
+   b3kAddGround 30
+   get decorMade("tri", 0, 0, 0)
+   check "and the model's name stays", b3kDecorCount() is 1, b3kDecorCount()
+   b3kTeardown
+   check "b3kTeardown removes it too", b3kDecorCount() is 0, b3kDecorCount()
+   b3kDecorModel "tri", empty
+   freshWorld
+   check "a name given nothing is forgotten", decorMade("tri", 0, 0, 0) is empty, b3kDecorCount()
+end testDecor
+
+function decorMade pName, pX, pY, pZ
+   b3kAddDecor pName, pX, pY, pZ
+   return the result
+end decorMade
+
+-- how many pixels of a picture are not black
+function brightness pData
+   local tI, tN
+   put 0 into tN
+   repeat with tI = 2 to the number of bytes in pData step 4
+      if byteToNum(byte tI of pData) > 20 then add 1 to tN
+   end repeat
+   return tN
+end brightness
+
+-- the ledgeHelp knob: 0 unless a game sets it, so a jump that falls short
+-- of an edge falls; set, it is climbed when it is near enough and clear
+command testLedgeHelp
+   local tHero, tBox, tY
+   freshWorld
+   b3kCamOrbit 0, 25, 12, 0, 0, 0
+   b3kPlayerMake 0, 1, 3
+   put the result into tHero
+   check "ledgeHelp is off to begin with", b3kPlayerGet("ledgeHelp") is 0, b3kPlayerGet("ledgeHelp")
+   b3kAddStaticBox 0, 0.9, -1, 4, 1.8, 4
+   put the result into tBox
+   put ledgeTry(tHero) into tY
+   check "without it a box higher than the jump is a wall", tY < 1.2, tY
+   b3kPlayerSet "ledgeHelp", 0.5
+   put ledgeTry(tHero) into tY
+   check "with it the edge just out of reach is climbed", tY > 2.4, tY
+   b3kRemove tBox
+   b3kAddStaticBox 0, 1.4, -1, 4, 2.8, 4
+   put the result into tBox
+   put ledgeTry(tHero) into tY
+   check "one well out of reach is not", tY < 1.2, tY
+   b3kRemove tBox
+   -- an edge with a roof over it is no way up
+   b3kAddStaticBox 0, 0.9, -1, 4, 1.8, 4
+   b3kAddStaticBox 0, 2.6, -1, 4, 1, 4
+   put ledgeTry(tHero) into tY
+   check "nor one with no room above it", tY < 1.2, tY
+   b3kPlayerSet "ledgeHelp", empty
+   check "empty turns it off", b3kPlayerGet("ledgeHelp") is 0, b3kPlayerGet("ledgeHelp")
+   b3kInputInjectOff
+end testLedgeHelp
+
+-- run at the box and jump; the player's height a little after
+function ledgeTry pHero
+   b3kPlayerRespawn 0, 0.85, 3
+   b3kInputInject empty
+   stepN 20
+   b3kInputInject "up,space"
+   stepN 50
+   b3kInputInject "up"
+   stepN 20
+   b3kInputInject empty
+   stepN 50
+   return b3kY(pHero)
+end ledgeTry
+
 command testPoseSkip
    local tBox, tSq, tRed, tPic, tBall
    freshWorld
@@ -1397,6 +1524,8 @@ try
       testLook
       testLookParts
       testDetail
+      testDecor
+      testLedgeHelp
       testPoseSkip
       testBrowserTurns
       testStepMode

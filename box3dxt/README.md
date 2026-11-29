@@ -89,9 +89,8 @@ end closeCard
 ```
 
 [docs/kit-guide.md](docs/kit-guide.md) teaches it; [docs/kit-reference.md](docs/kit-reference.md)
-lists every handler. `examples/box3dxt-orb-island.livecodescript` is a small game on it, one
-file to paste into a stack: walk a floating island, find eight golden orbs, mind the sweeper,
-the wrecking ball and the edge.
+lists every handler. `examples/box3dxt-orb-island.livecodescript` is a game on it, one file to
+paste into a stack: ten worlds of orbs to find, from a floating island to a space station.
 
 ## Status
 
@@ -151,6 +150,19 @@ Joined the suite on 2026-11-20. What has run, and where:
   was not loaded, a click knocked crates over and a drag turned the camera. Neither has run
   in an IDE: a real window, keyboard and mouse there are verified statically; needs an OXT
   pass (the game's header lists what to look at).
+- **Orb Island 2.0 and the Kit's decor and ledge help** (2026-11-29): ten worlds, a crate that
+  is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
+  `b3kAddDecor` and the opt-in `ledgeHelp` knob. On OXT-Beyond's Windows server engine
+  (9.7.1-BeyondEngine, 64-bit) with the committed libraries: `tests/engine-worlds.lc` won all
+  ten worlds with keys alone and reached all 247 orbs; `tests/engine-kit.lc` and
+  `tests/engine-demo.lc` passed with render3dxt and without, the latter with gamepadxt and
+  audioxt too. In OXT-Beyond 0.2.8-dp.1's IDE on 64-bit Windows, at 225 per cent scaling on
+  six cores, the nine new worlds drew 40 to 48 pictures a second and the island 40 to 43
+  (1.6 drew 36 there); the map, Play and travel between worlds were driven from script and
+  looked at. In the gallery's Stack Player (web-2026.11.28.2's engine, headless Chrome on the
+  same machine) the map, the code, the keys and travel worked, at 25 pictures a second on the
+  island and 29 to 43 in the new worlds. A person's hands on the keys, a real gamepad and the
+  new music by ear: verified statically; needs an OXT pass.
 - **Orb Island 1.6 and the Kit's quicker poses** (2026-11-28): an orb bobs only while the
   camera can see it, one farther than 24 m every fourth frame, the Kit places a posed
   thing with less script (about a seventh less per thing on the server engine), and in a web

@@ -37,6 +37,17 @@ domain). The kits' code is MIT; none of their code is used here.
 | `colormap.png` | the palette the Platformer and City Builder models take their colours from (the two kits share it) |
 | `colormap-fps.png` | the FPS kit's palette, renamed from its `colormap.png` |
 
+Version 2.0's nine new worlds and the heroes that can be found in them are
+built from models of twenty-five of Kenney's kits, out of his Game Assets
+All-in-1 3.8.0, every one of them CC0 1.0: Platformer, Pirate, Castle,
+Fantasy Town, Hexagon, Graveyard, Holiday, Food, Factory, Mini Dungeon, Mini
+Forest, Nature, Space, Space Station, Tower Defense, Toy Car, Train, Brick,
+Coaster, Mini Arcade, Minigolf, Furniture, Blaster, Watercraft and Cube Pets.
+`kits.zip` holds the ones that are used, each kit in a folder with its own
+palette; `tools/build-game-models.py` lists them (`PACK` and `PETS`) with
+the name the game gives each and how it is fitted. `thumbs/` holds the
+map's pictures of the worlds, made from the game itself.
+
 The game is one paste-and-run file that also plays in a web page, so it
 cannot load these files. `tools/build-game-models.py` turns them into OBJ
 text with flat colours and writes that text into the game between the
