@@ -157,7 +157,7 @@ Joined the suite on 2026-11-20. What has run, and where:
   ten worlds with keys alone and reached all 247 orbs; `tests/engine-kit.lc` and
   `tests/engine-demo.lc` passed with render3dxt and without, the latter with gamepadxt and
   audioxt too. In OXT-Beyond 0.2.8-dp.1's IDE on 64-bit Windows, at 225 per cent scaling on
-  six cores, the nine new worlds drew 40 to 48 pictures a second and the island 40 to 43
+  six cores, the nine new worlds drew 40 to 48 pictures a second and the island 35 to 43
   (1.6 drew 36 there); the map, Play and travel between worlds were driven from script and
   looked at. In the gallery's Stack Player (web-2026.11.28.2's engine, headless Chrome on the
   same machine) the map, the code, the keys and travel worked, at 25 pictures a second on the
