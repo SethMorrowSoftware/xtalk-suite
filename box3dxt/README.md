@@ -162,6 +162,16 @@ Joined the suite on 2026-11-20. What has run, and where:
   events, Space after a click on "Drop crates" jumped and dropped nothing, and w let go of with
   Shift down stopped the player (2.2 dropped five more, and walked on). The same in a desktop
   window, the new puzzles by hand and the bosses by feel: verified statically; needs an OXT pass.
+- **The graphics card** (2026-11-30, render3dxt 0.2.0): `b3kUseGpu "auto"` asks render3dxt to
+  draw on a real graphics card (every pixel lit, the sun's shadows, `b3kSetShadows`);
+  `b3kGpuDraws` and `b3kGpuAvailable` say what is there. Nothing changes until a game asks:
+  the processor draws the same picture (`tests/engine-kit.lc` holds it to the byte), and with
+  an older render3dxt or none every call is harmless. Orb Island offers it as Graphics: gpu
+  (G), only where a real card can draw. `tests/engine-kit.lc` passed 317 checks over Mesa's
+  llvmpipe through EGL with `RENDER3DXT_REQUIRE_GPU=1` (the shadow darkening the ground), 308
+  with the GPU turned off, 306 with render3dxt 0.1 and 259 without it; `tests/engine-demo.lc`
+  passed with render3dxt and without. No real graphics card has drawn the Kit or the game:
+  verified statically; needs an OXT pass.
 - **Orb Island 2.0 and the Kit's decor and ledge help** (2026-11-29): ten worlds, a crate that
   is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
   `b3kAddDecor` and the opt-in `ledgeHelp` knob. Every level and hero is open from the start

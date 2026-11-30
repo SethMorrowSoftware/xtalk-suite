@@ -104,6 +104,11 @@
 -- clicked button kept the keyboard, the path camera turned whoever walked
 -- back along the path, and a key let go of elsewhere stayed down.
 --
+-- Version 2.4 (2026-11-30) can draw on the graphics card: where render3dxt
+-- 0.2.0 or later finds a real one, Graphics (G) offers "gpu" after "fast",
+-- and the card lights every pixel and draws the sun's shadows. Nothing else
+-- changes, and where there is no such card the cycle is the one it was.
+--
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
 --   * the world and the loop: b3kSetup, b3kSetStepMode, b3kStart, b3kPause,
@@ -156,8 +161,10 @@
 --           the view to look around / F picks up what is in front of you
 --           and puts it down / Tab is the map / click a crate or ball to
 --           kick it / X blasts what is in front of you / C drops crates /
---           V swaps the renderer / G the graphics / M turns the sound off
---           and on / N the music / P pauses / R restarts the world
+--           V swaps the renderer / G the graphics (auto, smooth, fast,
+--           and gpu where render3dxt 0.2.0 or later finds a real graphics
+--           card: every pixel lit, the sun's shadows) / M turns the sound
+--           off and on / N the music / P pauses / R restarts the world
 -- GAMEPAD   left stick walks / right stick or the shoulders turn the
 --           camera / A (south) jumps / X (west) blasts / Y (north) drops
 --           crates / B (east) picks up and puts down / Start pauses / Back
@@ -1051,8 +1058,9 @@ local sOiPx           -- the player's place and upward speed this frame
 local sOiPy
 local sOiPz
 local sOiPv
-local sOiQuality      -- "auto", "smooth" or "fast"
+local sOiQuality      -- "auto", "smooth", "fast" or "gpu" (offered only where a real graphics card can draw)
 local sOiQualityAt
+local sOiGpuAsked     -- true once "gpu" has been chosen (so leaving it asks for the processor)
 local sOiSmoothNow    -- the samples a pixel side, 1 or 2
 local sOiSmoothAt
 local sOiSmoothTries
@@ -6968,18 +6976,42 @@ command oiNextQuality
       case "smooth"
          put "fast" into sOiQuality
          break
+      case "fast"
+         -- the graphics card, offered only where a real one can draw
+         -- (render3dxt 0.2.0 on); elsewhere the cycle is as it was
+         if b3kGpuAvailable() then
+            put "gpu" into sOiQuality
+         else
+            put "auto" into sOiQuality
+         end if
+         break
       default
          put "auto" into sOiQuality
    end switch
    oiQualitySet
-   uiStatus "Graphics: " & sOiQuality & ".", "ok"
+   if sOiQuality is "gpu" and not b3kGpuDraws() then
+      uiStatus "Graphics: the graphics card would not draw; the processor draws.", "warn"
+   else
+      uiStatus "Graphics: " & sOiQuality & ".", "ok"
+   end if
 end oiNextQuality
 
 command oiQualitySet
    if sOiQuality is empty then put "auto" into sOiQuality
    put 2 into sOiSmoothNow
    if sOiQuality is "fast" then put 1 into sOiSmoothNow
-   if oiOnWeb() and sOiQuality is not "smooth" then put 1 into sOiSmoothNow
+   if oiOnWeb() and sOiQuality is not "smooth" and sOiQuality is not "gpu" then put 1 into sOiSmoothNow
+   -- "gpu": a real graphics card draws, every pixel lit, the sun's shadows,
+   -- and smooth edges cost it almost nothing. Any other choice leaves the
+   -- processor drawing, as the game always has (b3kUseGpu "cpu" before it
+   -- was ever "gpu" calls nothing of render3dxt's)
+   if sOiQuality is "gpu" then
+      b3kUseGpu "auto"
+      b3kSetShadows true, 45
+   else if sOiGpuAsked is true then
+      b3kUseGpu "cpu"
+   end if
+   put (sOiQuality is "gpu") into sOiGpuAsked
    b3kSetSmooth sOiSmoothNow
    put 18 into sOiAvgMs
    put sOiClockMS + 3000 into sOiQualityAt
@@ -14622,7 +14654,8 @@ end oiModelData
 --         b3kUseRenderer "auto"|"render3dxt"|"box3dxt"|"none" / b3kRenderer() /
 --         b3kSetBackground color / b3kSetLight dx,dy,dz[,color] / b3kSetAmbient color /
 --         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
---         b3kDraw / b3kSync
+--         b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
+--         b3kSetShadows flag[,metres] / b3kDraw / b3kSync
 -- CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
 --         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
 --         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
@@ -14734,6 +14767,9 @@ local sGround, sGroundSize, sGroundY
 local sView, sViewW, sViewH, sRenderer, sWant, sStale, sBegun
 local sScene, sSun, sMeshes, sMats
 local sBg, sAmbient, sLight, sFog, sSmooth, sMode
+-- the graphics card (render3dxt 0.2.0 on): what was asked for (empty until
+-- b3kUseGpu, and then nothing of it is called), the sun's shadows, their reach
+local sGpuWant, sShadows, sShadowDist
 -- the sun's colour, each thing's glow, and the lamps: sLamp[n] is
 -- "x,y,z;r,g,b;intensity;range" and sLampR3[n] its render3dxt light
 local sSunColor, sGlow, sLamp, sLampR3, sLampCount
@@ -14870,6 +14906,18 @@ private function b3kHasOwnRenderer
    end try
    return tAbi is a number and tAbi >= 2
 end b3kHasOwnRenderer
+
+-- render3dxt's GPU renderer arrived with its ABI 2: an older render3dxt
+-- has none of its calls, and the Kit then draws as it always did.
+private function b3kHasGpuApi
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 2
+end b3kHasGpuApi
 
 /**
 Summary: The reason the last Kit call that failed gave.
@@ -15987,7 +16035,26 @@ private command b3kSceneLook
       r3SceneSetFog sScene, item 1 of sFog, item 2 of sFog, item 3 of sFog, item 4 of sFog, item 5 of sFog
    end if
    r3SceneSetSupersample sScene, sSmooth
+   b3kSceneGpu
 end b3kSceneLook
+
+-- the graphics card asked for or not, and the sun's shadows, which only a
+-- card draws. A game that never called b3kUseGpu reaches none of it, so
+-- its pictures are the processor's, exactly as before. Each typed call
+-- takes a local of its own (engine note 2.5)
+private command b3kSceneGpu
+   local tOn, tReach
+   if sRenderer is not "render3dxt" or sScene is empty then exit b3kSceneGpu
+   if sGpuWant is empty then exit b3kSceneGpu
+   if not b3kHasGpuApi() then exit b3kSceneGpu
+   r3SceneSetRenderer sScene, sGpuWant
+   put (sShadows is not false) into tOn
+   put b3kNum(sShadowDist, 40) into tReach
+   if sSun is not empty then
+      r3LightSetCastsShadows sSun, tOn
+   end if
+   r3SceneSetShadowDistance sScene, tReach
+end b3kSceneGpu
 
 -- everything render3dxt holds for the Kit goes back: the scene (with its
 -- nodes and lights), then the meshes, materials and textures
@@ -16135,6 +16202,107 @@ command b3kSetSmooth pN
    b3kSceneLook
    put true into sStale
 end b3kSetSmooth
+
+/**
+Summary: Ask for the graphics card to draw the picture (render3dxt 0.2.0 or later).
+
+pMode: "cpu" (the default: the processor draws), "auto" (a real graphics card where there is one) or "gpu" (any graphics card, even a processor standing in for one).
+
+Example:
+if b3kGpuAvailable() then b3kUseGpu "auto"
+
+Description:
+Only render3dxt draws on a graphics card. Where one draws, every pixel
+is lit (a lamp lights the middle of a big floor), edges are smoothed by
+the card for almost nothing (<b3kSetSmooth>), and the sun casts shadows
+(<b3kSetShadows>). Where there is none, with box3dxt's own renderer, or
+with a render3dxt from before its GPU renderer, the processor goes on
+drawing exactly as before, and <b3kGpuDraws> says false. A card that
+fails hands the picture back to the processor for good. "auto" leaves a
+processor standing in for a card (Mesa's llvmpipe, SwiftShader) alone:
+render3dxt's own drawing is faster.
+
+References: b3kGpuDraws (handler), b3kGpuAvailable (handler), b3kSetShadows (handler), b3kUseRenderer (handler)
+*/
+command b3kUseGpu pMode
+   switch pMode
+      case "auto"
+      case "gpu"
+         put toLower(pMode) into sGpuWant
+         break
+      default
+         put "cpu" into sGpuWant
+   end switch
+   b3kSceneGpu
+   put true into sStale
+end b3kUseGpu
+
+/**
+Summary: Report whether a graphics card is drawing the picture.
+
+Returns: true while a graphics card draws render3dxt's picture; false otherwise.
+
+Example:
+if b3kGpuDraws() then put "on the graphics card" into field "Drawn"
+
+Description:
+False until <b3kUseGpu> asks for one, and wherever none can draw.
+
+References: b3kUseGpu (handler), b3kGpuAvailable (handler)
+*/
+function b3kGpuDraws
+   local tWho
+   if sRenderer is not "render3dxt" or sScene is empty then return false
+   if not b3kHasGpuApi() then return false
+   put r3SceneRenderer(sScene) into tWho
+   return tWho is "gpu"
+end b3kGpuDraws
+
+/**
+Summary: Report whether a real graphics card is there to draw (render3dxt 0.2.0 or later).
+
+Returns: true when render3dxt can draw on a graphics card that is not a processor standing in for one; false otherwise.
+
+Example:
+if b3kGpuAvailable() then b3kUseGpu "auto"
+
+Description:
+The first time it is asked, render3dxt looks for a card, which takes a
+moment; after that the answer is remembered.
+
+References: b3kUseGpu (handler), b3kGpuDraws (handler)
+*/
+function b3kGpuAvailable
+   local tOk, tInfo
+   if not b3kHasGpuApi() then return false
+   put r3GpuIsAvailable() into tOk
+   if tOk is not true then return false
+   put r3GpuInfo() into tInfo
+   return line 3 of tInfo is "hardware"
+end b3kGpuAvailable
+
+/**
+Summary: Turn the sun's shadows on or off, and choose how far they reach (graphics card only).
+
+pFlag: true (the default) or false.
+
+pMetres: optional: how far from the camera shadows are drawn; 40 when it is left out.
+
+Example:
+b3kSetShadows true, 60
+
+Description:
+Only a graphics card draws shadows (<b3kUseGpu>); the processor draws the
+same picture without them. A shorter reach makes sharper shadows.
+
+References: b3kUseGpu (handler)
+*/
+command b3kSetShadows pFlag, pMetres
+   put (pFlag is not false) into sShadows
+   if pMetres is a number and pMetres > 0 then put pMetres into sShadowDist
+   b3kSceneGpu
+   put true into sStale
+end b3kSetShadows
 
 /**
 Summary: Choose how box3dxt's own renderer draws.
