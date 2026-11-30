@@ -934,3 +934,143 @@ function demoFramesQueued
    end repeat
    return tN
 end demoFramesQueued
+
+-- Choose an output line of the Sound chooser, as a click on it does: a
+-- menuHistory set sends menuPick to the button, which reaches the stack
+command demoPickSound pLine
+   set the menuHistory of button "mdsSoundPick" of stack sDemo to pLine
+end demoPickSound
+
+-- Sound's output, chosen: Automatic stays the default and picks what it
+-- always picked; any other output can be chosen by name, even while Sound
+-- plays; the choice outlives a close and an unplugged port. On an M4 Mac
+-- Automatic took a network MIDI session, and a USB keyboard could be used
+-- only by editing the script (reported 2026-11-30).
+on TestYouCanChooseTheOutputSoundPlaysThrough
+   local tState, tOld, tNew, tCount
+   MockReset
+   MockSetPortCount 3
+   demoOpen
+   demoHold
+   put demoState() into tState
+   TestAssertEqual "Automatic is the default", tState["soundPick"], empty
+   TestAssertEqual "and picks what it always picked", tState["soundName"], "MockPort-0-aLongishName"
+   TestAssertEqual "the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "Automatic: MockPort-0-aLongishName"
+   TestAssertEqual "and offers every output after it", the text of button "mdsSoundPick" of stack sDemo, "Automatic: MockPort-0-aLongishName" & return & "MockPort-0-aLongishName" & return & "MockPort-1-aLongishName" & return & "MockPort-2-aLongishName"
+   TestAssertEqual "it is a menu that keeps its choice", the menuMode of button "mdsSoundPick" of stack sDemo, "option"
+   TestAssertEqual "with Automatic marked", the menuHistory of button "mdsSoundPick" of stack sDemo, 1
+   TestAssertEqual "it can be used", the enabled of button "mdsSoundPick" of stack sDemo, true
+   -- chosen while Sound is off: nothing is opened or played until pressed
+   demoPickSound 3
+   put demoState() into tState
+   TestAssertEqual "the choice is kept by name", tState["soundPick"], "MockPort-1-aLongishName"
+   TestAssertEqual "and Sound will play through it", tState["soundName"], "MockPort-1-aLongishName"
+   TestAssertEqual "the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "MockPort-1-aLongishName"
+   TestAssert "the footer names it (" & demoText("mdsStatus") & ")", demoText("mdsStatus") contains "Press Sound to hear it through MockPort-1-aLongishName."
+   TestAssertEqual "Sound is still off", tState["soundOn"], false
+   TestAssertEqual "and nothing was played", MockSentCount(), 0
+   demoClick "mdsSound"
+   put demoGet("soundOut") into tOld
+   TestAssert "Sound opened it (" & tOld & ")", tOld is an integer and tOld > 0
+   demoGo 1
+   demoStep 1
+   TestAssert "and plays through it (" & MockSentCount() & ")", MockSentCount() >= 5
+   -- changed while Sound plays: the old output is silenced and closed
+   demoPickSound 4
+   put demoState() into tState
+   put tState["soundOut"] into tNew
+   TestAssertEqual "Sound plays on", tState["soundOn"], true
+   TestAssertEqual "through the new choice", tState["soundName"], "MockPort-2-aLongishName"
+   TestAssert "opened afresh (" & tNew & ")", tNew is an integer and tNew > 0 and tNew is not tOld
+   TestAssert "the old output was told all notes off on both channels", (return & lastSentHex(12) & return) contains (return & "B0 7B 00" & return & "B9 7B 00" & return)
+   midiSend tOld, numToByte(248)
+   TestAssert "and closed (" & midiLastError() & ")", midiLastError() contains "not an open output port"
+   put MockSentCount() into tCount
+   demoStep 1
+   TestAssert "the new one plays (" & MockSentCount() - tCount & ")", MockSentCount() > tCount + 4
+   TestAssert "the footer names it (" & demoText("mdsStatus") & ")", demoText("mdsStatus") contains "Sound plays through MockPort-2-aLongishName."
+   -- back to Automatic
+   demoPickSound 1
+   put demoState() into tState
+   TestAssertEqual "Automatic again", tState["soundPick"], empty
+   TestAssertEqual "plays through the automatic output", tState["soundName"], "MockPort-0-aLongishName"
+   TestAssertEqual "with Sound still on", tState["soundOn"], true
+   demoClick "mdsSound"
+   -- the choice outlives a close
+   demoPickSound 3
+   close stack sDemo
+   TestPump 100
+   go invisible stack sDemo
+   demoHold
+   put demoState() into tState
+   TestAssertEqual "reopened, the choice stands", tState["soundName"], "MockPort-1-aLongishName"
+   TestAssertEqual "and the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "MockPort-1-aLongishName"
+   -- unplugged, Automatic stands in and the choice is kept for its return
+   demoPickSound 4
+   MockSetPortCount 2
+   dispatch "mdsListSound" to stack sDemo
+   put demoState() into tState
+   TestAssertEqual "the choice gone, Automatic plays", tState["soundName"], "MockPort-0-aLongishName"
+   TestAssertEqual "but the choice is kept", tState["soundPick"], "MockPort-2-aLongishName"
+   TestAssertEqual "the chooser shows Automatic", the menuHistory of button "mdsSoundPick" of stack sDemo, 1
+   TestAssert "and says why (" & the tooltip of button "mdsSoundPick" of stack sDemo & ")", the tooltip of button "mdsSoundPick" of stack sDemo contains "MockPort-2-aLongishName is not connected"
+   MockSetPortCount 3
+   dispatch "mdsListSound" to stack sDemo
+   TestAssertEqual "plugged back in, it is used again", demoGet("soundName"), "MockPort-2-aLongishName"
+   TestAssertEqual "nothing went wrong", demoGet("trouble"), empty
+end TestYouCanChooseTheOutputSoundPlaysThrough
+
+-- What the chooser offers, from the names each system lists
+on TestTheChooserOffersEveryOutputButTheStagesOwn
+   local tMac
+   MockReset
+   demoOpen
+   -- an M4 Mac with a network session and a USB keyboard (CoreMIDI names)
+   put "Network Session 1" & return & "MIDI Stage" & return & "USB MIDI Keyboard" into tMac
+   TestAssertEqual "the Mac: the network session and the keyboard, not the stage's own port", demoFind("mdsSoundChoices", tMac, "MIDI Stage"), "Network Session 1" & return & "USB MIDI Keyboard"
+   TestAssertEqual "Automatic there still picks the first, as before", demoFind("mdsFindSound", tMac, "MIDI Stage"), 0
+   TestAssertEqual "Windows: never the cable", demoFind("mdsSoundChoices", "Microsoft GS Wavetable Synth 0" & return & "loopMIDI Port 1", "loopMIDI Port 0"), "Microsoft GS Wavetable Synth 0"
+   TestAssertEqual "but another loopback, chosen, may carry it to a DAW", demoFind("mdsSoundChoices", "Microsoft GS Wavetable Synth 0" & return & "loopMIDI Port 1" & return & "To DAW 2", "loopMIDI Port 0"), "Microsoft GS Wavetable Synth 0" & return & "To DAW 2"
+   TestAssertEqual "Linux: never the port that reads the cable", demoFind("mdsSoundChoices", "Midi Through:Midi Through Port-0 14:0" & return & "RtMidi Input Client:ShowControl In 130:0" & return & "FLUID Synth (1234):Synth input port (1234:0) 128:0", "RtMidi Output Client:MIDI Stage 128:0"), "Midi Through:Midi Through Port-0 14:0" & return & "FLUID Synth (1234):Synth input port (1234:0) 128:0"
+   TestAssertEqual "no outputs, no choices", demoFind("mdsSoundChoices", empty, empty), empty
+   TestAssertEqual "a name is found whole", demoFind("mdsLineOf", "Port 10" & return & "Port 1", "Port 1"), 2
+   TestAssertEqual "or not at all", demoFind("mdsLineOf", "Port 10", "Port 1"), 0
+end TestTheChooserOffersEveryOutputButTheStagesOwn
+
+-- The lines of the player's log after its last program change
+function afterLastProgram pLog
+   local tI, tOut
+   repeat with tI = the number of lines of pLog down to 1
+      if line tI of pLog begins with "C0" then
+         return tOut
+      end if
+      put line tI of pLog & return before tOut
+   end repeat
+   return "no program change in the log"
+end afterLastProgram
+
+-- Every program change leaves a sixteenth (134 ms) before the first note
+-- in its sound: an old Yamaha PSR lost that note when both came together
+-- (a Korg Pa4X did not; reported 2026-11-30)
+on TestAProgramChangeComesAheadOfItsNotes
+   local tState
+   MockReset
+   demoOpen
+   demoHold
+   demoGo 5
+   demoStep 0.066
+   put demoState() into tState
+   TestAssertEqual "the scene's first program goes out first", tState["program"], 0
+   TestAssert "alone: no note yet (" & afterLastProgram(tState["sentLog"]) & ")", afterLastProgram(tState["sentLog"]) is empty
+   demoStep 0.1
+   TestAssert "a step later, the first notes (" & afterLastProgram(demoGet("sentLog")) & ")", afterLastProgram(demoGet("sentLog")) contains "note on   1"
+   -- bar 2's change goes out on bar 1's last step, 4.29 s in; its riff
+   -- note a step later, 4.42 s
+   demoStep 4.157
+   put demoState() into tState
+   TestAssertEqual "bar 2's program is out at 4.32 s", tState["program"], 4
+   TestAssert "and no channel 1 note after it yet (" & afterLastProgram(tState["sentLog"]) & ")", not (afterLastProgram(tState["sentLog"]) contains "note on   1 ")
+   demoStep 0.15
+   TestAssert "then its note (" & afterLastProgram(demoGet("sentLog")) & ")", afterLastProgram(demoGet("sentLog")) contains "note on   1 "
+   TestAssertEqual "nothing went wrong", demoGet("trouble"), empty
+end TestAProgramChangeComesAheadOfItsNotes

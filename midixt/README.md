@@ -89,7 +89,7 @@ light per channel. On macOS and Linux the messages travel through a virtual port
 makes, "MIDI Stage", and back through the system's MIDI service; on Windows a loopMIDI
 port carries them, and without one the stage reads each message with `midiDecode` and
 says so. Press Sound to hear it through the Microsoft GS Wavetable Synth on Windows (or the
-first output that is neither a cable nor a program's input); a keyboard plugged in plays in blue. It carries its helper script, so it is one file: open it from the suite's `start-here.livecodescript`, or paste the whole file into a new stack's script, apply, then close the stack and open it again. It needs the midixt extension installed; without it the window still opens and says what is missing. In a web page (a web engine with midixt linked in) it decodes and says why while the browser has not allowed the page MIDI, looks again each second until the browser answers, and then finds a loopback port as a desktop does; in a frame that does not allow MIDI, a gallery's player, it decodes and says so. Its tests hand it the web's reasons in the web layer's words (the mock speaks a desktop's): verified statically; needs a pass in a browser.
+first output that is neither a cable nor a program's input), or choose the output under Sound: your keyboard or synth by name, kept across a close, with Automatic standing in while it is unplugged; a keyboard plugged in plays in blue. It carries its helper script, so it is one file: open it from the suite's `start-here.livecodescript`, or paste the whole file into a new stack's script, apply, then close the stack and open it again. It needs the midixt extension installed; without it the window still opens and says what is missing. In a web page (a web engine with midixt linked in) it decodes and says why while the browser has not allowed the page MIDI, looks again each second until the browser answers, and then finds a loopback port as a desktop does; in a frame that does not allow MIDI, a gallery's player, it decodes and says so. Its tests hand it the web's reasons in the web layer's words (the mock speaks a desktop's): verified statically; needs a pass in a browser.
 
 Its engine tests passed on 2026-11-21 in OXT-Beyond's headless engine (Linux x86_64):
 `tests/lcs/demo_test.livecodescript` over the mock MIDI library (the stage draws only what
@@ -114,6 +114,14 @@ sent, 3 ms from send to stage on average: its first messages through a MIDI serv
 record. Nobody has watched or heard it, and no cable through CoreMIDI or a loopMIDI port
 is on the record: its look, its Sound and those cables are verified statically; need an
 OXT pass.
+
+On 2026-11-30 a tester reported it running on an M4 Mac, playing a hardware keyboard over
+USB through CoreMIDI, by their account; but Sound's automatic pick was a network MIDI
+session, and the keyboard could be chosen only by editing the script, and an old Yamaha PSR
+lost the first note after each program change (a Korg Pa4X did not). The same day Sound got
+its output chooser, and scene 5 sends each program change a sixteenth (134 ms) ahead of the
+first note in its sound; the tests of both failed against the old stage. Neither has met a
+Mac or a keyboard yet: verified statically; needs an OXT pass.
 
 ## Status
 
