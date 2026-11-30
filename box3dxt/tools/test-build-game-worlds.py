@@ -76,6 +76,10 @@ def cases():
     yield 'a portal one could jump past', small().portal(5, 0, 8, 8).goal(-2), 'which can be jumped'
     yield 'an updraft', small().updraft(6).goal(-2), None
     yield 'blocks on a beat', small().phase_hops(3).island(8, 8, 1.6, 0.2).goal(-2), None
+    w = small().island(8, 8, 2, 0)
+    w.line('o', 3.0, 1.0, -9.0)
+    w.orbs += 1
+    yield 'an orb off the way', w.goal(-2), 'the way does not visit'
     yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5

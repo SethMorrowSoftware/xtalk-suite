@@ -993,10 +993,17 @@ class World:
             dx, dz = dx - 2 * dot * sin(n), dz - 2 * dot * cos(n)
         return False
 
+    def drop_edge(self):
+        """The place at the last piece's far edge is not gone to when
+        something stands there instead, unless an orb is found at it."""
+        orbs = [(float(v[1]), float(v[3])) for v in (l.split(',') for l in self.lines) if v[0] == 'o']
+        self.pend = [p for p in self.pend if p[4] != 'w' or not p[0] > -2.2
+                     or any(math.hypot(p[1] - x, p[3] - z) < 0.6 for x, z in orbs)]
+
     def cannon(self, dist, rise, w, d, props=(), count=5, solid=(), block=None):
         """A cannon on the last piece's far edge, and the island it shoots
         the player onto, `dist` beyond."""
-        self.pend = [p for p in self.pend if not p[0] > -2.2]
+        self.drop_edge()
         self.flush()
         cx, cz = self.at(-1.4)
         y0, h0 = self.y, self.h
@@ -1028,7 +1035,7 @@ class World:
     def portal(self, dist, rise, w, d, props=(), count=5, solid=(), block=None):
         """Two rings: one on the last piece's far edge, one on an island too
         far off to jump to."""
-        self.pend = [p for p in self.pend if not p[0] > -2.2]
+        self.drop_edge()
         self.flush()
         ax, az = self.at(-1.2)
         y0 = self.y
@@ -1203,6 +1210,13 @@ class World:
                 at = {'toy': 2, 'break': 1, 'k': 1}.get(v[0])
                 if at and abs(float(v[at + 1]) - self.opener_y[n]) < 2 and math.hypot(float(v[at]) - sx, float(v[at + 2]) - sz) < 2.6:
                     self.errors.append('%s: a %s that something loose holds down from the start' % (self.name, kind))
+        # the test's player is taken to every orb, so each is shown to be
+        # reachable: one it is never led to is a mistake here
+        places = [(x, z) for r in [self.route] + self.side_routes for x, _, z, _, _ in r]
+        for l in self.lines:
+            v = l.split(',')
+            if v[0] == 'o' and min(math.hypot(float(v[1]) - x, float(v[3]) - z) for x, z in places) > 0.6:
+                self.errors.append('%s: an orb at %s,%s,%s the way does not visit' % (self.name, v[1], v[2], v[3]))
         # a lamp's light is off its crystal at the start, and some way of
         # turning its mirrors brings it there
         for beam in self.beams:
@@ -1244,6 +1258,8 @@ class World:
             for l in self.lines:
                 if l.startswith('door,') and int(l.split(',')[1]) not in known:
                     self.errors.append('%s: a door nothing tells of' % self.name)
+        if self.need > 0.8 * self.orbs and self.orbs > 4:
+            self.errors.append('%s: %d orbs needed of %d, which leaves too few to miss' % (self.name, self.need, self.orbs))
         if self.orbs < self.need:
             self.errors.append('%s: %d orbs, %d needed' % (self.name, self.orbs, self.need))
         return self.errors
@@ -1521,7 +1537,7 @@ def bay():
 def castle():
     """World 3: a valley walked from a village to a castle: meadows, a
     stream, a wood, the castle's yard."""
-    w = World('Castle Heights', '#bfd8ee', '#6f9f5a', '#cfc6b4', '#666e84', (40, 100), (0.5, -0.8, -0.3), -2.6, -10, 16, 'none', 'block-grass', 3)
+    w = World('Castle Heights', '#bfd8ee', '#6f9f5a', '#cfc6b4', '#666e84', (40, 100), (0.5, -0.8, -0.3), -2.6, -10, 11, 'none', 'block-grass', 3)
     w.pave, w.wall, w.ground, w.trees = 'c-stone', 'c-stone', 'meadow', ('c-tree', 'c-round', 'c-tree2', 'tree', 'pine')
     plan = PLANS['castle']
     # the village
@@ -1586,58 +1602,83 @@ def castle():
 
 
 def hollow():
-    """World 4: night among the graves, ghosts, planks that give way, a vampire."""
-    w = World('Haunted Hollow', '#4a3f68', '#2c2a4a', '#b9a8e8', '#5c587c', (22, 66), (0.3, -0.8, 0.5), -10, -10, 16, -4.2, 'block-grass', 4)
-    pr = ('g-pine', 'g-fall', 'g-stone', 'g-cross', 'g-decor', 'g-broken', 'g-pumpkin', 'g-pumpkin2', 'g-trunk')
-    so = ('g-pine', 'g-fall', 'g-trunk')
-    w.wall = 'g-wall'
-    w.pave = 'g-wall'
-    w.begin(15, 14, pr, 13, so)
-    w.prop('g-lamp', -3, 2.4, 0, 90).prop('g-lamp', -3, -2.4, 0, -90).lamp(-3, 0, 3, '#ffbe78', 11)
-    w.prop('g-fence', -0.3, 4).prop('g-fence', -0.3, 6.6).prop('g-fence', -0.3, -4).prop('g-fence', -0.3, -6.6)
-    w.coins_row(4, -10, 2).orb(-8, 4.4).orb(-8, -4.4)
-    w.land(28, 26, 1.8, 0.2, PLANS['hollow']).place(-19, 8).place(-11.5, -9).foe('walk', 'g-zombie', 1.7, 1.4, -14, -5, -14, 5).lever(-8, -8)
-    w.crumble(3, 1.3).orb(-1.2, 0, 1.2)
-    w.island(12, 12, 1.4, 0.2, pr, 9, so).flyer('g-ghost', 1.5, 2, 4).orb(-9, -3).prop('g-small', -8, 4, 0, 0, 1, (3, 2.6, 3)).coins_ring(-4, 0, 2.2, 6)
-    w.turn(45)
-    w.hops(4, 2.2, 2.2, 0.4, 0.6, block='g-wall').orb_mid()
-    w.island(11, 10, 2, 0.4, pr, 7, so).walker('g-zombie', 1.7, 1.4).flag(-2, 3).orb_mid(1.1, 2).prop('g-fire', -5, -4).lamp(-5, -4, 1.4, '#ff9a50', 8)
-    w.branch().turn(90)
-    w.x, w.z = w.cx, w.cz
-    w.move(5.5)
-    w.crumble(2, 1.5, 0.3).orb(-1.2, 0, 1.2)
-    w.island(8, 8, 1.5, 0.3, ('g-stone', 'g-cross', 'g-candles', 'g-pumpkin'), 6).orb(-4, 2.2).pet('bunny', -4)
-    w.back()
-    w.turn(-45)
-    w.plat(3, 12, 0, 0, 0, 'g-wall', 0.8).foe('fly', 'g-ghost', 1.5, 2.4, -9, -2.4, -9, 2.4, 0.4).foe('fly', 'g-ghost', 1.5, 2.4, -4, 2.4, -4, -2.4, 0.4).coins_row(4, -11, 2.8).orb(-6.4, 0)
-    w.island(13, 12, 0, 0, pr, 8, so).walker('g-zombie', 1.7, 1.6).foe('walk', 'g-skeleton', 1.6, 2.2, -3.4, 4, -3.4, -4).orb(-9.4, 4).orb(-9.4, -4).heart(-6, 4.6)
-    w.prop('g-crypt', -6, 9.6, -1.5, -90).prop('g-roof', -6, 9.6, 1.6, -90)
-    w.portal(12, 1.8, 9, 9, pr, 4, so).orb_mid().flag(-5.6, 2.6)
-    w.turn(90)
-    w.crumble(4, 1.5, 0.2).orb(-1.2, 0, 1.2)
-    w.plat(5, 5, 1.6, 0.4, 0, 'g-wall').heart(-2.5, 1)
-    w.turner(1.5, 0.2, 40).hops(3, 2, 2.4, 0.5, 0.6, block='g-wall').orb_mid()
-    w.island(12, 11, 2, 0.4, pr, 8, so).foe('walk', 'g-zombie', 1.7, 1.6, -8, -4, -8, 4).foe('fly', 'g-ghost', 1.5, 2.8, -3.6, 4, -3.6, -4, 0.4).orb(-5.5, 0, 1.2).prop('g-altar', -6, 4.4, 0, 90).lamp(-6, 4.4, 1.6, '#c080ff', 9)
-    w.spring(9, 9, 4.6, 1.0, kind='mush', island=(pr, 5, so)).orb_mid(1.2).flag(-2, -2.8)
-    w.branch().turn(-90)
-    w.x, w.z = w.cx, w.cz
-    w.move(4.5)
-    w.hops(3, 2, 2.4, 0.6, 0.6, block='g-wall').orb_mid()
-    w.plat(4, 4, 2.2, 0.4, 0, 'g-wall').orb_mid().heart(-2, 1)
-    w.back()
-    w.turn(-45)
-    w.plat(3, 14, 1.6, 0, 0, 'g-wall', 0.8).hazard('g-pumpkin', 1.0, 3, 2.6, -10, 0.1, 1.4).hazard('g-pumpkin', 1.0, 3.4, 2.6, -5, 0.1, 1.4).coins_row(3, -12, 4).orb(-7.4, 0)
-    w.island(10, 10, 0.4, 0, pr, 6, so).orb(-5, 3).prop('g-coffin', -6, -3.4, 0, 30).foe('walk', 'g-skeleton', 1.6, 2.6, -3, -3, -3, 3)
-    w.turn(45)
-    w.crumble(2, 1.6).turner(1.6, 0.3, -45).orb(-1.5, 0, 1.3)
-    w.plat(5, 5, 1.6, 0.3, 0, 'g-wall').flag(-2.5, 1.4).heart(-1.4, -1.4)
-    w.land(26, 24, 1.6, 0.2, PLANS['hollow']).place(-19, 8.4).place(-11.5, -8.4).coins_row(5, -20, 2.4).timed(7, -11, 5)
-    w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
-    w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
-    w.pillars(('g-obelisk', 'g-pumpkin', 'g-column', 'g-cross'))
+    """World 4: a wood by night: a graveyard, ghosts among the trees, a
+    ravine only a portal crosses, pumpkin beds, the vampire's hall."""
+    w = World('Haunted Hollow', '#4a3f68', '#2c2a4a', '#b9a8e8', '#5c587c', (26, 74), (0.3, -0.8, 0.5), -2.6, -10, 9, 'none', 'block-grass', 4)
+    w.pave, w.wall, w.ground, w.trees = 'g-wall', 'g-wall', 'wood', ('g-pine', 'g-fall', 'g-pine', 'pine', 'g-fall')
+    plan = PLANS['hollow']
+    # the graveyard
+    w.z = 20.0
+    w.field(34, 38, 4, [(s * 9, f) for s in (-1, 1) for f in (8, 16, 24, 32)])
+    w.cap(34, -38)
+    sx, sz = w.at(-25)
+    w.start = (sx, w.y + 1, sz, w.h % 360)
+    w.pend = w.pend[1:]
+    w.route = [(sx, w.y, sz, 's', '')]
+    w.path = [(sx, w.y, sz)]
+    for row, f in enumerate((-30, -26, -22, -18)):
+        for col in range(3):
+            for s in (-1, 1):
+                w.prop(('g-stone', 'g-cross', 'g-decor', 'g-broken')[(row + col) % 4], f, s * (6.0 + 3.2 * col), 0, 0, 1, (0.9, 1.4, 0.5))
+    w.prop('g-small', -10, 11, 0, -90, 1.1, (3, 2.6, 3)).prop('g-crypt', -8, -11, 0, 90, 0.8, (4, 3, 3.4))
+    for s, f in ((-3.4, -22), (3.4, -22), (-3.4, -8), (3.4, -8)):
+        w.prop('g-lamp', f, s, 0, 90 if s > 0 else -90)
+    w.lamp(-15, 0, 4, '#ffbe78', 14)
+    for s, f in ((4.8, -13), (5.8, -11), (-4.8, -13), (-5.8, -11.4)):
+        px, pz = w.at(f, s)
+        w.toy_at('g-pumpkin' if s > 0 else 'g-pumpkin2', px, w.y, pz, 30 * f)
+    w.coins_row(5, -20, 1.6, -2.2).orb(-28, 4.2).orb(-14, 8).orb(-5, -5)
+    w.lever(-3, -6)
+    # the wood: ghosts between the trees
+    w.field(34, 34, 3, [(s * 8.5, f) for s in (-1, 1) for f in (8, 17, 26)]).flag(-31, 3.2)
+    for i, (s, f) in enumerate(((-7, -29), (8, -28), (-12, -22), (12, -21), (6, -17), (-6, -15), (13, -11), (-13, -10), (7, -7), (-9, -5))):
+        w.prop(w.trees[i % 5], f, s, 0, 37 * i, 1.0 + 0.1 * (i % 3), (0.9, 4.0, 0.9))
+    k = w.foes
+    w.foe('fly', 'g-ghost', 1.5, 2.2, -24, -6, -24, 6, 0.4).foe('fly', 'g-ghost', 1.5, 2.6, -11, 6, -11, -6, 0.4).foe('walk', 'g-zombie', 1.7, 1.4, -18, -4, -18, 4)
+    w.orb(-19, -9.5).orb(-9, 9.5).coins_ring(-17.5, 0, 3.4, 8).heart(-4, 5).prop('g-fire', -27, 5).lamp(-27, 5, 1.6, '#ff9a50', 9)
+    w.arena(k)
+    # the ravine, which only a portal crosses
+    w.field(34, 10, 0)
+    w.drop_edge()
+    w.flush()
+    ax, az = w.at(-1.6)
+    w.river(18)
+    w.cw = 34.0
+    w.gaps.append((18.0, w.y))
+    w.move(18)
+    w.field(34, 14, 0)
+    bx, bz = w.at(-12.4)
+    w.line('portal', ax, w.y, az, float((w.h + 180) % 360), bx, w.y, bz, float(w.h % 360))
+    w.pend = [p for p in w.pend if p[0] > -11]
+    w.route.append((ax, w.y, az, 'x', ''))
+    w.flag(-6, 3.2).orb(-5, -8).orb(-5, 8)
+    # the valley turns; pumpkin beds
+    w.bend(-90)
+    for i in range(12):
+        s, f = -12 + 8 * (i % 4), -28 + 7.5 * (i // 4)
+        if abs(s) > 2.5:
+            px, pz = w.at(f, s)
+            w.toy_at('g-pumpkin' if i % 2 else 'g-pumpkin2', px, w.y, pz, 40 * i)
+    w.prop('g-altar', -26, -10, 0, 40).lamp(-26, -10, 1.8, '#c080ff', 10).orb(-25, 10).orb(-8, -10).pet('bunny', -8, 11)
+    w.walker('g-skeleton', 1.6, 1.8, True, -16)
+    w.timed(8, -8, 7.6)
+    # the swamp, crossed on planks that give way
+    w.field(34, 8, 0).heart(-4, -3)
+    w.river(18)
+    w.crumble(4, 1.4)
+    w.move(18 - 4 * 3.8)
+    w.cw, w.cd = 34.0, 8.0
+    w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8)
+    # the old road, and its two crates
+    w.land(34, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).foe('walk', 'g-skeleton', 1.6, 2.2, -23, -5, -23, 5).coins_row(4, -20, 2.4).two_crates()
+    # the hall of the vampire
+    w.field(34, 8, 0).flag(-5, 3).heart(-5, -3)
+    w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
+    w.cap(34, 0.001)
+    w.lamp(-17, 0, 6, '#c070ff', 18)
+    w.pillars(('g-obelisk', 'g-column', 'g-obelisk', 'g-lamp'))
     w.boss('slam', 'g-vampire', 4, 3.0, 1.8, 'Count Nocturne')
-    w.goal(-2.6)
-    w.vistas(12, 'block-grass', ('g-pine', 'g-fall', 'g-stone', 'g-cross', 'g-rocks', 'g-trunk', 'g-decor'), ('g-small', 'g-crypt', 'g-obelisk') + ('y-crypt', 'y-cavegate'))
+    w.goal(-4)
     return w
 
 
