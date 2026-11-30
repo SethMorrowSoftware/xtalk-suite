@@ -6,8 +6,10 @@ Guidance for Claude Code in the render3dxt member of the xtalk-suite monorepo
 ## What this is
 
 **render3dxt** is a software 3D renderer for OXT: a scene of textured, lit meshes is drawn on
-the processor into a pixel buffer a stack sets as an image's `imageData`. The renderer is
-this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 1**: `R3X_ABI_VERSION`
+the processor into a pixel buffer a stack sets as an image's `imageData`. Since ABI 2 a scene
+may ask for the graphics card instead (`src/render3d_gpu.c`, included by the shim; see "The
+GPU renderer" below), into the same buffer. The renderer is
+this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 2**: `R3X_ABI_VERSION`
 there equals the literal in `checkABI()` of the binding); two single-file readers are compiled
 in beside it (`src/render3d_thirdparty.c`: stb_image for pictures, fast_obj for OBJ models,
 each FetchContent-pinned to a commit in `CMakeLists.txt`) -> ONE library
@@ -124,6 +126,72 @@ drift gates are the suite's.
 - **The web build** is single-threaded; `r3SetThreadCount` accepts a number and draws on one.
 - **Only `r3x_*` is exported**: `src/render3dxt.map` for GNU ld and the same pattern for ld64.
 
+## The GPU renderer (ABI 2, 2026-11-30)
+
+`src/render3d_gpu.c`, `#include`d by the shim just above `render_scene` (so it sees the
+shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene starts on
+`"cpu"` and the processor's pictures are byte for byte what they were
+(`test_unchanged_pictures`; the GPU settings are ignored there, `test_gpu_settings`).
+
+- **One renderer, four contexts, NOTHING linked.** OpenGL 3.3 core through WGL (Windows,
+  `opengl32.dll`, a hidden window) and CGL (macOS, `OpenGL.framework`), OpenGL ES 3 through
+  EGL (Linux and Android: `libEGL.so.1` and `libGLESv2.so.2`, Android's `libEGL.so` and
+  `libGLESv3.so`), WebGL 2 on the web (an OffscreenCanvas registered as
+  `specialHTMLTargets["!render3dxt"]`). Every system library is opened at run time and every
+  GL function is looked up (`R3GL_FUNCS`, our own types and constants: no GL header), so a
+  machine without them loads the library and draws on the processor. One shader source,
+  with a `#version 300 es` or `#version 330 core` head.
+- **Linux display order:** the default display when DISPLAY or WAYLAND_DISPLAY is set, then
+  every EGL device (`EGL_EXT_platform_device`), then Mesa's surfaceless platform; a
+  hardware device wins, else the first that works. Surfaceless contexts where offered, else
+  a 1 x 1 pbuffer.
+- **The host's context is saved and put back around every call** (`plat_begin`,
+  `plat_end`): the engine may draw with GL itself (Android does).
+- **Readback is the picture's top row first, as 0,R,G,B**: the projection is flipped in y (so
+  front faces are clockwise there, counter-clockwise for a mirrored node) and the fragment
+  shader writes `vec4(0, r, g, b)`. A begun picture reads into a pixel-pack buffer behind a
+  fence and is taken by `gpu_collect` from `r3x_scene_frame`, `_frame_length` and `_stats`;
+  `r3x_scene_is_render_ready` asks the fence without waiting. OpenGL ES reads back through
+  `glMapBufferRange` only: Mesa hands out a pointer for desktop GL's `glGetBufferSubData`
+  that fails on an ES context (the first run's begun pictures all failed on it); WebGL 2,
+  which maps nothing, uses `getBufferSubData`.
+- **The lighting is the processor's arithmetic per pixel**: ambient, then diffuse times
+  the texture times the colour, then the highlight added, then glow, then fog, with the
+  same point-light falloff. On a flat face under a directional light the two renderers
+  agree (the parity scene, mean difference 0.01 on llvmpipe); where the processor's
+  per-vertex lighting misses a lamp inside a large triangle, or interpolates fog across one,
+  the GPU is right and they differ, on purpose.
+- **Supersampling becomes multisampling** (ss squared samples, capped at the card's),
+  resolved by a blit. **A smooth texture gets mipmaps and up to 8x anisotropic filtering; a
+  sharp one gets neither**: llvmpipe filters a nearest texture linearly once anisotropy is
+  on (the parity scene's checker floor blurred, mean difference 4.07 until it was turned off
+  for sharp textures).
+- **Shadows**: one directional light (the first that is on and asks), a 2048 depth map with
+  hardware comparison and 3 x 3 PCF, fitted around the bounding sphere of the view out to
+  `shadowDist` and snapped to whole texels so it does not shimmer, depth extended toward
+  the light for casters outside the view. Unlit materials and `noShadow` nodes cast none.
+- **Normal maps** use tangents computed when a mesh is copied (`w` the handedness), OpenGL's
+  convention (green up the picture). Drawn by the GPU only.
+- **What the GPU holds follows the shim's objects**: a mesh carries a `version`
+  (`s_meshVersion`, bumped by every vertex, triangle and normal write) and is copied again
+  when it changes; destroying a mesh, texture or scene calls `gpu_forget_*`, which queues
+  the GL objects on trash lists emptied the next time the context is current.
+- **Failure is permanent and quiet**: a GL error after a picture, a lost context or a failed
+  readback sets `R3X_GPU_FAILED` and every scene draws on the processor from then on;
+  `r3x_gpu_info` is then empty and `r3x_last_error` says why. `RENDER3DXT_GPU=off` turns the
+  GPU off in the process. `"auto"` refuses software devices (llvmpipe, softpipe,
+  SwiftShader, Microsoft's GDI Generic and Basic Render Driver, Apple's software renderer,
+  lavapipe).
+- **Tests**: the smoke test's `test_gpu_settings` runs everywhere and `test_gpu_pictures`
+  wherever a GPU can be had; `RENDER3DXT_REQUIRE_GPU=1` turns "no GPU" into a failure (the
+  sanitize and engine jobs install Mesa's EGL and llvmpipe and set it). Node has no WebGL:
+  `render3dxt_smoke_browser.js` is the smoke test built for a page, run in headless
+  Chromium by `tests/web-browser-test.mjs`. A driver is not built with the sanitizers:
+  `tests/lsan-drivers.supp` and `tests/tsan-mesa.supp` name driver libraries only.
+- **A web link needs `-sMAX_WEBGL_VERSION=2`** (else `glFenceSync` and the other WebGL 2
+  calls are undefined): the test links pass it, and so must OXT-Beyond's web engine link.
+- **`windows.h` defines `near` and `far`** as nothing: no variable here may be called either.
+
 ## Gotchas
 
 1. **A digit in a module's namespace component is a warning, and the Extension Builder runs
@@ -144,6 +212,13 @@ drift gates are the suite's.
 7. **`imageData` is not scaled**: the image control must be exactly the picture's size.
 
 ## Status
+
+The GPU renderer (2026-11-30): verified natively on x86_64 Linux through EGL with Mesa's
+llvmpipe (smoke, fuzz, ASan/UBSan, TSan with driver suppressions), in headless Chromium over
+WebGL 2 (SwiftShader), and through the binding on OXT-Beyond's Linux server engine
+(`tests/engine-selftest.lc`, locally built library); the Windows build compiled with MinGW.
+No real graphics card, and no Windows, macOS or Android engine, has run it: verified
+statically; needs an OXT pass.
 
 Verified natively (smoke and fuzz; ASan/UBSan and TSan; 64-bit, 32-bit and wasm under node)
 and on the headless Linux server engine (`tests/engine-selftest.lc`, `engine-interop.lc`

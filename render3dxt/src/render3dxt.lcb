@@ -85,7 +85,7 @@ foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pCount as CUInt, 
 
 metadata title is "render3dxt: 3D Renderer for OpenXTalk"
 metadata author is "Seth Morrow Software"
-metadata version is "0.1.0"
+metadata version is "0.2.0"
 metadata summary is "A textured 3D renderer that draws into an image: models (OBJ), textures, lights, a camera, picking. Draws what box3dxt simulates."
 
 -- =====================================================================
@@ -128,6 +128,8 @@ private foreign handler _material_set_flat(in pMaterial as CInt, in pFlag as CIn
 private foreign handler _material_is_flat(in pMaterial as CInt) returns CInt binds to "c:render3dxt>r3x_material_is_flat!cdecl"
 private foreign handler _material_set_cutout(in pMaterial as CInt, in pFlag as CInt) returns nothing binds to "c:render3dxt>r3x_material_set_cutout!cdecl"
 private foreign handler _material_is_cutout(in pMaterial as CInt) returns CInt binds to "c:render3dxt>r3x_material_is_cutout!cdecl"
+private foreign handler _material_set_normal_map(in pMaterial as CInt, in pTexture as CInt) returns nothing binds to "c:render3dxt>r3x_material_set_normal_map!cdecl"
+private foreign handler _material_normal_map(in pMaterial as CInt) returns CInt binds to "c:render3dxt>r3x_material_normal_map!cdecl"
 private foreign handler _mesh_destroy(in pMesh as CInt) returns nothing binds to "c:render3dxt>r3x_mesh_destroy!cdecl"
 private foreign handler _mesh_is_valid(in pMesh as CInt) returns CInt binds to "c:render3dxt>r3x_mesh_is_valid!cdecl"
 private foreign handler _mesh_vertex_count(in pMesh as CInt) returns CInt binds to "c:render3dxt>r3x_mesh_vertex_count!cdecl"
@@ -161,6 +163,8 @@ private foreign handler _scene_ambient(in pScene as CInt) returns Pointer binds 
 private foreign handler _scene_set_fog(in pScene as CInt, in pR as CDouble, in pG as CDouble, in pB as CDouble, in pFogNear as CDouble, in pFogFar as CDouble) returns nothing binds to "c:render3dxt>r3x_scene_set_fog!cdecl"
 private foreign handler _scene_set_supersample(in pScene as CInt, in pN as CInt) returns nothing binds to "c:render3dxt>r3x_scene_set_supersample!cdecl"
 private foreign handler _scene_supersample(in pScene as CInt) returns CInt binds to "c:render3dxt>r3x_scene_supersample!cdecl"
+private foreign handler _scene_set_shadow_distance(in pScene as CInt, in pDistance as CDouble) returns nothing binds to "c:render3dxt>r3x_scene_set_shadow_distance!cdecl"
+private foreign handler _scene_shadow_distance(in pScene as CInt) returns CDouble binds to "c:render3dxt>r3x_scene_shadow_distance!cdecl"
 private foreign handler _scene_set_camera(in pScene as CInt, in pEx as CDouble, in pEy as CDouble, in pEz as CDouble, in pTx as CDouble, in pTy as CDouble, in pTz as CDouble, in pFov as CDouble) returns nothing binds to "c:render3dxt>r3x_scene_set_camera!cdecl"
 private foreign handler _scene_set_camera_text(in pScene as CInt, in pText as ZStringUTF8) returns nothing binds to "c:render3dxt>r3x_scene_set_camera_text!cdecl"
 private foreign handler _scene_camera(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_camera!cdecl"
@@ -181,6 +185,8 @@ private foreign handler _light_vector(in pLight as CInt) returns Pointer binds t
 private foreign handler _light_kind(in pLight as CInt) returns CInt binds to "c:render3dxt>r3x_light_kind!cdecl"
 private foreign handler _light_set_enabled(in pLight as CInt, in pFlag as CInt) returns nothing binds to "c:render3dxt>r3x_light_set_enabled!cdecl"
 private foreign handler _light_is_enabled(in pLight as CInt) returns CInt binds to "c:render3dxt>r3x_light_is_enabled!cdecl"
+private foreign handler _light_set_casts_shadows(in pLight as CInt, in pFlag as CInt) returns nothing binds to "c:render3dxt>r3x_light_set_casts_shadows!cdecl"
+private foreign handler _light_is_casting_shadows(in pLight as CInt) returns CInt binds to "c:render3dxt>r3x_light_is_casting_shadows!cdecl"
 private foreign handler _node_create(in pScene as CInt, in pMesh as CInt) returns CInt binds to "c:render3dxt>r3x_node_create!cdecl"
 private foreign handler _node_destroy(in pNode as CInt) returns nothing binds to "c:render3dxt>r3x_node_destroy!cdecl"
 private foreign handler _node_is_valid(in pNode as CInt) returns CInt binds to "c:render3dxt>r3x_node_is_valid!cdecl"
@@ -202,6 +208,8 @@ private foreign handler _node_scale(in pNode as CInt) returns Pointer binds to "
 private foreign handler _node_transform(in pNode as CInt) returns Pointer binds to "c:render3dxt>r3x_node_transform!cdecl"
 private foreign handler _node_set_visible(in pNode as CInt, in pFlag as CInt) returns nothing binds to "c:render3dxt>r3x_node_set_visible!cdecl"
 private foreign handler _node_is_visible(in pNode as CInt) returns CInt binds to "c:render3dxt>r3x_node_is_visible!cdecl"
+private foreign handler _node_set_shadow_caster(in pNode as CInt, in pFlag as CInt) returns nothing binds to "c:render3dxt>r3x_node_set_shadow_caster!cdecl"
+private foreign handler _node_is_shadow_caster(in pNode as CInt) returns CInt binds to "c:render3dxt>r3x_node_is_shadow_caster!cdecl"
 private foreign handler _node_set_tag(in pNode as CInt, in pTag as CInt) returns nothing binds to "c:render3dxt>r3x_node_set_tag!cdecl"
 private foreign handler _node_tag(in pNode as CInt) returns CInt binds to "c:render3dxt>r3x_node_tag!cdecl"
 private foreign handler _scene_node_by_tag(in pScene as CInt, in pTag as CInt) returns CInt binds to "c:render3dxt>r3x_scene_node_by_tag!cdecl"
@@ -214,6 +222,10 @@ private foreign handler _scene_is_render_ready(in pScene as CInt) returns CInt b
 private foreign handler _scene_frame(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_frame!cdecl"
 private foreign handler _scene_frame_length(in pScene as CInt) returns CInt binds to "c:render3dxt>r3x_scene_frame_length!cdecl"
 private foreign handler _scene_stats(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_stats!cdecl"
+private foreign handler _scene_set_renderer(in pScene as CInt, in pName as ZStringUTF8) returns nothing binds to "c:render3dxt>r3x_scene_set_renderer!cdecl"
+private foreign handler _scene_renderer(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_renderer!cdecl"
+private foreign handler _gpu_is_available() returns CInt binds to "c:render3dxt>r3x_gpu_is_available!cdecl"
+private foreign handler _gpu_info() returns Pointer binds to "c:render3dxt>r3x_gpu_info!cdecl"
 private foreign handler _scene_pick(in pScene as CInt, in pW as CInt, in pH as CInt, in pPx as CDouble, in pPy as CDouble) returns CInt binds to "c:render3dxt>r3x_scene_pick!cdecl"
 private foreign handler _scene_ray_cast(in pScene as CInt, in pOx as CDouble, in pOy as CDouble, in pOz as CDouble, in pDx as CDouble, in pDy as CDouble, in pDz as CDouble) returns CInt binds to "c:render3dxt>r3x_scene_ray_cast!cdecl"
 private foreign handler _hit_text() returns Pointer binds to "c:render3dxt>r3x_hit_text!cdecl"
@@ -243,8 +255,8 @@ private handler checkABI()
    unsafe
       put _abi_version() into tV
    end unsafe
-   if tV is not 1 then
-      throw "render3dxt: incompatible native library (this binding needs ABI 1) - update the render3dxt library beside the engine"
+   if tV is not 2 then
+      throw "render3dxt: incompatible native library (this binding needs ABI 2) - update the render3dxt library beside the engine"
    end if
    put true into sABIChecked
 end handler
@@ -274,7 +286,7 @@ end handler
 /**
 Summary: Returns the ABI number of the native library that is loaded.
 
-Returns: The ABI number; this binding needs 1.
+Returns: The ABI number; this binding needs 2.
 */
 public handler r3ABIVersion() returns Integer
    variable tR as Integer
@@ -287,7 +299,7 @@ end handler
 /**
 Summary: Returns the version of the native library and of the file readers built into it.
 
-Returns: A text such as "render3dxt 0.1.0 ABI 1; stb_image 2.34; fast_obj
+Returns: A text such as "render3dxt 0.2.0 ABI 2; stb_image 2.34; fast_obj
 1.3".
 
 Example:
@@ -880,6 +892,44 @@ public handler r3MaterialIsCutout(in pMaterial as Integer) returns Boolean
       put _material_is_cutout(pMaterial) into tR
    end unsafe
    return tR is not 0
+end handler
+
+/**
+Summary: Gives a material a normal map: detail the triangles do not have.
+
+pMaterial: A material handle from <r3MaterialCreate>.
+
+pTexture: A texture whose colours are directions (the usual bluish normal
+map picture), or 0 to remove it.
+
+Example:
+r3MaterialSetNormalMap sBrick, r3TextureLoad(tBrickNormalPath)
+
+Description: Each pixel of a normal map tilts the surface it lies on, so the
+light catches bricks, seams and scratches that no triangle models. The map
+follows OpenGL's convention, the one most tools export: red leans along the
+texture's width and green up the picture. Only the GPU renderer draws it (see
+<r3SceneSetRenderer>); the processor draws the material without it, as before.
+*/
+public handler r3MaterialSetNormalMap(in pMaterial as Integer, in pTexture as Integer) returns nothing
+   unsafe
+      _material_set_normal_map(pMaterial, pTexture)
+   end unsafe
+end handler
+
+/**
+Summary: Returns the normal map of a material.
+
+pMaterial: A material handle from <r3MaterialCreate>.
+
+Returns: The texture handle, or 0 if it has none.
+*/
+public handler r3MaterialNormalMap(in pMaterial as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _material_normal_map(pMaterial) into tR
+   end unsafe
+   return tR
 end handler
 
 /**
@@ -1573,6 +1623,41 @@ public handler r3SceneSupersample(in pScene as Integer) returns Integer
 end handler
 
 /**
+Summary: Sets how far from the camera shadows reach.
+
+pScene: A scene handle from <r3SceneCreate>.
+
+pDistance: The distance in metres, 1 to 100000. A scene starts at 50.
+
+Example:
+r3SceneSetShadowDistance sScene, 20
+
+Description: The shadows of <r3LightSetCastsShadows> are drawn into a map that
+covers this much of the view, so a shorter distance gives sharper shadows and
+a longer one reaches farther. Only the GPU renderer draws shadows.
+*/
+public handler r3SceneSetShadowDistance(in pScene as Integer, in pDistance as Number) returns nothing
+   unsafe
+      _scene_set_shadow_distance(pScene, pDistance)
+   end unsafe
+end handler
+
+/**
+Summary: Returns how far from the camera shadows reach.
+
+pScene: A scene handle from <r3SceneCreate>.
+
+Returns: The distance in metres, or 0 for a stale scene.
+*/
+public handler r3SceneShadowDistance(in pScene as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _scene_shadow_distance(pScene) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
 Summary: Places the camera.
 
 pScene: A scene handle from <r3SceneCreate>.
@@ -1965,6 +2050,44 @@ public handler r3LightIsEnabled(in pLight as Integer) returns Boolean
 end handler
 
 /**
+Summary: Makes a directional light cast shadows.
+
+pLight: A light handle from <r3LightCreateDirectional>.
+
+pFlag: True to cast shadows, false for none (the default).
+
+Example:
+r3LightSetCastsShadows sSun, true
+
+Description: Every node casts a shadow from this light onto the others and
+onto itself, softened at the edge. The first directional light that is on and
+casts shadows is the one that does; a point light takes the setting and casts
+none. Only the GPU renderer draws shadows (see <r3SceneSetRenderer>): the
+processor draws the light as before, without them. See also
+<r3NodeSetShadowCaster> and <r3SceneSetShadowDistance>.
+*/
+public handler r3LightSetCastsShadows(in pLight as Integer, in pFlag as Boolean) returns nothing
+   unsafe
+      _light_set_casts_shadows(pLight, asInt(pFlag))
+   end unsafe
+end handler
+
+/**
+Summary: Reports whether a light casts shadows.
+
+pLight: A light handle.
+
+Returns: True if it does.
+*/
+public handler r3LightIsCastingShadows(in pLight as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _light_is_casting_shadows(pLight) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
 Summary: Places a mesh in a scene.
 
 pScene: A scene handle from <r3SceneCreate>.
@@ -2318,6 +2441,38 @@ public handler r3NodeIsVisible(in pNode as Integer) returns Boolean
 end handler
 
 /**
+Summary: Sets whether a node casts a shadow.
+
+pNode: A node handle from <r3NodeCreate>.
+
+pFlag: True to cast one (the default), false for none.
+
+Description: A ground, a sky dome or a pane of glass is usually told not to.
+A node whose material is unlit never casts one. The node still receives the
+shadows of others.
+*/
+public handler r3NodeSetShadowCaster(in pNode as Integer, in pFlag as Boolean) returns nothing
+   unsafe
+      _node_set_shadow_caster(pNode, asInt(pFlag))
+   end unsafe
+end handler
+
+/**
+Summary: Reports whether a node casts a shadow.
+
+pNode: A node handle from <r3NodeCreate>.
+
+Returns: True if it does.
+*/
+public handler r3NodeIsShadowCaster(in pNode as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _node_is_shadow_caster(pNode) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
 Summary: Gives a node a number of your choosing.
 
 pNode: A node handle from <r3NodeCreate>.
@@ -2579,6 +2734,102 @@ public handler r3SceneStats(in pScene as Integer) returns String
    variable tR as Pointer
    unsafe
       put _scene_stats(pScene) into tR
+   end unsafe
+   return textOf(tR)
+end handler
+
+/**
+Summary: Chooses what draws a scene: the processor or the graphics card.
+
+pScene: A scene handle from <r3SceneCreate>.
+
+pName: "cpu", "gpu" or "auto".
+
+Example:
+r3SceneSetRenderer sScene, "auto"
+put r3SceneRenderer(sScene) into field "Drawn by"
+
+Description: "cpu", the default, is this library's own renderer, on the
+processor, exactly as before the GPU renderer. "gpu" draws with the graphics
+card through OpenGL, OpenGL ES or WebGL 2, wherever one can be had, a
+processor standing in for one included. "auto" uses the graphics card only
+when it is a real one, and the processor otherwise.
+
+The GPU renderer lights every pixel rather than every corner, smooths edges by
+multisampling (see <r3SceneSetSupersample>), filters textures with mipmaps,
+and draws normal maps and shadows. Its picture is the same imageData, so
+nothing else in a stack changes. Where the GPU cannot draw, or fails, the
+processor draws instead: setting this never makes a picture fail.
+<r3SceneRenderer> says which one will draw.
+*/
+public handler r3SceneSetRenderer(in pScene as Integer, in pName as String) returns nothing
+   unsafe
+      _scene_set_renderer(pScene, pName)
+   end unsafe
+end handler
+
+/**
+Summary: Returns which renderer will draw a scene's next picture.
+
+pScene: A scene handle from <r3SceneCreate>.
+
+Returns: "gpu" or "cpu", or empty for a stale scene.
+
+Description: The answer to <r3SceneSetRenderer> given the machine: a scene set
+to "gpu" says "cpu" where no GPU can be had. Asking may bring the GPU up, which
+takes a moment the first time.
+*/
+public handler r3SceneRenderer(in pScene as Integer) returns String
+   variable tR as Pointer
+   checkABI()
+   unsafe
+      put _scene_renderer(pScene) into tR
+   end unsafe
+   return textOf(tR)
+end handler
+
+/**
+Summary: Reports whether a GPU can draw here.
+
+Returns: True if a graphics card (or a processor standing in for one) can
+draw.
+
+Example:
+if r3GpuIsAvailable() then r3SceneSetRenderer sScene, "gpu"
+
+Description: The first time it is asked, the library looks for OpenGL, OpenGL
+ES or WebGL 2 and brings it up, which takes a moment. <r3GpuInfo> says what it
+found, and <r3LastError> why there is none.
+*/
+public handler r3GpuIsAvailable() returns Boolean
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _gpu_is_available() into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Describes the GPU that draws.
+
+Returns: Three lines: the API and its version (such as "OpenGL 4.6.0 NVIDIA
+560.94"), the device (such as "NVIDIA GeForce RTX 3060/PCIe/SSE2"), and
+"hardware" or "software". Empty where there is no GPU, and <r3LastError>
+says why.
+
+Example:
+put r3GpuInfo() into field "GPU"
+
+Description: "software" is a processor standing in for a graphics card
+(Mesa's llvmpipe, for example): it draws, but the "auto" renderer of
+<r3SceneSetRenderer> leaves it alone.
+*/
+public handler r3GpuInfo() returns String
+   variable tR as Pointer
+   checkABI()
+   unsafe
+      put _gpu_info() into tR
    end unsafe
    return textOf(tR)
 end handler

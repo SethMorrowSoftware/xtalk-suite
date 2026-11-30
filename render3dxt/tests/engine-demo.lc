@@ -146,7 +146,7 @@ command testWithBoth pPath
    check "the window is the size the kit's 720p rule allows", the width of stack "rdDemo" is 980 and the height of stack "rdDemo" is 620, the rect of stack "rdDemo"
    -- nothing is left to the system's theme, whose words are white under a
    -- dark one, on a panel the kit paints white (seen on Windows, 2026-11-20)
-   repeat for each item tName in "rdCrate,rdBall,rdGem,rdRain,rdReset,rdPause,rdSmooth,rdTextures,rdTurn"
+   repeat for each item tName in "rdCrate,rdBall,rdGem,rdRain,rdReset,rdPause,rdSmooth,rdTextures,rdTurn,rdGpu"
       check "button" && tName && "is painted by the stack, in its own colours", \
             the style of button tName of stack "rdDemo" is "transparent" and the foregroundColor of button tName of stack "rdDemo" is not empty \
             and the backgroundColor of graphic (tName & "Bg") of stack "rdDemo" is not empty \
@@ -218,6 +218,30 @@ command testWithBoth pPath
    press "rdSmooth"
    press "rdTextures"
    check "and both go on again", the uRdOn of button "rdSmooth" of stack "rdDemo" and the uRdOn of button "rdTextures" of stack "rdDemo", "one stayed off"
+
+   -- Graphics card: on where a real card can draw ("auto"), off otherwise
+   -- (the CI runner's GPU is Mesa's llvmpipe, a processor, which "auto"
+   -- leaves alone); either way the toggle says which, and the picture goes on
+   local tCard
+   put r3GpuIsAvailable() and line 3 of r3GpuInfo() is "hardware" into tCard
+   put "INFO   graphics card:" && tCard && "-" && oneLine(r3GpuInfo()) & return
+   local tWord
+   if tCard then
+      put "on" into tWord
+   else
+      put "off" into tWord
+   end if
+   check "the Graphics card toggle starts as the machine allows", the uRdOn of button "rdGpu" of stack "rdDemo" is tCard \
+         and the label of button "rdGpu" of stack "rdDemo" is ("Graphics card:" && tWord), the label of button "rdGpu" of stack "rdDemo"
+   press "rdGpu"
+   check "pressed, it changes only if there is a card to change to", the uRdOn of button "rdGpu" of stack "rdDemo" is false, the label of button "rdGpu" of stack "rdDemo"
+   press "rdGpu"
+   check "pressed again, it is as it started", the uRdOn of button "rdGpu" of stack "rdDemo" is tCard, the label of button "rdGpu" of stack "rdDemo"
+   if tCard is false then
+      check "with no card the status line says the processor draws", field "uiStatus" of stack "rdDemo" contains "the processor draws", field "uiStatus" of stack "rdDemo"
+   end if
+   wait 200 milliseconds with messages
+   check "the picture is still drawn", the number of bytes of picture() is 624 * 468 * 4 and isSky(pixelOf(picture(), 2, 2)), pixelOf(picture(), 2, 2)
 
    -- Turn slowly off: the camera stays where a hand leaves it
    press "rdTurn"

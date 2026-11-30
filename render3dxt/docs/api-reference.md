@@ -1,6 +1,6 @@
 # render3dxt API reference
 
-The 123 public handlers, from the doc blocks in `src/render3dxt.lcb` (the IDE dictionary reads the
+The 135 public handlers, from the doc blocks in `src/render3dxt.lcb` (the IDE dictionary reads the
 same blocks; `tools/build-api-reference.py` writes this file from them, and its `--check` is a
 gate). Read [getting-started.md](getting-started.md) first: it has the units, the limits every
 call is held to, and the handful of rules that decide whether a scene works.
@@ -13,7 +13,7 @@ call is held to, and the handful of rules that decide whether a scene works.
 
 Returns the ABI number of the native library that is loaded.
 
-Returns: The ABI number; this binding needs 1.
+Returns: The ABI number; this binding needs 2.
 
 ### `r3LibraryVersion`
 
@@ -21,7 +21,7 @@ Returns: The ABI number; this binding needs 1.
 
 Returns the version of the native library and of the file readers built into it.
 
-Returns: A text such as "render3dxt 0.1.0 ABI 1; stb_image 2.34; fast_obj 1.3".
+Returns: A text such as "render3dxt 0.2.0 ABI 2; stb_image 2.34; fast_obj 1.3".
 
 The first call that reaches the native library. It throws if the library beside the engine is from another release than this binding.
 
@@ -408,6 +408,31 @@ Reports whether transparent texture pixels are left out.
 - pMaterial: A material handle from `r3MaterialCreate`.
 
 Returns: True if they are.
+
+### `r3MaterialSetNormalMap`
+
+`r3MaterialSetNormalMap(in pMaterial as Integer, in pTexture as Integer) returns nothing`
+
+Gives a material a normal map: detail the triangles do not have.
+
+- pMaterial: A material handle from `r3MaterialCreate`.
+- pTexture: A texture whose colours are directions (the usual bluish normal map picture), or 0 to remove it.
+
+Each pixel of a normal map tilts the surface it lies on, so the light catches bricks, seams and scratches that no triangle models. The map follows OpenGL's convention, the one most tools export: red leans along the texture's width and green up the picture. Only the GPU renderer draws it (see `r3SceneSetRenderer`); the processor draws the material without it, as before.
+
+```
+r3MaterialSetNormalMap sBrick, r3TextureLoad(tBrickNormalPath)
+```
+
+### `r3MaterialNormalMap`
+
+`r3MaterialNormalMap(in pMaterial as Integer) returns Integer`
+
+Returns the normal map of a material.
+
+- pMaterial: A material handle from `r3MaterialCreate`.
+
+Returns: The texture handle, or 0 if it has none.
 
 ### `r3MeshDestroy`
 
@@ -853,6 +878,31 @@ Returns the supersampling of a scene.
 
 Returns: 1 to 4.
 
+### `r3SceneSetShadowDistance`
+
+`r3SceneSetShadowDistance(in pScene as Integer, in pDistance as Number) returns nothing`
+
+Sets how far from the camera shadows reach.
+
+- pScene: A scene handle from `r3SceneCreate`.
+- pDistance: The distance in metres, 1 to 100000. A scene starts at 50.
+
+The shadows of `r3LightSetCastsShadows` are drawn into a map that covers this much of the view, so a shorter distance gives sharper shadows and a longer one reaches farther. Only the GPU renderer draws shadows.
+
+```
+r3SceneSetShadowDistance sScene, 20
+```
+
+### `r3SceneShadowDistance`
+
+`r3SceneShadowDistance(in pScene as Integer) returns Number`
+
+Returns how far from the camera shadows reach.
+
+- pScene: A scene handle from `r3SceneCreate`.
+
+Returns: The distance in metres, or 0 for a stale scene.
+
 ### `r3SceneSetCamera`
 
 `r3SceneSetCamera(in pScene as Integer, in pEx as Number, in pEy as Number, in pEz as Number, in pTx as Number, in pTy as Number, in pTz as Number, in pFov as Number) returns nothing`
@@ -1107,6 +1157,31 @@ Reports whether a light is on.
 
 Returns: True if it is.
 
+### `r3LightSetCastsShadows`
+
+`r3LightSetCastsShadows(in pLight as Integer, in pFlag as Boolean) returns nothing`
+
+Makes a directional light cast shadows.
+
+- pLight: A light handle from `r3LightCreateDirectional`.
+- pFlag: True to cast shadows, false for none (the default).
+
+Every node casts a shadow from this light onto the others and onto itself, softened at the edge. The first directional light that is on and casts shadows is the one that does; a point light takes the setting and casts none. Only the GPU renderer draws shadows (see `r3SceneSetRenderer`): the processor draws the light as before, without them. See also `r3NodeSetShadowCaster` and `r3SceneSetShadowDistance`.
+
+```
+r3LightSetCastsShadows sSun, true
+```
+
+### `r3LightIsCastingShadows`
+
+`r3LightIsCastingShadows(in pLight as Integer) returns Boolean`
+
+Reports whether a light casts shadows.
+
+- pLight: A light handle.
+
+Returns: True if it does.
+
 ### `r3NodeCreate`
 
 `r3NodeCreate(in pScene as Integer, in pMesh as Integer) returns Integer`
@@ -1345,6 +1420,27 @@ Reports whether a node is shown.
 
 Returns: True if it is.
 
+### `r3NodeSetShadowCaster`
+
+`r3NodeSetShadowCaster(in pNode as Integer, in pFlag as Boolean) returns nothing`
+
+Sets whether a node casts a shadow.
+
+- pNode: A node handle from `r3NodeCreate`.
+- pFlag: True to cast one (the default), false for none.
+
+A ground, a sky dome or a pane of glass is usually told not to. A node whose material is unlit never casts one. The node still receives the shadows of others.
+
+### `r3NodeIsShadowCaster`
+
+`r3NodeIsShadowCaster(in pNode as Integer) returns Boolean`
+
+Reports whether a node casts a shadow.
+
+- pNode: A node handle from `r3NodeCreate`.
+
+Returns: True if it does.
+
 ### `r3NodeSetTag`
 
 `r3NodeSetTag(in pNode as Integer, in pTag as Integer) returns nothing`
@@ -1508,6 +1604,62 @@ Returns how much work the last picture was.
 Returns: Three numbers as text, "triangles,pixels,milliseconds": triangles drawn, pixels written, and the time taken.
 
 For tuning a scene: show item 3 in a field while you change it.
+
+### `r3SceneSetRenderer`
+
+`r3SceneSetRenderer(in pScene as Integer, in pName as String) returns nothing`
+
+Chooses what draws a scene: the processor or the graphics card.
+
+- pScene: A scene handle from `r3SceneCreate`.
+- pName: "cpu", "gpu" or "auto".
+
+"cpu", the default, is this library's own renderer, on the processor, exactly as before the GPU renderer. "gpu" draws with the graphics card through OpenGL, OpenGL ES or WebGL 2, wherever one can be had, a processor standing in for one included. "auto" uses the graphics card only when it is a real one, and the processor otherwise.
+
+```
+r3SceneSetRenderer sScene, "auto"
+put r3SceneRenderer(sScene) into field "Drawn by"
+```
+
+### `r3SceneRenderer`
+
+`r3SceneRenderer(in pScene as Integer) returns String`
+
+Returns which renderer will draw a scene's next picture.
+
+- pScene: A scene handle from `r3SceneCreate`.
+
+Returns: "gpu" or "cpu", or empty for a stale scene.
+
+The answer to `r3SceneSetRenderer` given the machine: a scene set to "gpu" says "cpu" where no GPU can be had. Asking may bring the GPU up, which takes a moment the first time.
+
+### `r3GpuIsAvailable`
+
+`r3GpuIsAvailable() returns Boolean`
+
+Reports whether a GPU can draw here.
+
+Returns: True if a graphics card (or a processor standing in for one) can draw.
+
+The first time it is asked, the library looks for OpenGL, OpenGL ES or WebGL 2 and brings it up, which takes a moment. `r3GpuInfo` says what it found, and `r3LastError` why there is none.
+
+```
+if r3GpuIsAvailable() then r3SceneSetRenderer sScene, "gpu"
+```
+
+### `r3GpuInfo`
+
+`r3GpuInfo() returns String`
+
+Describes the GPU that draws.
+
+Returns: Three lines: the API and its version (such as "OpenGL 4.6.0 NVIDIA 560.94"), the device (such as "NVIDIA GeForce RTX 3060/PCIe/SSE2"), and "hardware" or "software". Empty where there is no GPU, and `r3LastError` says why.
+
+"software" is a processor standing in for a graphics card (Mesa's llvmpipe, for example): it draws, but the "auto" renderer of `r3SceneSetRenderer` leaves it alone.
+
+```
+put r3GpuInfo() into field "GPU"
+```
 
 ### `r3ScenePick`
 

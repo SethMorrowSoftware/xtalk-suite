@@ -171,9 +171,20 @@ LC_API const struct r3x_web_export *render3dxt_web_exports(void)
             add_dependencies(render3dxt_${_t} render3dxt_web)
             set_target_properties(render3dxt_${_t} PROPERTIES SUFFIX ".js" C_STANDARD 11 C_STANDARD_REQUIRED ON)
             target_link_libraries(render3dxt_${_t} PRIVATE "${_r3x_web_archive}")
-            target_link_options(render3dxt_${_t} PRIVATE -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node -sNODERAWFS=1)
+            target_link_options(render3dxt_${_t} PRIVATE -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node -sNODERAWFS=1
+                -sMAX_WEBGL_VERSION=2)
             add_test(NAME ${_t} COMMAND "${RENDER3DXT_NODE}" "$<TARGET_FILE:render3dxt_${_t}>")
         endforeach()
+        # The smoke test again, for a BROWSER: node has no WebGL, so the GPU
+        # renderer's WebGL 2 path is tested by tests/web-browser-test.mjs,
+        # which opens this in headless Chromium (Playwright). Built here,
+        # run by the web lane; not a ctest test, as ctest has no browser.
+        add_executable(render3dxt_smoke_browser tests/smoke_test.c)
+        add_dependencies(render3dxt_smoke_browser render3dxt_web)
+        set_target_properties(render3dxt_smoke_browser PROPERTIES SUFFIX ".js" C_STANDARD 11 C_STANDARD_REQUIRED ON)
+        target_link_libraries(render3dxt_smoke_browser PRIVATE "${_r3x_web_archive}")
+        target_link_options(render3dxt_smoke_browser PRIVATE -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web
+            -sMAX_WEBGL_VERSION=2 -sEXIT_RUNTIME=1)
     endif()
 
     if(RENDER3DXT_PLACE_IN_SRC)

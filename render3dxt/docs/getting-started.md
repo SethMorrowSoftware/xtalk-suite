@@ -199,6 +199,41 @@ be given to the other (`r3SceneSetCameraText`).
 | The near distance | at least 0.001; the default is 0.05 |
 | Threads | 1 to 16; the default is the processor's cores, up to 8 |
 
+## The graphics card
+
+A scene is drawn on the processor unless it asks for the graphics card:
+
+```livecodescript
+r3SceneSetRenderer sScene, "auto"      -- a real graphics card if there is one
+put r3SceneRenderer(sScene) into field "Drawn by"   -- "gpu" or "cpu"
+```
+
+- `"cpu"` is the default and draws exactly as before. `"gpu"` uses any GPU that can be
+  had, a processor standing in for one included; `"auto"` uses a real graphics card only.
+  `r3GpuIsAvailable()` says whether there is one, and `r3GpuInfo()` what it is.
+- The picture comes back the same way, as `imageData` for the same image, so nothing else in
+  the stack changes. Begun pictures (`r3SceneRenderBegin`) work as before: the card draws
+  while the script goes on.
+- The GPU lights every pixel, so a lamp over the middle of a large floor lights it, and fog
+  is worked out per pixel too. Smooth edges (`r3SceneSetSupersample`) become multisampling,
+  far cheaper than on the processor, and smooth textures are filtered with mipmaps.
+- Two things only the GPU draws (the processor leaves them out and draws the rest):
+
+  ```livecodescript
+  r3LightSetCastsShadows r3SceneLight(sScene, 1), true   -- the sun casts shadows
+  r3NodeSetShadowCaster tFloor, false                     -- the floor needs to cast none
+  r3SceneSetShadowDistance sScene, 25                     -- shorter is sharper
+  r3MaterialSetNormalMap tBrick, r3TextureLoad(tNormalMapFile)
+  ```
+
+- If the GPU fails (a driver error, a lost context, a browser taking WebGL back), the scene
+  goes back to the processor for good and keeps drawing; `r3LastError()` after
+  `r3GpuInfo()` says why. Set the environment variable `RENDER3DXT_GPU` to `off` to keep a
+  whole process on the processor.
+- What it needs: OpenGL 3.3 on Windows and macOS, OpenGL ES 3 (through EGL) on Linux and
+  Android, WebGL 2 in a browser. Nothing is required: without them the scene draws on the
+  processor.
+
 ## Performance notes
 
 - The cost of a picture is mostly its pixels. Halving the image's width and height makes it
@@ -207,9 +242,9 @@ be given to the other (`r3SceneSetCameraText`).
   it in a field while you tune.
 - A smooth texture costs more than a sharp one, and a repeating texture is fastest when its
   width and height are powers of two (64, 256, 1024).
-- Lighting is worked out at the corners of triangles and blended across them, so more lights
-  cost little, and a large flat floor shows a lamp's pool of light only if it is made of
-  several triangles.
+- On the processor, lighting is worked out at the corners of triangles and blended across
+  them, so more lights cost little, and a large flat floor shows a lamp's pool of light only
+  if it is made of several triangles (the GPU renderer lights every pixel).
 - In a frame loop, begin the picture and take it a frame later (`r3SceneRenderBegin`,
   above), and set "rle" as the paintCompression around `set the imageData`: those two
   decide the frame rate more than anything in the scene.
