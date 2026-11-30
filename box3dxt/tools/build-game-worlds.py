@@ -808,6 +808,16 @@ class World:
             return -min(4.4, over * 0.55)
         return self.cliff(over, noise)
 
+    def shared(self, s, w):
+        """edge(), as a neighbour made of CELL sized cells draws it: straight
+        between its corners. A finer piece ends on this, or a sliver of sky
+        shows between the two."""
+        half = round((w + 2 * self.RIM) / self.CELL) / 2.0
+        k = math.floor(s / self.CELL + half + 1e-9)
+        a = (k - half) * self.CELL
+        t = (s - a) / self.CELL
+        return self.edge(a, w) * (1 - t) + (self.edge(a + self.CELL, w) * t if t > 1e-9 else 0.0)
+
     def letter(self, s, f, h, slope, path=2.1):
         if slope > 0.85:
             return 'r'
@@ -893,7 +903,9 @@ class World:
         def height(s, f):
             if abs(s) < 2.1:
                 return 0.0
-            return max(self.edge(s, w), 0.0 if f < 0.1 or f > d - 0.1 else 5.6) if not (self.coast and s * self.coast > w / 2 + 3) else self.edge(s, w)
+            if f < 0.1 or f > d - 0.1:
+                return self.shared(s, w)
+            return max(self.edge(s, w), 5.6) if not (self.coast and s * self.coast > w / 2 + 3) else self.edge(s, w)
         self.earth(w, d, height, self.letter, 1.0)
         for s in (-1, 1):
             self.side(d / 2, s * (2.45 + (w / 2 + 1.0) / 2), w / 2 + 1.0, d - 1.0)
@@ -913,7 +925,7 @@ class World:
             return h if h > 0 or f < 0.1 or f > length - 0.1 else -4.2
         self.earth(w, length, height, self.letter)
         x, z = self.at(length / 2)
-        self.line('water', x, self.y - 1.6, z, float(w + 1), float(length - 1.2), float(self.h % 360))
+        self.line('water', x, self.y - 1.6, z, float(w + 1), float(length - 1.2), float(self.h % 360), self.ground)
         for s in (-1, 1):
             self.side(length / 2, s * (w / 2 + 1.4), 0.6, length)
         self.rim_trees(w, length)
@@ -966,7 +978,8 @@ class World:
         def letter(s, f, h, slope):
             # what the next piece covers is left to it
             return '.' if -out * s > w / 2 else self.letter(s, f, h, slope, path=-1)
-        self.earth(w, w + self.RIM, lambda s, f: self.cliff(max(f - w, out * s - w / 2)), letter)
+        # where a coast ends, its cliff rises from the beach
+        self.earth(w, w + self.RIM, lambda s, f: self.edge(s, w) if f < 0.1 and out * s > 0 else self.cliff(max(f - w, out * s - w / 2)), letter)
         self.side(w / 2, out * (w / 2 + 1.4), 0.6, w + 2.8)
         self.side(w + 1.4, 0.0, w + 2.8, 0.6)
         for i in range(int((w + 8) // 4.5)):
@@ -1560,12 +1573,12 @@ def bay():
     w.field(34, 8, 0)
     w.river(16)
     w.hops(4, 2.6, 1.4, 0.0, 0.5, block='p-dock')
-    w.x, w.z = w.at(0, 0.5 if False else 0.0)
+    w.x, w.z = w.at(0, 0.0)
     w.cw, w.cd = 34.0, 8.0
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
     # inland, through the palms: the pirates' camp
-    w.coast = 0
     w.bend(-90)
+    w.coast = 0
     for s, f in ((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5)):
         w.prop(w.trees[(int(s) + int(f)) % 4], f, s, 0, 40 * s, 1.0, (0.8, 4.0, 0.8))
     w.prop('y-camp', -19, 7).prop('d-tent', -21, 10, 0, -60).prop('p-chest', -17, 10, 0, -90, 1.2, (1.4, 1.2, 1.0)).prop('p-cannon', -12, -9, 0, 60)

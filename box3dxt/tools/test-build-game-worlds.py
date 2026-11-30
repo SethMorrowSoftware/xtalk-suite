@@ -7,6 +7,7 @@ and that a world changed by a byte does not.
 """
 import base64
 import gzip
+import math
 import os
 import sys
 
@@ -109,8 +110,60 @@ def repack(text, change):
     return '\n'.join(out)
 
 
+def seams(lines):
+    """How far apart the two pieces of ground that meet at each shared edge
+    are, at worst, in metres: past a hair, sky shows between them."""
+    pieces = []
+    for line in lines:
+        if line.startswith('ground,'):
+            _, x, y, z, a, c, r, cell, _, hs, mats = line.split(',')
+            c, r = int(c), int(r)
+            h = [float(v) for v in hs.split(';')]
+            rows = [h[j * (c + 1):(j + 1) * (c + 1)] for j in range(r + 1)]
+            pieces.append((float(x), float(y), float(z), float(a), c, r, float(cell), rows, mats[:c], mats[(r - 1) * c:r * c]))
+
+    def at(p, row, letters, s):
+        k = s / p[6] + p[4] / 2
+        i = max(0, min(p[4] - 1, int(math.floor(k + 1e-9))))
+        return None if letters[i] == '.' else p[1] + p[7][row][i] * (1 - k + i) + p[7][row][i + 1] * (k - i)
+
+    out = []
+    for p in pieces:
+        t = math.radians(p[3])
+        ex, ez = p[0] - math.sin(t) * p[5] * p[6], p[2] - math.cos(t) * p[5] * p[6]
+        for q in pieces:
+            if q is p or abs(q[0] - ex) + abs(q[2] - ez) > 0.05 or abs((q[3] - p[3] + 180) % 360 - 180) > 0.1:
+                continue
+            half = min(p[4] * p[6], q[4] * q[6]) / 2
+            worst = 0.0
+            for i in range(int(half * 8) + 1):
+                s = -half + i / 4.0
+                a, b = at(p, -1, p[9], s), at(q, 0, q[8], s)
+                if a is not None and b is not None:
+                    worst = max(worst, abs(a - b))
+            out.append(worst)
+    return out
+
+
 def main():
     fails = 0
+    # ground (2.3): no sky between two pieces, and the check sees one
+    met = 0
+    for w in NS['make_worlds']():
+        s = seams(w.lines)
+        met += len(s)
+        if s and max(s) > 0.02:
+            print('  FAIL %s: pieces of ground %.2f m apart where they meet' % (w.name, max(s)))
+            fails += 1
+    if met < 40:
+        print('  FAIL only %d places where ground meets ground were found' % met)
+        fails += 1
+    real = NS['World'].shared
+    NS['World'].shared = lambda self, s, w: self.edge(s, w)
+    if not any(max(seams(w.lines) or [0]) > 0.02 for w in NS['make_worlds']()):
+        print('  FAIL a finer piece that keeps its own edge was let through')
+        fails += 1
+    NS['World'].shared = real
     for name, world, want in cases():
         errors = world.check()
         if want is None and errors:
