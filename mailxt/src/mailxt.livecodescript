@@ -91,12 +91,16 @@ local sMailLog
 -- ["error"], ["done"], ["port"].
 local sMailOAuth
 -- Windows-1252's 0x80-0x9F, as Unicode code points (0 = unassigned). The
--- engine's textDecode has no CP1252, and that range is where it differs
--- from ISO-8859-1.
+-- engine's textDecode knows CP1252 only on Windows, and that range is where
+-- it differs from ISO-8859-1.
 local sMailCp1252
 -- True once a write on a TLS socket was held back (finding 8); the
 -- open that met it is tried again.
 local sMailHeld
+-- "engine" when the engine's textDecode and textEncode know ISO-8859-1,
+-- "script" when they do not (OXT-Beyond 0.2.7 on Windows throws), empty
+-- until the first use asks.
+local sMailLatin1
 
 /**
 Summary: Returns the mailxt name and version.
@@ -165,12 +169,52 @@ end __mailLog
 -- Bytes as text, one char per byte (code points 0-255), so the text
 -- functions (lines, offset, matchText) work on a message whatever it
 -- carries; __mailLatin1Bytes gives the exact bytes back.
+-- ENGINE: textDecode and textEncode know only the host's own 8-bit charset,
+-- so "ISO-8859-1" works on Linux and throws on Windows and macOS (seen on
+-- CI, 2026-11-30; docs/engine-findings.md). The first use asks once, and an
+-- engine that refuses it gets the same mapping in script: ISO-8859-1 is
+-- byte N as code point N.
+constant kMailAllBytes = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="
+
+private command __mailProbeLatin1
+   if sMailLatin1 is not empty then exit __mailProbeLatin1
+   try
+      if textDecode(textEncode("caf" & numToCodepoint(233), "ISO-8859-1"), "ISO-8859-1") \
+            is "caf" & numToCodepoint(233) then
+         put "engine" into sMailLatin1
+      else
+         put "script" into sMailLatin1
+      end if
+   catch tErr
+      put "script" into sMailLatin1
+   end try
+end __mailProbeLatin1
+
 private function __mailByteText pBytes
-   return textDecode(pBytes, "ISO-8859-1")
+   local tOut
+   __mailProbeLatin1
+   if sMailLatin1 is "engine" then return textDecode(pBytes, "ISO-8859-1")
+   put empty into tOut
+   repeat for each byte tByte in pBytes
+      put numToCodepoint(byteToNum(tByte)) after tOut
+   end repeat
+   return tOut
 end __mailByteText
 
+-- Byte chunks of a strictly binary string keep the result binary, which
+-- numToByte joined with & does not (see the header).
 private function __mailLatin1Bytes pText
-   return textEncode(pText, "ISO-8859-1")
+   local tAll, tOut, tCode
+   __mailProbeLatin1
+   if sMailLatin1 is "engine" then return textEncode(pText, "ISO-8859-1")
+   put base64Decode(kMailAllBytes) into tAll
+   put byte 1 to 0 of tAll into tOut
+   repeat for each codepoint tChar in pText
+      put codepointToNum(tChar) into tCode
+      if tCode > 255 then put 63 into tCode
+      put byte tCode + 1 of tAll after tOut
+   end repeat
+   return tOut
 end __mailLatin1Bytes
 
 private function __mailUtf8 pText
@@ -353,7 +397,7 @@ function mailEncodeHeader pText
    return __mailEncodeWords(pText)
 end mailEncodeHeader
 
--- Bytes in a named charset, as text. textDecode has no CP1252 and no
+-- Bytes in a named charset, as text. textDecode has no portable CP1252 and no
 -- name aliases, so the common names are mapped here; an unknown charset
 -- reads as ISO-8859-1, which never fails and keeps ASCII right.
 private function __mailDecodeCharset pBytes, pCharset
@@ -384,7 +428,7 @@ private function __mailDecodeCharset pBytes, pCharset
       catch tErr
       end try
    end if
-   return textDecode(pBytes, "ISO-8859-1")
+   return __mailByteText(pBytes)
 end __mailDecodeCharset
 
 private command __mailInitCp1252
@@ -450,7 +494,7 @@ private function __mailRawHeaderText pText
    if __mailIsAscii(pText) then return pText
    -- Text with a character past 255 was decoded already.
    put __mailLatin1Bytes(pText) into tBytes
-   if textDecode(tBytes, "ISO-8859-1") is not pText then return pText
+   if __mailByteText(tBytes) is not pText then return pText
    if __mailValidUtf8(tBytes, tText) then return tText
    return pText
 end __mailRawHeaderText

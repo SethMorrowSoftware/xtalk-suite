@@ -58,7 +58,9 @@ type `mailTypeOfFile` does not know, when it is there.
   that set it to tab or "@" still has it when it later splits on commas.
 - A single-line `if ... then ...` followed by an `else` line does not compile as it reads.
 - `textDecode(x, "UTF-8")` stops at the first bad byte instead of throwing; check that the
-  text encodes back to the bytes (`__mailValidUtf8`). It knows no Windows-1252.
+  text encodes back to the bytes (`__mailValidUtf8`). It knows only the host's 8-bit
+  charset: "ISO-8859-1" throws on Windows and macOS, so go through `__mailByteText` and
+  `__mailLatin1Bytes`, never textDecode with that name.
 - Text built with `numToByte` and `&` is no longer strictly binary.
 - Decode a header once: running `mailDecodeHeader` over text it already decoded must leave it
   alone (non-ASCII text is checked before it is re-read as bytes).

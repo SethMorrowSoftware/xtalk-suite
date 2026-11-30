@@ -131,8 +131,16 @@ With these, the full test run passed four times in four on 0.2.7-rc.6.
   stops at the first bad byte and returns what came before. mailxt checks
   that the text encodes back to the same bytes before it trusts it, and
   reads mislabelled text as Windows-1252.
-- `textDecode` knows no Windows-1252; mailxt maps 0x80 to 0x9F itself.
-- "ISO-8859-1" round-trips bytes and text one for one.
+- `textDecode` and `textEncode` know only the HOST's own 8-bit charset:
+  "ISO-8859-1" on Linux, "CP1252" on Windows, "MacRoman" on macOS. Any other
+  of the three fails ("could not decode data", error 834): libfoundation's
+  `MCStringDecode` compiles each in only for its platform. Seen on CI on
+  2026-11-30, when OXT-Beyond 0.2.7-rc.6 on Windows threw on "ISO-8859-1".
+  mailxt asks once whether the engine takes "ISO-8859-1" and otherwise maps
+  byte N to code point N in script (the same result, checked over all 256
+  bytes on Linux against the engine's own; about 1 s per 4 MB), and maps
+  Windows-1252's 0x80 to 0x9F itself everywhere.
+- Where it is known, "ISO-8859-1" round-trips bytes and text one for one.
 - Text built with `numToByte` and `&` is no longer strictly binary.
   `mailAttachData` therefore treats data for a non-text type as one byte
   per character.
