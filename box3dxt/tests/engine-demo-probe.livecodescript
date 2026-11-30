@@ -131,6 +131,8 @@ command prRunAll pR3, pB3, pGp, pAu
    prSwitches
    prToysThrown
    prBossFight
+   prBossThrown
+   prIslandSouth
    oiGoWorld 1
    b3kPause
    prLand
@@ -245,8 +247,8 @@ command prBuild pR3
       prCheck "the island has its orb " & tName, b3kThingNamed("orb " & tName) is not empty, tName
    end repeat
    put b3kThingCount() into tCount
-   prCheck "the island is 250 things with the player (16 of them creatures)", tCount is 250, tCount
-   prCheck "C may drop sixty more", oiMaxThings() is 308, oiMaxThings()
+   prCheck "the island is 260 things with the player (16 of them creatures)", tCount is 260, tCount
+   prCheck "C may drop sixty more", oiMaxThings() is 318, oiMaxThings()
    prCheck "the player stands at the start", b3kPlayer() is not empty and \
          prNear(b3kX(b3kPlayer()), 0, 0.01) and prNear(b3kZ(b3kPlayer()), 22, 0.01), b3kPosition(b3kPlayer())
    prCheck "the player walks faster than the Kit's default", b3kPlayerGet("moveSpeed") is 6.5, b3kPlayerGet("moveSpeed")
@@ -331,7 +333,7 @@ end prOrbs
 
 command prFall
    local tCrate
-   b3kPlayerRespawn 0, 1, 40
+   b3kPlayerRespawn 40, 1, 40
    prSteps 150
    prCheck "a fall into the sea is counted", prField("oiTime") ends with "Falls  1", prField("oiTime")
    prCheck "and puts the player back at the start", prNear(b3kX(b3kPlayer()), 0, 0.5) and prNear(b3kZ(b3kPlayer()), 22, 0.5) and \
@@ -339,7 +341,7 @@ command prFall
    prCheck "and says so", prStatus() begins with "Into the sea!", prStatus()
    put line 1 of b3kOverlapSphere(4.1, 0.425, 18, 0.2) into tCrate
    prCheck "a crate stands in the pyramid", tCrate is not empty and b3kKind(tCrate) is "box", tCrate && b3kKind(tCrate)
-   b3kMoveTo tCrate, 0, 3, 40
+   b3kMoveTo tCrate, 40, 3, 40
    prSteps 150
    prCheck "a crate that falls into the sea is gone", b3kIsThing(tCrate) is false, b3kIsThing(tCrate)
 end prFall
@@ -490,13 +492,13 @@ command prButtonsAndKeys
    prCheck "and ticks again", the hilite of button "oiLook" of card 1 of stack "OrbIsland" is true, \
          the hilite of button "oiLook" of card 1 of stack "OrbIsland"
    dispatch "keyDown" to stack "OrbIsland" with "r"
-   prCheck "R starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 250 and b3kIsRunning() is true, \
+   prCheck "R starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 260 and b3kIsRunning() is true, \
          prField("oiScore") && b3kThingCount() && b3kIsRunning()
    prCheck "with the clock and falls at zero", prField("oiTime") is "Time  0.0 s      Falls  0", prField("oiTime")
    b3kPause
    prSteps 30
    dispatch "mouseUp" to button "oiRestart" of card 1 of stack "OrbIsland" with 1
-   prCheck "the Restart button starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 250, \
+   prCheck "the Restart button starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 260, \
          prField("oiScore") && b3kThingCount()
    b3kPause
    dispatch "keyDown" to stack "OrbIsland" with "a"
@@ -1237,6 +1239,81 @@ function prLastFoe
    end repeat
    return tMax
 end prLastFoe
+
+-- what is thrown at a boss hurts it while it is dizzy, and only then
+command prBossThrown
+   local tN, tHP, tToy, tAwake
+   prFloor
+   oiBossMake "boss,charge,g-skeleton,0,60,0,12,3,2.9,1.8,The target"
+   prAt 8, 0
+   put false into tAwake
+   put 0 into tN
+   repeat until oiState("bossstate") is "dizzy" or tN > 1500
+      add 1 to tN
+      if oiState("bossstate") is "stalk" and tAwake is false then
+         put true into tAwake
+         put oiState("bosshp") into tHP
+         get oiBossStruck(item 1 of oiState("bossat"), item 2 of oiState("bossat") + 1, item 3 of oiState("bossat"))
+         prCheck "a thing thrown at a boss that is not dizzy is spent on it", it is true, it
+         prCheck "and does not hurt it", oiState("bosshp") is tHP, oiState("bosshp")
+      end if
+      b3kPlayerRespawn 9, 66, 0
+      prSteps 1
+   end repeat
+   prCheck "the boss tires", oiState("bossstate") is "dizzy", oiState("bossstate")
+   put oiState("bosshp") into tHP
+   -- thrown for real: lifted, and let fly from two metres and a half
+   oiToyMake "g-pumpkin", item 1 of oiState("bossat") + 1.4, 60, item 3 of oiState("bossat") + 2.4, 0, 1, 1
+   put the result into tToy
+   b3kPlayerRespawn item 1 of oiState("bossat"), 60.9, item 3 of oiState("bossat") + 6.6
+   prSteps 4
+   -- long enough to have turned round: the player turns as it walks
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 26
+   b3kInputInject empty
+   prSteps 10
+   prCheck "the player faces the boss", abs(abs(b3kPlayerFacing()) - 180) < 8, b3kPlayerFacing()
+   b3kMoveTo tToy, b3kX(b3kPlayer()), 60.6, b3kZ(b3kPlayer()) - 0.9
+   prSteps 1
+   prPress "f"
+   prCheck "the pumpkin is lifted before the boss", oiHeld() is tToy, oiHeld() && b3kPlayerFacing()
+   prSteps 1
+   prPress "x"
+   put 0 into tN
+   repeat until oiState("bosshp") < tHP or tN > 60
+      add 1 to tN
+      prSteps 1
+   end repeat
+   prCheck "a pumpkin thrown at it while it is dizzy hurts it", oiState("bosshp") is tHP - 1, oiState("bosshp") && oiState("bossstate") && oiHeld() && b3kPosition(tToy)
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prBossThrown
+
+-- the island's own: a crate on the plate raises the bridge, and its boss
+-- keeps the gate home shut
+command prIslandSouth
+   local tDoor, tCrate, tThing
+   oiGoWorld 1
+   b3kPause
+   prSteps 30
+   prCheck "the island's bridge is down and its boss stands", not oiChannel(1) and oiState("boss") is false and oiState("bossstate") is "sleep", \
+         oiChannel(1) && oiState("boss") && oiState("bossstate")
+   put b3kThingNamed("door 1") into tDoor
+   prCheck "the bridge waits over the floor things fall to", b3kY(tDoor) < -3 and b3kY(tDoor) > -6, b3kPosition(tDoor)
+   put b3kThingNamed("bridge crate") into tCrate
+   prCheck "its crate is there, under its own name", tCrate is not empty and b3kThingNamed("heavy crate") is not empty, tCrate
+   b3kMoveTo tCrate, 3.4, 0.52, 28
+   prSteps 130
+   prCheck "a crate on the plate raises the bridge", oiChannel(1) and b3kY(tDoor) > -0.4, oiChannel(1) && b3kPosition(tDoor)
+   prCheck "and its trail is lit", oiChannel(1), empty
+   b3kMoveTo tCrate, 3.4, -8, 80
+   prSteps 60
+   put b3kThingNamed("bridge crate") into tCrate
+   prCheck "lost, the crate comes back by its name", tCrate is not empty and prNear(b3kX(tCrate), 6, 0.2) and prNear(b3kZ(tCrate), 25, 0.2), b3kPosition(tCrate)
+   prCheck "the gate home waits for the boss", not oiGoalOpen(), empty
+   oiNewGame
+   b3kPause
+end prIslandSouth
 
 -- a boss: asleep, awake, warned, dizzy, hurt only while dizzy, beaten
 command prBossFight

@@ -173,6 +173,36 @@ command prBuild pWorld
    b3kInputInject empty
 end prBuild
 
+-- a shut gate holds: along its line, as far out as a jump can carry and as
+-- high as one can climb, a ray through it meets something that does not move
+command prWalls pName
+   local tLine, tS, tH, tX, tZ, tA, tHit, tMiss, tN, tRays
+   put empty into tMiss
+   put 0 into tN
+   put 0 into tRays
+   set the itemDelimiter to comma
+   repeat for each line tLine in oiState("bars")
+      add 1 to tN
+      put item 4 of tLine * pi / 180 into tA
+      put 0 - item 5 of tLine into tS
+      repeat while tS <= item 5 of tLine
+         repeat for each item tH in "0.4,1.4,2.6,3.6,5,7,8.6"
+            add 1 to tRays
+            -- from two metres before the line to two metres behind it
+            put item 1 of tLine + tS * cos(tA) + 2 * sin(tA) into tX
+            put item 3 of tLine - tS * sin(tA) + 2 * cos(tA) into tZ
+            put b3kRayHit(tX, item 2 of tLine + tH, tZ, -4 * sin(tA), 0, -4 * cos(tA)) into tHit
+            if tHit is empty or b3kType(tHit) is "dynamic" or b3kKind(tHit) is "sensor" then
+               put item 1 to 3 of tLine && "at" && tS && "up" && tH & "; " after tMiss
+            end if
+         end repeat
+         add 0.5 to tS
+      end repeat
+   end repeat
+   prCheck pName & ": no shut gate can be jumped round or over", tMiss is empty, char 1 to 300 of tMiss
+   prInfo pName & ": " & tN & " gates, " & tRays & " rays at their walls"
+end prWalls
+
 -- every door of the world is shut until something is done about it. The
 -- switches are only looked at near the player, so it is held high over each
 -- gate in turn, where it touches nothing.
@@ -190,6 +220,7 @@ command prShut pName
       if oiChannel(item 5 of tLine) then put tLine & "; " after tOpen
    end repeat
    prCheck pName & ": every door is shut at the start", tOpen is empty, tOpen
+   prWalls pName
    prInfo pName & ": " & tN & " doors"
 end prShut
 
@@ -752,7 +783,7 @@ function prCrateNear pX, pZ
    local tThing, tP, tD, tNear, tBest
    put 64 into tNear
    repeat for each line tThing in b3kThings()
-      if b3kNameOf(tThing) is not "heavy crate" then next repeat
+      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" then next repeat
       put b3kPosition(tThing) into tP
       put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
       if tD < tNear then

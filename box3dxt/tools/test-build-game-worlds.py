@@ -53,6 +53,16 @@ def cases():
     w.crack(-5, 5.5)
     w.gate(ch)
     yield 'a button a crate holds down', w.goal(-1), 'holds down from the start'
+    w = small().land(26, 24, 1.6, 0.2, plan).lever(-8, 8)
+    w.bars = []
+    yield 'a gate that can be jumped round', w.goal(-1), 'can be jumped round'
+    w = small().land(26, 24, 1.6, 0.2, plan).bridge_up()
+    w.island(8, 8, 0, 0)
+    yield 'a bridge too long to jump', w.goal(-1), None
+    w = small().land(26, 24, 1.6, 0.2, plan).bridge_up()
+    w.gaps = [(6.0, 0.0)]
+    w.island(8, 8, 0, 0)
+    yield 'a bridge that can be jumped', w.goal(-1), 'which can be jumped'
     yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5
