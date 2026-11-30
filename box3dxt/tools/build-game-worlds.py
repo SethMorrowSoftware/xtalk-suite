@@ -87,7 +87,7 @@ class World:
         self.sea_y = sea_y
         self.mirrors, self.phases, self.beams = [], 0, []
         self.ground, self.trees, self.grounds = None, (), 0
-        self.bumps = []
+        self.bumps, self.coast, self.lava = [], 0, None
         self.toys = 0
         self.bars, self.gaps = [], []
         self.sources = self.chans = self.foes = 0
@@ -800,6 +800,14 @@ class World:
         k = min(1.0, over / 4.0)
         return self.CLIFF * k * k * (3 - 2 * k) + (noise if over > 3.9 else 0.0)
 
+    def edge(self, s, w, noise=0.0):
+        """How high the land is at `s` across a valley `w` wide: level
+        within it, a cliff outside, or a beach on the side the coast is."""
+        over = abs(s) - w / 2
+        if over > 0 and self.coast and s * self.coast > 0:
+            return -min(4.4, over * 0.55)
+        return self.cliff(over, noise)
+
     def letter(self, s, f, h, slope, path=2.1):
         if slope > 0.85:
             return 'r'
@@ -815,6 +823,8 @@ class World:
         """Trees along the tops of the cliffs, either side."""
         for i in range(int((d - start) // 4.5) + 1):
             for s in (-1, 1):
+                if s == self.coast:
+                    continue
                 px, pz = self.at(start + i * 4.5, s * (w / 2 + 6.2 + (i % 3) * 0.9))
                 self.decor_at(self.trees[(i + (s > 0)) % len(self.trees)], px, self.y + self.CLIFF - 0.4, pz,
                               self.h + 70 * i, 1.0 + 0.12 * (i % 3))
@@ -840,7 +850,7 @@ class World:
         noise = [[round(rng.uniform(-0.7, 0.9), 2) for _ in range(40)] for _ in range(2)]
 
         def height(s, f):
-            h = self.cliff(abs(s) - w / 2, noise[s > 0][int(f // 2) % 40] if 0.5 < f < d - 0.5 else 0.0)
+            h = self.edge(s, w, noise[s > 0][int(f // 2) % 40] if 0.5 < f < d - 0.5 else 0.0)
             for q, p, r, up in bumps:
                 k = math.hypot(s - q, f - p) / r
                 if k < 1:
@@ -883,7 +893,7 @@ class World:
         def height(s, f):
             if abs(s) < 2.1:
                 return 0.0
-            return max(self.cliff(abs(s) - w / 2), 0.0 if f < 0.1 or f > d - 0.1 else 5.6)
+            return max(self.edge(s, w), 0.0 if f < 0.1 or f > d - 0.1 else 5.6) if not (self.coast and s * self.coast > w / 2 + 3) else self.edge(s, w)
         self.earth(w, d, height, self.letter, 1.0)
         for s in (-1, 1):
             self.side(d / 2, s * (2.45 + (w / 2 + 1.0) / 2), w / 2 + 1.0, d - 1.0)
@@ -899,7 +909,7 @@ class World:
         w = self.cw
 
         def height(s, f):
-            h = self.cliff(abs(s) - w / 2)
+            h = self.edge(s, w)
             return h if h > 0 or f < 0.1 or f > length - 0.1 else -4.2
         self.earth(w, length, height, self.letter)
         x, z = self.at(length / 2)
@@ -907,6 +917,42 @@ class World:
         for s in (-1, 1):
             self.side(length / 2, s * (w / 2 + 1.4), 0.6, length)
         self.rim_trees(w, length)
+        return self
+
+    def opening(self, w, d, back, hills=5, avoid=()):
+        """The field a world begins on: a cliff behind, the player `back`
+        metres from its far edge."""
+        self.z = d / 2.0
+        self.field(w, d, hills, avoid)
+        self.cap(w, -d)
+        sx, sz = self.at(-back)
+        self.start = (sx, self.y + 1, sz, self.h % 360)
+        self.pend = self.pend[1:]
+        self.route = [(sx, self.y, sz, 's', '')]
+        self.path = [(sx, self.y, sz)]
+        return self
+
+    def climb(self, rise):
+        """A cliff across the valley, and a column of wind that carries the
+        player up it: the valley goes on at the top."""
+        w = self.cw
+        self.flush()
+        x, z = self.at(-5.5)
+        self.add_node(x, self.y, z, 'w')
+        wx, wz = self.at(-2.2)
+        self.line('wind', wx, self.y, wz, 3.2, float(rise + 1.8), 7.0)
+        for k in range(1, 5):
+            self.line('i', 'coin', wx, self.y + rise * k / 5.0 + 1.0, wz)
+            self.coins += 1
+        self.earth(w, 4.0, lambda s, f: max(self.cliff(abs(s) - w / 2) + (rise if f > 1 else 0.0), rise if f > 1 else 0.0), self.letter)
+        for s in (-1, 1):
+            self.side(2.0, s * (w / 2 + 1.4), 0.6, 4.0, 22.0)
+        self.add_node(wx, self.y + rise, wz, 'u')
+        self.y += rise
+        self.move(4.0)
+        x, z = self.at(-1.0)
+        self.add_node(x, self.y, z, 'w')
+        self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'climb'))
         return self
 
     def bend(self, deg):
@@ -1223,6 +1269,15 @@ class World:
             v = l.split(',')
             if v[0] == 'o' and min(math.hypot(float(v[1]) - x, float(v[3]) - z) for x, z in places) > 0.6:
                 self.errors.append('%s: an orb at %s,%s,%s the way does not visit' % (self.name, v[1], v[2], v[3]))
+        # nothing solid stands where something is found
+        solid = [[float(q) for q in l.split(',')[1:7]] for l in self.lines if l.startswith('n,')]
+        for l in self.lines:
+            v = l.split(',')
+            if v[0] == 'o' or (v[0] == 'i' and v[1] in ('key', 'pet', 'flag')):
+                x, y, z = [float(q) for q in (v[1:4] if v[0] == 'o' else v[2:5])]
+                for sx, sy, sz, sw, sh, sd in solid:
+                    if abs(x - sx) < sw / 2 + 0.3 and abs(z - sz) < sd / 2 + 0.3 and abs(y - sy) < sh / 2 + 0.3 and sh < 9:
+                        self.errors.append('%s: something solid where the %s at %.1f,%.1f is' % (self.name, 'orb' if v[0] == 'o' else v[1], x, z))
         # a lamp's light is off its crystal at the start, and some way of
         # turning its mirrors brings it there
         for beam in self.beams:
@@ -1479,64 +1534,67 @@ h -9 0 13.5
 
 
 def bay():
-    """World 2: islets and planks, rafts between them, a fort of sand."""
-    w = World('Buccaneer Bay', '#a8dcf0', '#2f8fc4', '#cfc3a4', '#66788e', (34, 92), (0.4, -0.7, -0.5), -9, -10, 15, -3.2, 'block-grass', 2)
-    pr = ('p-palm', 'p-palm2', 'p-barrel', 'p-grass', 'p-crate', 'flowers', 'rocks')
-    so = ('p-palm', 'p-palm2', 'p-barrel', 'p-crate')
-    w.wall = 'p-dock'
-    w.pave = 'p-dock'
-    w.begin(14, 14, pr, 10, so)
-    w.sea_prop('p-ship', -4, 24, 60).sea_prop('p-fishing', -8, -18, 30).sea_prop('p-rocks', 14, -20, 10)
-    w.prop('p-flag', -12, 5.5).prop('p-hut', -9, -5.2, 0, 90, 1, (2, 3, 2))
-    w.coins_row(4, -9, 2).orb(-4, 3).orb(-9, -2)
-    w.hops(3, 3, 1.6, 0.2, 0, block='p-dock')
-    w.island(12, 10, 1.8, 0.2, pr, 7, so).walker('g-skeleton', 1.6, 1.6).orb_mid().coins_ring(-5, 0, 2.6, 6)
-    w.sea_prop('p-boat', 4, 12, 20).sea_prop('p-sail', 10, -22, 200)
-    w.land(28, 26, 1.8, 0.2, PLANS['bay']).foe('walk', 'g-skeleton', 1.6, 1.6, -15.4, -5, -15.4, 5).place(-19, 8).place(-11.5, -9).coins_ring(-13, 0, 5, 10).lever(-9, 8)
-    w.turn(45)
-    w.cannon(12, 1.0, 10, 10, pr, 5, so).flag(-6.5, 2).orb_mid(1.1, -2)
-    # a side way: a chest islet with a friend
-    w.branch().turn(-90)
-    w.x, w.z = w.cx, w.cz
-    w.move(4.5)
-    w.hops(3, 2.2, 2.2, 0.4, 0.6, block='p-dock')
-    w.island(7, 7, 2, 0.2, ('p-chest', 'p-barrel', 'p-grass'), 4).orb(-3.5, 1.8).pet('cat', -3.5)
-    w.back()
-    w.bridge(9, 2, 0, 0, 'p-dock').orb_mid(1.0)
-    w.hops(4, 2.2, 2.2, 0.7, 0.5, block='p-dock')
-    w.island(10, 10, 2, 0.5, pr, 6, so).hazard('p-ball', 1.1, 3.4, 4.4, None, 0.55).orb(-2.2, 0).prop('p-cannon', -5, 4.2, 0, 90).prop('p-cannon', -5, -4.2, 0, -90)
-    w.heart(-8, -3)
-    w.turn(-45)
-    w.stairs(5, 0.8, 3, 2.2, 0.4, 'p-dock').orb_mid()
-    w.island(11, 11, 1.5, 0.4, pr, 6, so).walker('g-skeleton', 1.6, 2).foe('walk', 'g-skeleton', 1.6, 2, -8, 3, -8, -3).orb_mid(1.2)
-    w.prop('p-hut', -9, 4, 0, 90, 1, (2, 3, 2)).flag(-2.5, -3)
-    w.sea_prop('p-ghost', 10, 30, 140).sea_prop('p-rocks2', 8, -16)
-    w.crumble(3, 1.5).orb(-1.2, 0, 1.2)
-    w.plat(4, 4, 1.4, 0, 0, 'p-dock')
-    w.turn(90)
-    w.ferry(10, 2.4, model='p-plank', size=(3, 0.4, 3))
-    w.island(8, 8, 0.35, 0, pr, 4, so).orb_mid().heart(-2, 2.6)
-    w.spring(9, 9, 4.4, 1.0, island=(pr, 5, so)).orb(-4.5, 0, 1.2).coins_ring(-4.5, 0, 2.4, 6)
-    w.branch().turn(-90)
-    w.x, w.z = w.cx, w.cz
-    w.move(4.5)
-    w.crumble(2, 1.6, 0.4).orb(-1.2, 0, 1.2)
-    w.plat(4, 4, 1.6, 0.6, 0, 'p-dock').orb_mid(1.1, 0.8).heart(-2)
-    w.back()
-    w.turner(1.6).turner(1.6, 0.3, -40).orb(-1.5, 0, 1.3)
-    w.island(10, 9, 1.6, 0.2, pr, 5, so).flyer('p-crate', 1.1, 2.4, 3.2).orb(-7, 3).flag(-2, 2.5)
-    w.turn(45)
-    w.hops(5, 2.0, 2.5, 0.35, 0.8, block='p-dock').orb_mid(1.1)
-    w.island(12, 12, 2.2, 0.2, pr, 8, so).walker('g-skeleton', 1.6, 2.2).hazard('p-ball', 1.1, 3.6, 5.2, -3.4, 0.55).orb(-9, -4).orb(-9, 4)
-    w.sea_prop('p-wreck', 6, -20, 40, 1, -1)
-    w.ferry(9, 0, model='p-plank', size=(3, 0.4, 3))
-    w.land(26, 24, 1.6, 0.2, PLANS['bay']).place(-19, 8.4).place(-11.5, -8.4).coins_row(5, -20, 2.4).two_crates()
-    w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
-    w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
-    w.pillars(('p-palm', 'p-barrel', 'p-palm2', 'p-crate'))
+    """World 2: a coast: a harbour, beaches under palms, a lagoon crossed on
+    its piers, a pirates' camp, and cannons over the mouth of the bay."""
+    w = World('Buccaneer Bay', '#a8dcf0', '#2f8fc4', '#cfc3a4', '#66788e', (40, 104), (0.4, -0.7, -0.5), -3.4, -10, 8, -1.5, 'block-grass', 2)
+    w.pave, w.wall, w.ground, w.trees = 'p-dock', 'p-dock', 'sand', ('p-palm', 'p-palm2', 'p-palm', 'p-palm2', 'tree')
+    plan = PLANS['bay']
+    w.coast = 1
+    w.opening(34, 38, 25, 4, [(s * 9, f) for s in (-1, 1) for f in (8, 16, 24, 32)])
+    w.prop('p-hut', -24, -10, 0, 70, 1.1, (3, 3, 3)).prop('p-hut', -12, -11, 0, 100, 1.1, (3, 3, 3)).prop('p-tower', -30, -11, 0, 40, 1, (2.4, 6, 2.4)).prop('p-boat', -20, 14, 0, 60).prop('p-boat', -12, 15, 0, 100)
+    w.sea_prop('p-ship', -14, 42, 60).sea_prop('p-fishing', -28, 30, 20).sea_prop('p-sail', 10, 36, 100)
+    for s, f in ((-4, -24), (4, -24), (-4, -7), (4, -7)):
+        w.prop('p-flag', f, s)
+    for s, f, m in ((6.5, -18, 'p-barrel'), (7.8, -16.6, 'p-crate'), (-6, -18, 'p-barrel'), (-7, -8, 'p-crate')):
+        px, pz = w.at(f, s)
+        w.toy_at(m, px, w.y, pz, 25 * f)
+    w.coins_row(5, -21, 1.6, -2.2).orb(-28, 4).orb(-14, 9).orb(-5, -8)
+    w.lever(-3, 6)
+    # the beach, and the crew that holds it
+    w.land(34, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4)
+    w.sea_prop('p-wreck', -14, 34, 40, 1, -1).sea_prop('p-rocks', -24, 28, 10)
+    k = w.foes
+    w.foe('walk', 'g-skeleton', 1.6, 1.8, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'g-skeleton', 1.6, 1.8, -22, 5, -22, -8)
+    w.coins_ring(-12, 0, 4, 8).arena(k)
+    # the lagoon, and its piers
+    w.field(34, 8, 0)
+    w.river(16)
+    w.hops(4, 2.6, 1.4, 0.0, 0.5, block='p-dock')
+    w.x, w.z = w.at(0, 0.5 if False else 0.0)
+    w.cw, w.cd = 34.0, 8.0
+    w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
+    # inland, through the palms: the pirates' camp
+    w.coast = 0
+    w.bend(-90)
+    for s, f in ((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5)):
+        w.prop(w.trees[(int(s) + int(f)) % 4], f, s, 0, 40 * s, 1.0, (0.8, 4.0, 0.8))
+    w.prop('y-camp', -19, 7).prop('d-tent', -21, 10, 0, -60).prop('p-chest', -17, 10, 0, -90, 1.2, (1.4, 1.2, 1.0)).prop('p-cannon', -12, -9, 0, 60)
+    w.coins_ring(-17, 0, 5, 10).orb(-24, -12).walker('g-skeleton', 1.6, 2.0, True, -14).item('key', -24.5, 6).pet('cat', -7, 11)
+    w.locked(3.4, 4.0)
+    # the fort's yard, and its crates
+    w.land(34, 28, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-25, 3.4).prop('p-cannon', -24, 12, 0, -60).prop('p-cannon', -24, -12, 0, 60).coins_row(4, -20, 2.4).two_crates()
+    # the mouth of the bay, and the gun over it
+    w.field(34, 12, 0).heart(-9, 3)
+    w.drop_edge()
+    w.flush()
+    cx, cz = w.at(-2.4)
+    h0 = w.h
+    w.river(24)
+    w.cw = 34.0
+    w.gaps.append((24.0, w.y))
+    w.move(24)
+    w.field(34, 16, 0)
+    tx, tz = w.at(-9)
+    w.line('cannon', cx, w.y, cz, float(h0 % 360), tx, w.y, tz)
+    w.pend = [p for p in w.pend if p[0] > -8]
+    w.route.append((cx, w.y, cz, 'n', '%s_%s_%s' % (n(tx), n(w.y), n(tz))))
+    w.flag(-5, 3.2).orb(-5, -8).orb(-5, 8)
+    # the captain's beach
+    w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
+    w.cap(34, 0.001)
+    w.pillars(('p-palm', 'p-barrel', 'p-palm2', 'p-flag'))
     w.boss('slam', 'g-skeleton', 3, 2.9, 1.8, 'Captain Bones')
-    w.goal(-2.6)
-    w.vistas(13, 'block-grass', ('p-palm', 'p-palm2', 'p-grass', 'p-barrel', 'p-crate', 'stones', 'barrel', 'hedge'), ('p-sand', 'p-tower', 'p-rocks', 'p-mast') + ('y-house',))
+    w.goal(-4)
     return w
 
 
@@ -1689,61 +1747,54 @@ def hollow():
 
 
 def peaks():
-    """World 5: snow and ice, candy canes, a train's loads to ride."""
-    w = World('Frostbite Peaks', '#d6e8f6', '#9cc4e0', '#b8b2a8', '#6c7890', (32, 88), (0.5, -0.8, -0.4), -10, -10, 17, -4.5, 'block-snow', 5)
-    pr = ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman', 'f-cane', 'f-cane2', 'f-pile', 'f-present', 'f-present2')
-    so = ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman')
-    w.wall = 'block-snow'
-    w.pave = 'f-cabin'
-    w.begin(16, 14, pr, 13, so)
-    w.prop('f-xmas', -9, 6, 0, 0, 1, (1.4, 4, 1.4)).prop('f-lantern', -3, 2.6).prop('f-lantern', -3, -2.6).prop('f-sled', -8, -5.6, 0, 40).prop('f-reindeer', -5.4, -5.6, 0, 160)
-    w.coins_row(4, -10, 2).orb(-7, 3).orb(-11, -4)
-    w.land(28, 26, 1.8, 0.2, PLANS['peaks']).place(-19, 8).place(-11.5, -9).foe('walk', 'f-man', 1.6, 2, -13, -6, -13, 6).two_crates()
-    w.hops(3, 3, 1.8, 0.4, 0.4)
-    w.plat(5, 12, 1.4, 0.2, 0, 'block-snow', 0.8, 'ice').coins_row(4, -10.5, 2.6).orb(-1.4, 0)
-    w.island(12, 11, 0.4, 0.2, pr, 8, so).walker('f-nut', 2.0, 1.8).orb_mid(1.1, 3)
-    w.turn(45)
-    w.ferry(9, 1.2, model='mv-blue', size=(3, 0.7, 3))
-    w.island(9, 9, 0.35, 0, pr, 5, so).flag(-6.4, 2.4).orb(-2, -2.4)
-    w.hops(5, 2.4, 2.1, 0.5, 0.6, flag='ice').orb_mid()
-    w.island(11, 10, 2, 0.4, pr, 6, so).foe('walk', 'f-man', 1.6, 2.2, -6.6, -3.4, -6.6, 3.4).foe('walk', 'f-man', 1.6, 2.2, -2.8, 3.4, -2.8, -3.4).orb(-4.6, 0, 1.2).heart(-8, 3.6)
-    w.branch().turn(-90)
-    w.x, w.z = w.cx, w.cz
-    w.move(5.5)
-    w.turner(1.5, 0.2, 35).hops(2, 2.2, 2.2, 0.5, 0, flag='ice').orb_mid()
-    w.island(8, 8, 2, 0.4, ('f-snowman', 'f-cane', 'f-present', 'f-pile'), 6).orb(-4, -2.4).pet('penguin', -4)
-    w.back()
-    w.turn(-45)
-    w.stairs(5, 0.9, 3, 2.2, 0.4).orb_mid()
-    w.plat(4, 16, 0.4, 0.4, 0, None, 1.0, 'ice').hazard('f-flake', 1.6, 3, 3, -11, 0.9).hazard('f-flake', 1.6, 3.4, 3, -5, 0.9).coins_row(4, -14, 4).orb(-8, 0)
-    w.island(10, 10, 0.4, 0, pr, 6, so).flag(-7, -2.6).orb(-3, 3).prop('f-rocks', -2, 8, -2.5, 30, 1.3)
-    w.spring(10, 9, 4.8, 1.0, island=(pr, 6, so)).orb_mid(1.2).walker('f-nut', 2.0, 2)
-    w.turn(90)
-    w.ferry(12, 2, model='mv-blue', size=(3, 0.7, 3))
-    w.plat(5, 5, 0.35, 0).orb_mid().heart(-1.4, 1.4)
-    w.crumble(3, 1.5, 0.3).orb(-1.2, 0, 1.2)
-    w.island(12, 12, 1.6, 0.4, pr, 8, so).foe('walk', 'f-nut', 2.0, 2.2, -8.6, -4, -8.6, 4).foe('walk', 'f-man', 1.6, 2.6, -4, 4, -4, -4).orb(-6.2, 0, 1.2).orb(-10, 4.4).flag(-1.8, -3)
-    w.prop('f-loco', -6, 8.6, -0.8, 90, 1.4).prop('f-wagon', -1, 8.4, -0.6, 90, 1.4).prop('f-wagon', 3.4, 8.4, -0.6, 90, 1.4)
-    w.branch().turn(90)
-    w.x, w.z = w.cx, w.cz
-    w.move(6)
-    w.hops(3, 2, 2.4, 0.6, 0.6).orb_mid()
-    w.plat(4, 4, 2.2, 0.4).orb_mid(1.1, 0.8).heart(-2, -0.8)
-    w.back()
-    w.turn(-90)
-    w.updraft(6)
-    w.hops(6, 2.0, 2.5, 0.4, 0.8, flag='ice').orb_mid()
-    w.island(10, 10, 2.2, 0.4, pr, 6, so).hazard('f-flake', 1.6, 3.4, 4.2, None, 0.9).orb(-2, 0).flag(-1.6, 3)
-    w.turn(-45)
-    w.turner(1.5, 0.3, 40).turner(1.5, 0.3, -40).turner(1.5, 0.3, 40).orb(-1.5, 0, 1.3)
-    w.plat(4, 12, 1.5, 0.2, 0, None, 1.0, 'ice').foe('walk', 'f-man', 1.6, 2.4, -9, -1.2, -9, 1.2).coins_row(4, -10.6, 2.8).orb(-3, 0)
-    w.land(26, 24, 1.6, 0.2, PLANS['peaks']).place(-19, 8.4).place(-11.5, -8.4).coins_row(5, -20, 2.4).bridge_up()
-    w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
-    w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
-    w.pillars(('f-cane', 'f-tree2', 'f-present', 'f-cane2'))
+    """World 5: a pass through the snow: a cabin village, a frozen lake, a
+    wind that lifts the player up the cliff, the train's yard."""
+    w = World('Frostbite Peaks', '#d6e8f6', '#c4d8e8', '#b8b2a8', '#6c7890', (36, 94), (0.5, -0.8, -0.4), -6, -10, 12, 'none', 'block-snow', 5)
+    w.pave, w.wall, w.ground, w.trees = 'f-cabin', 'block-snow', 'snow', ('f-tree', 'pine-snow', 'f-tree2', 'tree-snow', 'f-tree')
+    plan = PLANS['peaks']
+    w.opening(36, 40, 27, 5, [(s * 9, f) for s in (-1, 1) for f in (10, 18, 26, 34)])
+    for s, f, t in ((-11, -31, 80), (11, -30, -80), (-11.5, -19, 95), (11.5, -18, -100)):
+        w.prop('y-house' if t > 0 else 'y-house2', f, s, 0, t, 0.95, (5.0, 4.0, 5.0))
+    w.prop('f-xmas', -20, -6.4, 0, 0, 1.2, (1.6, 5, 1.6)).prop('f-sled', -12, -6, 0, 40).prop('f-reindeer', -9.4, -6.4, 0, 160).prop('f-bench', -24, 6, 0, -90)
+    for s, f in ((-4, -25), (4, -25), (-4, -6), (4, -6)):
+        w.prop('f-lantern', f, s)
+    for s, f, m in ((-5.2, -19, 'f-present'), (-7.4, -18, 'f-present2'), (-6.8, -22.4, 'f-present'), (6, -13, 'f-present2'), (7, -10, 'f-present')):
+        px, pz = w.at(f, s)
+        w.toy_at(m, px, w.y, pz, 25 * f)
+    w.coins_row(5, -24, 1.4, 2.2).orb(-31, 4).orb(-14, 9).orb(-5, -9)
+    w.lever(-3, 6)
+    # the snowmen's field, and the nutcrackers
+    w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4)
+    k = w.foes
+    w.foe('walk', 'f-nut', 2.0, 2, -16, -7, -16, 7).foe('walk', 'f-man', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'f-nut', 2.0, 1.8, -22, 5, -22, -8)
+    w.coins_ring(-12, 0, 4, 8).arena(k)
+    # a frozen lake: a strip of ice, and snowflakes that cross it
+    w.field(36, 8, 0)
+    w.river(22)
+    w.plat(4.4, 22, 0, 0, 0, None, 1.0, 'ice').hazard('f-flake', 1.6, 2.6, 3, -15.6, 0.9).hazard('f-flake', 1.6, 3.0, 3, -6.6, 0.9).coins_row(3, -19, 4.4).orb(-11, 0)
+    w.cw, w.cd = 36.0, 8.0
+    w.field(36, 14, 0).flag(-11, 3.4).heart(-11, -3.4)
+    # the valley turns: the fishers' camp
+    w.bend(90)
+    w.prop('y-camp', -20, 9).prop('y-logs', -18, 11).prop('d-tent', -22, 12, 0, -60).prop('y-fish', -17, 7.6)
+    for s, f in ((-11, -28), (-13, -20), (-9, -12), (12, -8), (10, -28), (-14, -7)):
+        w.prop(w.trees[(int(s) + int(f)) % 5], f, s, 0, 40 * s, 1.05, (0.9, 4.0, 0.9))
+    w.orb(-26, -8).orb(-8, 9).walker('f-man', 1.6, 2.0, True, -15).coins_ring(-18, 0, 4.5, 8).pet('penguin', -9, -11)
+    # the cliff, and the wind up it
+    w.climb(6.0)
+    w.field(36, 12, 0).flag(-9, 3.4).orb(-5, 8)
+    # the plateau, its two crates
+    w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).prop('f-loco', -24, 13, 0, 90, 1.2, (2.4, 3, 5)).prop('f-wagon', -19, 14.6, 0, 90, 1.2).two_crates()
+    # the gorge, and the bridge a crate raises
+    w.land(36, 26, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).coins_row(4, -18, 2.4).bridge_up()
+    w.cw = 36.0
+    w.field(36, 10, 0).flag(-7, 3).heart(-7, -3)
+    # the general's parade ground
+    w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
+    w.cap(36, 0.001)
+    w.pillars(('f-cane', 'f-xmas', 'f-cane2', 'f-lantern'))
     w.boss('storm', 'f-nut', 4, 3.4, 1.6, 'General Frostnut')
-    w.goal(-2.6)
-    w.vistas(13, 'block-snow', ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman', 'f-rocks2', 'f-bench', 'f-cane'), ('f-roof', 'f-rocks', 'f-xmas') + ('y-house', 'y-house2'))
+    w.goal(-4)
     return w
 
 
@@ -1867,63 +1918,56 @@ def works():
 
 
 def caverns():
-    """World 8: dark halls lit by crystals, two keys, bombs that roll."""
-    w = World('Crystal Caverns', '#1e2a3e', '#16202f', '#9ab4d0', '#62708c', (20, 62), (0.2, -0.9, 0.3), -11, -10, 17, -5, 'd-stone', 8)
-    pr = ('d-rocks', 'd-stones', 'd-crystal', 'd-crystal2', 'd-crystal3', 'd-mush', 'd-mush2', 'd-pot', 'd-barrel')
-    so = ('d-rocks', 'd-crystal', 'd-barrel')
-    w.wall = 'g-wall'
-    w.pave = 'g-wall'
-    w.begin(15, 14, pr, 13, so)
-    w.lamp(-7, 0, 4, '#78d8ff', 13).prop('d-tent', -11, -5, 0, 30).prop('d-fire', -9, -3).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4.4)
-    w.prop('d-column', -1, 4, 0, 0, 1, (1, 4, 1)).prop('d-column', -1, -4, 0, 0, 1, (1, 4, 1))
-    w.land(28, 26, 1.8, 0.2, PLANS['caverns']).place(-19, 8).place(-11.5, -9).lamp(-13, 0, 6, '#b080ff', 18).foe('walk', 'y-orc', 1.7, 2, -15, -7, -15, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -9, 7, -9, -7).arena(0)
-    w.hops(4, 2.4, 2, 0.4, 0.6).orb_mid()
-    w.island(12, 11, 2, 0.2, pr, 8, so).walker('g-skeleton', 1.6, 1.8).orb_mid(1.1, 3).lamp(-5, 0, 4, '#b080ff', 12).coins_ring(-5, 0, 2.4, 6)
-    w.crumble(3, 1.4, 0.2).orb(-1.2, 0, 1.2)
-    w.turn(45)
-    w.island(10, 10, 1.5, 0.3, pr, 6, so).flag(-7, 2.6).hazard('bomb', 1.1, 2.2, 4, None, 0.5, 1.3).orb(-2, -2.6).heart(-8.6, -3)
-    w.branch().turn(90)
-    w.x, w.z = w.cx, w.cz
-    w.move(5)
-    w.turner(1.5, 0.2, 40).hops(2, 2.2, 2.2, 0.5).orb_mid()
-    w.plat(6, 6, 2, 0.3).item('key', -2.4).lamp(-3, 0, 3, '#ffd070', 9)
-    w.back()
-    w.locked(3.4, 4.4)
-    w.turn(-45)
-    w.island(12, 11, 0, 0, pr, 8, so).foe('walk', 'g-skeleton', 1.6, 2.2, -7.4, -4, -7.4, 4).foe('walk', 'g-skeleton', 1.6, 2.2, -3.4, 4, -3.4, -4).orb(-5.4, 0, 1.2).heart(-9, 4).lamp(-5, 0, 4, '#78d8ff', 13)
-    w.lift(6).plat(4, 4, 0.35, 0).orb_mid()
-    w.hops(5, 2.2, 2.3, 0.4, 0.7).orb_mid()
-    w.island(10, 10, 2, 0.3, pr, 6, so).flag(-7, -2.6).orb(-3, 3).lamp(-5, 0, 4, '#b080ff', 12)
-    w.turn(90)
-    w.plat(3.4, 14, 0, 0, 0, None, 1.0).hazard('bomb', 1.1, 3, 2.8, -10.4, 0.5, 1.3).hazard('bomb', 1.1, 3.4, 2.8, -4.6, 0.5, 1.3).coins_row(3, -12.6, 4.2).orb(-7.6, 0).prop('d-cart', -7, 5.4, -2, 0)
-    w.island(11, 10, 0, 0.2, pr, 6, so).foe('walk', 'g-skeleton', 1.6, 2.4, -5, -3.6, -5, 3.6).orb(-2, 3)
-    w.spring(9, 9, 4.8, 1.0, kind='mush', island=(pr, 5, so)).orb_mid(1.2).flag(-2, 2.8).lamp(-4, 0, 3.6, '#78ffd0', 11)
-    w.branch().turn(90)
-    w.x, w.z = w.cx, w.cz
-    w.move(4.5)
-    w.crumble(2, 1.5, 0.3).hops(2, 2, 2.3, 0.5).orb_mid()
-    w.island(8, 8, 2, 0.4, ('d-crystal2', 'd-crystal3', 'd-mush', 'd-chest'), 6).orb(-4, 2.4).pet('fox', -4).item('key', -2, -2.4).lamp(-4, 0, 3, '#ff90d0', 9)
-    w.back()
-    w.turn(-45)
-    w.turner(1.5, 0.2, 40).turner(1.5, 0.3, -40).orb(-1.5, 0, 1.3)
-    w.island(9, 9, 1.5, 0.2, pr, 5, so).heart(-4, 2.8).orb(-4, -2.8)
-    w.locked(3.4, 4.4)
-    w.turn(-45)
-    w.island(11, 11, 0, 0, pr, 7, so).foe('fly', 'g-ghost', 1.5, 2.8, -7.4, -3.8, -7.4, 3.8, 0.4).foe('walk', 'g-skeleton', 1.6, 2.4, -3.4, 3.6, -3.4, -3.6).orb(-5.4, 0, 1.2).flag(-1.6, -3).lamp(-5, 0, 4, '#b080ff', 12)
-    w.ferry(11, 2).plat(5, 5, 0.35, 0).orb_mid().heart(-1.4, 1.4)
-    w.crumble(4, 1.5, 0.3).orb(-1.2, 0, 1.2)
-    w.plat(4, 4, 1.6, 0.4).prop('d-crystal', -2, 5, -1)
-    w.turn(90)
-    w.plat(4, 12, 0.3, 0, 0, None, 1.0).spikes(-8.4, 4).spikes(-3.4, 4).orb(-5.8, 0).coins_row(2, -10.4, 4.6)
-    w.island(10, 10, 0.3, 0, pr, 6, so).flag(-7, 2.8).hazard('bomb', 1.1, 3.6, 4, -3, 0.5, 1.3).orb(-7, -3).lamp(-5, 0, 4, '#78d8ff', 12)
-    w.hops(4, 2, 2.4, 0.5, 0.7).orb_mid()
-    w.land(26, 24, 1.6, 0.2, PLANS['caverns']).place(-19, 8.4).place(-11.5, -8.4).coins_row(5, -20, 2.4).mirror_gate()
-    w.island(9, 8, 0, 0, pr, 4, so).flag(-5, 2.6).heart(-5, -2.6)
-    w.island(26, 26, 1.6, 0.2, (), 0, ()).orb(-22, 6).orb(-22, -6).coins_ring(-13, 0, 9, 12)
-    w.pillars(('d-column', 'd-crystal2', 'd-mush2', 'd-crystal3'))
+    """World 8: under the mountain: a miners' camp, crystal halls, a black
+    river on planks that give way, light that must be led to the dark."""
+    w = World('Crystal Caverns', '#1e2a3e', '#16202f', '#9ab4d0', '#62708c', (24, 70), (0.2, -0.9, 0.3), -6, -10, 9, 'none', 'd-stone', 8)
+    w.pave, w.wall, w.ground, w.trees = 'g-wall', 'd-stone', 'cave', ('d-rocks', 'd-column', 'd-crystal', 'd-stones', 'd-crystal2')
+    w.CLIFF = 8.0
+    plan = PLANS['caverns']
+    w.opening(34, 38, 25, 4, [(s * 9, f) for s in (-1, 1) for f in (8, 16, 24, 32)])
+    w.prop('d-tent', -24, 10, 0, -70, 1.1).prop('d-tent', -18, 11.5, 0, -110, 1.0).prop('d-fire', -21, 7.4).prop('d-table', -12, 9, 0, 20, 1, (2.0, 1.0, 1.2)).prop('d-cart', -13, -10, 0, 60, 1, (2, 2, 3))
+    for s, f in ((-4, -24), (4, -24), (-4, -7), (4, -7)):
+        w.prop('d-column', f, s, 0, 0, 1, (1, 4, 1))
+    for s, f, m in ((-7, -20, 'd-crystal'), (-11, -28, 'd-crystal2'), (12, -30, 'd-crystal3'), (-12, -6, 'd-crystal2'), (12, -6, 'd-crystal')):
+        w.prop(m, f, s, 0, 50 * s, 1, (1.6, 1.6, 1.6))
+    for s, f, m in ((7, -14, 'd-barrel'), (8.4, -15, 'd-pot'), (-6, -15, 'd-barrel'), (-7.4, -13, 'd-potion')):
+        px, pz = w.at(f, s)
+        w.toy_at(m, px, w.y, pz, 25 * f)
+    w.lamp(-20, 4, 5, '#ffb060', 16).lamp(-8, -6, 4, '#78d8ff', 14)
+    w.coins_row(5, -21, 1.6, -2.2).orb(-28, 4).orb(-17.5, -8).orb(-5, 8)
+    w.lever(-3, -6)
+    # the orcs' hall
+    w.land(34, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4).lamp(-15, 0, 6, '#b080ff', 18)
+    k = w.foes
+    w.foe('walk', 'y-orc', 1.7, 2, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'y-orc', 1.7, 1.8, -22, 5, -22, -8)
+    w.arena(k)
+    # the black river
+    w.field(34, 8, 0).lamp(-3, 0, 4, '#78ffd0', 12)
+    w.river(20)
+    w.crumble(2, 1.3).turner(1.5, 0, 40).crumble(1, 1.4)
+    w.move(20 - 2 * 3.7 - 4.5 - 3.8)
+    w.cw, w.cd = 34.0, 8.0
+    w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
+    # the way turns by a lake of crystals; a key lies among them
+    w.bend(-90)
+    for i, (s, f) in enumerate(((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5))):
+        w.prop(('d-crystal', 'd-crystal2', 'd-crystal3', 'd-mush2')[i % 4], f, s, 0, 50 * i, 1.2, (1.6, 2.0, 1.6))
+    w.lamp(-24, 8, 4, '#78d8ff', 14).lamp(-9, -8, 4, '#ff90d0', 14)
+    w.coins_ring(-17, 0, 5, 10).orb(-24, -12).walker('g-skeleton', 1.6, 1.8, True, -13).item('key', -25, 6.5).pet('fox', -7, 11)
+    w.locked(3.4, 4.0)
+    # the hall of light
+    w.land(34, 30, 0, 0, plan).place(-21.5, -9).flag(-27, 3.4).lamp(-16, 0, 6, '#b080ff', 16)
+    w.foe('walk', 'y-orc', 1.7, 2.0, -20, 1, -20, 9).orb(-8, 9).mirror_gate()
+    # the old mine
+    w.land(34, 28, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).lamp(-14, 0, 6, '#78d8ff', 16).coins_row(4, -20, 2.4).two_crates()
+    w.field(34, 8, 0).flag(-5, 3).heart(-5, -3)
+    # the king's hall
+    w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
+    w.cap(34, 0.001)
+    w.lamp(-17, 0, 7, '#ff8060', 20)
+    w.pillars(('d-column', 'd-crystal2', 'd-column', 'd-crystal3'))
     w.boss('slam', 'y-orc', 4, 3.0, 1.9, 'King Marrow')
-    w.goal(-2.6)
-    w.vistas(13, 'd-stone', ('d-crystal', 'd-crystal2', 'd-crystal3', 'd-mush', 'd-mush2', 'd-potion', 'd-barrel', 'd-shield', 'd-sword', 'd-chest'), ('d-wall', 'd-wood', 'd-support', 'd-ladder', 'd-banner', 'd-table', 'd-column') + ('y-rockgate', 'y-cavegate'))
+    w.goal(-4)
     return w
 
 

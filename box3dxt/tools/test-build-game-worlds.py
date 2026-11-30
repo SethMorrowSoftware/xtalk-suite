@@ -80,6 +80,9 @@ def cases():
     w.line('o', 3.0, 1.0, -9.0)
     w.orbs += 1
     yield 'an orb off the way', w.goal(-2), 'the way does not visit'
+    w = small().island(8, 8, 2, 0).orb(-4, 2)
+    w.prop('rocks', -4, 2, box=(1, 2, 1))
+    yield 'a rock on an orb', w.goal(-1), 'something solid where'
     yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5

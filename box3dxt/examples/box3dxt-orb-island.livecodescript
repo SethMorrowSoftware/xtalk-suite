@@ -93,6 +93,17 @@
 -- its own, lets what is thrown hurt a boss while it is dizzy, and lays the
 -- small islands out in pairs either side of the way.
 --
+-- Version 2.3 (2026-11-29) brings five worlds down from the sky: the coast,
+-- the castle's valley, the wood, the mountains and the caverns are LAND, with
+-- cliffs, hills, rivers and a sea, where it takes more than an edge to fall
+-- (Ground, below). Beams of light are turned by mirrors (F) onto crystals;
+-- portals, updrafts, cannons and blocks that come and go with the beat cross
+-- what a jump does not; pumpkins, barrels and toys can be picked up and
+-- thrown. A dizzy boss sinks to where a jump reaches it, and its arena's
+-- crates come back. The player also runs only where it is told: until 2.3 a
+-- clicked button kept the keyboard, the path camera turned whoever walked
+-- back along the path, and a key let go of elsewhere stayed down.
+--
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
 --   * the world and the loop: b3kSetup, b3kSetStepMode, b3kStart, b3kPause,
@@ -195,6 +206,10 @@
 --      the numbers start one, a locked one says so; each world's light and
 --      music are its own; the camera eases round to where the path goes
 --      unless you turn it; the gate home brings the map back.
+--  14. Hands off, the player stands: after a click on any button Space only
+--      jumps; W held, then Shift, then W let go of (in a web page); W held
+--      while another window is clicked; the camera turned round and W held.
+--      A pad's stick left alone.
 --  10. Every label is readable in the light and the dark appearance (each
 --      control sets its own colours).
 --
@@ -677,7 +692,7 @@ end uiMenuSource
 -- the Kit (below) or the UI kit (above) uses.
 -- =====================================================================
 -- bump when the built chrome changes, so a newer paste rebuilds it once
-constant kOiUIVersion = "9"
+constant kOiUIVersion = "10"
 -- what glows a little with a light of its own
 constant kOiShine = "coin,heart,key,star,jewel,x-star,d-crystal,d-crystal2,d-crystal3,d-mush,d-fire,g-fire,g-candles,g-lamp,f-lantern,c-lamp,x-planet,x-ring,y-lasers,s-lolly"
 -- the view, in card pixels: 768 x 456, five by three
@@ -949,6 +964,9 @@ local sOiBars         -- "x,y,z,turn,half length" a line: the walls beside a gat
 local sOiGroundV      -- [piece]["x", "y" or "z"][corner] -> where its corners are
 local sOiGroundP      -- [piece] -> "x,y,z,columns,rows,set"
 local sOiGroundM      -- [piece] -> its letters
+local sOiWater        -- "x,y,z,w,d,turn" a line: what is fallen into
+local sOiWaterAt      -- the clock time crates in it are looked for again
+local sOiCamWant      -- how far off the camera would be with nothing in the way
 local sOiGroundJobs   -- chunks still to be made: "distance,piece,column,row"
 local sOiGroundN      -- pieces of ground this world is made of
 local sOiBeam         -- [beam] -> "x,y,z,turn" of its lamp
@@ -1012,6 +1030,11 @@ local sOiCrateLost    -- those that fell off, to come back
 local sOiHeld         -- the thing the player carries
 local sOiHeldJoint    -- what keeps it from bumping the player
 local sOiCheckYaw     -- the camera's turn at the checkpoint
+local sOiAway         -- true while another window has the keyboard
+local sOiLeft         -- the keys that read as down when it was left
+local sOiStale        -- codes of keys that went up and still read as down
+local sOiKeysHeld     -- true while the keys are handed to the Kit (oiKeysTick)
+local sOiPadFrozen    -- the pad's stick as it was when the window was left
 local sOiRailOff      -- true when the camera does not follow the path
 local sOiRailAt       -- the clock time it may turn again
 local sOiRailNext
@@ -1334,6 +1357,9 @@ command oiWorldForget
    put empty into sOiGroundP
    put empty into sOiGroundM
    put empty into sOiGroundJobs
+   put empty into sOiCamWant
+   put empty into sOiWater
+   put 0 into sOiWaterAt
    put empty into sOiBeam
    put 0 into sOiBeamN
    put 0 into sOiBeamAt
@@ -3733,6 +3759,7 @@ command oiWorldBuild pText
             oiGroundMake tLine
             break
          case "water"
+            put item 2 to 7 of tLine & return after sOiWater
             oiWaterModel
             oiDecor "oi water", item 2 of tLine, item 3 of tLine, item 4 of tLine, item 7 of tLine, item 5 of tLine, 0.06, item 6 of tLine
             break
@@ -4564,6 +4591,93 @@ command oiGroundNext
    put sOiGroundM[tN] into tM
    oiGroundChunk item 1 of tP, item 2 of tP, item 3 of tP, item 4 of tP, item 5 of tP, item 3 of tJob, item 4 of tJob, tVx, tVy, tVz, tM, item 6 of tP, tN & "-" & item 3 of tJob & "-" & item 4 of tJob
 end oiGroundNext
+
+-- The camera among cliffs: when rock stands between it and the player it
+-- comes in at once to just before the rock, and goes back out gently. Only
+-- the ground counts: a tree, a crate or a wall nobody sees does not move it.
+command oiTickCam pMs
+   local tE, tT, tDx, tDy, tDz, tLen, tHit, tTries, tOx, tOy, tOz, tFree, tNow, tWas
+   if sOiGroundN is 0 then exit oiTickCam
+   put b3kCamDistance() into tNow
+   if sOiCamWant is empty then put tNow into sOiCamWant
+   set the itemDelimiter to comma
+   put b3kCamEye() into tE
+   put b3kCamTarget() into tT
+   if tE is empty or tT is empty then exit oiTickCam
+   put item 1 of tE - item 1 of tT into tDx
+   put item 2 of tE - item 2 of tT into tDy
+   put item 3 of tE - item 3 of tT into tDz
+   put max(0.01, sqrt(tDx * tDx + tDy * tDy + tDz * tDz)) into tLen
+   divide tDx by tLen
+   divide tDy by tLen
+   divide tDz by tLen
+   put sOiCamWant into tFree
+   put item 1 of tT into tOx
+   put item 2 of tT into tOy
+   put item 3 of tT into tOz
+   put 0 into tWas
+   put 0 into tTries
+   repeat while tTries < 5
+      add 1 to tTries
+      put b3kRayHit(tOx, tOy, tOz, (sOiCamWant - tWas) * tDx, (sOiCamWant - tWas) * tDy, (sOiCamWant - tWas) * tDz) into tHit
+      if tHit is empty then exit repeat
+      put sqrt((item 1 of b3kHitPoint() - item 1 of tT) ^ 2 + (item 2 of b3kHitPoint() - item 2 of tT) ^ 2 + (item 3 of b3kHitPoint() - item 3 of tT) ^ 2) into tWas
+      if b3kNameOf(tHit) begins with "ground " then
+         put max(2.4, tWas - 0.5) into tFree
+         exit repeat
+      end if
+      -- on past anything else
+      add 0.1 to tWas
+      if tWas >= sOiCamWant then exit repeat
+      put item 1 of tT + tWas * tDx into tOx
+      put item 2 of tT + tWas * tDy into tOy
+      put item 3 of tT + tWas * tDz into tOz
+   end repeat
+   if tFree < tNow - 0.05 then
+      b3kCamZoom tFree
+   else if tNow < tFree - 0.05 then
+      b3kCamZoom min(tFree, tNow + 7 * pMs / 1000)
+   end if
+end oiTickCam
+
+-- whether a place is in the water of a line of it, under its top
+function oiInWater pLine, pX, pY, pZ
+   local tA, tDx, tDz
+   set the itemDelimiter to comma
+   if pY > item 2 of pLine + 0.35 or pY < item 2 of pLine - 8 then return false
+   put pX - item 1 of pLine into tDx
+   put pZ - item 3 of pLine into tDz
+   if tDx * tDx + tDz * tDz > 3000 then return false
+   put item 6 of pLine * pi / 180 into tA
+   if abs(tDx * cos(tA) - tDz * sin(tA)) > item 4 of pLine / 2 then return false
+   return abs(tDx * sin(tA) + tDz * cos(tA)) <= item 5 of pLine / 2
+end oiInWater
+
+-- the player in it is back at the flag; a crate that matters goes home
+command oiTickWater
+   local tLine, tThing
+   if sOiWater is empty then exit oiTickWater
+   repeat for each line tLine in sOiWater
+      if oiInWater(tLine, sOiPx, sOiPy - 0.5, sOiPz) then
+         oiSplash sOiPx, sOiPz
+         b3kFell b3kPlayer()
+         exit repeat
+      end if
+   end repeat
+   if sOiClockMS < sOiWaterAt then exit oiTickWater
+   put sOiClockMS + 500 into sOiWaterAt
+   repeat for each line tThing in the keys of sOiCrateHome
+      if tThing is sOiHeld or not b3kIsThing(tThing) then next repeat
+      repeat for each line tLine in sOiWater
+         if oiInWater(tLine, b3kX(tThing), b3kY(tThing), b3kZ(tThing)) then
+            put sOiCrateHome[tThing] & return after sOiCrateLost
+            delete variable sOiCrateHome[tThing]
+            b3kRemove tThing
+            exit repeat
+         end if
+      end repeat
+   end repeat
+end oiTickWater
 
 -- two pieces a frame until all of it is there
 command oiTickGround
@@ -6401,8 +6515,26 @@ end oiTickCrates
 -- player walks, and has not turned the camera for two seconds, the camera
 -- eases round to look a few places on: with the keys alone, "forward" then
 -- leads along the level. The tick box under the view's keys turns it off.
+-- how far the player is from the path, over the ground: from the two
+-- stretches of it that meet at its nearest place
+function oiPathOff
+   local tI, tAx, tAz, tBx, tBz, tT, tD, tBest
+   put 1e9 into tBest
+   repeat with tI = max(1, sOiRailI - 1) to min(sOiPathN - 1, sOiRailI)
+      put sOiPathX[tI] into tAx
+      put sOiPathZ[tI] into tAz
+      put sOiPathX[tI + 1] - tAx into tBx
+      put sOiPathZ[tI + 1] - tAz into tBz
+      put tBx * tBx + tBz * tBz into tD
+      put 0 into tT
+      if tD > 0 then put max(0, min(1, ((sOiPx - tAx) * tBx + (sOiPz - tAz) * tBz) / tD)) into tT
+      put min(tBest, sqrt((sOiPx - tAx - tT * tBx) ^ 2 + (sOiPz - tAz - tT * tBz) ^ 2)) into tBest
+   end repeat
+   return tBest
+end oiPathOff
+
 command oiTickRail pMs
-   local tN, tI, tBest, tNear, tD, tX, tZ, tTo, tTurn, tStep, tMax
+   local tN, tI, tBest, tNear, tD, tX, tZ, tTo, tTurn, tStep, tMax, tV, tAlong
    if sOiPathN is 0 or sOiRailOff is true then exit oiTickRail
    -- turned by anything but this (the keys, the mouse, the pad): hands off
    -- for two seconds. Not "the mouse": asked a second time in a frame the
@@ -6434,11 +6566,21 @@ command oiTickRail pMs
       if tX * tX + tZ * tZ > 4 then put atan2(0 - tX, 0 - tZ) * 180 / pi into sOiRailYaw
    end if
    if sOiClockMS < sOiRailAt or sOiRailYaw is empty then exit oiTickRail
-   if b3kSpeed(b3kPlayer()) < 1 then exit oiTickRail
+   put b3kVelocity(b3kPlayer()) into tV
+   put sqrt((item 1 of tV) ^ 2 + (item 3 of tV) ^ 2) into tD
+   if tD < 1 then exit oiTickRail
+   -- Only along the way: whoever walks back, or across, or is off looking
+   -- for an orb, was turned round by it and ran off where nobody sent them
+   -- (seth, 2026-11-29: "some kind of stick drift"). Full help within 45
+   -- degrees of the way and four places of it, none past 75 and seven.
+   put (0 - (item 1 of tV) * sin(sOiRailYaw * pi / 180) - (item 3 of tV) * cos(sOiRailYaw * pi / 180)) / tD into tAlong
+   put min(1, (tAlong - 0.26) / 0.45) into tAlong
+   put min(tAlong, (7 - oiPathOff()) / 3) into tAlong
+   if tAlong <= 0 then exit oiTickRail
    put ((sOiRailYaw - b3kCamYaw() + 540) mod 360) - 180 into tTurn
    if tTurn < -180 then add 360 to tTurn
    -- no quicker than 55 degrees a second, slower in the air, easing in
-   put 55 * pMs / 1000 into tMax
+   put 55 * tAlong * pMs / 1000 into tMax
    if not b3kPlayerOnGround() then put tMax / 3 into tMax
    put tTurn * min(1, 1.6 * pMs / 1000) into tStep
    put max(0 - tMax, min(tMax, tStep)) into tStep
@@ -6542,6 +6684,8 @@ command oiTickWorld pMs
    oiTickToys
    oiTickSwitches
    oiTickGround
+   oiTickWater
+   oiTickCam pMs
    oiTickBeams
    oiTickPortals
    oiTickWind pMs
@@ -6845,6 +6989,8 @@ end oiMapHeroes
 command oiMapHide
    put false into sOiMapOn
    if there is a group "oiMap" then hide group "oiMap"
+   -- the code field goes with the map: the keys are the game's again
+   focus on nothing
    if b3kWorld() is not empty and b3kIsPaused() then b3kResume
    if there is a button "oiPause" then set the label of button "oiPause" to "Pause (P)"
 end oiMapHide
@@ -7016,6 +7162,12 @@ end oiWorld
 
 function oiState pName
    switch pName
+      case "stale"
+         return sOiStale
+      case "pathplaces"
+         return b3kNum(sOiPathN, 0)
+      case "rail"
+         return sOiRailYaw
       case "found"
          return sOiFound
       case "orbs"
@@ -7127,6 +7279,7 @@ on b3kFrame
       add tMs to sOiPlayMS
    end if
    oiPadTick
+   if sOiAway is true or sOiKeysHeld is true or sOiStale is not empty then oiKeysTick
    oiTickWorld tMs
    if sOiWorld is 1 then
       oiTickLift
@@ -7404,6 +7557,122 @@ on keyDown pKey
          pass keyDown
    end switch
 end keyDown
+
+-- Keys let go of elsewhere. The Kit reads the keysDown, and a key can be
+-- in it that nobody holds: one that went up while another window had the
+-- keyboard, and in a web page a letter pressed small and let go of with
+-- Shift down (the page hears "w" go down and "W" go up). Either one walked
+-- the player off on its own until that key was pressed again (2026-11-29).
+-- While there are none, nothing here is in the way of the Kit.
+on suspendStack
+   oiKeysAway true, the keysDown
+   pass suspendStack
+end suspendStack
+
+on resumeStack
+   oiKeysAway false, the keysDown
+   pass resumeStack
+end resumeStack
+
+on rawKeyDown pCode
+   oiKeyHeard pCode, true, empty
+   pass rawKeyDown
+end rawKeyDown
+
+on rawKeyUp pCode
+   if oiOnWeb() then oiKeyHeard pCode, false, the keysDown
+   pass rawKeyUp
+end rawKeyUp
+
+-- pKeys: the keys that read as down as the window is left or come back to
+command oiKeysAway pAway, pKeys
+   local tCode
+   put (pAway is true) into sOiAway
+   set the itemDelimiter to comma
+   if sOiAway then
+      put pKeys into sOiLeft
+   else
+      -- down then and down now: let go of meanwhile, as far as anybody knows
+      repeat for each item tCode in sOiLeft
+         if tCode is among the items of pKeys and tCode is not among the items of sOiStale then
+            if sOiStale is not empty then put comma after sOiStale
+            put tCode after sOiStale
+         end if
+      end repeat
+      put empty into sOiLeft
+   end if
+   put empty into sOiPadFrozen
+   if sOiAway and sOiPadOn is true and b3kNum(sOiPadNow, 0) is not 0 then
+      put gpPadStick(sOiPadNow, "left") into sOiPadFrozen
+   end if
+   oiKeysTick pKeys
+end oiKeysAway
+
+-- a key went down or up in this window; pKeys: those that read as down now
+command oiKeyHeard pCode, pDown, pKeys
+   local tOther
+   if pCode is not an integer then exit oiKeyHeard
+   set the itemDelimiter to comma
+   if pDown then
+      -- a key heard is heard here, whatever the window said last
+      if sOiAway is true then oiKeysAway false, the keysDown
+      if pCode is among the items of sOiStale then
+         delete item (itemOffset(pCode, sOiStale)) of sOiStale
+         oiKeysTick
+      end if
+      exit oiKeyHeard
+   end if
+   if pCode >= 65 and pCode <= 90 then
+      put pCode + 32 into tOther
+   else if pCode >= 97 and pCode <= 122 then
+      put pCode - 32 into tOther
+   else
+      exit oiKeyHeard
+   end if
+   if tOther is among the items of pKeys and tOther is not among the items of sOiStale then
+      if sOiStale is empty then
+         put tOther into sOiStale
+      else
+         put comma & tOther after sOiStale
+      end if
+      oiKeysTick pKeys
+   end if
+end oiKeyHeard
+
+-- of the keys that read as down, those that somebody holds
+function oiKeysKept pKeys
+   local tCode, tKept
+   if sOiAway is true then return empty
+   set the itemDelimiter to comma
+   repeat for each item tCode in pKeys
+      if tCode is among the items of sOiStale then next repeat
+      put tCode & comma after tKept
+   end repeat
+   return char 1 to -2 of tKept
+end oiKeysKept
+
+-- pKeys: the keys that read as down, when they are known already
+command oiKeysTick pKeys
+   local tCode, tStill, tKeys
+   if sOiAway is not true and sOiStale is empty then
+      if sOiKeysHeld is true then
+         put false into sOiKeysHeld
+         b3kInputInjectOff
+      end if
+      exit oiKeysTick
+   end if
+   set the itemDelimiter to comma
+   put pKeys into tKeys
+   if tKeys is empty then put the keysDown into tKeys
+   put true into sOiKeysHeld
+   b3kInputInject oiKeysKept(tKeys)
+   -- one that has gone from the list at last is no longer watched for
+   if sOiAway is true then exit oiKeysTick
+   repeat for each item tCode in sOiStale
+      if tCode is among the items of tKeys then put tCode & comma after tStill
+   end repeat
+   put char 1 to -2 of tStill into sOiStale
+end oiKeysTick
 
 -- Tab is the map; on the map, Return plays
 on tabKey
@@ -7741,6 +8010,15 @@ command oiPadTick
       exit oiPadTick
    end if
    put gpPadStick(sOiPadNow, "left") into tStick
+   -- a page that is not in front is told nothing new: what the stick said
+   -- when this window was left counts once it says something else
+   if sOiPadFrozen is not empty then
+      if tStick is sOiPadFrozen then
+         put "0,0" into tStick
+      else
+         put empty into sOiPadFrozen
+      end if
+   end if
    put item 1 of tStick into tX
    put item 2 of tStick into tY
    if tX is a number and tY is a number and abs(tX) + abs(tY) > 0 then
@@ -8650,6 +8928,7 @@ command oiCheck pName, pLabel, pRect, pOn
    set the foregroundColor of button pName to kUiInk
    set the textSize of button pName to 11
    set the hilite of button pName to pOn
+   set the traversalOn of button pName to false
 end oiCheck
 
 -- The map over the view, a group: the title, ten isles in two rows, the
@@ -8699,6 +8978,7 @@ command oiBuildMap
       set the backgroundColor of button ("oiMapGo" & tI) to "26,32,48"
       set the rect of button ("oiMapGo" & tI) to (tX - 3) & comma & (tY - 3) & comma & (tX + 139) & comma & (tY + 124)
       set the tooltip of button ("oiMapGo" & tI) to oiWorldTitle(tI)
+      set the traversalOn of button ("oiMapGo" & tI) to false
    end repeat
    oiMapField "oiMapHeroText", "Play as:", "30,424,100,444", 12, "190,200,220", false
    set the itemDelimiter to comma
@@ -8755,6 +9035,7 @@ command oiMapStyle pName, pBack, pInk, pSize
    set the backgroundColor of button pName to pBack
    set the foregroundColor of button pName to pInk
    set the hiliteColor of button pName to "255,236,170"
+   set the traversalOn of button pName to false
 end oiMapStyle
 
 -- A flat button that sets its own colours, so it reads the same in the
@@ -8769,6 +9050,9 @@ command oiButton pName, pLabel, pRect, pPrimary
    set the borderWidth of button pName to 0
    set the threeD of button pName to false
    set the textSize of button pName to 12
+   -- a button that was clicked kept the keyboard, and Space, which jumps,
+   -- pressed it again: another blast, another five crates (2026-11-29)
+   set the traversalOn of button pName to false
    if pPrimary is true then
       set the backgroundColor of button pName to kUiAccent
       set the foregroundColor of button pName to kUiAccentText
@@ -9257,16 +9541,16 @@ private function oiWorldData pWorld
    put empty into tData
    switch pWorld
       case 2
-         put "H4sIAAAAAAAC/41b2W4bxxJ911cEyOtwML13v+Z+CS3TCyyLhqTc3Pz9rXOqtxlSSmDAIruqq7faq/jX8sefj4/n58vl5bc/zn8vv5/z58cv2/K7/ZK/PPrl98cvj+4sf2NMOV8W55dil231y2lbE/4Ly6ksJ7MtRj651T68LvJ58WtetocX+bzpZ/l3CvphtZiwGn4WSsYLKXyO8rmsjp/zcrKu4stnZwQThE8uCB4/hSKU+ClawZGZbhHSya7JLSBq+DWvRj6YdUv4mv3q5YNfowziCDnJijatm1kcdlPMauziZFUnOxfixa1BBuRsjkc5FZnhFxdXm5Ygk+Uw2+ry4s0aQxsJa4qLt3I/ccUFGdwXv2fcmTFBhvm9YBfGWpk3fZcN7OAOS8/fc6On3+Vj3H1Pcjk+rjkssjS25HFd8p/jSGkjwRDHcFc64oljcfg6kuRm5oFo5L/dQARGHETwBPNX3PI8kI1sQQZyH4ggmdrXgiedvsp1GfmOnclQXE1ccO0Wc/TAHu9sNotnMXndgOgKqGyybsYYmM0JOm4gr9FhLBFPnl72L7cAWF5L0CdwQl6+BtcHhSkD7kK4tYxBg/fHG9rcB4WVk6CAi9MYzLy4sPo4xiKY0YAHx+LCH5tgyh42IVJWw0G5NFnAC4+lNliiHN+IVAQz4wnzgwe2jodb2GTnzq6bG4Mef40w8xiU9Y3wcggDa4MIgF7pixTPNwiOBHQsy+YFLwRuk6x2knfFCUQqY2xj" after tData
-         put "sazePHxaPj1dH3+cvr6cX6E1TuBBkWeRLfy3LQ+fl1+nX+ennxa6o1CVhCjCKkgPzzpmdAzSZfn/Ns2aJhWd886Ut+vfMunT+eXl8tTW4mNCvcjj7hHuwLGmnqPO3nTFMd6GdfdK7/Hl/HZpM06NIDhk3aPcx/i8fHm6/nV56YuepvsZwBnWN/X67fsvUYPU2fLfEhvgy3cBPX+V18gKFL3YYC/yXLKY3eo0C4Fr857OX2UpvCBfkYPf/nzD3qCmbXsCfsdTW/nnOP7wfXm8fn+msi+L3X89QE8H8Mk/XMEw0EVOPp54NzMRA8OS1iwM9+v0WY6A2xhWyNHCwOrMU6CX7OrnOVs1VfcmgFjaIZM+rNmEfsPxNKIi+CIZuAuzKdf3Z/U4P22hhz06vuwBXB+3vtIAin6BWpqh7wBVcOa5VH7t5TBsxvA9oVsOU5uw/oupdlrX0aIel62jd+fenfrBzMvy1/npx/L19Prj8nR5uz6TT8grAb4J94qX2X8zwmLgj6LfGwdYzk37QQObx0ExQ6GNnt4ZvktiQhalH24pcxS38Ol6fgMXVYGWZ11sF/bzd1FrtgHpK9gN0DscKfrZw95bMK2Fr/XwZ+NriE2g75VhWHnlxvKDC27gdTQx1Hu0co8YHK9/QQwP94/E/L/ZFyzovyClT/JPxMTJKEdiXSPKjcfqtnZ+xhA8tTqo2oEOc592O+tfTGprhXKzUigfrtNnfDShmUejVgE8ELpK6uAd9GADx9Sw" after tData
-         put "ummqQnfAPrPayA6E0zlmKnQHfG9Nn2Fb3lmTwHI4ypgaoDjeOymh765qd5d0WNXOd3Q4qSu7O9qflEDO/L58u5xf3ugcwAyJr56XD7Wb7nlpf0H+8+nt8vwmoYlyXZ48plxloI4aCnTm36KO09+np+vXVwQVXR5Cqm6KqBMh//fp8fzzl4YdWBTBXCWvY7TjhlrgH8l7RmKD/M41qyeQYMD67pxdl7wwVsESD59eLucfotV9fYFCSq57gfUZSqUk7ms8eGV/00mCn922REcbSB5hrL7Xt8vrG3HKgfue2yhPnflpnFpw7i8C9eemRfY+a92uRHNpPrgE53pyWaae/BT16GHjfdPvaHYl1E2J/m9DnlEJRmWC88MChTYsC8z26v74O2ROd1accOUd/T3a0Mx3trIbPlJ5fXlcni7/vbzI4fWuKLXbw8/rn2/fFtPcPkkr5IfPVzGmFV1mg9CmwpXsDiimKzegZBrSDmgZNjVgdDtg3TaBZd32a26MWBtQrE53LcWTRYCGyQAVDd0NnZSgTmbF/GfEve1nmiDixjyZjC7r5+sVF/aVUcjiKHNRAxkoE6KrIxvaN+G0Z6qxgJRKG5bgGNbR6XxI/j8hbAtkQ4GBiY26+IMwfU386PLi/m7pQfJYz6LoZC+l1KyQlwUMcxkblWMSsbeHgyuQfg/B8MLpimPm5GDyOkEjIqAnWdkkR10bve+aykk9k0/JIPxtU3XYteF341HRfEGnS9hcdPptUGoYZwPL" after tData
-         put "rSVNWF1KJKBzyFqcooSCuY07rO2RDDlJEid1FzOAd/E2iOnbYEKwwFgDm946ETiyELjC5S2I0L2Qu3WpJuUKTy46Sc4T8fBGb60LbEbmxsGrlYOGMhhZMmjM7EnOyME9sXRK8FcEc4h7CZqwy/Lu02yL67DI/WQ5vn1vvsi+R2JA0CTDOIVyzCNCMUimMOSb6XtmEo+rVHspGSxR3HjgRMTJKMgNZs02ZkkS5YVWeK/PRUm7npCUxKYPQ6dbvCK3ytyknODX5a0u7akzdO3H89s4B1JdkGvIqdyQJFiU6ZWhehyzMYuK/cttpcE9nK3jmNzHExI/Oi7U+LxEdQdEkW5IDfgEF1zs9EA1GetaMna64d3exPFl7ibw3qyZSGj+tmVv36XA/FTA3eCK3LQJTfiS+zTh+x4NzZ8FZukkK+kn1dxyxL7liG9o7JlFPCp5Mcdcw+aYq5tVz+yOIMbImlsuGeqA8n2TB0JSemSgs7LNnDCQ97dT0lqu3YYpLeCozio89XVG2sAhcVnhFp6Rwi/Lt/OLusZPT4urjhwiFVDLNf1omMHeUh0qhbIiLONFZfslMj8r+940oq36XPZc3NizaWfqCLJMKQ2BSU49VPOMJXUuh44K5zWPJ6MHHpiWloywYSKpvv0RSwkwj/8BVmJOXFS7+xirtBrAB1iZiW3kn/dYVwUbrZ4AfmCsOhsZKOR3xPKDgGkp1c59phUfXA0zB9SjbHGA7hhymh3X+E7ecqayx5p4csIp" after tData
-         put "4Bzmom4DGMvwBRw6U/Rpv4/3Z/owii2wEwhT5u9mutdSyfUkpo8D2bUg81mH4aG38SmjqfH1tEih78Ir/nYVM5A0nOdkDy/d+F2iVd47ThhaMTMP/2tlHh9qXaibwLr7Vi86ogo/3UXF+B4VjvQ9VI7vr4lDe74tvf5EP5Kp/J/whp7Ozz+YUoB9cLBwfBjWm8pNAcr0IlXfSqy1Kn8EaFnLHoZrbYueqgL2chKRpTVbBy9IeGSGaYeMf66EINwjBXGnNDAj+tgi+EONIKrvP5HbyH66n/reeg5VYdEqoFKNsEavv16Qp4/uUIqT69m6F6dQf3NhOh76ne/H47sXBlY2/aGgvTSqnQ8HzVBLfcGq0L8D9khlqbzPWiOZUSwkBd7hHfUyI5LWjHitu63lwfmQddzrbXb5EXIpd8D9YUTN9+gIq3WJiQl+5r0JM8BDPpVEROFYUOUkR9qljf+vD7GyGbcjbqZ94vi1D3XU4UxXKuCxCKM5Cel1SXAJTamwwX+VXAOIeCwizW9fri8/e223ce0y8tQKSoPNpmmtAty56eR7qUdhqVeHkcLhUO58fuDMDP0xMbS6UuWOLOdE2rhXtxPkwaOFCZmOUtQgfXkanGeri6PLpsaqfjfg1bvR8m8VXdssQ2nV7qi5xR5K+ZWl4cizSx17qkHVKnjUErFWwauHSZ+n08hwzaT6tDmVDDMRGWVz18vm94iYzSCJhhoWtyL3H2cqWmhPyrostN+n4qnnC5JXamvS" after tData
-         put "TKWW5nth/j6NxAhBauFEDLvocJTy3Sjl78hcO05RX5Q4xzSAwTVROINaf/E6tSpXyezDbeiVUdeX/hRx/el33gnNxcRkP7oF/DqjTmlh2Z+f8AoTri7sc8ei61Hqb0gWB1MvfFaN6EmYsBITLOGuFjViH8w4ilwzAuYJ+Y5HtapPZbSBYuqYCNpGse+YQBvFTYxQc8nopCCvEjfzUuk+tyGDLA7kCC8kzwc2qFeeM4fFMyp9WB7OWt7XXy8XsIfjQ0nMDf0k0ZtUNmzEdd1xSfRQvbkjzc0drT0j9faMzp/a+NF2wMaPAWP/R4fldZrGNpAOQhvIkSmxedelTGQJUWWEk6lRzqhGQcxt7N0Zid0Zc1HKmjxjj3aPjPBojyoJ2gnVkCtHL0jJH1EWVWDyQLdkifepywnjrh/lY+IBKaCppcWFD4k7pAw6eqb5/YC64WZbF81GsThS77UzMFMaJxUpEj7R0PO5AcFKAzgqaoI2EULFd3T5bGK+yiCkwEZIge8R8qqU6sOK5p7oKKzSUdi7ZCybAnqjj5uoENSoAHRLpKm94Naph0iE107arBfRIusbvYFoyjl0lReaJWrPiI6io16Uty5j05rO6YSqpkMZJM0PDCLugOSYJGmE4ADcbAhGe2q3smzgOm4I0ewQSDLuINSO77W6MHgopzuXZOGvDdGO9s6WLLRgJ5RozG625GnVOn8gDWnmXAm0CJKtW8OwzFzW+iDmezMLa3Ejna3Aps4UOFe2kP2d" after tData
-         put "C3pWc6WNmMO8Znb2dUOhnCb5gNc/r5qG9t+0M+KDReMs4qLMoIGnRfeGW+yRtzvVZyfLfSU5seyWtUmeQXxfLbPh+ZPfNdq5u5VGvNzMApZJ7oOtrtVAsItzM26uKbybyiN4dMvH1kHXxJjAbnoUOF2bIO7XjVPrHwSneTv3ipHA9nGWV+f31+aZpu7XVpgP1mtDeXfSGomNifsqJXsYJ5u6DYCrOm5rCw9QYBGmgeLUpiMmyKQd4w6QxPPDRMv7StYZhUREMRckliTWmMROEAr7mh9+ULOFnbKJYT8XObShICyksU11c9snRKPUMqWliKo0FG3/tFo6tJUwlFy17kkNsLUHhNQEL6nISJ32iODLQNiQrzvAN9vgBWHGAR5b92iivirpBl5ZM/EERem7Bnf00xvcoai7gyNfbDocEcwBbpqaV3jIB7hr7a6JmhkJ5x2c+cAODvYADu3dFF7maERsldF4R+/WJxbweuGVXttA98g+KXZhFvwe8s4lRGZNu5nVAqdRryU6K7b2WLGl+OlUq8VandrIMSehQ1rARdZBStvWVL/DIcluzVSjhblXEdk6Xg70r++g1bU1faELzUVdYKGs2/bTfY+kLoxF4v54FbjrHoPi+piRyvUeas3CSDoxuEnMXDhUPSDEw+KjzDdKCNUhUs+xIhQqGVY5q9UMqF41o+nW27qgkZqrY9CNADRpqBu1wa7FqOIuJdpPPKyUQHPCKFN/dVDcIzfUVtCKtCpRpMKG2kJd" after tData
-         put "vDSQJG+2MSsy2XQXJMkf9e1uCUpVdzMdxCr6XVDepqrwnqD88sLY+9uQHnHv729+D9odeU9Qusaiu7+NHUg339tV28NoY7o2tTfuGAZN6KWOpK+nBThj5zp/b5AfaGwdsX72L3crRrP3QXVTSTtHagc9i41qbet63cOOFLTeVR/avuqKdV9SZo+DHJPi/uD0Rk0KVUqBHok7nFCwmj/kVOCGx+b3+7LVQPAiHJ56OKz3NqU4flqw7Wtecd7XdMLD7qd9vb8pvYX+iJ+uIqSvT+efu5a53UvpexrWchdbG4v/c/71dv7+/Nsf1+fLKyy3KJuY+pSI9ofzy+X5/BvPA4yIdsG2C6jdI9zXqNJp94XZIXxfvl7PchgRz2kdpC+gkP680Y8IJww9BfkieaO0Uu3wj9ya6JjdFclIYWNK0IaziAhZ+58MUlVTaAfN2xFlL1b0Im5LX+bb5fPXC3eQBkE2gVCY2HkGd/X1DTenK7uJIH5yJc41JkPx74NB/mSl73HJaJ4p808U2skrEk+OdiD2+h1uqXg6q67m/ZhFifCHnf4xoopdP5Fod6Q9fU/lyW0ixcN95hktuIGW6LWL6jFIApQy55ojb7JhRngPwpaMKOWgkyyI6Sp2YAZUup24KpGvk8fr4ER2JondgXHxo5eSj1yivwFCmsvXQCXJyWPiBeBhwYR7vSPeAFjDIvhRj1kIiFsUecFpFmBBNTtUiUvFjuEHPtjLkGEgloHo2KKy1d47FfY3VIz7" after tData
-         put "hieS+EWf5iQ3dzxeQmHEkh/Qj17QyeUMZUD++Dir3UjvxUFq0evHNENmu3WZ1aCQRPxT8QJCBLKYoS8+zi70kAOqeBkpF+YzlV33+4TPyg4bvFkCpYWbdfoHPmncCatn7OqVbRN/8eXgKoMZZoHxpnalEK9mojXtjmimiyBaM0LHY560MjvKBxM9C0YZeDD+2rvbud/zJ5hjSfwoyWoGfm2/SHj+XI88ToBfHMgtMeDbyuF++A7sFEJjUca1OGVR+ZPXif0dnBoZN0D1S4raokl101DwW8CKYZgpEYVm7VAjdU2q/EYJ+3T4IaodV6y2DI08DY2GzBr2daGBc7CNYMU0Vg1IB3nIkYETtj+tSHfEdsA48tAJ5NFto3/gFIbZmEIPYVfgcf0ZqlnLdJx6bKtZoYYGRziZ6vIP3QXNkgeWeDSiZW0eYtjXLG1NtCcltlflYZp/niUNoQepxHgQJ3pCH+RGEyG7nlHFK652Fhg8LXx6/MBXFJmdbJBh7gWRi9P+CFFzDsUhGpehspHPNwNP3dV283sHTki6PKMiZWA2Pag91mrStLoB+1hxPSgwdtYqWraYMNG9FxVxO1ojw3JBpC6WyFmQWPty+sfC7sZdRg8ZoERNiFQACrHM4JQ9kiTwOxJ/Gmqwm6rWulEHd1S0xKPLcghJIY27dtbgGl5A1sImz5x/e/mqp3mUTg/nlcJqdmopD/wuF8ceQP7oMGIbKGvpn4i2wbFPGIWCtjkUA2kEbagvtMs/" after tData
-         put "IyQ1HU8UEiodk4Gql1OoR4jFuN5p37gI+M0WDR6wtj1LCMgEgNM/OFqZHJ8E9jqB8U6RzWCSs1LhSEPQNjK6InmkxwvTRzI6vUqm7CgSu/sLZbI7B9UkscilWPAGg/5qufXSEQkXl6dNWdZ4VQGVoZbrQfuKiSlxJnPtkV1pzQoegbVdMXAJb+jqH0k+xTBdtjoZhmVCFo3R2CxOsHXtPPVmtGrU8DJ//Lgx62eY7VnGG0NjNMQEk+iQ90vqZ+13GxkuMRpkWguGg2ymf8STiLs4Rhwf8ZmSvvtG7qzyo3qjWs5ImzXQIIGbqZstEx77fgceukylJUSd5sl71W02PP7qrWjvvg0P/wfOT//Os0EAAA==" after tData
+         put "H4sIAAAAAAAC/+1d23IbOQ5991dM1bx2dzXvZOVt9ksUR0lc8VguWdlU/n4B8NIkm32xlZnNTGSVYIkgAZLN6yFAfev++Hp/f3g6Hs+//XH43v1+sB/uP47d7/yj/Xgvu9/vP96LA/zX2lh77OTYsVF24yC7fhwMEtX1Ar+ysbNAB3X30kGsTnfj3Rk+jfgJXj0zg/WfOIcE9EmxGKZ0DNMCw0AufjZRCXwxDL7EzypnuOyLw+TxC2Mc1GFO4xdpBzFxIEuSvo1m4FAIyQfnv2PGesEG7iObQeZsKAHPvqIslX+BSsrUMDEpvft0Pn19+kBFZZiAG/zPu5cDhOp3/iXejTteUNvsXQ9ZeQePQLzr5SA9UYOyNdkhcmAKiVsT7ERNxLZYBsQYINa86z1tCNfDKGoCMSgxvIXYoQQLYDUpsQtKpCiJAiXGvmOD5JgYxYx8XZVAYtaqyRRvgapAtgMC+t78XPUgTE1Q8Kiuay1a1eTqBihmhDKqN2t3S7CzNRHQdUGsVqF2txWsVLA1NYGHBzIdZl9blG7ennk7I2Jg2Oyo7XFzTdPQrCZXPkTogDNytUhtarJ7YIKRAARDE1rIrK7J9siELWUwDjo/xzFDm4XnVr53yMVRRGOTcQ4FmyXBitdkT3WMwg94a/1P1eTaR/dDpqbucrmcz+/fHw7wfn5+pv/wPsJfm3VOrBAArBBpF+s1ut4vCzzsYf0Ddb2tDs9vL9fdy8OHIyyFLDQGXBRBP+kYfIQ1" after tData
+         put "n2c1OR+65/758PgnrNlguO8UsnBRxxIHl3NyYJ7FYflngAuDa55UEdeCVORxWSSOcgWk5cyLvkBBM7k967hdEttD9+2EWpGMa2Sd57kQLSE5E5V0PonHVeIYpJeLSGZpGanetooUqWtP6fa99K/x8mNW4+9CfyusH/vnu8cIfYPjBkxgO/adxGYdBNoDNheuoNFhw8h7CLUx4mpodrxubLC381wTmnnRjlVMi5KFyDoIy2TOeoeIyYzvkWXfsFlmedk1qBMnwczMewaMADG7PBP9+euFuhoUJgwCd08UwFAgVB++zJjFZbSLhOJPsRnFhkAfHVgU/3L6djyHFEBwHAnRBX7Hja0mKn3896fDhR4T7ohj+XygypRS8Mvnh+dOctpEw2gyxf/4AKynT50YPc91qapeDg+PndAhDXeZuI+Ph0+wR6VqKMIaQb3fBfN5xBh4OX3HnB/O5+Njp8PuGqoeC8YGEfj358Pl2PmNfo/VIEaFD4aqtRDR6zUJfdiwd0yPKf1Dd396eEK5kCXYbPNZCHSLWRjUzDwifLDzQFif3J2g1KCsc/DJ0adewUdoqPSZybuX8333ePwvNAMCOSAMG6GD9nb35+nr5XPHaO6yfo67+3CCZx0SgAKoOFh1Ag82b7xgwj7DTkxjCib0BR6ZAFWIggnPXk1MbQsmICFJrIWtaz539IRAKIllLqcO/1JhFT04uWsq2fvyC0OO23W/PATMRmVrzWLBGbPyY95TJn6UxFth/lWF" after tData
+         put "+f+1+G5xPQFL6OdG8PEY1trNP59qHnx9qtfmMC75GQ5/AgZcGNdp8SLSmr/Jaiz6MQLNUacTjr+fcLKAhDSCe5yZpVgw8hvlPw+OZml4ujhH+0BYdMDcxoRPCfwN9gjzmiMWroRcVHkHE1qAtRnBuQAQFWMsFwHlVT8c5a1QxmuxGaFrIgjtGhT2CMmuka1cTQSCgjA5CyAe0OBX1ISoifAwrUGER9mrUEFAGYu3IMB14Cj1KiyzlWuZ6sMaj8avIkHKI5JrSnhNBD5QqHnEvUYEN7law96wArUHWHsCsReQPVcQBE41PmCpo5pxpSzYDkKRA2S2iGyxkiAADOkYgmegCB8Ks2tVhjo0nRbYlYOCOYSNBwWKoQ4XG9ao1xRhNE0lWkcXlauJQG1UE+FMg4mt8whjfDX31NxBEZ7jzHqhLgk9JKw2UMcCyroFa3I6xSBFMEm22wJnNaHeHh6wYRsl2hxMWE1EaKhrD+RnRTj/rUjgz4Tclqhjj5hiQBfHCnesec1FiFqEHmEPvoY99kKuo4+gfgV/lGINgJRmE4GEXSTBCl+B+eF0/wVPyqk0eBSPO1/cROO6Bz4IJaZ4MRqcn5symmsIk3qPKOg3O0TRw9gUJnBxtilMENC0LQwXgZvC4EnbHcJgRchqYRPwImjZio+YQCJcpgoqsIqBoEQQHadk81Q7EkVditH/UpcPXNGVpVpPFAEeADEIsnAULyA9eQwfIXBdZH46H15eQmpco1CzdllqHyFI" after tData
+         put "h0W156f0AUAKfAeGIVJCk53S+whB/hj5C/rJ6gPLuqDfBrarypbSM+rRYqH0DHccPsJCBhijVssWKyCwF8ovDFmxuHb5x8BcqXxui8rLdQcmJX7oPh8P54sH0xAzQ4QaUnzoL8enS+eCKqZ99CcMwd2UD2PUQzzE5kZCAr/3j6dPoAmXnaFL+gMfKpYC0d/7+8Ofz7h1JNsaGFiDaB9C0uUu0XAQLzLRBU7pc669nZAHKk+dHbxgUHAH09zhCwyuNojyeCduXwtA08uxg9bdWCCi3wneRXw6ZsfBSpEiEbrvn9nn4wsB1b6sWYt8iqEEYDJSP5UY4rSV4NgrMiUlNkuZhW4h8kL3qdSoJpS7DwWXIhQbm0IYNgg+5joMC9/ORxgUQWJPO2zhPHiOrDMMly8wseUoNrCO3bfD45fuU//y5fh4vJyeQrF0gIehbcf/rcjUEiEyxZEqJIIPa5L9E2CI9/oPCXaWsYpjAKdWQ2GwARExeAxhKsOXmxH7mcQsJrQUZiqRwsxV+3gIScPC6enQcY854NlQJwIezSMeDSZqxdFhr8QN/r0hprfC3ODfvxP+hcOqJfi3YLV2XkpN8C9fhH+VmuBfOhqr4V8IXIN/W+wA/yq1BP+S0jn8q4yHf+UPRn81wigVuVokAIEVuVokEzX5hxqiXQHTVOiDZhFhqI2eKlazB7hl7EGLDHvIG6H2bROE/uBGmMTAV/43k5vym/JfUfn1w965OVcT69j8+5lY7czffYO1" after tData
+         put "wNlP+7hBBKMthfZuaYRNo68RcYhluh5+K15r/NXLZqfoobSG/Rq9gf3aMWG/ceuHICLtijUc3d29n8BFhUCkDC5SPOBw9L+b9o0+pctT9lNScqhaTWpEWym5X62nNEtK3TxpmKqi15b1B+mwc//RSyZmanL1GbwVNblapHY1ud7tQtTk58slHK3rmvx6a8W/8OjL4RBn0/EWmqWG4c80ecXwZ8IQJRrDnw48szD8BUPe3vFpAAwwIfe+mQivAsZoAn4JOZkgZVzUMopSDxQuLGs5jyPF67blkwn7Ld0t3S3dPy+deOXrV3FZGfAvzgLpTX4pW6yKgWdCO1g3XX+prraL0RarjfG+jVWuFPBeg2glo7NNFk7MyBbkoYSc4KOUrSY4j4sJN9tLsejsRpYa2vvjTPwpKd7QoOoIdMBZSGDeMailnI16xubol5InrxyostSkKfK9nQ4rdXMZc0fsPK3KmCFjIk8qxuVsMzQwqiNwWjplEhbzzWXBgypYqfEioZ1XOEdTgNUKL3TDkfPsgbjgSwTYOwumAbgJ9iG4R/TWLCx3cWMxjfJ+Yf7QP6RSeSoz5nmNt4JwlmwFxpCM58pcpkzGNDLszJ8oiIeqTGk4KxbMYYEKhhdBEwVxCsoS5Zp6G1Xh8UNIZaOuvFjAzdt8qg54lJNNQKgOnqUrk/FZbfiwdnVEc4t4sUqyGgkmHiJKw9YbTU282cI4sfzDfwphvl2RnYy3iQjDBNxI8wSH8uRRSwWDdqMy" after tData
+         put "VCSkdnQzSwoUaK0TQsH/fzqAh3apIwOy2Wbg3REtUXAzjFMNxWN2Gt+OLBeky4Xs8Dr/J3K0835n4H/YMHHwx10i7obIIiBWth289cKX43e0gfByLeI0z8dLGCnhCdDTFt394ZJ2V8xMt+e4v9lAAEUJL3jt9fOeOt9y/bPk+m9rm68+uV/38144g79cn+q1OYzQkQurunEcshN6N9Z8gIlkwc9mGxfXCdbSlFKt+1y5jEgTEi0GEDx2esDZND+Wd2MZheHpO1uMY/wQyIsDfOdP8H2Maczz5/iPSboMKTs6UfBzYhwuOauSYvGvvIpBoVtGRfbKaF2+1LzLx/tz4L1a6EUzkpPOurcRtn+Yk6p3w2ogv45LrLtJ+VzIcL+SwOQKPYcqslACujwJ33rjaiZ/9xR5yTBUo5oSNfo3VWTHBWfeswXsJNGfBp+AQpc8JTKi8Y6nigjvrkR5l1sXeQ3kGIZ+Onjrl8+doUdgCyJUTYKn3UgeQnTR1JrbEl2mZV2sJ1LBqHpYRppgPTr6QFqsZywS01tXL0VfIkjJm7YiGuNVRKQr2DYeCxaTrlTybap04tPo0FiRcJMYXVWnWGia6/5d/rGjx5Ylj6pwpVxOePHGlse876AjF7JVXzXrOxCjC9QGiyIMHeDojMzup8KDLVza+b6xXke+6QmfuxlRWKyK7B7LWv3rbePhwgnMdAXLCmvuYbSHddMVWGGOJ8t2Qddr6oj8cDutASLfIz9FhOIYaW0RMLGz" after tData
+         put "RUDOt+mcyYWbQcqDJhtT040x8wiCJ/0mXH9THsVPEZhYiGGyAogxh3+EmUE4iSfZpHnw9u1l1mQGHlHu5zHSKVs3v5wncTHfkT25LJGLDC1RyCiy8EayIo+o4o2n3Fse5G5LuROUjOjBlkThvIfApkSBflK7JHqvpx0SWbz4dUMid7vkwUVEYkXe5GjF0zWyaFeSACBOLmoqhk+OU25sJY73ytSJKXwhsbShEgvNFLqtOSUuNGeJ25qj1wg0Mh1wCNvV/lCRibhEjqsGjyMpvXMJq5LnbFyVzAUE/xrpvXe0qATkbHizxRyQ26dpqycerOtnaWPphCT/kVEslD7wxYp670o3LlQAsVkzD6GEPDxY3q6AwHaqFJAO2aXG9oUNBPvrBOuh+6LWESf0iZ5SKO2oMDzzOcLbyDI3K9SsTbw1WXtXudqJqxcJIySn0KhGTHibZ6zogbFbiLae0rtJCO/YlJDP6OBE2jzchjesRRcnke6Atm3fLnTA0xGodG33LhzUTbxaWoTczRy8hB8qR39jta8CG7HFkTxvpwooXbtwnBVtBWXxwaE2XnotyuLHO65GmONT4RM+H3wCcx8vtP1QccSQcTyI6C1XE3Q+QcI1E6fJAtslB+oAV043dwk/2tahMrq+FaF6MFMoOkc9P+KDEjS/ZRd8o383Df+xQdA14Asp6M7vkELwOLPgxeDBz0rQWOnC3V/M3+4lgiTsYDJd4QU1rMyMb9ItXnB9eLjGa+IjIpH4YH/n" after tData
+         put "ZnyZ2NCZZ1yybfRsC+NMxYegSbsbZrkHF9V0jRgb4w1kOT9lDv0RPVs2C499a86fCg+QS7gaTTYLD5ZMnM34qfDwSObcqfDQUp2r+Hnh0WbUzvhZ4UW8m002Cw9jT3IA6aW7Iek3TPqGpN+QdL9LVmwdSU/8FSRdsdVNtGKtTTT6y4naX86NITrzhgUxdfCc8zYe5DpHwesw/BRlGYanOKswvGINGD6OpkrUQLu+Hmc3tib7cXbH5sQW7/1Ymaneb7XYxnxJOSdvuSuOzhL0nBDEXZD95Zyj4P9eTDD2ajfHzqgJV/wCO/MRsm6v1ru9WsfO9LiOnUX+Inam5QZ2NkUosLO0w1Ta23Gj9VPq0lrNzs74j7vG/K/zxrppu2m7abtp+6u0vWEmXPmBgpkj5S/NaldUcCBFx0UVnEhxUgIkDYCf7KCL+PVBmJzzy4MwWU7m2qxO5tqsT+aGr0/mhm9M5kZvTOZGbx2EWbZ4EBZZrYMwqzYOwqxqH4TFFYOtDXXeeqlB1u0GJWvyigWtmRNdvF+xcFdz0vjNsP0H8GZOyJajIPvzN/9ZQSiwq8krNj2qJrCLmpH9+dMN0rj/eLe8+ebwZsBQssKo5xqjIl32V/HLLY4uR0W3jmw4tj4qOr0+Kjq9MSoSKrM6LGYxlsZFdEBYGhgTLx8Z44kIXN7CsoENkZY40KXzFq8/HLjQBvEUA8PRjaxD+GSoiMcG9W7LXI+gWFuT/QMAmSZWRM/IKzqsmxOykCrI" after tData
+         put "/vzVF2brppXUK9AUXpNgM1aQV0wYtkFETfaX1zaIcDXZL0/zmig0r6vINRNajWS/4tmqOWn8Au11k5msySsWFqpB5jak+/uGrolGi9uKvCJ/M6Jw9q/INX1NocVjRV4xtszaLTwAU5P98uaXh9wWA7+8rugCwfl8ASSybWGKUKyARLUvRAOEVTeJcWNnyNjG1pCxrb0hY1ubQ8Y2d4eML28PE6+1P2R8a4OYxVgylcSf0VyxlUzs3Fiy4MviKXj7lFy8rJxeZxFcVgTOGz9dGGP4IqQop+RZHBdvVcg4/cKdb1LRBisLTsYvDq1EUrhAe/vJwVBlHNYyuSkSYMNrqABDlUL1lKNxuugY3Q6b0cHWwrCmAiaaOcoTlEVIKnyh05JXzOCC28+k/go/kwq/1DhOVxVMv5VaDrdSpasIxHwsBaskHS8qwA4o5wONnMZjMP9hrjGYTDrQLit4/k/j3aSE4Q+IulUdjKzs5boWGEtENR5lSshkzzZGpEwN3sBeD+rBrKzzO1PZ+MUDEcyHic1aKqIAtBDQ/gL7qCLsb6MMH6P+QdjoVR/1R/kpCzz5tBv/u7itsd8bcZOQ6YcNov7ATfrruVF6w78pC0F8ykKMkWWh1J8stCXeEZFfl1XXAfOm80uPwUuYP4fEp/TpQbw/gSHxy+Phz9yDPKsyxv3vOsBvVZCpue3+c3i+HB6efvvj9HR8QbNHMo5TkzUk3Tn/G1nBVmwyr6zZMM3E1Dih5eyH7tPp8Ojn" after tData
+         put "02y8vvsfvXffT6GGAAA=" after tData
          break
       case 3
          put "H4sIAAAAAAAC/+1dyXIcOZK98yvKrK6RaYEdsDr2YeY+X0BKqcVKImUUq9X19+MLEFhjSYnVVupO0tKZhMMdSyAQiOdwx7fpH/dfXz5dfvnfy8f3H16+Tr8+vHvrL5fpV/suvDP3069v3r2xDxr+t/bi9aTnSczzNJ/NdJrPHomaTvJsp5MAlpgenx4vd18n+D65ab57hm8zfoPfk/AgQd+kOmv+ZmRKMy6lWY1pUAR+91wK/eNkZjhbMPxc/BNKjhB2kvPZpe8GK5zSPZV4ElKcZ2ibPgf+FxUoydnmsyxYsznL/B/qK777QrcV1K6kwBW6Zz/5JZ9fpIPOtYQ+zqqEqv4pChRaFhznl3/u3j8//fH4lrpTEvH4V06fL/dvn75N9jf+Vb/Nh37Vb0nCnL1ryRVazkr0RKqWgMbzTMQf0mvOJrQElPuWKNZqLZAggahDlXayJQZr3hB1FqjW/iZQ7VmHYx1iWgJ9qluCCqH+MKg1ECG3FVNFoOuoY6rPcuHPAvvAudQbs91UKLECDtVaicJ42Vzoyexbos5KQY+I8BveZFi37ZIUVikg8QaEsauN6onVLVHUBur2s6YOENt9pFIHYP+eJZbkVUtgOOqWHBjvZ0GKcSwI7DAajxq7RJuKUBEVOaTdoHbsUbyUBhVJVC5tQcw5qJYculX5aivsfoHjXYQBcS05OAucZ8njXrfE4LVryJHOwOuMfUtXk4abxdu8IebsdEsOdTWO3hmJxsHsaM6jsbJ8" after tData
@@ -9296,16 +9580,17 @@ private function oiWorldData pWorld
          put "qtFQJpXGx3KO/jJ8Pu7peZwpJ+7+A0SlbkTNiAAA" after tData
          break
       case 5
-         put "H4sIAAAAAAAC/5VcW3IcuY791yo6on+zMpKPTJIbmPmdLUhy2VZYVjkkedy9+4tzwGdWluwbHa2qIkAQBEEQBED/mv7n9fL2/vD0fv7r/873396mvz9t5/h5m/5Oj4/+vEx/P8QHex+nv7fHENMyOTvFOC3zOp2WOeKPn05m4f8mTCc/r3dvk3yfvICXu1f5vuh3+e+06pfZskP+5ty8yd852QwRIkI6Cmn+tlH++tnHDA5zmEbgcv3dBXwnlhD3ZjbKrHz4dU4EGTC/LkJOfwniSlbLr82TAH4JQwHcu9lNFsRCEiqCneSnkIlCLE0buLRC8BTdvERhcwmTk19+3sJkhDPHn9sc3STzTPiVjIjTRPnjINfkZ7tOVsTrJyGcZFJCU0YKMtwKwcmU7GQxQf4U2tLVgPaqCNuchFM/Oz9hricjIy8yVpqDLS3r7IWgrOQ2QaAnIyN6m1sS6dgVA2mL4XIbt2CZhiYvXO2aVjeb2rRCkmaNs9s1iXRBSxgxk9kgU7Nt7Bhz01abVsOm0GHJUmlThxXnsI1Nm+gVm1JrCnPcIHBbm4Jhx8hp56Y1N7WOcZ3dvmnDhKzXpgB5DU1C2EpTQEcRp0PThlWIJC9NEH3ssVQSgFesjXylZcACedGVhhVIPiVilSYhbxdHvvomoyMKwE+iXtIgq+inKDogOBGULDaayCFQ/yJkakVH0hREsQxa0M86KKbMXHQgN4mObNskq7vJ3khocNgbPkG/2OC5Tthda8ZI" after tData
-         put "82aw7kuqDUG6CFmjDbJNZQeJsriMsVpiuNmG3CASFxqy0zPRNcyLbLeV/KNhs9hwVkelwdhEJg76CMloUxS4vXuYHp4vj99Oby+XXzBc2KJi1bYJ21a+3X2aPp/eX89n6YKlgI0LQjYI0t2Lthltg32x/Lt0vbpOSfvc7PLj6eWsjOSh7BxhMIah2Har30G3m73A3jCaLHnlMQ/Gplvdul5FHDd7fWaX7/cvZbCTIvWDnT7sd93to16P9y/nOhQnryxWWA9KPaSu84krpGJswGPYP9/v36YNoi+8yTfLc0dPH+Xq+f7l/fz6IquxkchU+hfA6Qry9nz+hON007O2NL+en14+nc+vBXTCMWY2gJ+mx8vTi67M5MafO+hp/9vdXaD4YpgW+Xby/OoPNgnNxgxzIfgWHNz9pIwehJgsiV3rkQ8x4Bg2+sWtrkPtMOFrDJjpmKQYtvhnJMXomj8jaXn0/wFJI+bqj0ia8IcExcbuCQ4aAZ8p+1Fz0S42Gp4obIS7wr+jmh11/bOebVSY9KtRtfF3o3ZdP+6pm9W4OfuFDuZ7t1930Lplfzw9D30tFqj1JXgH3W/3DozzdxzYTjvw7ZHpMd4cGdBh5KGvrP7tGRN6c1yzDdLajUvo7RnLt/DBjAlOalW+nu9f32GhoKa6Dna6e7/8i0Ffz2/nl/cpVo2z8MZgssSCjEiW7vFaB0ih4lVTahbuCCDAF8+HElvp4LPVcHfrZ1o+GkTcNXfMTMdxhItUkC4T" after tData
-         put "6Dod6e7hVe5M4k/7Ss9RBkKU5P49PV++vIkLX4hZulcLkcSujQcgXLJieAyc8+pMKIQzVEg/RcESOv/KGn3/QdR0pXcvuV0puNkdELjBiJhKd8wIIYd0eDS1OYs/6xuJxC1vSvuegJwuSSUMPrOE5eQttz1PXIjY3J2nX/fP32REcG3zja0KME79d3P39vo4/Xi+fz/DOajXR2f0ynj3bbiBbnJ5G3ocdeiupOI63n2//Hz/CjcHA8jly959urzLdyUhc1hh3KzSiGGEil8bClQ2UByhXjeeAnc9HZzcDMS1a4RipAaVw2aA6tU3A9NKoM3AQ34L8JDdAjzgtoAOmS3AQ14LcM/q4HucQnb2VkpelINXavgr9NtH7P8Kmb4lMDfBVKfN0f+/XF5FkF8ojUkt48YgB2MFRNd7Q+ksVop7yPFOw1MPzeJk4IR32h/m7HcIi2ijyUBc+FMZ/O7h/rXGP5QB2TBLqN5cdrpOTu5fu2kW/WakxJWzeGqOoMWmlOvWXvQtxrIynHHUE4GhiO28H9Lk+EvX7RoHbK2wGyuxDPbf0+O5zUrMC5ZoFZN03SiX2KvGbZnddaOcTWJ/9Hdg8MceCUnEEKgxtELY77uzA0Ew1YJNJr3eOGFWmuGPkWxHKyy4t95Aq8RGrHLd7MlYaGS9PKLdtvaju2pHfOi7MhL2YdeBf4ap0tW4bD7u3AYmUjlD2sBXfeuR8PLznV3JQchUsGpr5YdriIsNFzxpy9336fv/nx6e" after tData
-         put "f56pk9BM2iyjnirEKvI9hYgQCKN7FjxogK+oFE5YWATGCEsjQ4UM8DFUWJoZMXRgiBHDUeHEXUK4jJ3SLNEHbDD5XyIcbXkSoxxybsrSy25xK4XEVl9aj+XLoBvCkYFhTKs92epLa9/zafr8fP8FXCWbw5jYBGYVKUqjOFMehinha5mfUAsa1EB73JmdHPU0NeqZrwH4xCy7bS5nrASAVmCd0iZRn5GSxksZSc4R09ukLK/3qzIlUamdSSuxVtNirR/Q2iDojWyZhTMfiQUGr7caqP2IllhyI7QCaYmHaUZaJcZraoz3iNgl42n4lHg7MoyLeUbuZdlChBUTFV+aYqnDL8e3CSVe7BFXA0J3n5Bwrikh5iVpgG7aGzoJwEk4MFMJ8KZJ5cAkytkjyYWMyYBvwxydvVndPQ0sVgYXYTDyUMwMWT/d6Cmcp9SGSrKDRJnr4LIGXo1DwEbXsLMczMtWbzwCkclqGHaRA9nIMUBf5fPl9TuWYIEBQzRclDzgpl/NA2GZJmDd+gsLAcrJcPyBLm0INfEiZYFr82Udn/5KL5EmcaQl9zV/peQrdU3j/O6I1CVjaaQcWLvdm5jz0LQAMkOiRRGdh/sEpggRkpENYvdFiQoKNqTNKJBOh8I7r7jwEpzOcAvfU83cqD4wXKEMlNDDH+uZiNYWRMcQeEW8IFUgq8Vwt0HU24pEf5zf82QjLF6Z74/zy5efTy+jUDTFoYsktCK9hNmqfKcjXNUETb/8Djfqai5/" after tData
-         put "gEnN1BTO73AT9RTpsx3upWRsjEoVGEcEDN0i45gxgFtntuyknaev969YSDk6vp0nPUkFT4lC+xxzGPAsd03mqnPOyw3dhYF9d22qvmCdQlD1CvYYst6EpFsQGVYgnZRSkcKxmBk5MPTnFzW5OZWg5tQjPFDSarH5PDuDusGgllQbqR27mAO9DxDtjqRD/rVg5kNfJpUab4m0MHHXTXzVKx3i0DLzN+RzqIictaevgOsRfIO3H69PL192WcOVghHDv5O104gPwDuIHmJHkJx1JORIYfV43wy2B9ciXTvyWSqZVOJ1/yNB/xbRjiR19BuYA80Rs7p+IzXXkg8vBbR1oEPnfhxmIJFBt0hUrd+4emRxdMCR6xA+9tMQunsZmAO/W87zTc9qy0Svun775G9rqwqwFtAVJGZI2ENyerlLCY9KkxPLW5f5XRkL0B0qssgYcaCtnoIohOabc9JbbNPdPy0xvV3NIIO6PDPwNWvN4MUeX0Gp4/6fltK+llAGpZbtlgnUxnAsgqiLHbjjVAR6A7Yqgv48l5zx4ssEAt2dfPHLkNRBDnN0cnOSRO9AYQxGyyUq7IbYx6sHlI0J7108XG5ty26Ulry7xlAaS+9TUs1xXmJmbdEC0zZD06ZhnL07qioe9aLXYw5NSo/x54Xp/6UVQmDttORgUR55VtFoC/ddDQONdonSysJeyppGjZ0zhw8D7Ynx6/7L5QVVA4riFCUcoKQ8zT1KVjcZxZLloHUgaadZQfsn5YLV" after tData
-         put "EdkV5Wp0ZDBJU46Tda+gBjfkrMBSHeB+Q4Yn1nKl58qNVYdGChDSjsylYBg9CsON+VgtjRLjpS6R5nwrBWHVWs30WV0xNRbCXiDI1M67aW55QdZacdJFz35J/rehtKIUxEtQFlNjFLlKRdMmxNlBGO87hLg29A7i1XgQcsC09Zom4TYqIulWZqPc9LyR2I7fXfFz5UsurBn0ZAgI5sHAisRp0p5KKbxxtfDmQypcRYnN3OAmF/Csv+WG2iKdbvCjVT9a4vMRHT2iJJRyg59cKuR/x4+eRhJIuclPqsVEI51LQYkUDVFukGDKK+Bec+TuivBjq1HytcykISQ4CgPCkT880uFwN5J6A73biHZHMiEssdRAxOGdRHpUsWbaaheHJtNLj2VXuPVVcx37Cq0Fd8elDyrkcq0MZ8GWX+q6KjAV0NAxl3XVoq5T109hqZV89T1r9Zcr1V+tZ4alWhkGy1baUmkbTeOCGq1CLuBc4G2xhhx2p6PKVgLMJtWCMzEiUoPmsCalaUVUod73xHQY1IRRTEiANIgSyhD0qpAFobcC4S4tzlVEMK1AEnJPFzSGVKcJX2XnLwY4r5YhBut587KoHbMMNXQVH3KTWltR3K7kw8UOU1zUkEvfPEOEA6qsd4fqUPmpqExSfkB1ReGdolqEwT6gGnhoEZUVfh9QbaV+cnc25gOqkopJuTxPrgpx/YCquMU2TwtFfemKal9uspXxDepwvYa2cVYym5ebW8WJX8feiMkUpkyo" after tData
-         put "/dFcKBBwk4L4BYupy7VUEtqeaSjkJg1xYkwpf6Rzk2loe6ahkCsa9KJF82wrqCyR1wYXZ2zNEhW/S6L9GlZrAQmHzI72l+Ml7uO/G8+FXHwp4f/WXT1wjxh2XTFjduOzOncJtZ6zxvUaA7HCHYP2ewbkGHe1QNTsGJikrWwESCvt54+y1bKnAvIHu+FX+OcEw2S5q9ETKwjZfUXMRLsXV06YB8eLLrQ1+/CC2BwX64aSbPtxuNICMbq6Sb1tiLUyRo7Fst/hBOckEFvnrr2rthCc/TgbL4t5PreCp3LncKEOtq597FTkmTwU0yirxuQKDlmnpVA2WJODMhkogK8Fw6IsIHxQKLPmA0t1Yis60QBzA/UTRp6qFsp4BqW76uRCpADmBrom0piB2sRmk1yjkwFzAx3SQbGMj1WLZZtpSq0wQ8DcQHsiF0xbvIYsdBlJDGEuTDJ1d0taxPtaOFNONttPFe8BKsSo8arjbjVQknivyhBR8AbRe0ZWN1yyKmTlJSpD5NKzdaU1NBIpVN1IpbpGTEMp9cZxE3J9DV8HJJ69OPoRidTqE1eqTzb1g3CZF3gtJKlwPZoLnK7SDu5jg4s81z08NTCc6REcs4AULgYm7OGhY08McNRaEosA2K/L5dOklR40B7kA3rYCeG0QnzLWNnGRPiKhJfO2lcxrQyHBtt+Q0CJ724rstaGQYNtvSGhZvq1l+bmhkAg5yX6VqbTVjdr49CQd5phQE5SPgcTSuZzLZjstsLbf" after tData
-         put "qiJ3zRyg7CM2AgSQggIO8uEuze2BwQKJtyThlqPewkCEtb9KwpnizwfPo27TwmlM8IInPByd7rJcm+l74l7lSuPmum0rbTLHbAng1/suG+hdhciS1z4SAQjhEIK7gD+kZhhhzRC5iN8ACOX1kJgcE8EcMoDzPB4yPUCGiQ7U4CUcMjAAthy/0uQiF0Eff8CIhZZ81DIJrE+G6yLxeC2pjpoDWPStSodHJRKftXN4+sFQmhH3LolZ1bzk1ylRuSmDKUNIgZruvYrNnkcZqiZEWQGTaSVaWTv6XwgnNEpbdfHKeCqgpRLhWvluqMzQhnUvc4/ITHee1AE3iqPy6Yay3Vg9N7Zfrp7lxtAtbnTedcUeLm9v09s7rrY5eNstSF5dZsDrxf5/zy/n1/vnv/hSUnrI0SRWpb0XkndiMv796/nl/q/HVzHxgiDBs+AqBx4u2w4hX9Z1pg7YPcLT9OVy/8zamfpUCVVDMKVyIepT8B73GMmQbYwXrnA6Ij3d/CG6svjhfQ7WwUPPjNHXe3gOhTQ4M7/biLvSWetw4eQHvbUkXZWH88vjV6aJXMOk5rJ6BieDFOvA8/p6+fl2Lix3mBHOA7JEcnSO0zvxrD+xCgFVPxuSqKjATPoyw4zPoxjEcPBdTmmlx7OwbMWwRLV/2pSYdsmoCTtoW7XWMHWTwiua2FEULsyiyWdIdWAVzpBQgcOGSic5B3Jslh8m+uzGMjWqLyFRgxAzOjw4VhgsOquK6KLWCER9KYqi" after tData
-         put "axSbgddl7bUeoYmGZ5GVtXr5X9wgJqSzfcOUZcPpyIVa7EjRmILnseucuHKWzr7pFlRn3qayMofL5RxFJBJECIOVXhod4otZKKt+OPh/basnJl+sFmpZw9erThRGHfvYITJyUBBzjbzna00ZZBtmnwJ9l4Jr1cFatbZvLEsRsmvYk5XwHefWZ7otpzagRvxaKAyJE4xykOCVQ9AL9CQmzAeJgTlPHjUSQzODCsj9D9zxTQRj0XDOZcdG3k3cmHpzoFZxF15L8TIBu3sZya50ugqqxSqiYMSyLH/bcZB6TNEZtSyQbxgwrZ6QGRVbWtbMz2qAO7WxRQyNqjDuVkvLgVLI0dAtkbcIylmw+YJaL+X6gQIHn8bKI+mz6Etp9kkwCdB11NvujQfeSHvfkFdEgEPUkJQJ3QktVKFBBTGgG/gOpkijowrkrSFvWDsTeIDsTnUUrOHUKKiI9FsoiWCOspAruMjIWfU4hUHcwygHpIFF62Icn3+uCDI6p260wx1dwj2+mpAOk5ejgun5coOJOaOnSH29yiBAwbNIElDJYjH2xYIKog8dQZwfK835ztQKopivhoiZuKiPinxXU5LnXkfGvkcZCLfCKKbVqEZjUIpe4nVUAacfBslo10WLbK42SU4VQLQ80mtfBrOE8KpteHzFbpJhzZFusXbQ4IaWGq7TAoQs/N6tQaiq4bFowkoGj1t8SePEvL4QYExJ7OIGDYu41Dn9gIov2xinUIcUrjK6RPXGjZZY9KYU" after tData
-         put "gSLTEBkgc5bBsWxKC6KjMW8U8dR6me3OW53UaejwFv5rBhsfRKS8spfPZVIFj5OyUU0UdGq0Bnziz5v6iTVYU9DqOc2yBBxTY6Ez/m0HRJqBjvv/uunrnTRuAEN3saB6aLnsnlR3ducaMQHZiGJcugt0jEYvRm+wK06zE6w7axkN2cVOQIHT4BycNO3oIHzUmsuWRJLBtSWoj7UsM48FNcBDwnKFugyd02OpHY2srAT+7QnuxR1moENZMQ0CZAs3JSxze1dgaYfb8GJaEEqiFFxb3CyBiiYScKz5pAUahIWsuGRJuBE25jy0Zlg/TILqjsWjzHbwrogOyCYgjmSuPCmUDmwFkXXdkHyo27tpgeXRXDHF5/I8na6P8pMW9/KYxQsSw5rbqDsx0vwNTzs1eArJA1u0RcICEiI3vdMJR6PgsLwO1xyu0jLgGVb3VkQxnxuO2Kt5gyBe8Snighk7x1pPaU+dbc2TqewZHDIOPhAU5D+bir3WLUYAAA==" after tData
+         put "H4sIAAAAAAAC/+1dWXMbt7J+169IVV6HrMEOlN/Pfb1/gZIZRxVZVFHy8c2/v92NZbDNJuucSmJSZnuIBtDYBssHdOP78K/r5fXt/vHt/Mv/nk9/vA6/ftZn+5sefn2Qn+3ZDr/e23t+gv/1g7FuHIQenBzGoxoO49EikcNBDwc2DowPz5fn893rAM+DGca7KzyN+AR/B2bBPz1xAYHoSfHopkx00zK6WR2f2DimR46SQH58VsDR/pmz+CT45KqzZzkenX9Wx1EOJBV/CoxfSogWfzF55BlzdEc+/cIYs2eXxW7kUWQR2Cz20Q5Ohegx1SPLfxgQEH8wOUXI1Jh+3H25Xr49f6ZS4EQs/s+H1+fL90F/8n/i07jpT3yKIaD8TE22x6KOokOMqcmOdB3HDhGsJptiPI7aE4xD65ZYWZMN8R6ZBWK5JwJ/Qt2qllhbky2xC/OJHXkg4igsJEzpmkBRN2RT2jHZWnsi8KfCXFQEisLVZGOJM0/6NamOWtZkT2vTtiXK1URgEviWwhC+REQ3w+ooi6/ACoG+D4lwKGMx6UeORW3Qo1FY1FRLqkPKipQCPBuG9Y9l6ZDg01KTIY/YKh0G5tiWZUOgvPIvpkkLEMNia2Zm/WUSKAXbmq9TzmsCMbOaUOZDWEicbyVLkrBe0J/C7DCsDyiphoy2JlveAKoWR+8XRA61CbFh0l1BbPHd9GYZX/4QLxaPwlI3uiWiIWJrT2ZT7Bq7QYmFIEVG4OXVNdmUdow8" after tData
+         put "NDlofLHRCJcRhS2sItv6BIElrjDZXNetEMcHW5ONXYLvZ3r97LvHw+Ht7e16Pd3fn/D78uL/P91fr2/0WeZFl5eX6Gsb7ybvbyvv7vXx8xlmaA4mewJnZ0c9MAkzTZgAE6vL+Tz8dni7niEglzi7RBbOcBlwXh6fzwea1S3xDjCFZZ4Jfc1ggA8jWYqYD2v8A9fEdpAoZHIJTGQF2YvcKdk4aebMpy7kaYk3JRtnsFWihkVmTPABoxUqpSorrzUPU7IPsA7IE8aHBdaU6AMVJszoY9qyAtvgJ2WB4eQ9JTDmvsMsZ/3M0rxf/fi0fwq59U//XH9+IOh9Yocwz/vwj+9JYF0Lr9ORuhAmfX9is74EGgi2Hw4zGGopZYfBcP1JfAMNlYumQ2C++eK60nZeeR2DY/RClG98FnH72saA1vdC9TtpslTz6sVjLE80M713iumUbp7i//Pw++XbK3bMDLtONljsgJ26eyYnn9sBVvkDlWDwTs64IqciCP699zF457n/kEDEImB9nwnAjg8dfRhwLUT4INDl6EyID8KjGO0r9v++nl4BFAnoCGUPJaCDR0EYZF0R9QFen86fEZJBAIUaCrlez4/Pn8/na4wKUA1sPamfuz8/P/w+YCiI10TXp9Pz2/kK4jCIGmrnvuvBxy+73qP72+VP4Lxcz6/n5zeAf6DuqRC5hLxgHZc+oGA8QISFhslrvWDOcJTk4I/y1YuFisXA2NCNwfiCgbqIwR+Hh8vjM8TJsZ4G" after tData
+         put "WTvwo66dsIIqJ0DJWjeosbsLlAnDds3g0dHjAV0P4Zmpu9frw/B0/jfUHPOpZxpHZZxDfL18e/t9YDSzsH4Gcvf58gYuPoCE9cGAC2HgGZiDF0zA4OzENKZgQsvikWmPXBRMaKhqYmpbMGGan6J1sLzOx68DwVZKY6bL4SsiUQTUQOnIjcPZtkWCk7RIGJc7/HZZ8v7vJP0jY72l/q+a+v9qux3m5x8v8HnHrMSH2z8r2RRufzrjiorByAgzngOHIROXIbiICkuqLquzpkIPs4uqxLxcsHf9cno7w3AmqIPWYbCNvqC7Nso/Hx0N8TCbYjQEoyNMXmD7gwkfEofzZTbsFeAYwDEhMD2IIu9gTRm6Sk5LoONoyh5UeuCffcQKAIHmiggP3xK+zRUCLG4NgQlYK+JPqiEAZvKaiIBWEvJIYDQBgnYJnUIMVaMkBHcRtQXwSbfEiJIgZAshYMqMaB9BqqMNCOCsMEUwmMTUYYEQild8FeJuFRFIEFBkmMURYTdItlzCxCxKwEIYCVlGkE3zluDrXxLhMyGpPGSoqVW8E4vQKh+4j0taWxOREP317RAjfR2BACwix2qisTwrsg0+xHI8+h0FV3whXl4TQci/T9OoNm45KdYS42oisMyZj19vALFZ3GEYaf2MjbIiC02JAHNjV3cyjlKnNDH/AitsFg3pbPP51FksXkubGsv7GbRZIAJULLDdatznaoguvgH7J3SZikTq5drGfkeGnQLRRZ0VpqIiod4F" after tData
+         put "hcbMML2p6q1uSduRbXsTpkibvaQbIP1PlleCwAfhItgrahi45nUnLXpp0qIXoOCDGJex4DkPCZjEpfECHDzLz5Iv3AIk3OVmGZByCRbusydg2K4iw3YDNKzEPDYced+A93C6hxU9ru5VOM2Cy3msX5ztwYNQIvMY/Ul3NKU/14tOmk2R4ZmTDZHhVHZDdMIShLEWnSCwbkN0hISvR4cAxoboYELM6ugK6EnQxB2bk4eZghOjeTg5giBBdCxCtgG3hYsSoe51I9E7LkvMAi6Hezg9nwmr4SEYy4A6YhY8F1kvj08pHAzC9Aq4LCjxA3t0ge3yiHkIjmFhUl2J5T4wvJE28HuiCc6SuB7qS4b69exCcko34knQcYi5LBOvm2Vqq2xGqtGB3c+vF8uL4iqzrAK/n2UNZ+O4K0psko6newKbQj8Ov59P1zeEy6moFQL9FUDpKD9QvdRkegAnwrrxzWMm+UpIMqycBbFDST8HF1yNYtdO75el/904HzlMaUQ/CSGNBmaVycNlsEcPdIKMu/srnDQcFIG1GBNK5bSAx4j+PDxdvrwiAuqrVWsPeiOy6PFt6Ky/np49gu37NniIZTy5Y448J88U+CIo/uH09YUgBiqNrGE+R1cKz4+qE7ybCOiHRT8RxOnGQlA95RReHCGn4C4EJdc6KODDqTwxhaFED6FIpQwFim3qt6fTl0EE6BzPZJ6H76enP0D487c3wBAQWPf9/hD/Z5MfzCL3TdmzpQ7+4YGVcWEK" after tData
+         put "+eCbB8e9B/+QMHQZi3RCwq1IJWRFdB6DWwLWDzMeD02MmU9oOcxUUQrbivb+EGQ/Xc/Pp4F7nAUmaWwQAWHnEWFXUJAFHKPkDdC+QcI3QPsGaO8CtKHHmAO0C1ZvbaiW1oaRiYA2nwW0lZ4AbXxuAG2lFwHtHjsA2krPAdpKdwFtZT2gLT8Cz25RvD3HzpmqifIQY/ruiU12juCqhuyJsTyQ+vfBkypsRPOIf9gaGilZvdavx4XW32FmwIKWK8hI4SFvo1qHTRf2kceu4JAa/w+Sm8ibyJvIm8gZke8aNJYOQ56bz8/DmymXu+8wAbv6uRaum+HcGcAUHtErx0RghYEP9/3LQbHidUdFuzQqLh0dPxi+MirOeEiQOyRvcb9gjp8l37Kl/YIeN8uA1Yv7BTn7frh/ujz84eWPiD4rSp9EMIVKd3h8OAOq8fvpilEBdvLHGY/4+WlzQAwM98f50zOrQ4jCv2WTf3pmFSyhXeVgEGaonABPA9xn9KCPKefQNsyhzUdOT3aoa8qWmIbsUfLrqVIqW5NdaoOqJYrXZE+MhrdE2Jrsmt+zlkhbk125bsjPvQtd9bp0YJt6VjyUXPa6Fa/X67qltYhbXIu4tbXIjIfU67plpZ2CX4LADs4LT3sNgro+dCx6FDbyoGAu3tunTH+3kLeQt5C3kP2Qe/9+Ku2zOHpN3yN+Vnk15/60jXeT99eQ13628HqfH+JV8yVUzotH1+y0ih2JJ8gTOgfNxGLSNAbFVimP" after tData
+         put "fKiWcmnOxEbZTpqS1mIIrMdwoKF7couNeL4r+cnUCPM4mFcTLCZWUxSwqzF5yBasukxIVLDsLmkZHPFQyUvKah6eyzKVRXDe4fNSvhjLTJThMbGTj6msTFsR/YIUbCiPwCVNzLoiemUoVF4NUxEx3a+HfiFiCSQv8cyG18Zg05GecGIkTFynszqfD2+kFhjUHW0CEf48/Pb46hXnICJcwscgebvz8UExMDwoA0fJ/bEOUuvEwkF1QK/w58aiFHw44bUIQzjug4k8GMveEL8jx0PifSBNYbjLwsSDIxQmpBAyJlKYkL7RZoFEkbwQCv4TrMkXG/NweQKZLy04jTIlkPZDyG0KFI6nBPVFjqAFC6gF1Fl1soRwEuEjRvVeEdYeWDoVAMKwH4huaHEpOsNCOZ3/wEWTd+Zjxy/H5zpeaG4p3sOc50Mv5kMnGS9nOgAFmhu+lbycn798e3y++w7at95UWTBbhpuygOkM6YwKMfGsTS6CHHGN1jjKo24dFamBTqbCWBKHzQqXcz+OEIHGTvrnNs5mXBHqh2MYrgsfGiN7m/Zp/Y+G2uKAhQMV9LXUAxTckYawnBvKlCdLbaFM9YeYYJM12YPzyB7RNdmFRdmWvNMEW9xdNy3Rqibv2fXnoia7cDxZk38+RhZaOpgkzN8DxLp49iJ4dnoRJnYG0uOsYJrRmBYPCx4c9W4tH2drMQoEv4RsQbHJD6BirueFBlsfCcwvOrBY8gC2K1UJi/Fg8lGTjQkcvWDE" after tData
+         put "NX68SscAhKxe+o/Rv2zPiOx6RxvFpR7OvdOSljYtIT3OguDZsKCNuW40jnl7cWQ3jyzo9RRPIdriG7S5DCpvRj3HVdNrPJpMpE2HEaMe2QoRXoOVBJG5PSHXLQaSLhtDtU2yYeg191hGNKoeVoSMn5ECKvM28OSabi1n0dQeowy5lghZExGsBupg2E9usLTHHZnbI009jeY6K6LQgltFKBwRu8ESovGGDCFJWOSaRxXdoqlpb+tyImQJkTT6SM+VzAeOy81NkIYm6eLa1BJUqypcZQj2b+QR00falF4FUa1o/KHeLTUDqlSBha/QqGb1BmrUCI5EfzKYA4nW8DjGzrAwRpTvTfzNq3lS6ZEWL2qiYquaFLmTmT7MLpSzxFwxLGLmS02tVZJXsiVvqAeOk5DqW+2XaXzRdFR1Jh1uZrcp25qaKNzZqgjpl47YXjbr8fbMg970Lj9e3vUvtqMnXTOTEeM0kwnsfCYT2GkmA2atl2cyycPMTEaO6zOZzM/cTEaqlZmMVO1MpuC7LB2ysaiV8yknFVvJIhMe+shPViQPlIMOP5/RaTJw1WhaqnxG1/eiRZGJ0toYn9iUB8+dtAU1T+a5Ua+s0BfkOtcrVKh9RdM/h6ehS58mV1VUZmOMyQT4aoyYgU1xkkbepjilTobE1+IU0db5apyTCfKVOAVqZy7EWWg/qlhHwk+8vQYkuiJyGtwnHcj4tjbhmT7KXnhynw+veSz9XD65bpKfwhfys/Az8klrUaOC" after tData
+         put "Jpor9sAXz4DijO+hMDsUqoMK24JBhbIm6MSH5bWrQ3u9RYX6mXBSn/clJw+c96UjBo2GK+ak02ExtH3fkY59j0Argm4m24FvXVe2RD1NyPmMaGIjKtHPuORUbqiw2c948CC6sgX1EzAVnxEe+LIIHQ9ZaDz0ZQjUh5CVtqQkZU6dIdo9rU5JypzhLgKhMo9JsVP61xn2P0xQJ0YXAifJLVcibBQ7Jelz9uKvUktqnU1qLygrrJnRrJ3XR5Q6u06hp+MpSbtT58B3q+apSIUz3KKg455KcqcMBk6WQ2YzNU/fagmQRV35GIFvyy65N8GzRJAKZycR3n0xEUHNU5EqZ8hsCu8dPbDsmsCX+EJ5LB1OBQbdWRnvsLBJ1ZM6p8vDBU0+UkWaZCxSjqFPAjd/eFGF3bnvpy+X0FDozRiD+jsEQ5XIlyfUIEKDB/k1GWi14g9suHK6SaPvnS7OCN71dDFGUKsEjwht6whaoxlBESLRuJrHLpL7nDteshkORZEN5gtVzcbxOrBxhVGzXeKqYDQxMeElFYkro/HDjK0mybgMq9lwGjOyoS5tyUbYP3Jh0UdM2cszwzVlyc7zDLtWXNXsKc8MLRXV7JRnqARdMvM8MxWtQcpenmFcc6pmT3kGi5CMl+wszzAxSBYhdYGp3ZRob2qoNyXamxLtmhKt1kMYseGEbtSUTSv9wIUJz1hyp432tYW+7i30UZ9W1Pq0yNM43Y+3QqG9e67iORlUqgUnSyOv8NqzudYs" after tData
+         put "JivzMYIWgpvxAd2533oulGuRjeq1cQ4VNycyFVtt630L8RH7FkbVZJdmrGqJbYjwgCRds7Nuyc1vALBwz1ND2t0FlWBevcGSHwt3+IzepCRtXtIdOwWppCBub2wwPhnA8iUwOZr7M8ZfKdU3B1lpBKBfizC00B6LpitzRsJOV7ZkCPPnfgOkdy1TfaOKh+6tph2ZUHjrsgiHJpwbQ0s7Z8/PFSSaQaR9jHA50Ur5kZ1PhdLwSincolFo1lKh2c+JpGaP+9fMQ8xOhipeyoaK2wqMmg/rtrPeHWPC76442gFZv8mJ6oZMr4oI83feN432Gisisr0cvtU8pWbRAKmcuUinc/HSpuuKuH9bwo1CtHPoXE2ghBqywyYobXeRuVG6rasgN+D/7yDPj9tglqwG8LmehvXAzgH8wE7jOo7Ti+N68jAD4Bu5DuBnfuYAfONWAPzkYQbAt2IZwM/4PQDf2hUAP3mYAfAdXwfwMz85gD8hwW4zAm83I/B2IwJvNyPwdjMCbzYj8GYzAm9WEPgCbXY9tJxct6HVroeWZ+FX0HLXRcvdZrTcddFytw0tdxEN72HGngl7/V3c1no0fDQzuK31aDoXfdDYejCczaLl5AGnsH3pHrwb+Zx0zzddsNwgGG7o6Gcv3yZg5X282nisXM5JNh4st7qfb8Op2LSdy3fwoHpwt1uCu80muNusw92mgbvNdrjbbIS7zRzcbTpwt1mDu80WuNvOwN12O9xtu3C33QF32xm4226H" after tData
+         put "u20P7rZrcLftwt22A3eHY89gwFNXx7KNPcrG0dImZu3okcngOCHYEkxfFjc3ewjbxJumcxAb/DYgtgrxuArEFqJkVyA2b9gFiM1kzc5B7LHiFig2wAcNO0Ox4Q1WNbtAsU3FLlFsrSPc4OTHn42+2YK5ibxZvFm3MgOrIzJk4rVLDNrqtdMKCrlLh70jf+m0t1uDTt3KGSmMfXWNlXuaW2Sxce2Y1OQjX2YhjCuHr/8+fL9cPg8eZPU2e52iyYwvPRdUDn2XjkpKi0FtHtTuCcpGloX1v3YElkVg2QSOWkBjBRB/yPWhiAZWZA8I3CqTtLf37FPkaG+BJwy2InvS2MJu77xde4K+eUP+EShVNGLawjgsO4cZ+UUnM9ZKjXall5l8zHUzjG/oZhif6WaCXghqknpFXkpgXN2gMy1uRLKYwlj9fuH9vR+gE9be17PH9k+D5/csNe2JsW36vU2QXTHymtAJ+YrsecFIiaAgPQ2vXZ1ARxlCFt9dtcJrorFXqsiPWq2Vsia7tAl5hzQahrs0lXhNevazdg0fvCXa1mRPrtu9iajLkZNdbVG2pHOn2J4hriG9Fv9jVsxyZZJIdg1xpiWdK+z29BJNP6hx26oiu2Jsd7lum0U3ee/QoUXjB43qSbZzFfmF7km1dQVn5tamPGxtysO3THk4X19ZwR0hKyur5GNmAwvhxcUdrNxDbwuLZco4/T2sycfMJhYr1HFmdrFYoY8z50ctKqJM/EwTJWe7ql5k5wL7" after tData
+         put "3BdlKHq6YJ1Nysj5T55sU7AEqbLJGgSoYmTOMJolDlwEZiPqCeeKzGSAAg6ZJwzdXwne4yCqL7qxcZ1z8hTAJUcja9MrpvRyj413fCPyabsSuPT4aZuqnFPmJI+tzH2eAl9icXqv+H9g+bzb/pn+uf7W4bd3nGh87yf05Xj9zxAO4uErKtMxvKnjAf0bnl74sddVg84Ziz7ITJLgbTes03EGNEDU62VzQWTtSZedaC4Gb8lmTR85yfDGqrr9Xy4GDw+yqoPLxZDtLd+N1j3cJAtsfIkpQ/EaN2bihotOG8zTnWWo6zFxs4yEy9hS6JFqKIs9bkBPUZCXajOViVp4FODliyz2KunYx/Nw4ICCp5vgkujEn0Tn6R9w+8bU8oMILz95iCnIxaec4Q7TkA+FbeahDkxIQb/4KY66+BOXgkdj2pfX1+H17XL9Gu//moxk0P12kgwXYaX/z/n5fD09/fKv6+X1DbzCXhpmyU06InT31i8PV0CyCybpm1RMKeJZDFawHocvl9MT8PMzr3f/D7WtdWzilgAA" after tData
          break
       case 6
          put "H4sIAAAAAAAC/41cS3IcOc7e6xQd0dtURfJNbmfzH2BOUJJLlqJtpaMkh7vn9D8+AHxlltSOiWlJBAiCIIl3+tfy31+Xy/sf//3r5fK2/Pn09CVfIn4++C/r8udDPj+Wx+XP9BhjiovzS7HLevLL/XrK+A/9Ziz9f11MWu7j3dtCvy2egOvdlX5f5Xf6332QX06Crr85d4pLkN+t6xgunbBQ5P/fe3MyWC0S7XvPhPA7Vg/rKSgIHIWA2fjT4pdQhE39MyZhHX/SL8mAuPxJ3KdIq5iTy4ujP8op5CWcPP+Vic28lJOJS8KcnE6OViSGrQwUe1rtYvwpJhooNBBOKelAlj2vp7WPBIz4k+sjGSMZv8tIwZ6NsafSRyBuk05mHrHDWjqSwVkdIXaMo43VESPn5lxHoiHGigOWEayBlA7RceS0G8onnxZrTpaGsFtfACXOwKs9uT5UWAyWJSBDfmVK01ARSjgXHQoeS9DuO1aU9WQo2D5kdcWEKfMQ896GMJHuWqChFf+1wHGWBwwkT5cyiEDXhsMSdgOOZxzDO2tDkCfJKO+G1oil5yF3srYOxVNw+7F8MmE/Vk4p78acnMVxqGRmg86bbjOdTnEn55aIe0l7xfUleeQl0dMLC10LQskR0xPtLGKElsrELN32eIqGFAHI5hW/00tJFiN4QiTwsmQ69TpgT3Qd6LmAMI9Euo9xyeXEczzti/igt0MsGI8hvNMISRKXa8HiBUj+ZNxCr2p1GAIhIk1v" after tData
@@ -9332,16 +9617,17 @@ private function oiWorldData pWorld
          put "cr3Yw/waFIpCi19KnlkDmBET7JQO7MJoMF0vIT02fjObI46btBnckOqYkZFAqYt5qW7D5qHku88YCg7suLpAlnjYsjOmNd/up5mJsGlGfji07i0Ktg0tMhsgNrhQMGtKVFBCDN5VjIQP4Uh96cxtee3CGLEwtCIiak7YAbhl03WRgrqItXJWLm/h/iV6IT/IxzT1ok9CEu58zIKLUCs7ftEICVzA0WasxOoFdxBCMzzCTIkJEW6Be8gBcl1hMTv8eXOVSd5P0/bzquy7jwNlX17ey0AaokYdNlpZu/8Dzgd1PyFAAAA=" after tData
          break
       case 8
-         put "H4sIAAAAAAAC/5VczXIcOY6+6yk6wtesiuQ/eZ7jxj6E3C7bCsuqDkkej+fpFx/AHzAzS9LGxLQkAgRBAAQBEOnfy7+e/7y83j/+9a/7f1+en16WT+Zi792Ffka72q/Lp3L/2X9Zl0/RpjX/vdh1iXZZz3Y5redCv7jlZAz9f11MWk7h7mWh3xZ/zst690y/r/I7/e8U5BfMNWv7zblz7L+nM2hH/v/JG6wRidrJh7PnQUM/T74QIQHhl+CFm7jQj5Axtf4RU4fgl2TaH0Qk+UbEYkbKTM4Z+rMsp2zOhB3PMde/03nNi1nxXx4o69nzQPQyYNb1nP084s651BGPNaeRsMNJO5y8w6kj6ZxoLeLXL0VU4M4Gvxf8J2EgAV1QaCpUZG3HoZGAkTghgbQzQKpDhnXlSPqbIe/OK23TV1weIjX4xdmK5cdQOgcaigrLy8RpiHYfMcQT49nFJdCOA4awH1J6CEsga7EYAqvBnoNdSOM296F0NnmJBoqrQ5G2SkMWi9ShtEIG85A7l9KGRBEpQsh9iLHK2XeszFiZ/+hDwMpe0apDBWKpQ4W3XTzE0oegjpIh6D5E9klncEy0rEa7xrGiZT1akjepI+azK32INUTbcn4eyo4tdBrKTAvEDa9XLOOYhkNyKIk1bjuOWQ24JaMaSGYNTMlCZW2MjCxvx9xa5+qxtMfzpo6VMRZDndvH7j4vX04vr9enC9wMuCYfFBZH8+m3uy8N+kIuAY6ETmMKCzm0xWig" after tData
-         put "gpUG+lv8Y5toz5ksMgP6JGNGxlbi2vJ/12newbT3Z9m2HNnpnhe7KODYRIW6NvfE8B30CPjz18v3Po0ZG2QZpkFFQzqnJxabbHEA97B7SJj+/ynlL/nrV9I6o79enl7JeTPQNRpfH54vdClAfszqw/L39eFJdr64+c8N9LT9291diTT5NsK8gqP2Bwvn+vjr5xPzdYqLaMnzBYKrjP6/arTThHfaIG5M0cFG6SSTi3KLxaS7X8u30+/7x0cowYZ+C5Jb4wvVyC8uuIGpEHFuJ8RySNDSYfoQQRsghg8QtCyy9wka3D8fIGjSx8h5kuGGnFYGhw8SUpxt04njyzy1wTOEv3JIoqYezfzQxLEmqc3v1pTBd9ZUM9+Z2I+1cecaeTn4voOTv8Eo8/keUAsVbY74Blo2vlHPjucD57mBb72EAtOVtFncLhtw2Ts1hYFr8M3dM8bN3fONf3P3DH1j97hw3to9w4u4q++X++dXuE0YrmjFLnev1z808fP98/PlccndCElj7FOAyjh/To/Xby+Iy/pZoCAlAYcXC8NzGonFgYIgu4hh8ajh0C+wNzAcMBsWzq0lKGx0aokbzGbEB43Z6wKiTpa5+/x8uf+xSMAuBB1TczuDLo0c6YtiPxHqk4wbCXU4JlR8E87mokT02VwUBSRpkBGIEGLIIaHvl5dXxi0783yq40LC8T4+ygp5VXfMCkPeIDQJJiJOPhAMj2+J0L1WRBFgtipC7mcm5hkXmpB7OFah5eXT" after tData
-         put "5zWvuI3z3WUhB/yDLOP6TNmeOKbUPXte9O+mYX87vfy4PF7oLCxi7LHhWVjeSf9h7l6I8v3z5ekeF2ZXXUZQdPfz+uv1O4/TNh1lBnShtrsjccyCWAIQhyxDhLpyxDcw30dUdzQHwo4SDo4PPOyUQsbr9Zk4+Hb/elkokGxpKR+MXNEl1GyT6ayxpt05ILhLdRg5F9ybzMehfA9hpWNmKjDAk7bF7+gU9kxZGCCVrqlHOvWiPLmMYzj22KzJG059cbfwz2XESBZWQ0mdVfNOIxPHab49lbZC2VvcLGlqon5rnsMuw25Bzhw5pd9MvLZsvQh8zympIgJs2MRhQ7P7OkGcqBEUmIZ2tR0F1rLDwOF8vv7946VToASzB8lPMura6Daml5mVsKBU/4yxm9PazdNWdLDpEV9XcCO7gfaspc2O57Uv29nlwVuJS6PMSG2njePdzL0fEMcUsVpiQtCMr+ywlkijUC3bAUbIJ7EiI+/HD6dkm9FwIA39Az7MvhoF8sLcRk8Ddxp2ewIKlZyn3dPl0f808yRBUyWpT8agk+pSw6ETHaTAtMGqZaeB54JUnjZ4tR7VTN6xC83TCRNfdcqcyKywd/oPLbu5klZxNqhgkRgMo2zDJs7Ya5GLwNYGHRllqIyhdKeQSl3g0Obr4/03FLVsr5fRhUTUyRK+3z9/WT5ff36udwEOEQX7vH1awiItzLb+TR4UFzOnZ6jjYIzKGHFETyQBTBYOKPy5e13+ebx//Xp9/km+" after tData
-         put "MYI7EQ/VBvzaJMkQD9NiSLcggwKOx4E7UX2nKImiFBKqKgM0Y2sGgJ8QSqfhSSdBdEfB3kSD7mXoC3cmTXN7GteKE3gd4KjpiHeSTKfSZSFBsZZjW/7H5Q9wClZnFBq9r7O4ZiWzPn39+mWlE6s5K+eVgl64yMw1rJZqwH7YbnBzJ8tx26nQPR0hkHEzQbW09YCAjHFyhe5weCUD2nUpfYkBBddYZad0dmCXAZfZo8B4h3W+VJCRF2H2EDYXRPkYlMglxuH3h+MNsAsp2TqUx1oVhsfdGL/hf9X0AGa2mQExHSaEXWKiSZDGyrJbX0Zv+GG9gJouw+/Pt3p5OhQHDNppDcbhXd6O7WKvcVMREzrw24E3JmtkTiPi5m9cDK1obli30Xd3ILOb3qgiSQdAkGOVBY2p4tLP5ee/T7+v1y9LtVF4XSOM1FJ93JXY+0g/8rViH44B6Xg4K/yt2WYpPHAdX4y4BjnVqtcGVSSLcIh0Yt3Q5Nq8lJrlJUA7nhF1VeLICEnnbnYQpb8lJBHMWxS49o0kYM+GvD/IY8M7RDIQ/QEj7cUivsuJleQ5H3FSXznkSWND5dpwbMO4sRFXuBxf79htTGm44N0eSujFIB+Ejam+n9hOroZiArAKcBw9zqswYgvJKugtGtVVaS48v2+t4yrP9UGJqSSmAhF5ERGbhUekgOMmcgtqRRWqKSHmqoM0noK49F1T2ilUqCmxZ+VLBc7zWZ6H+MkB4cI0txZz6SJMm9nzUJ/d" after tData
-         put "TMjKAwXbGnPYIZFXPYBYeR/TkCueh9KQEw+yg2WPlcWWWFqZnzNYdUNQVNNljNLlRCeUrY3FpFSIqm7ur2vsLXelqAmH1JP9wZ0kS06E2sVYQVaBbt1NExVZ6oBGBdy6n6gols3Mys3rx7PjnpnnV6N5aG3XiHOVj9Dt92HhsNb53Tsl/mharmCOvGf9V0i4Ma6eNHW0Lm/DXh0FinmWMhTcRVrqo6SVvWnFlPoSOUA3FTNRWZViJhrrm4rxlo+LZoUVc23bSUN4PSNwWgryQEiVqfvFi9MoQ6C4pRGoktwpIaokI+pk7IHWLtm+2oAo/MCjuPN2+PkGJNdJ6xy8d5JFLhQcLrkxWAUbIgXZAt9Q/oCIiMayTUxEroOJ0jCOeKhP+LjVyVCyTO5JmZeXUAkiiBXj57c8klK5AZeC50yA1zmIC2cyHCSKMdLJ4qdq0wMGByH/c3kd28uD9Nfrf2r2ghITT2shCAdwMscaxQ3lMGX9ghxGpXu9R8D0HoGR8VVgGg0EemrvJfC9l+A05lZoGp0GtMU6mPvQUFMIXG/hRMgETiflPPcUvKUPFll3a06ISJZGft1wOCduONyD4oN6P6gNDtKBQA0QhAzuyHKscMdND4o76nigGB5nA8CC7OAg3SMClK6QKrAHKpJQ5EKOMm6yOSr14DYRrCAZ1AEWr8gF5rbiUdbXGSuDMSR+VBZC4lfBYlOVyo3cr/ZIiAJi7WKZsr+R/yR1rFH3KUcv6kJCIx28MM2k" after tData
-         put "QsvG5vf1idKEw0dzppHmjEwe2ycKqedj6ll9wqAwtaW1F/LCf+jK/Pb9SofccgkuwIA8+yTINXruaokcW+mht25c2odimmPFkDUPEj6SWfauFyOKSf1qCGXuwAkIMe9HH0vdrZmiyX36Ro7LCU+tfSdu23ckgeMunHbAOyS0xp4NpHf3bMd5Bjf57M1PHKP09gRO4oKkFm1TDdrPcuTmGyOxXuEmGLrMRqtQaI1BMxt2HS1DA7/IZcldQzv8AVH48HrSUrTD781GGj+H1m+0wTejE2lsV56eZHAnK2lnkkYllfBOvTJpiLxizoEymVkQsdbGJc4mrERR/4VRm01nE1hCLP7yz8MPdPhsMNI4fIcYxHrD+O+SzHvktxh78jOGIn9d5AxZrpkL+S5z7pazHKtuIG3OgAxppSKByuB23WQV3WkJamNLcp+8c20T1rqPOjKXViYq5TaCECgqB01Jc7HWLHeT6skLaJa+MH7a5URPDRBhUQ0JtZKsQoXTI5dT9+GVInvFqJf/c5R+Nz5jUFXUYV7tmFuFrtVhHku3VaF7m1s4UFDvsjO9ue2QiGd2XeVkS0TyXPMeJ1I0cMecjF6+G6xcO4pr9pnmgkmsbNhBgKttNdfvnT0cMes2P1S1dHuPjU5jC6mO7bfYqWhsU5X2IdqSmX+UNgUb8f9B28L8P0x7ndsm36a9ckPt27RVzxGaMpXEVbA/YF70xrDRgdQ7Ew4Jrbo3YUOIYbcJ1breIUcV9jGOZkIz" after tData
-         put "RzOhWxz1Z7DaayGkqFPh2AfOaHQmwsYJovBZbtI5QJlptGcFdNHdpHKItOfF8rEMbzKzxZmpjG0bp87KbelMaEfSqTp6SzoTyqDRXwBsqI6Idc4kNjVZhCCmU+Dolq1i31rFqVdDdPwolQ77q4pyLCsXRprdC0TcokB0X87cZ4W6fbq93rwL1MfzrV1c1cocugUuJHDLD5ZRGpUk/qgDC+pKXVByTbVqU4PJxipMbYzwNo9IKG91YVp+mO60BFRp9ebbLSkuTexsdtWEBFYJCextpsjHpxtMCeg9poawCh7AbwhLYG8J66q4z4JlhsayvrgKV1pqp1Z/7sjK0OT+7Y/a6+5q7iBbg4cDUKghwQFIXoCmu/5y/5PnhKgMmN8Jfj48P6NdagZyVuQ6kIbVCWKg5U6wy58LimMT3HI5dwVt7gcDPNU99q8NqEmLclyejzChXqDs7Kn6lDdgulI7mE5EnMC++VHbAsoJLA+7DUwXgJvAcVqbpGo2YL02XUdldKphW2EEd4gFizxbtXY1jp5u4cPRHeP3wMwWOU09LGtdbpIFoM/Nbvvc2M3UiV5a2OunHDLGHw+0QWl8a6AgveKRP7AwqjkAF+4WjT6ZomT+NppbhwFOBSVgoaDUd6e+GQHzJB9qJdC9HWEXnhauq+4K8HjEc0XFJjqkqDCnYDff7Wc66xTjzHTE2BWdmg8ZelNQXsFUVsZNWOGVTORqqtp0cDW/8JuYPPag3stjvJd7IvnNGAcY3StU" after tData
-         put "evXC8RMoM3P9LiphvKS1vCHLwdePbFYRnD3QNAuFlhtr4RulGxxCbgPky81Z1N6Ibr6jtaosjjicZs37mtYSaeig1TdXV+QSOy6+o3hoN2gIFYzVwdtEa7Utpe4vkP32mqgJogrgKmdVfjvO2qKqY0RjCjm1bGWOSn5+Q27f2T9jKc76ok1sSX0Lppmb92o3mJ05zdkkDblvy36fO7GlHq/2RY90KgSPdDqri8nVZT9fX16Wl0e6ZKX1epZw87/kv/wibb7/8/D07a//pVjx+vvuB+85lU6Zo2Lusf7r72dy7jsMPgFbjLhqGlyN0xgPy7crPFv0eq/N6VKC2itPFo16eHtHOYGe/qjhLeO5wtUfVJrNs2RSCx65hEPPRAbhVOLu+1VE/fL7SmWgxM2EHdGgU81Zecs416/Jmg9OLbwV3JV7Dam5r8DRMgd/uMGCr7/K9CBMTFvyUB5JtQtqe54/H0WqgyI3mgXR0hjQVMs/4Ip9Ep6/P1wev+DZFR8j4qGbJ9CXHiYb6RrPanNkHrTvjij9lS7WcNAqTFB0GhMfexaerezcm9pC0bECty7YitW6ni0++lD8kWOLnJ3Q/Kh2bp20b4Yk7UmFvgfgMBX/JZdtowrkrZVGp7Ui47MH+RjX4Hae1I+vSAdu4Y+tbf1mIs1HEpbrFNlMQ1RnS/x9x4Yqvys21IxnqyiPaWcrVF/vPz+2bQ2SBX2uwgQaNMf+SWeFio/wVyxO+so4w5qc/CDJRackQPVO" after tData
-         put "ev7hhiZCN/hiPDKFbtO9LJo7WuAnIVOzts2OCJWeuAYqjJ9fohE46lOCcntDoyARpiyxZcP75/r6QC888vnywOT3VVdPiFVbp0Gb+MWIP8biN09+5HXyw+JRKmvSsCDHL8GuNhXRWYQE2QDshMqnrqN6CQgluG2HutpqFFttqPw1lpWHw+aTG9FV+j0rpjy+UpNm4F4jr/Rf9zaWx8Xua6PgmpUUTtz/Hbn5F0lbhnpXuGT5Ycdlr3qwIw5I5imR+wwpSTBJJKwYpk8I6bwPTLJJh2AHD6DFTZg4lx0z4+02r5IMby7qEzejN0w2KmdLtS2vBUs0fadJbyx0/4RqV8oBRJzfE3/Dgmbugk98Ezs+fGAV0FqhXQBnhMTDCnR0NaAdkkskdtoQpTWc0Agit/1aRFGo9ltt2CjqJYVIJk3PRuz8V+35pLQ0ViZN0plg06v0Kl7kZv1Ojw4nvMl0m8gVX7deMRPXWanozbeDm0yEz4NHpedEr70BniVytsE/VrfVEFaCTSX+8AT/cgFOQO6nvyu9YO2KiCuUzMNP7qReN8CMDTHg9NOq8nISZ4p4EO0r49s5w70IG/8sHzHbjsrfCDp0PCVx0GP36AvhRicv75UWXmI1vHv6QTeyCTNpOAb+xxpsnQKrw3cB7IK0TgkzhYHJpzDhYwEwEVR3DJ8ORZHOscM/OVEGxSoB9EMVTTJKVQxdCc1QxJTJf8xE4SnpTslpeDNO0UUCA48kYAv/SxVsUb9Uah7F" after tData
-         put "cUonEVmdw3WCDwjkh+WaiGYX6X/Bk4x0MNErFEVJSNI4ktCXLxqYuLoomCBOGsMhGdYywlJ0OxlNNka+q+G/z24iKxduw+QnZSPhGstWBYEJplykD6iw30zQmKs/SHa+zOFa5HOHz22EZTyDpMD/0IpOe3DPlglxxUcJOe/Um0L7d1IYUbSAw8VSKJsQlPxTHMh8YApLAnfAWJwF29GMlJoT7Ki7ablWRAIKEz1D/MkejEtfK1zJ5/rhCqfl+O00Ikx09QeHI/oJgT/+C4ydYYsOTWN2CErcJS4H4wcq94ZaiTG6N5hKnIi7GzaJ3rGPYauZjBfJBPfym5qNRVwFQRhGFZC+N7JhCjKZTcOYXCGC3PCPqLjhu6v/8vIC3VA9H/HA6YtBq9Pcplg4dmjIAcoF+RDHwRzIHAQqZNIamnTsCIxEd3V/AxFBGdU8YtXd/wFJGoOPOkkAAA==" after tData
+         put "H4sIAAAAAAAC/+1d2XIcOa5911d0hF+zMrgv4cd5vDEfUbZLbodllUNS357++wHAJbnlIstz73R3WVFwFQGCazLJQwL8ffrH0x/PL+eHX/5x/t/L0+Pz9I5fxFle4H8jmLif3vnzB/WJTe+MsMx9nISaLJvYLKYTmz18kdPJTCfOJj89Xh8vd88Tm/hkJnb3BN8YfoO/E7ezC9+EmFX4pnkK0yaFGZnCjJ11+GY5JBe+6SRnfeI6k7g+p8E55EkwYoQfyhMv/NCK1IQfjhccw2cZWZCognRMFGUaxE5GzZZ+Cj6rki0wF8tPUlz+8LJIhQubf919frr+9viJ8s2hQidh8X8xfYQWmdz78KfeswN/6n2St7OSLTmqw862I252piWH8zQr0xPjW3Jcn7Q9sR1RM/fvGaYGHcEdKrjTLXEz5zWBipy1es9nxkGxhQ/zB/JMuioCFdsR6Jig0KFmjd+YPtJcriVQJ9VHzUyCNo5VweyhOrayJXb2tiXH+5QWPTG8JWoWWHRoLWzVTa0zx7qXBtsZMshkS6DTu5pAH5uNgaaTUK2zx1SgOddTYNgE0Cocaw5anRrOtwQqQrdEYWLQRTAJu1froXEoY5CiwszCQ8JbYrFLNCQ2LFYa36kugYIa+wLHcmjeEhsauSK77Tszk+vIYfXSw0cdiFfkB8YPerBmZ7HBsKihY+umd1vfkgOdchY+PGLQ4eghtz2xoiXHRygjesI7clwfNVlDtGjJcX1OduTH3jTT" after tData
+         put "y8vL09OHD+czfL5//07/nz88Pb3Qv01WDABWFDrEuqX135XW3fOXTxeYysAYNUmcxsxm4vAVJjiBNeR8mj6dnq4fvz7DPE3C1MkiD6dWnFgfrw+/fXucNlgnAQNZ4AmYCsKkFEYgESTCnHbalzgJTQIO8oVsoYj9/AIz2edpk7lkW4JywXP2gmox7fGXApz4JFyRu1AvO+yU9ZMG9VIXGUx1t8NfCoCzd9Pkb9rmlpmHF+PEZZHBVH37IrkQOONlZR5zLQ4E6hkzdzRn1m+dMi/xjv25v8dfGOAH/9KosMr6uf/CWMJgIIF1HQ0iMJTQiOLK0QQ6BPYXoaH3Ys+oxgzqh8Q20DWFHIwI0NlJwMZnrn7odYqP6qXsnmleaO+fWJli2zAYNc+jK3IuugcujGFJO7eDhwkGyZR3Ueh/uTy+YLkYPiOe4hXhnNbROMbolOb9l6cLaMLFq8jD7sv5w8Nl8rT2psLdPeIviI2/oeS4SBehKT6en15o3MBlfBg8Huk3x98gBq1oWFV4RdmLkgokYMCYFHwqsVJqVegUV+SlNvy5om+RHAqm+qcX0MSjTvgFK3gstFk+rBngOSiBOqK2ogrgFMvXsWwVTU4hO9AeKkTD35hWnRhw29QC2CFj53kMIQhaYFiZoqiLliM2KbbxMMmX6x8QE9/8l4eJkBBNdYKtH5nfry+TC8gHPKZKh9zXMU9mYTdxv1yxekN8eHdidKxsf3eGVkHpd/f3Hxj2KQNBIKKoYt9Z" after tData
+         put "98nd38Mjfvdl+nj9gu83hH8AoxJdCAwgXdgJc9EFitn1gbBCu7tiH4EH0cM3eHLxK2jQ8Cv9UHfPTx+nhwvgaqHfYyVrqEd4BNndt+tvL79iL4tVDTV29wlqjscYmAiWnWHLmlmKmithkbhwra25MFSIxLWw8Ku5kE29cI2rubj6TlxEO8q37YkAKq3o+ahetuHPEIQByzWhD7189/9IlQqKt15TJACV++bPkvTP0HbL939jvv9veui0OkGCBdT3nVlTP4cKsbrQnxLrdTlMCz6OIxTA/wJGcJqNybziG7JGSz6UWFvzZd71iiPo5/PLBV4AkkbhsKvAsxQMalaH7/CqeKSRlsE7dA6BMKnC97oMMfEVt83GSaAnFs74fEryDl5fcRODE1IPsF41PgoZAfy3r0ZmI1tyHGxVviVuFtVHBeCOEHJmtlE4RKMVoYcEqoNCqVoCWJyrCEJrGiN5EXBHfKdsobkoyhFGRIiSNPY1YBHXL4njAXPEuTBiqDaitjuFwaITcIwotBqQETJPAKqyEUo90Ao9vD3c9ggtQRVMuDTjRwC8Dk6FBKqPQmwc6gUxbO8jXr6/taJbAs3LWxIrwxH2K49tgVjEgTviOqIS8LvdLXOOhe2J4y1BrRzReOXit41OonjoS1RMi5ByR2T1UaGLc9qvoc6+hWnT1hHHXhjxcj0gUrYEExEqbY+IzV4u8oYCNhbtIDDREujr1ecIbk6amQ/t2dULPPaqJa/Yduz3sW6g9F8V" after tData
+         put "KD4hDBwBYdZAxS1vPHPQGzMHvQ4Xn4Tfw4vXRTJgCacENiDjNXaRfel2YONViaIoSm4jx2N+LoSyO9jxqkBREFhqboDHifvb9Pn0+/nhAReY1Dp4+gOX0Lgax8kXfJFaLnJJTMHOWy3mB8qUOaJKzvKAKup5u8okzhB3lUlC8/aV4Ux0V5nAMyz7ymBayltlZdNJmj1jL1IJIpNUZJ0CIRlJtALL+niHoqX0NKf/6/RC4GZ6RbydaAlBQ0hExKgwubdN74Q+UPJ9Yn/77fnXFBd2WKn3+yI68SNby8jOsTMIGwQcQD4KDwst8aMECcCOto8CVfoiK0AARmFh6wyIlANmIt93xTvFJHgYRORWFRB/XAXw6GL/5eMqiLzV8mNkXtVfWX7oqyYKrJSflnOuqsCi/HjaIPIp/pfp1wuBzgjSQdVr3COoMUeCriXVSglY/nF6uH6GXMFTnx7FsNkY6qBCyiUJqJDkYwzBhaIMYCCfA/jn2Vg1HCGThepB9szsVM7elXBUQhOluvvwdDl/nXQ4OCY1DRgiL6yXxvexWY2JVfdIYZRNCi1zKmwHI+fcepicLipiOKkhzlDNr5fnF4IGqKqK/vuYQglA5ZT7Q9nAQVsOsxE4G2pSZShcT3aVEULb6IjmpkrHbMZqP8V6VzLWOna5+4fzZxiTCKoWCA+c6bwjzl7efWCOIRzt7i4TjM5foTNcAQ7GnmvDZgK8Qab0P09Sn0/PXy8PF3hSJurJMMyRjNIxEgLm" after tData
+         put "tcqQezuFRuOIRocvnADo89Pl8TzFE5K4azbJCD6LBD5rOJFZwRha3mDeG1x6g3lvMG8B88Km0RrMW7GGizW9sVhLPIR5xSrMq/UC89L+VQvzQuAWzDtiR5gXWCswLyXaw7zaBphXvR3lFR15BV7SgZQunh0tyXF90rYEoDPRkuOHDJnvyJ8Az2lgCsMTFNEeaGtY437vN/q93wApjNwFKSoRnHrATrgRuBN+fw8WGxBY9lmj49YE+3kHpU54XPs/Qm6p3VK7pfb/m9oPDNEbxwQv7b+/CGtc5LvfYRrzFGYsBu3W8CQTvDfyOyS/X6xOLxHRweANb/iGMeuHpge84g1j+e4bZlUkI8jWbMLgK+wi+47tweBrEkVRnN6GwUv+v7BRCColC8N0uiucTcSAQsAWZ8JIgAJepu8P55f769O3ICmjXSIcj6tkIaxS5pvUKKB8Rbv4irZvt/4bbNkenrb1BjVvmwbygfELcy05ro8Mdipi0TinIa8oLz9Cjk+jjWiJwy3hhrzCco635G+5LdqMm16ksRHPgdfjZsMbjptuY9x0W+Om3x83/e646bfHzZKdcUYC3R2+QfIhUy8W5FvimALsakjx0aJYiDSmvA72WMaUW7xbvFu8P1889cq/v4tZ04z/4vtl+dCbZo/VMOL7aY91S+s/mtZ4HbbHGtua/RirnoOgo490hsks6z5GPInnJSg4GrGVk5TS8rI7HX3KNmygBRFrsxh0dfMYdFqiK4lsTcZKHTyY" after tData
+         put "i63Zf+Laq5BIizhdZ2SxtkuTmUIDGYC6fg3HSw1kfzSvLgQ52oAWIqG2ZJ0LyZaMdtUpULiUiDXmSg2rs0Iu3NQedMpWeYPW6CuSjvkUIulEhF1rjL4mcbN40FrB1g7am84mAPMxmGVREBlvEfXNNns0/WI+TTeD9RePYTkeV62RWjh0D/NVviTIKaIoE+QxxXB0I2zhQDWKnJoOcVwRpzFtg0lzyKSM1osY7RQzKct4benCTjgXcE4qp4e2WiFsiShVd4AoFA/O2MgcMRaPmTImq06uiFQpbokl+kpxeFLAkuEauBgqLNfOmD0MZg7N3DxDGF8toEGwUxO8MEnzKoWis5jMgINFJjLAxkuPGWhiNlIF+3pet6nynOqa5Jrqtbx0mb9ONtrOMTU4EBEOOpho3+k9HeIIposCT3GA3q+XP3AvJujEhw3Cvl+iLSqsxMn10nR//VdaJJ24TV6Z/O3Iw+3owO3Iw+3IA1q5ShqE5uJgg2c1F04FqIpboEzRCQHAM2ju3c3gfPm69+lgmw/nFDhDc536rIJnlYTkdKphKGHDOGuqEw0+HGkI5rtpsAvHGh6iXhVjwWjtgpU6y2NktLBL0X6KdVvvDk0F2yzBoz+rLTModIDE0NSHrL3U0C2XQ2OchpC3JzycinZLPqa2ZumCVjYOTWjIi1xIZuQnynVEhaw5ImrTYCz6uJLB8I3sywjj5i2xaM7VkOT9y+fK2LSw88nCjLyZkRVQb64zMu474KmL7JJE" after tData
+         put "qFuFpk0WTZaaPQiHbtAasq+bLNgctoRAaznajyCDQK0KMnLedyDfOnkvE2h2iKZ0nIgqCExaTEuOqk4GjcHpXfU5/PAEoysyoXRkHIk7PMb0pNZ/yA1asHZT2Nt7f3m0NaNaouITsetWkZzeoYkjI1eB0bJy4KxQiZYofBCi8aLzsRNs+6Aj28/geg97mhQtsaizIehvMXlydHtO9MITKqgGVGc9NzLjSw+o2CnBtunuzQjuL2cEJw3tU9nZFIZueYoRuAElqtjVTtbWHCNxizlGxbYJtvBogsHNcK8qC8HyHxdYQykpkqLoUKnZ6k98rtYETM4LFoXgmWYdv4gUIE8jo3hZoN7mTfGqLAMBvdTJ5AYmb4sAlmUkoVlREK47H066Rt10bRgHLoqjv2CNp1wrCy4nS0Ezp1XrLFq7sdJwTB3UF801dvWh/cghjWCe4o9plMlH855GFv1U7WlcXCvvaMT584bG6nERqWXwS5qxUyiZo4XwxR7Ns5XoPrj/6aL7ypytia58qvUydQo9kvoSvUy9jD5OPYNhIMqDx28fnGjzoUDAYUocOFiTKU2GkngEpopfcGGMU330NEAoQR6gZBO/YTs/zoAgeyUdIaM6+cyD+WQfeykgjD+yU9CwcThZqwLo5XyYgcjC2ed6+YWnKgJAdlwBkS/NagUIQza0TIzrgNjozaFWkE8WKLKIwp6CTswbT14Q2ZiIlsbu2drW4TNpwogFa2qbMOravC7YXEcZngxFQyCt" after tData
+         put "aSm4NNeqjOzQsk/KcRp1hqGE0cV7neFrTC0ikDZZfsmIBYcHJljcxTMZcCokPVmoCPFbOOZnwlo5m4CZoQlYVMuXrzgIYS6UjHkQYH12OX+j4TQCnSzso9x9+/L0dH0qOMEpYg5XegkVZAd2+eOCk4rIYNGRfjQFk9FiMvgigxyjSzBJcfAJddlfGAPQoOZC38/+wpjDjY2K6XlmwiihKq5FF/qRy9EpR8P1JnOh4kXFhS7pMxf6bJ0pj4zEBTPBhrn4P+NoBFhyNS78M1dD4TIMovkNKr5Brjeo+AYVL+s4sJTdgIojdwsq1pvLOD1YxqGZnGzN5Hyw2uWzSVecyGQsFw4ikLUcBO5gzFliFWOmLG1gzFp2GHMeQHWDI6u3H3T+AWQuQaGIy6241m98mUmX0WmzCRqnqwV4gOyciv7StOwJYaQViV616F4Kcq3FtyBwKRM2jago50OHYx0mGO4AoWsp+O61FCLhytyv3OHhou+3kqgEnu878CL3VCuKe39VhwBNcsBFHsr4sHvAEla3pLoeRe07wwt+7WRAKaGeVUtc8OtVERVcj/l48cROMQhPp+tQRof5x9fdaJt2EYzc9SOHKCt1AhUA0v6OnpHDtoT96vgsbD1jPOC+0dEZuTR0bc2Pml6FMtDGCW2hcLO382B8eBbojhaLexAdGdyHFOFlQ4/Qnn+86C/Rhc4yvs9Hu5ao1K24/dELiG7o758srfjyN76FeIVbpgaBW0G8wrVzA7s5N7Cb" after tData
+         put "EK/hByDeRWgL4oX1/SbEm/irEK9luxDvIrIO8Vq9DfFavQPx0qVxWxDvIlBCvAtm6PhBiNa6gxCtPQaoWnkQorXsIERr7EGI1uiDEK0RByFa7Tch2qqTmxHySqFHsM8leol9ltE3kVfHR8ir4weR1yV6mXoZfQd5dQRzkaurFegxSKzhjjb4qKP7B3vokbjQXfg69GjpusNZryCPxMbb1FaRRxs8PTEzRh6JjVe9baGvxpHfKMZXayFKOL5WEYawfkR2RhWRuBsVYXioybWaMKETW7sCoTq2AaGa6JSMIMAhgGqiUzK6Z9KsAKgmIoEW0WgXe5vJRyztXDvLQhixSiN6Jxuk0WQ3Oimrs3ultCJwiTckRPjU6DgqiJDwyGWZcRlDtgn5jWEB+rUN8Fu/F4zP8LLGzpg0hOCggRgDJcFhmeUL9pxzEDunT8FbWbAyo89lFmLwdhZyNViVkeklEyFsXA3X/IAFyHo2qdZtfFswciIWHJadadaR0Ol06tjkE8Am5bQMI5y4C6U9tjbUsnyVBoQi5ox20hc80Gx9eYsq4s5fqVO74q7VlRgiXu9KMaLnwXD7asSuQdiJFrtWURPq8aJAr7Wt+S54zcz4dbwOo+Sjt58MYVvf8X2BYbdc2tlZYGrGO36BRUuarjR85wqsOl7lsfDFLEqwOrD1sPD4UDb8qvBgZBBvGdHDwsN+peAdPxde8LnlVoWHrPiOXxQellCu4xeFt+mWEz0sPAxZC9Dk5A2pvyHe" after tData
+         put "N6T+htQvy3Gnt5D6yN1C6p3eWo07PUbq1Qipd7pA6p0eIPXosWQbqc8Sq0g9ZWkDqXd6Fal3tkbqfwZQr1vylutMLOKoDXmF47zm4zpyXJdzLfkTObkDGKTBqAqIKjAriKpFqNymoYPzmwiVlwcQqkWoQajSEQzP4hIbs5bXW57F1VZ2h3Hy7e7TT3CzQ9euVOQVbmx4T97idqa/xsaF09UVecUV1qYnP3CJ9+IGaEAGphNvuS1ktG/3JjdA/TXex/PnRU/CdToleYUbIN0Tun2+Iq/w9ulaMrpL5xVXig9sYd7i9mi0mfmW8o68pf6499XR9esubv2V5BX9xfakN8h4xYvJ9+QHTHuW8nZtedua+tunlZ1Ei86eQRUmk4FdGzSoZi7hN3e7/PZuF3jKODCZKKS29rvQxn9zwysLrO54IRa0t+VVyKzveQGss73plQVWd70Qe9ne9iok1kwb0FPBpm1DFiiNGxoJV7WREKM7rBehUKAsdaXVUEaY699suaaX84RCCl0EmgzmAtAFKN7CQVBv8UNQxAm3SdYgZyWOl2cPk2A4nxvkCJZYORDByLE4w8MrwyTYAKKtxOsCFEmEQmevB6K2BJ70z3MKfXMz1aAqm25xd4CVn/UvDcSSLd6JZPY+1Fiv06VV4Tm1g6FWmuTnMIynwXVMN4jKNGIzk5zENGPkkk4YCsP94834V6TG8/319fiWU6JhTKrR8FWkJciarh2cinRoCHKjwSmnhBfPpHH/HJ5w" after tData
+         put "GzdW7u8dXk8u6r1gn3aiGUtbye317TbuFpMEL9PvlEhyJmPLgi6+a7IimW7Oqsd6UeejaTmxiFB8vvbCcIuawf1ShUjKRlsaGriavNSlEaXQkpvmxZTrzaEPqYHbzapShAzbt22RlgZy1QQj5yQLkIbcPh+uz8/T8wOYaQTzjlx70Bfoqip83vB19z9fHj//8k+YUV1/x70sLJjUyxYX3dPzy8cnQAsbNu2ZtWzBc2z0rVWyv0yfr+F9WyAed/8GmBzJe+uRAAA=" after tData
          break
       case 9
          put "H4sIAAAAAAAC/51c3XIbOa6+91NM1dy2upq/Td7uM2zVuZYdJfGJY7lkJ5mcpz/4AP6ArZbj3ZraSCZAEARBAASg/TX9++vpr3+ff//1r/M/09/3n0/x8+fp78/Lp3Rcpr8f/P3DMU1/x+Nqk5+cn7KdltlPh2VO+Ie+GUP/WyazTodw9zrRt8kTcLm70PdFvtN/hyBfZsvo5Ztzc5yCfLeuY7iV/iVSWMWbeaXvDov5WL7TeHT122oYOwFjjfRv+Z7cZOdM3zN9jzNxGuYlTxmwTOsk+moj/UPwbGe/TsbMPk6GN5bjHMNkwkwL0Qhw0kxSMGmOjMk7IRbTZP28hja0zjlOdp1Xy/QgIpruJgciBruhEQ92nAGqcTzk4pzXcchfD8VlGCKuzCpDaQ405OeAITvTgXjLu8ERtCFiK2JTtg0FxrJLH0jzMgxEi0l2obOiITM7GlohOWsqHWKAACsPpYZFhwEsy0IQrLTwapY3U4Yyr6eH6DRIPHtDfnZuOxbmHLZj6xzSdiwrbnPgUxqGMrOmh8zir2aaRfgdxkye3XaMFDrwWFBjCWu4IltLI87OCSOC5Vi3HEvXmY5FRxkwMjs1tvJMU+ljLPIexjE6YNfGYsKGTPTYQ8UjFkl9cdjbuWu6Hkvuet20s252ZWxtY9asZd02dnc/vR3uL48P32AlQIDuPaHQ/ujb3SeCPjwdf9F9J2WHPaGbZlfCuXuWMSNjC5G0/O/SJ6k5Waa8M+PX19Ppqa5D" after tData

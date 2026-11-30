@@ -134,6 +134,16 @@ command prRunAll pR3, pB3, pGp, pAu
    prBossThrown
    prBossJump
    prIslandSouth
+   prHands
+   prWay
+   prCamera
+   prWater
+   prLight
+   prPortal
+   prWind
+   prCannon
+   prPhases
+   prGround
    oiGoWorld 1
    b3kPause
    prLand
@@ -190,7 +200,7 @@ command prBuild pR3
    prCheck "a world begins with its title card", the visible of field "oiBanner" of card 1 of stack "OrbIsland" and \
          line 1 of field "oiBanner" of card 1 of stack "OrbIsland" is "Orb Island", \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 9, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 10, the uOiUIVersion of stack "OrbIsland"
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -1336,6 +1346,338 @@ command prBossJump
    end repeat
 end prBossJump
 
+-- among cliffs the camera comes in when rock is in its way, and goes out
+-- again; in a world with no ground it is left alone
+-- the player runs only where it is told: no button keeps the keyboard, a
+-- key let go of elsewhere is let go of, and so is a stick
+command prHands
+   local tI, tName, tBad, tN
+   prFloor
+   put 0 into tN
+   repeat with tI = 1 to the number of buttons of card 1 of stack "OrbIsland"
+      put the short name of button tI of card 1 of stack "OrbIsland" into tName
+      -- (the tests' own)
+      if tName is "Probe" then next repeat
+      add 1 to tN
+      if the traversalOn of button tI of card 1 of stack "OrbIsland" then put tName & space after tBad
+   end repeat
+   prCheck "no button of the game's takes the keyboard", tN > 25 and tBad is empty, tN && tBad
+   -- w pressed, then Shift, then let go of: "W" goes up, "w" reads as down
+   prCheck "held keys are the Kit's own business", oiKeysKept("119,32") is "119,32", oiKeysKept("119,32")
+   oiKeyHeard 119, true, empty
+   oiKeyHeard 87, false, "119,65505"
+   prCheck "a letter let go of with Shift down is let go of", oiKeysKept("119,32") is "32", oiKeysKept("119,32")
+   oiKeyHeard 119, true, empty
+   prCheck "and pressed again it is held again", oiKeysKept("119,32") is "119,32" and oiState("stale") is empty, oiState("stale")
+   oiKeyHeard 100, false, "119,32"
+   oiKeyHeard 32, false, "119"
+   prCheck "another key's going up lets go of nothing", oiState("stale") is empty, oiState("stale")
+   oiKeyHeard 83, false, "115"
+   oiKeyHeard 65, false, "115,97"
+   prCheck "two at a time", oiKeysKept("115,97,32") is "32", oiState("stale")
+   prSteps 3
+   prCheck "and both are forgotten once the list has lost them", oiState("stale") is empty, oiState("stale")
+   -- the window is left with a key down
+   prAt 0, 8
+   dispatch "suspendStack" to stack "OrbIsland"
+   prCheck "a window that is left lets go of every key", oiKeysKept("119") is empty, oiKeysKept("119")
+   prSteps 20
+   prCheck "and the player stands", b3kSpeed(b3kPlayer()) < 0.3, b3kSpeed(b3kPlayer())
+   dispatch "resumeStack" to stack "OrbIsland"
+   prCheck "come back to, it hears them again", oiKeysKept("119") is "119", oiKeysKept("119")
+   dispatch "suspendStack" to stack "OrbIsland"
+   dispatch "rawKeyDown" to stack "OrbIsland" with 119
+   prCheck "and so does a key pressed in it", oiKeysKept("119") is "119", oiKeysKept("119")
+   -- w was down when the window was left, and its going up was never heard
+   oiKeysAway true, "119,32"
+   oiKeysAway false, "119"
+   prCheck "a key left down is nobody's when the window is come back to", oiKeysKept("119,100") is "100", oiKeysKept("119,100")
+   oiKeyHeard 119, true, empty
+   prCheck "until it is pressed again", oiKeysKept("119,100") is "119,100", oiKeysKept("119,100")
+   oiKeysAway true, "119"
+   oiKeysAway false, empty
+   prCheck "one let go of meanwhile is just a key", oiKeysKept("119") is "119" and oiState("stale") is empty, oiState("stale")
+   -- and the keys the tests hold walk the player again
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 30
+   b3kInputInject empty
+   prCheck "and the keys walk the player as before", b3kSpeed(b3kPlayer()) > 3, b3kSpeed(b3kPlayer())
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+   prSteps 30
+end prHands
+
+-- the path camera: it leads whoever walks along the path, and turns nobody
+-- round (seth, 2026-11-29: "some kind of stick drift")
+command prWay
+   local tYaw, tWas, tP, tOff
+   oiGoWorld 3
+   b3kPause
+   prSteps 200
+   put b3kPosition(b3kPlayer()) into tP
+   prCheck "a ground world has a path", oiState("pathplaces") > 5 and oiState("rail") is not empty, oiState("pathplaces") && oiState("rail")
+   put oiState("rail") into tYaw
+   -- along it, with the camera forty degrees off: it eases round
+   b3kPlayerRespawn item 1 of tP, item 2 of tP, item 3 of tP
+   b3kCamOrbit tYaw + 40, 17, 10
+   prSteps 150
+   put prTurned(b3kCamYaw(), oiState("rail")) into tWas
+   b3kInputInject "w"
+   prSteps 60
+   b3kInputInject empty
+   put prTurned(b3kCamYaw(), oiState("rail")) into tOff
+   prCheck "walking along the path, the camera eases round to it", tWas > 25 and tOff < tWas - 8, tWas && tOff
+   -- back along it: the camera stays, and so does the way the player runs
+   b3kPlayerRespawn item 1 of tP, item 2 of tP, (item 3 of tP) - 8
+   b3kCamOrbit tYaw + 180, 17, 10
+   prSteps 150
+   put b3kCamYaw() into tWas
+   b3kInputInject "w"
+   prSteps 75
+   b3kInputInject empty
+   prCheck "walking back, the camera does not turn the player round", prTurned(b3kCamYaw(), tWas) < 1, b3kCamYaw() && tWas
+   prSteps 30
+   -- and off to one side, looking for something
+   b3kPlayerRespawn item 1 of tP, item 2 of tP, (item 3 of tP) - 8
+   b3kCamOrbit tYaw + 90, 17, 10
+   prSteps 150
+   put b3kCamYaw() into tWas
+   b3kInputInject "w"
+   prSteps 50
+   b3kInputInject empty
+   prCheck "nor does it when the player walks off to the side", prTurned(b3kCamYaw(), tWas) < 1, b3kCamYaw() && tWas
+   prSteps 30
+   -- and beside the path, going its way
+   b3kPlayerRespawn (item 1 of tP) + 8, item 2 of tP, (item 3 of tP) - 2
+   b3kCamOrbit tYaw - 30, 17, 10
+   prSteps 150
+   put oiPathOff() into tOff
+   put b3kCamYaw() into tWas
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "w"
+   prSteps 30
+   b3kInputInject empty
+   prCheck "nor beside the path, well off it", tOff > 7.5 and prTurned(b3kCamYaw(), tWas) < 1          and abs(b3kX(b3kPlayer()) - item 1 of tP) + abs(b3kZ(b3kPlayer()) - item 3 of tP) > 1.5,          tOff && tWas && b3kCamYaw() && tP && b3kPosition(b3kPlayer())
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+   oiGoWorld 1
+   b3kPause
+end prWay
+
+-- how far apart two ways to look are, in degrees
+function prTurned pA, pB
+   return abs(((pA - pB + 900) mod 360) - 180)
+end prTurned
+
+command prCamera
+   local tE, tN, tBad, tBack
+   oiGoWorld 3
+   b3kPause
+   prSteps 10
+   prCheck "in the open the camera keeps its distance", abs(b3kCamDistance() - 10.5) < 0.2, b3kCamDistance()
+   -- back against the cliff behind the start: rock lies between
+   b3kPlayerRespawn 0, 0.9, 18.6
+   b3kCamOrbit 0, 12, 10.5, 0, 1.7, 18.6
+   prSteps 30
+   prCheck "with its back to a cliff it comes in", b3kCamDistance() < 8, b3kCamDistance()
+   b3kPlayerRespawn 0, 0.9, 0
+   b3kCamOrbit 0, 22, b3kCamDistance(), 0, 1.7, 0
+   prSteps 120
+   prCheck "and goes out again in the open", b3kCamDistance() > 10.2, b3kCamDistance()
+   -- all the way round, with its back to the cliff: never inside the rock
+   put 0 into tBad
+   repeat with tN = 0 to 23
+      b3kPlayerRespawn 0, 0.9, 17
+      b3kCamOrbit 15 * tN, 14, 10.5, 0, 1.7, 17
+      prSteps 4
+      put b3kCamEye() into tE
+      set the itemDelimiter to comma
+      put b3kCamTarget() into tBack
+      get b3kRayHit(item 1 of tBack, item 2 of tBack, item 3 of tBack, item 1 of tE - item 1 of tBack, item 2 of tE - item 2 of tBack, item 3 of tE - item 3 of tBack)
+      if it is not empty and b3kNameOf(it) begins with "ground " then add 1 to tBad
+   end repeat
+   prCheck "from no side is it behind rock", tBad is 0, tBad && "of 24"
+   oiGoWorld 6
+   b3kPause
+   b3kCamZoom 7
+   prSteps 30
+   prCheck "in a world in the sky its distance is left alone", abs(b3kCamDistance() - 7) < 0.1, b3kCamDistance()
+end prCamera
+
+-- water is fallen into, at whatever height; a crate in it goes home
+command prWater
+   local tFalls, tCrate
+   prFloor
+   put oiState("falls") into tFalls
+   oiWorldBuild "water,0,60.3,10,8,6,0"
+   prAt 0, 0
+   prCheck "beside water nothing happens", oiState("falls") is tFalls, oiState("falls")
+   b3kPlayerRespawn 0, 60.6, 10
+   prSteps 3
+   prCheck "in it the player is back at the flag", oiState("falls") is tFalls + 1, oiState("falls")
+   oiCarryCrate 10, 60, -10
+   put the result into tCrate
+   prAt 0, 0
+   b3kMoveTo tCrate, 0, 60.4, 10
+   prSteps 60
+   prCheck "a crate that matters, fallen in, is gone from it", b3kIsThing(tCrate) is false, b3kPosition(tCrate)
+   prCheck "and stands where it began", b3kThingNamed("heavy crate") is not empty, empty
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prWater
+
+-- light: it goes straight, a mirror turns it, a thing in the way stops it,
+-- and the crystal it falls on is a source
+command prLight
+   local tN, tBlock
+   prFloor
+   put oiState("mirrors") into tN
+   oiWorldBuild "beam,-10,60,0,270" & return & "src,eye,81,0,60,-8,0,0"
+   oiWorldBuild "mirror,0,60,0,0"
+   oiDoorMake "door,81,gate,5,3.2,0.6,0,20,61.6,-20,20,58,-20,0.5"
+   prAt -4, 6
+   prSteps 30
+   prCheck "light that meets a mirror the wrong way does not reach the crystal", not oiChannel(81), empty
+   -- the mirror at 45 degrees sends light going east to the north
+   put 0 into tBlock
+   repeat until oiChannel(81) or tBlock > 4
+      prAt -1.2, 1.2
+      prPress "f"
+      prAt -4, 6
+      prSteps 30
+      add 1 to tBlock
+   end repeat
+   prCheck "turned with F, it does, and the door opens", oiChannel(81) and tBlock <= 3, tBlock && oiMirrorAt(tN + 1)
+   -- a crate in the light
+   b3kSpawnBox -5, 60.9, 0, 1.8, 1.8, 1.8, "150,104,60"
+   put the result into tBlock
+   prSteps 60
+   prCheck "a crate in the light: the door holds a moment", oiChannel(81), empty
+   prSteps 240
+   prCheck "a crate in the light stops it, after a moment's grace", not oiChannel(81), oiChannel(81)
+   b3kRemove tBlock
+   prSteps 30
+   prCheck "taken away, the light is back", oiChannel(81), oiChannel(81)
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prLight
+
+command prPortal
+   local tToy
+   prFloor
+   oiWorldBuild "portal,0,60,-6,180,18,60,6,270"
+   prAt 0, 0
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 70
+   b3kInputInject empty
+   prCheck "walked into, a portal leads out of the other", b3kX(b3kPlayer()) > 12, b3kPosition(b3kPlayer())
+   prCheck "along its turn", b3kX(b3kPlayer()) > 18.5 and abs(b3kZ(b3kPlayer()) - 6) < 2, b3kPosition(b3kPlayer())
+   prCheck "and the camera looks that way", abs(((b3kCamYaw() - 270 + 540) mod 360) - 180) < 20, b3kCamYaw()
+   prSteps 70
+   oiToyMake "g-pumpkin", 0, 60, 0, 0, 1, 1
+   put the result into tToy
+   prAt 0, 1
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 20
+   b3kInputInject empty
+   prSteps 10
+   b3kMoveTo tToy, b3kX(b3kPlayer()), 60.6, b3kZ(b3kPlayer()) - 0.9
+   prSteps 1
+   prPress "f"
+   prSteps 2
+   prPress "x"
+   prSteps 45
+   prCheck "what is thrown flies through", b3kX(tToy) > 12, b3kPosition(tToy)
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prPortal
+
+command prWind
+   prFloor
+   oiWorldBuild "wind,0,60,0,3,6,7"
+   prAt 6, 0
+   prSteps 20
+   prCheck "beside the wind the player stands", b3kY(b3kPlayer()) < 61, b3kY(b3kPlayer())
+   prAt 0, 0
+   prSteps 70
+   prCheck "in it the player is lifted", b3kY(b3kPlayer()) > 64, b3kY(b3kPlayer())
+   prSteps 120
+   prCheck "to its top and no further", b3kY(b3kPlayer()) > 64 and b3kY(b3kPlayer()) < 70, b3kY(b3kPlayer())
+end prWind
+
+command prCannon
+   local tN, tHigh
+   prFloor
+   oiWorldBuild "cannon,0,60,0,0,0,60,-20"
+   b3kPlayerRespawn 0, 61, 0
+   prSteps 10
+   prCheck "a cannon stood on takes the player in", oiFlying(), oiFlying()
+   b3kInputInject "s"
+   put 0 into tHigh
+   repeat with tN = 1 to 200
+      prSteps 1
+      put max(tHigh, b3kY(b3kPlayer())) into tHigh
+      if not oiFlying() then exit repeat
+   end repeat
+   b3kInputInject empty
+   prCheck "and shoots it in an arc", tHigh > 62, tHigh
+   prCheck "to its place, whatever keys are held", abs(b3kX(b3kPlayer())) < 1.5 and abs(b3kZ(b3kPlayer()) + 20) < 2.5, b3kPosition(b3kPlayer())
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prCannon
+
+command prPhases
+   local tN, tBoth, tOne, tThing
+   prFloor
+   oiWorldBuild "phase,x,8,62,0,3,0.6,3,0,0" & return & "phase,x,12,62,0,3,0.6,3,0,1"
+   put 0 into tBoth
+   put 0 into tOne
+   repeat with tN = 1 to 250
+      prSteps 1
+      if oiPhaseAt(1) >= 0 and oiPhaseAt(2) >= 0 then add 1 to tBoth
+      if (oiPhaseAt(1) >= 0) is not (oiPhaseAt(2) >= 0) then add 1 to tOne
+   end repeat
+   prCheck "two beat blocks take turns", tOne > 100, tOne
+   prCheck "and for a moment both are there", tBoth > 30, tBoth
+   -- one that is gone holds nothing up
+   repeat until oiPhaseAt(1) < 0
+      prSteps 1
+   end repeat
+   prSteps 2
+   get b3kRayHit(8, 64, 0, 0, -3, 0)
+   prCheck "one that is gone holds nothing up", it is empty or not (b3kNameOf(it) begins with "phase"), it
+   repeat until oiPhaseAt(1) >= 0 and oiPhaseAt(1) < 300
+      prSteps 1
+   end repeat
+   prSteps 2
+   get b3kRayHit(8, 64, 0, 0, -3, 0)
+   prCheck "and one that is back does", it is not empty and b3kNameOf(it) begins with "phase", it
+end prPhases
+
+-- ground: what it collides as is what it looks like, all of it is there in
+-- the end, and the player walks on it
+command prGround
+   local tN, tLeft, tHit
+   oiGoWorld 3
+   b3kPause
+   prCheck "a ground world is made of ground", oiState("grounds") > 10, oiState("grounds")
+   put oiGroundLeft() into tLeft
+   prSteps 120
+   prCheck "what is far off is made a piece at a time", oiGroundLeft() < tLeft or tLeft is 0, tLeft && oiGroundLeft()
+   prSteps 200
+   prCheck "until all of it is there", oiGroundLeft() is 0, oiGroundLeft()
+   put b3kRayHit(0, 5, 0, 0, -9, 0) into tHit
+   prCheck "there is ground under the way", tHit is not empty and abs(item 2 of b3kHitPoint()) < 0.1, tHit && b3kHitPoint()
+   put b3kRayHit(24, 14, 0, 0, -20, 0) into tHit
+   prCheck "and a cliff beside it", tHit is not empty and item 2 of b3kHitPoint() > 4, tHit && b3kHitPoint()
+   b3kPlayerRespawn 0, 0.9, 5
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 60
+   b3kInputInject empty
+   prCheck "the player walks on it", b3kZ(b3kPlayer()) < 1 and abs(b3kY(b3kPlayer()) - 0.8) < 0.2, b3kPosition(b3kPlayer())
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+   oiGoWorld 1
+   b3kPause
+end prGround
+
 -- the island's own: a crate on the plate raises the bridge, and its boss
 -- keeps the gate home shut
 command prIslandSouth
@@ -1692,6 +2034,21 @@ command prGamepad pGp
    prCheck "Start resumes a paused game with no frame sent", b3kIsPaused() is false, b3kIsPaused()
    prCheck "the game widens the stick's dead zone", prNear(gpDeadZone(), 0.24, 0.001), gpDeadZone()
    b3kPause
+   -- a page that is not in front is told nothing new: the stick as it was
+   -- when the window was left counts once it says something else
+   b3kPlayerRespawn 0, 1, 22
+   prSteps 20
+   get gpVirtualSetAxis(tPad, "lefty", -1)
+   prSteps 4
+   dispatch "suspendStack" to stack "OrbIsland"
+   prSteps 40
+   prCheck "a window that is left lets go of the stick", b3kSpeed(b3kPlayer()) < 0.5, b3kSpeed(b3kPlayer())
+   get gpVirtualSetAxis(tPad, "lefty", -0.9)
+   prSteps 12
+   prCheck "until the stick moves", b3kSpeed(b3kPlayer()) > 2, b3kSpeed(b3kPlayer())
+   get gpVirtualSetAxis(tPad, "lefty", 0)
+   dispatch "resumeStack" to stack "OrbIsland"
+   prSteps 30
    -- a pad that leaves while its stick is pushed lets go of the player:
    -- before 2026-11-26 the last push stayed and the player ran on
    b3kPlayerRespawn 0, 1, 22
