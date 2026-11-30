@@ -1660,9 +1660,9 @@ command prGround
    prCheck "a ground world is made of ground", oiState("grounds") > 10, oiState("grounds")
    put oiGroundLeft() into tLeft
    prSteps 120
-   prCheck "what is far off is made a piece at a time", oiGroundLeft() < tLeft or tLeft is 0, tLeft && oiGroundLeft()
+   prCheck "what is far off is made a piece at a time", oiGroundLeft() < tLeft or tLeft is 0 or b3kRenderer() is not "render3dxt", tLeft && oiGroundLeft()
    prSteps 200
-   prCheck "until all of it is there", oiGroundLeft() is 0, oiGroundLeft()
+   prCheck "until all of it is there, where render3dxt draws", (b3kRenderer() is "render3dxt") is (oiGroundLeft() is 0), oiGroundLeft()
    put b3kRayHit(0, 5, 0, 0, -9, 0) into tHit
    prCheck "there is ground under the way", tHit is not empty and abs(item 2 of b3kHitPoint()) < 0.1, tHit && b3kHitPoint()
    put b3kRayHit(24, 14, 0, 0, -20, 0) into tHit
@@ -1673,6 +1673,18 @@ command prGround
    prSteps 60
    b3kInputInject empty
    prCheck "the player walks on it", b3kZ(b3kPlayer()) < 1 and abs(b3kY(b3kPlayer()) - 0.8) < 0.2, b3kPosition(b3kPlayer())
+   -- a world begun while box3dxt's own renderer draws, and then V
+   if b3kRenderer() is "render3dxt" then
+      put b3kDecorCount() into tHit
+      dispatch "mouseUp" to button "oiRender" of card 1 of stack "OrbIsland" with 1
+      prCheck "box3dxt's own renderer draws", b3kRenderer() is "box3dxt", b3kRenderer()
+      oiGoWorld 3
+      b3kPause
+      prSteps 60
+      prCheck "its ground waits for render3dxt", oiGroundLeft() > 50 and b3kDecorCount() < tHit - 50, oiGroundLeft() && b3kDecorCount() && tHit
+      dispatch "mouseUp" to button "oiRender" of card 1 of stack "OrbIsland" with 1
+      prCheck "and all of it is there when that draws", b3kRenderer() is "render3dxt" and oiGroundLeft() is 0 and prNear(b3kDecorCount(), tHit, 5),             b3kRenderer() && oiGroundLeft() && b3kDecorCount() && tHit
+   end if
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
    oiGoWorld 1
    b3kPause
@@ -2043,11 +2055,14 @@ command prGamepad pGp
    dispatch "suspendStack" to stack "OrbIsland"
    prSteps 40
    prCheck "a window that is left lets go of the stick", b3kSpeed(b3kPlayer()) < 0.5, b3kSpeed(b3kPlayer())
+   -- come back to, with the stick still saying what it said
+   dispatch "resumeStack" to stack "OrbIsland"
+   prSteps 30
+   prCheck "and still has when it is come back to", b3kSpeed(b3kPlayer()) < 0.5, b3kSpeed(b3kPlayer())
    get gpVirtualSetAxis(tPad, "lefty", -0.9)
    prSteps 12
    prCheck "until the stick moves", b3kSpeed(b3kPlayer()) > 2, b3kSpeed(b3kPlayer())
    get gpVirtualSetAxis(tPad, "lefty", 0)
-   dispatch "resumeStack" to stack "OrbIsland"
    prSteps 30
    -- a pad that leaves while its stick is pushed lets go of the player:
    -- before 2026-11-26 the last push stayed and the player ran on

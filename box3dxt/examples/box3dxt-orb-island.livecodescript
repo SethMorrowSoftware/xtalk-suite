@@ -3938,6 +3938,13 @@ command oiSolidsShow
    repeat for each line tThing in sOiSolids
       b3kSetVisible tThing, (b3kRenderer() is not "render3dxt")
    end repeat
+   -- a world begun in the other renderer has ground still to be made, and
+   -- what stood in for it has just gone: all of it, now
+   if b3kRenderer() is "render3dxt" then
+      repeat while sOiGroundJobs is not empty
+         oiGroundNext
+      end repeat
+   end if
 end oiSolidsShow
 
 -- ---------------------------------------------------------------------
@@ -4552,8 +4559,8 @@ command oiGroundMake pLine
    b3kName tThing, "ground " & sOiGroundN
    b3kSetFriction tThing, 0.7
    oiSolid tThing
-   if b3kRenderer() is not "render3dxt" then exit oiGroundMake
-   -- what shows waits its turn (oiGroundShow, oiTickGround)
+   -- what shows waits its turn (oiGroundShow, oiTickGround), and, while
+   -- box3dxt's own renderer draws, for render3dxt (oiSolidsShow)
    put tVx into sOiGroundV[sOiGroundN]["x"]
    put tVy into sOiGroundV[sOiGroundN]["y"]
    put tVz into sOiGroundV[sOiGroundN]["z"]
@@ -4571,6 +4578,7 @@ end oiGroundMake
 
 -- before the first picture: what is near the start
 command oiGroundShow
+   if b3kRenderer() is not "render3dxt" then exit oiGroundShow
    sort lines of sOiGroundJobs ascending numeric by item 1 of each
    repeat while sOiGroundJobs is not empty and item 1 of line 1 of sOiGroundJobs < 50
       oiGroundNext
@@ -4681,7 +4689,7 @@ end oiTickWater
 
 -- two pieces a frame until all of it is there
 command oiTickGround
-   if sOiGroundJobs is empty then exit oiTickGround
+   if sOiGroundJobs is empty or b3kRenderer() is not "render3dxt" then exit oiTickGround
    oiGroundNext
    if sOiGroundJobs is not empty then oiGroundNext
 end oiTickGround
@@ -7632,6 +7640,9 @@ command oiKeysAway pAway, pKeys
    put (pAway is true) into sOiAway
    set the itemDelimiter to comma
    if sOiAway then
+      -- what the stick says now counts again once it says something else,
+      -- which may be after the window has come back (oiPadTick)
+      put empty into sOiPadFrozen
       put pKeys into sOiLeft
    else
       -- down then and down now: let go of meanwhile, as far as anybody knows
@@ -7643,7 +7654,6 @@ command oiKeysAway pAway, pKeys
       end repeat
       put empty into sOiLeft
    end if
-   put empty into sOiPadFrozen
    if sOiAway and sOiPadOn is true and b3kNum(sOiPadNow, 0) is not 0 then
       put gpPadStick(sOiPadNow, "left") into sOiPadFrozen
    end if
