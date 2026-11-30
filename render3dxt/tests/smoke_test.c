@@ -1866,6 +1866,51 @@ static void test_speed(void)
     r3x_texture_destroy(tex);
 }
 
+/* More meshes than the GPU's table first holds (64), so it grows while a
+ * picture's draws are gathered: every draw must still find its own mesh.
+ * The draws once kept pointers into the table, and realloc left them
+ * pointing at freed memory: Orb Island's first GPU picture, some 300
+ * meshes, crashed the engine (2026-11-30; the parity scene has three). */
+static void test_gpu_many_meshes(void)
+{
+    enum { N = 150 };
+    const int W = 160, H = 120;
+    int mesh[N];
+    if (!r3x_gpu_is_available()) return;
+    int s = r3x_scene_create();
+    r3x_scene_set_camera(s, 0, 10, 13, 0, 0, -1, 50);
+    r3x_scene_set_background(s, 20, 30, 40);
+    int m = r3x_material_create(200, 120, 60);
+    for (int i = 0; i < N; i++) {
+        /* each its own size, so no two are one mesh */
+        mesh[i] = r3x_mesh_box(0.4 + 0.001 * i, 0.4, 0.4);
+        int nd = r3x_node_create(s, mesh[i]);
+        r3x_node_set_material(nd, m);
+        r3x_node_set_position(nd, (i % 15) - 7, 0.2, (i / 15) - 6);
+    }
+    r3x_scene_render(s, W, H);
+    unsigned char *cpu = frame_copy(s, W, H);
+    r3x_scene_set_renderer(s, "gpu");
+    CHECK(r3x_scene_render(s, W, H) == W * H * 4, "150 meshes: the GPU draws");
+    CHECK(strcmp(r3x_scene_renderer(s), "gpu") == 0, "and is still drawing: %s", r3x_last_error());
+    CHECK(item(r3x_scene_stats(s), 1) == N * 12, "every mesh's triangles sent: %s", cp(r3x_scene_stats(s)));
+    unsigned char *gpu = frame_copy(s, W, H);
+    double mean, share;
+    frame_diff(cpu, gpu, W, H, 24, &mean, &share);
+    CHECK(mean < 2.5 && share < 0.03, "150 meshes: the processor's picture (mean %.2f, %.2f%% off)", mean, share * 100);
+    /* the table no longer grows: the same picture, at once and begun */
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0, "150 meshes: the same picture twice");
+    r3x_scene_render_begin(s, W, H);
+    CHECK(r3x_scene_frame(s) && memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0,
+          "150 meshes: the same picture begun");
+    free(cpu);
+    free(gpu);
+    r3x_scene_destroy(s);
+    for (int i = 0; i < N; i++) r3x_mesh_destroy(mesh[i]);
+    r3x_material_destroy(m);
+}
+
 int main(void)
 {
     const char *before;
@@ -1893,6 +1938,7 @@ int main(void)
     test_unchanged_pictures();
     test_gpu_settings();
     test_gpu_pictures();
+    test_gpu_many_meshes();
     test_speed();
     before = r3x_live_counts();
     CHECK(strcmp(before, base) == 0, "nothing leaked: %s, was %s", before, base);

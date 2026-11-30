@@ -1653,7 +1653,8 @@ static void node_matrices(const Node *nd, double M[16], float N[9])
 typedef struct GpuDraw {
     const Node *nd;
     Mesh *m;
-    GpuMesh *g;
+    GpuMesh *g;            /* taken from gi only once every draw is gathered */
+    int gi;                /* the mesh's place in s_gm */
     double centre[3], radius;
 } GpuDraw;
 
@@ -1809,10 +1810,16 @@ static int gpu_render(Scene *s, int w, int h, int async)
                         (dw->centre[2] - cam.eye[2]) * cam.f[2];
             if (vz + dw->radius > maxDepth) maxDepth = vz + dw->radius;
         }
-        dw->g = gpu_mesh(n->mesh, m);
-        if (!dw->g) continue;
+        /* the place, not the pointer: a later mesh can grow s_gm (it
+         * starts at 64), and realloc moves it. Holding &s_gm[i] here crashed
+         * Orb Island's first GPU picture, a scene of some 300 meshes
+         * (2026-11-30); the parity scenes had three */
+        GpuMesh *g = gpu_mesh(n->mesh, m);
+        if (!g) continue;
+        dw->gi = (int)(g - s_gm);
         nd++;
     }
+    for (int i = 0; i < nd; i++) s_draws[i].g = &s_gm[s_draws[i].gi];
 
     double nearZ = s->nearZ;
     double farZ = s->farZ > 0 ? s->farZ : maxDepth * 1.01 + 1.0;
