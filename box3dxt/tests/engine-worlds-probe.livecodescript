@@ -30,6 +30,7 @@ local sStuckAt, sStuckX, sStuckZ, sStuckN
 local sSteps          -- frames hand-stepped in all
 local sWhere          -- the place the player is after, for the report
 local sAway, sCameAt  -- whether a ferry was seen away, and when it came in
+local sLastX, sLastZ  -- where the player was a frame ago, at a portal
 local sHold           -- frames Space is still to be held
 
 command prCheck pName, pOk, pDetail
@@ -362,6 +363,7 @@ function prTo pLine, pNext
    if tKind is "q" then put 4200 into tMax
    if tKind is "b" or tKind is "r" then put 2400 into tMax
    put empty into sAway
+   put empty into sLastX
    put 0 into sCameAt
    put 0 into sStuckN
    put sFrames into sStuckAt
@@ -425,6 +427,72 @@ function prTo pLine, pNext
          case "q"
             if oiState("boss") is true then return "ok"
             prBoss word 2 of pLine, word 4 of pLine
+            next repeat
+         case "m"
+            -- a mirror, turned as often as the way says
+            if tD < 0.5 and tGround then
+               put word 5 of pLine into tM
+               set the itemDelimiter to "-"
+               put item 2 of tM into tM
+               set the itemDelimiter to comma
+               repeat tM times
+                  prPressF
+                  prFrames 20
+               end repeat
+               return "ok"
+            end if
+            break
+         case "x"
+            -- a portal: through, and out of the other
+            if sLastX is not empty and (item 1 of tP - sLastX) ^ 2 + (item 3 of tP - sLastZ) ^ 2 > 9 then
+               put empty into sLastX
+               prFrames 10
+               return "ok"
+            end if
+            put item 1 of tP into sLastX
+            put item 3 of tP into sLastZ
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "n"
+            -- a cannon: in, and wait to come down
+            if oiFlying() then
+               put true into sAway
+               prStand
+               next repeat
+            end if
+            if sAway is true then
+               if tGround then
+                  put word 5 of pLine into tM
+                  set the itemDelimiter to "_"
+                  put sqrt((item 1 of tM - b3kX(b3kPlayer())) ^ 2 + (item 3 of tM - b3kZ(b3kPlayer())) ^ 2) into tD
+                  set the itemDelimiter to comma
+                  if tD < 3.5 then return "ok"
+                  put false into sAway
+               else
+                  prStand
+                  next repeat
+               end if
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "u"
+            -- a column of wind: up in its middle
+            if item 2 of tP - 0.8 > tY + 0.15 then return "ok"
+            prSteer tX, tY, tZ, "ride"
+            next repeat
+         case "t"
+            -- a block on a beat: gone to as it comes
+            if tD < 0.6 and tGround and abs(item 2 of tP - 0.8 - tY) < 0.7 then return "ok"
+            if tGround and tD > 1.6 and sHold is 0 then
+               if oiPhaseAt(word 5 of pLine) < 0 or oiPhaseAt(word 5 of pLine) > 450 then
+                  prStand
+                  next repeat
+               end if
+               put 24 into sHold
+               prSteer tX, tY, tZ, "jump"
+               next repeat
+            end if
+            prSteer tX, tY, tZ, empty
             next repeat
          case "v"
             if oiSourceOn(word 5 of pLine) then return "ok"

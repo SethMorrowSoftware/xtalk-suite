@@ -150,6 +150,18 @@ Joined the suite on 2026-11-20. What has run, and where:
   was not loaded, a click knocked crates over and a drag turned the camera. Neither has run
   in an IDE: a real window, keyboard and mouse there are verified statically; needs an OXT
   pass (the game's header lists what to look at).
+- **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
+  mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
+  is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
+  libraries, on one build of the file: `tests/engine-worlds.lc` won all ten worlds and reached
+  all 220 orbs with its keys-only player, found every door shut at the start and every gate's
+  rays blocked; a scripted jumper got past none of the 28 gates in 168 tries;
+  `tests/engine-demo.lc` passed with every extension, with render3dxt, with box3dxt alone and
+  with none. In the gallery's Stack Player (web-2026.11.28.2's engine, headless Chrome on the
+  same machine, 1252 by 699) the ten worlds drew 24 to 32 pictures a second, and, with real key
+  events, Space after a click on "Drop crates" jumped and dropped nothing, and w let go of with
+  Shift down stopped the player (2.2 dropped five more, and walked on). The same in a desktop
+  window, the new puzzles by hand and the bosses by feel: verified statically; needs an OXT pass.
 - **Orb Island 2.0 and the Kit's decor and ledge help** (2026-11-29): ten worlds, a crate that
   is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
   `b3kAddDecor` and the opt-in `ledgeHelp` knob. Every level and hero is open from the start

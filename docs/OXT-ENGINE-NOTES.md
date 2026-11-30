@@ -1742,6 +1742,46 @@ delete.
 defaultStack; not tried), or on Windows or macOS (not tried); nor that a
 delete alone, or a create alone, is unsafe.
 
+### 5.21 A button that was clicked keeps the keyboard: Space presses it again
+
+**Symptom:** "there is also some kind of stick drift where the player will
+often just go running off in a direction" (box3dxt's Orb Island, reported
+2026-11-29). Space is the jump; after a click on a button of the game's side
+panel it pressed that button as well: another blast, another five crates.
+**Evidence:** OBSERVED 2026-11-29, OXT-Beyond's web engine (web-2026.11.28.2,
+headless Chrome, real key events): with "Drop crates" clicked, one press of
+Space took the things in the world from 165 to 170. Desktop:
+DOCUMENTED, engine source `engine/src/button.cpp`, `MCButton::kdown` (Space
+with no Alt calls `activate`); no key was pressed in a desktop window.
+**Why:** a button's `traversalOn` is true by default, so a click gives it the
+focus, and the focused button takes Space.
+**Rule:** in a stack whose keys mean something, set the `traversalOn` of its
+buttons to false.
+**Gate:** none suite-wide; Orb Island's `tests/engine-demo.lc` asks every
+button of its window.
+**Does NOT mean:** fields. One that is typed into needs its focus.
+
+### 5.22 `the keysDown` can list a key that nobody holds
+
+**Symptom:** a player that the keysDown walks goes on walking with no hand on
+the keyboard, until that key is pressed and let go of again.
+**Evidence:** OBSERVED 2026-11-29, OXT-Beyond's web engine (web-2026.11.28.2,
+headless Chrome, real key events): w down, Shift down, w up, Shift up, and
+119 stays in the list: `em-event.js` files a key under the character it types,
+so "w" goes down and "W" comes up. On the desktop, DOCUMENTED: the Windows
+engine's `getkeysdown` reads `GetKeyboardState`, which is as of the last
+message the engine's thread took; a key let go of while another program's
+window has the keyboard is not among them. Not reproduced there.
+**Rule:** a game that polls the keysDown lets go of every key on
+`suspendStack`, treats one that was down then and reads as down at
+`resumeStack` as up until `rawKeyDown` names it, and, in a web page, does the
+same with a letter whose other case `rawKeyUp` names. Orb Island's `oiKeysTick`
+does all three and hands the Kit what is left (`b3kInputInject`).
+**Gate:** none suite-wide; Orb Island's `tests/engine-demo.lc`.
+**Does NOT mean:** `keyDown` and `keyUp` messages, which come as they are
+pressed; or that a Windows `rawKeyUp` means a key went up: a held key's repeats
+send one each.
+
 ## 6. Sockets and processes
 
 ### 6.1 `socketTimeout` REPEATS while a read or write is pending

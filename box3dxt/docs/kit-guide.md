@@ -840,6 +840,28 @@ an offline engine (`auEngineCreateOffline`, `auEngineRender`) and then looped
 on the live one as one sound (`auSoundFromPCM`). It takes some 30 ms on a
 desktop, once; N turns it off.
 
+Version 2.3 (2026-11-29) brings five of the worlds down to the ground: the
+coast, the castle's valley, the wood, the mountains and the caverns are land
+between cliffs, with hills, rivers and a sea. A piece of ground is a grid of
+heights, written by `tools/build-game-worlds.py` as one line of text. What
+collides is the whole piece as one still model (`b3kAddStaticModel`); what
+shows is the same in chunks of six cells, each a decor of its own
+(`b3kDecorModel`, `b3kAddDecor`), made a piece or two a frame and hidden with
+the square it stands in. New among the puzzles: beams of light that mirrors
+turn onto crystals, portals, columns of wind, cannons, and blocks that come and
+go with a beat; barrels, pumpkins and toys can be picked up and thrown. A dizzy
+boss sinks to where a jump from the ground reaches it.
+
+It also shows three things worth copying in any game that reads the keyboard.
+A button that has been clicked keeps the keyboard, so Space presses it again:
+the game sets the `traversalOn` of its buttons to false. A key let go of while
+another window is in front can still read as down, and in a web page so can a
+letter pressed small and let go of with Shift: the game watches `suspendStack`,
+`resumeStack` and the raw key messages, and hands the Kit the keys that
+somebody holds through `b3kInputInject` while there are any that nobody does
+(`oiKeysTick`). And a camera that turns by itself turns the way the keys walk:
+it helps only a player who is walking along the path (`oiTickRail`).
+
 Version 2.2 (2026-11-29) makes a shut gate hold: in 2.1 nine of nineteen could
 be jumped round, and the bridges' gaps jumped. A gate now has walls either
 side of it and over it, further out than a jump carries, and a bridge spans

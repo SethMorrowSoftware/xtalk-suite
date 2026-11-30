@@ -7,6 +7,7 @@ and that a world changed by a byte does not.
 """
 import base64
 import gzip
+import math
 import os
 import sys
 
@@ -63,6 +64,26 @@ def cases():
     w.gaps = [(6.0, 0.0)]
     w.island(8, 8, 0, 0)
     yield 'a bridge that can be jumped', w.goal(-1), 'which can be jumped'
+    w = small().land(28, 26, 1.6, 0.2, plan).mirror_gate()
+    yield 'a light and its mirrors', w.goal(-1), None
+    w = small().land(28, 26, 1.6, 0.2, plan).mirror_gate()
+    w.mirrors = [(x, z, done, done) for x, z, start, done in w.mirrors]
+    yield 'a light that is there already', w.goal(-1), 'from the start'
+    w = small().land(28, 26, 1.6, 0.2, plan).mirror_gate()
+    w.mirrors = [(x, z, start, start) for x, z, start, done in w.mirrors]
+    yield 'a light that never gets there', w.goal(-1), 'cannot be brought'
+    yield 'a cannon', small().cannon(12, 1, 8, 8).goal(-2), None
+    yield 'a portal', small().portal(14, 1, 8, 8).goal(-2), None
+    yield 'a portal one could jump past', small().portal(5, 0, 8, 8).goal(-2), 'which can be jumped'
+    yield 'an updraft', small().updraft(6).goal(-2), None
+    yield 'blocks on a beat', small().phase_hops(3).island(8, 8, 1.6, 0.2).goal(-2), None
+    w = small().island(8, 8, 2, 0)
+    w.line('o', 3.0, 1.0, -9.0)
+    w.orbs += 1
+    yield 'an orb off the way', w.goal(-2), 'the way does not visit'
+    w = small().island(8, 8, 2, 0).orb(-4, 2)
+    w.prop('rocks', -4, 2, box=(1, 2, 1))
+    yield 'a rock on an orb', w.goal(-1), 'something solid where'
     yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5
@@ -89,8 +110,60 @@ def repack(text, change):
     return '\n'.join(out)
 
 
+def seams(lines):
+    """How far apart the two pieces of ground that meet at each shared edge
+    are, at worst, in metres: past a hair, sky shows between them."""
+    pieces = []
+    for line in lines:
+        if line.startswith('ground,'):
+            _, x, y, z, a, c, r, cell, _, hs, mats = line.split(',')
+            c, r = int(c), int(r)
+            h = [float(v) for v in hs.split(';')]
+            rows = [h[j * (c + 1):(j + 1) * (c + 1)] for j in range(r + 1)]
+            pieces.append((float(x), float(y), float(z), float(a), c, r, float(cell), rows, mats[:c], mats[(r - 1) * c:r * c]))
+
+    def at(p, row, letters, s):
+        k = s / p[6] + p[4] / 2
+        i = max(0, min(p[4] - 1, int(math.floor(k + 1e-9))))
+        return None if letters[i] == '.' else p[1] + p[7][row][i] * (1 - k + i) + p[7][row][i + 1] * (k - i)
+
+    out = []
+    for p in pieces:
+        t = math.radians(p[3])
+        ex, ez = p[0] - math.sin(t) * p[5] * p[6], p[2] - math.cos(t) * p[5] * p[6]
+        for q in pieces:
+            if q is p or abs(q[0] - ex) + abs(q[2] - ez) > 0.05 or abs((q[3] - p[3] + 180) % 360 - 180) > 0.1:
+                continue
+            half = min(p[4] * p[6], q[4] * q[6]) / 2
+            worst = 0.0
+            for i in range(int(half * 8) + 1):
+                s = -half + i / 4.0
+                a, b = at(p, -1, p[9], s), at(q, 0, q[8], s)
+                if a is not None and b is not None:
+                    worst = max(worst, abs(a - b))
+            out.append(worst)
+    return out
+
+
 def main():
     fails = 0
+    # ground (2.3): no sky between two pieces, and the check sees one
+    met = 0
+    for w in NS['make_worlds']():
+        s = seams(w.lines)
+        met += len(s)
+        if s and max(s) > 0.02:
+            print('  FAIL %s: pieces of ground %.2f m apart where they meet' % (w.name, max(s)))
+            fails += 1
+    if met < 40:
+        print('  FAIL only %d places where ground meets ground were found' % met)
+        fails += 1
+    real = NS['World'].shared
+    NS['World'].shared = lambda self, s, w: self.edge(s, w)
+    if not any(max(seams(w.lines) or [0]) > 0.02 for w in NS['make_worlds']()):
+        print('  FAIL a finer piece that keeps its own edge was let through')
+        fails += 1
+    NS['World'].shared = real
     for name, world, want in cases():
         errors = world.check()
         if want is None and errors:
