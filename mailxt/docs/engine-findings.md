@@ -141,6 +141,13 @@ With these, the full test run passed four times in four on 0.2.7-rc.6.
   bytes on Linux against the engine's own; about 1 s per 4 MB), and maps
   Windows-1252's 0x80 to 0x9F itself everywhere.
 - Where it is known, "ISO-8859-1" round-trips bytes and text one for one.
+- `charToNum` and `numToChar`, and text joined from `numToByte`, go through the
+  NATIVE charset, so on Windows 0x80 to 0x9F are CP1252's characters, not
+  code points 128 to 159. Byte text is read with `codepointToNum`, written with
+  `numToCodepoint`, and text made from bytes is turned back with "Native".
+- On Windows (OXT-Beyond 0.2.7-rc.6, CI 2026-11-30) `textEncode(x, "UTF-16BE")`
+  wrote 00 00 for U+00FC, while decoding UTF-16BE was right. mailxt encodes
+  UTF-16LE and swaps each pair itself.
 - Text built with `numToByte` and `&` is no longer strictly binary.
   `mailAttachData` therefore treats data for a non-text type as one byte
   per character.

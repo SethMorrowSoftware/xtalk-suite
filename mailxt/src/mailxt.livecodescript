@@ -804,7 +804,9 @@ command mailAttachData @xMessage, pData, pName, pType, pContentId
    if pType begins with "text/" or pData is strictly a binary string then
       put __mailUtf8(pData) into xMessage["attachments"][tN]["data"]
    else
-      put __mailLatin1Bytes(pData) into xMessage["attachments"][tN]["data"]
+      -- Such text was made from bytes through the NATIVE charset (CP1252 on
+      -- Windows, MacRoman on macOS), so "Native" gives those bytes back.
+      put textEncode(pData, "Native") into xMessage["attachments"][tN]["data"]
    end if
    put pName into xMessage["attachments"][tN]["name"]
    put pType into xMessage["attachments"][tN]["type"]
@@ -1962,7 +1964,7 @@ function mailImapEncodeFolder pName
          next repeat
       end if
       if tRun is not empty then
-         put __mailB64(textEncode(tRun, "UTF-16BE")) into tB64
+         put __mailB64(__mailUtf16Be(tRun)) into tB64
          replace "/" with "," in tB64
          replace "=" with empty in tB64
          put "&" & tB64 & "-" after tOut
@@ -1977,6 +1979,23 @@ function mailImapEncodeFolder pName
    end repeat
    return tOut
 end mailImapEncodeFolder
+
+-- ENGINE: textEncode(..., "UTF-16BE") on Windows (OXT-Beyond 0.2.7)
+-- writes 00 00 for U+00FC (CI, 2026-11-30): its byte swap loses the
+-- character, while "UTF-16LE", which a little-endian host does not swap,
+-- is right. So encode little-endian and swap each pair here.
+private function __mailUtf16Be pText
+   local tLe, tOut, tPos
+   put textEncode(pText, "UTF-16LE") into tLe
+   put byte 1 to 0 of tLe into tOut
+   put 1 into tPos
+   repeat while tPos < the number of bytes of tLe
+      put byte (tPos + 1) of tLe after tOut
+      put byte tPos of tLe after tOut
+      add 2 to tPos
+   end repeat
+   return tOut
+end __mailUtf16Be
 
 /**
 Summary: Decodes a folder name from IMAP's modified UTF-7.

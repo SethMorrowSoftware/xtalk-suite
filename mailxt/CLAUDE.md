@@ -65,6 +65,10 @@ type `mailTypeOfFile` does not know, when it is there.
   `charToNum` and `numToChar`: those go through the NATIVE charset, CP1252 on Windows,
   where 0x80-0x9F are not the same characters (QP turned the euro sign into the wrong
   bytes there, CI 2026-11-30).
+- Text made from bytes with `numToByte` and `&` went through the native charset too:
+  `textEncode(x, "Native")` gives the bytes back on every platform; Latin-1 does not.
+- `textEncode(x, "UTF-16BE")` loses characters on Windows (0.2.7); `__mailUtf16Be`
+  swaps UTF-16LE itself.
 - Text built with `numToByte` and `&` is no longer strictly binary.
 - Decode a header once: running `mailDecodeHeader` over text it already decoded must leave it
   alone (non-ASCII text is checked before it is re-read as bytes).

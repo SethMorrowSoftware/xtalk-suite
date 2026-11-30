@@ -164,6 +164,10 @@ on testPure
    put "Entw" & utf8("252") & "rfe" into tFolder
    same mailImapEncodeFolder(tFolder), "Entw&APw-rfe", "mailImapEncodeFolder"
    same mailImapDecodeFolder("Entw&APw-rfe"), tFolder, "mailImapDecodeFolder"
+   -- A surrogate pair and a Latin-1 letter in one run (Windows' UTF-16BE
+   -- encoder lost both; the library swaps UTF-16LE itself).
+   same mailImapEncodeFolder("a" & numToCodepoint(128512) & utf8("233")), "a&2D3eAADp-", "mailImapEncodeFolder: an emoji"
+   same mailImapDecodeFolder("a&2D3eAADp-"), "a" & numToCodepoint(128512) & utf8("233"), "mailImapDecodeFolder: an emoji"
    same mailImapEncodeFolder("A&B"), "A&-B", "& is spelled &-"
    same mailImapDecodeFolder("~peter/mail/&U,BTFw-/&ZeVnLIqe-"), "~peter/mail/" & utf8("21488,21271") & "/" & utf8("26085,26412,35486"), \
          "mailImapDecodeFolder: the RFC's example"
