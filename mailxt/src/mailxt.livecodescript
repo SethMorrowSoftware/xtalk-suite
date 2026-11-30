@@ -492,9 +492,18 @@ end mailDecodeHeader
 private function __mailRawHeaderText pText
    local tBytes, tText
    if __mailIsAscii(pText) then return pText
-   -- Text with a character past 255 was decoded already.
+   -- Byte text (one char per byte, as mailDecodeHeader makes of binary
+   -- data) holds no character past 255.
    put __mailLatin1Bytes(pText) into tBytes
-   if __mailByteText(tBytes) is not pText then return pText
+   if __mailByteText(tBytes) is pText then
+      if __mailValidUtf8(tBytes, tText) then return tText
+   end if
+   -- Text joined from numToByte went through the NATIVE charset, which is
+   -- Latin-1 only on Linux (MacRoman on macOS, CP1252 on Windows), so its
+   -- bytes come back through "Native". Text that holds a character the
+   -- native charset lacks was decoded already.
+   put textEncode(pText, "Native") into tBytes
+   if textDecode(tBytes, "Native") is not pText then return pText
    if __mailValidUtf8(tBytes, tText) then return tText
    return pText
 end __mailRawHeaderText
