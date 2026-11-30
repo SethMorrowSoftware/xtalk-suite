@@ -419,17 +419,24 @@ on mouseUp
    end if
 end mouseUp
 
--- The output chooser lists the outputs there are as it opens, so a
--- keyboard plugged in after the stage opened is offered too
+-- The output chooser is a flat button like the others, which pops up the
+-- list of outputs (a native option menu ignores the stage's colours and
+-- drew dark words on a dark box on Linux, 2026-11-30). The list is read
+-- again as it opens, so a keyboard plugged in after the stage opened is
+-- offered too.
 on mouseDown
    if the short name of the target is "mdsSoundPick" then
       mdsListSound
+      if the enabled of the target then
+         popup button "mdsSoundMenu"
+      end if
+   else
+      pass mouseDown
    end if
-   pass mouseDown
 end mouseDown
 
 on menuPick pItem
-   if the short name of the target is "mdsSoundPick" then
+   if the short name of the target is "mdsSoundMenu" then
       -- by line, not by text: a port's name is the user's system's, and a
       -- menu reads some characters in an item's text as its own
       mdsPickSound the menuHistory of the target
@@ -684,7 +691,7 @@ end mdsLineOf
 -- every output it offers, the one in use marked
 command mdsShowSoundMenu
    local tText, tAt, tWasQuiet, tTip
-   if there is not a button "mdsSoundPick" then
+   if there is not a button "mdsSoundPick" or there is not a button "mdsSoundMenu" then
       exit mdsShowSoundMenu
    end if
    if sSoundAuto is empty then
@@ -706,9 +713,9 @@ command mdsShowSoundMenu
    -- set quietly: a menuHistory set sends menuPick, which would choose again
    put the lockMessages into tWasQuiet
    lock messages
-   set the text of button "mdsSoundPick" to tText
-   set the menuHistory of button "mdsSoundPick" to tAt
-   set the label of button "mdsSoundPick" to line tAt of tText
+   set the text of button "mdsSoundMenu" to tText
+   set the menuHistory of button "mdsSoundMenu" to tAt
+   set the label of button "mdsSoundPick" to "Plays through:  " & line tAt of tText
    set the tooltip of button "mdsSoundPick" to tTip
    set the enabled of button "mdsSoundPick" to (sHaveMidi is true)
    set the lockMessages to tWasQuiet
@@ -2222,11 +2229,15 @@ command mdsBuild
    -- which output Sound plays through: Automatic, or one chosen by name
    -- (an M4 Mac's automatic pick was a network MIDI session, not the USB
    -- keyboard it was meant to play, 2026-11-30)
-   mdsButton "mdsSoundPick", "Automatic", kMdsSideL, 286, kMdsSideR, 306
-   set the style of button "mdsSoundPick" to "menu"
-   set the menuMode of button "mdsSoundPick" to "option"
+   mdsButton "mdsSoundPick", "Plays through:  Automatic", kMdsSideL, 286, kMdsSideR, 306
    set the textSize of button "mdsSoundPick" to 11
    set the textAlign of button "mdsSoundPick" to "left"
+   set the margins of button "mdsSoundPick" to 8
+   -- the list it pops up, never shown itself
+   mdsButton "mdsSoundMenu", empty, kMdsSideL, 286, kMdsSideR, 306
+   set the style of button "mdsSoundMenu" to "menu"
+   set the menuMode of button "mdsSoundMenu" to "popup"
+   set the visible of button "mdsSoundMenu" to false
    mdsLabel "mdsAboutCap", "WHAT THIS SHOWS", 11, kMdsAccent, "bold", kMdsSideL, 308, kMdsSideR, 326
    mdsText "mdsAbout", empty, 12, kMdsInk, kMdsSideL, 326, kMdsSideR, 436
    mdsLabel "mdsWireCap", "ON THE WIRE", 11, kMdsAccent, "bold", kMdsSideL, 437, kMdsSideR, 454
