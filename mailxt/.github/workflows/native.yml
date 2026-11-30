@@ -101,6 +101,13 @@ jobs:
                    -o -path "*Standalone-Community.app/Contents/MacOS/Standalone-Community" \) | head -n 1)
           [ -n "$engine" ] || { echo "::error::no standalone engine in ${{ matrix.oxt }}"; exit 1; }
           chmod +x "$engine" 2>/dev/null || true
+          # The engine loads SSL from revsecurity next to itself, as a built
+          # standalone has it; the mac archive keeps it beside the app (and
+          # in the IDE's), so without this every TLS open failed there with
+          # "cannot load SSL library"
+          if [ ! -f "$(dirname "$engine")/revsecurity.dylib" ] && [ -f "$oxt/Release/revsecurity.dylib" ]; then
+            cp "$oxt/Release/revsecurity.dylib" "$(dirname "$engine")/"
+          fi
           echo "OXT_ENGINE=$engine" >> "$GITHUB_ENV"
           echo "engine: $engine"
 
