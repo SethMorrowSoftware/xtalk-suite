@@ -63,6 +63,19 @@ def cases():
     w.gaps = [(6.0, 0.0)]
     w.island(8, 8, 0, 0)
     yield 'a bridge that can be jumped', w.goal(-1), 'which can be jumped'
+    w = small().land(28, 26, 1.6, 0.2, plan).mirror_gate()
+    yield 'a light and its mirrors', w.goal(-1), None
+    w = small().land(28, 26, 1.6, 0.2, plan).mirror_gate()
+    w.mirrors = [(x, z, done, done) for x, z, start, done in w.mirrors]
+    yield 'a light that is there already', w.goal(-1), 'from the start'
+    w = small().land(28, 26, 1.6, 0.2, plan).mirror_gate()
+    w.mirrors = [(x, z, start, start) for x, z, start, done in w.mirrors]
+    yield 'a light that never gets there', w.goal(-1), 'cannot be brought'
+    yield 'a cannon', small().cannon(12, 1, 8, 8).goal(-2), None
+    yield 'a portal', small().portal(14, 1, 8, 8).goal(-2), None
+    yield 'a portal one could jump past', small().portal(5, 0, 8, 8).goal(-2), 'which can be jumped'
+    yield 'an updraft', small().updraft(6).goal(-2), None
+    yield 'blocks on a beat', small().phase_hops(3).island(8, 8, 1.6, 0.2).goal(-2), None
     yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5
