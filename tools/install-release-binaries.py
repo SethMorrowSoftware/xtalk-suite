@@ -149,9 +149,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # needs API 29 and JNI; oscxt waits on the work plan): tools/build-android.sh
 # names them desktop-only, beside gamepadxt, so no release bundle carries an
 # Android library of theirs.
+#
+# DUCKDBXT JOINED 2026-11-30 the same way: rows in release-binaries.yml, no
+# library committed, its manifest created by its first dispatch. Its library
+# is the largest here (DuckDB is linked in whole): about 44 MB stripped on
+# x86_64 Linux, so a universal mac file is the one to watch against GitHub's
+# 100 MB limit.
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

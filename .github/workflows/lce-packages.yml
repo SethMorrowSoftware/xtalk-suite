@@ -86,6 +86,7 @@ on:
       - 'oscxt/src/**'
       - 'midixt/src/**'
       - 'artnetxt/src/**'
+      - 'duckdbxt/src/**'
       - 'onionxt/src/**'
       - 'nostrxt/src/**'
       - '*/examples/*-helpers.livecodescript'
