@@ -786,7 +786,8 @@ static void test_fonts_and_text(void)
     CHECK(pdx_add_text(d, 1, f, 0.01, 0, 0, "x", "", 0) == 0, "a tiny size is refused");
     CHECK(pdx_add_text(d, 1, 5, 10, 0, 0, "x", "", 0) == 0 && strstr(pdx_last_error(), "font") != NULL, "a font that is not there is refused");
     CHECK(pdx_add_text(d, 2, f, 10, 0, 0, "x", "", 0) == 0, "on a page that is not there too");
-    CHECK(pdx_add_text(d, 1, f, 10, 0, 0, "x", "", 1.0 / 0.0) == 0, "an angle that is not a number too");
+    CHECK(pdx_add_text(d, 1, f, 10, 0, 0, "x", "", INFINITY) == 0 && pdx_add_text(d, 1, f, 10, 0, 0, "x", "", NAN) == 0,
+          "an angle that is not a finite number too");
 
     /* a text box: wrapped, carried over, measured */
     const char *para = "The quick brown fox jumps over the lazy dog and keeps running across the page.";
