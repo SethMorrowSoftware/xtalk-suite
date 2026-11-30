@@ -238,6 +238,7 @@ VERSION_FROM = {
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
+    'mailxt': ('src/mailxt.livecodescript', r'^\s*constant\s+kMailVersion\s*=\s*"([^"]+)"'),
 }
 
 # A member's licence files: (path in the member or OPENSSL, name in
@@ -289,6 +290,7 @@ LICENCES = {
     'artnetxt': [('LICENSE', None, None)],
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
+    'mailxt': [('LICENSE', None, None)],
 }
 
 
@@ -449,6 +451,11 @@ PACKAGES = [
     P('lcs', 'nostrxt', 'nostr-relay', 'src/nostr-relay.livecodescript', 'nostrxt-relay',
       'nxrVersion()', '^NostrXT relay NostrXT [0-9]', stack='nostr-relay', title='NostrXT relay client',
       author='Seth Morrow Software', requires=['nostrxt']),
+    # mailxt (2026-11-30): one script library over the engine's own sockets,
+    # so it needs no other package. mailVersion() opens no connection.
+    P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
+      'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
+      requires=[]),
 ]
 
 # An extension member of tools/member-registry.py that has NO package, and

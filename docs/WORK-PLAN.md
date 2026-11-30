@@ -1543,6 +1543,30 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 ---
 
+### 2.21 mailxt
+
+- Joined 2026-11-30: email in one pure-LiveCodeScript library over the engine's own sockets
+  (asked for over curlxt and Beyond's MIME and OAuth2 libraries; why neither is used is in
+  its CLAUDE.md). Records: `tools/run-engine-tests.py` in OXT-Beyond's standalone engine
+  with `-ui`, 0.2.8-dp.3 and 0.2.7-rc.6, Linux x86-64 (2026-11-30), against local SMTP,
+  IMAP, OAuth2 and HTTPS servers, Python's email package re-reading every message; its
+  native lane repeats it on Linux, Windows and a Mac. The engine behaviours its transport is
+  built around, a host-name check dropped while a message read is pending among them, are
+  in `mailxt/docs/engine-findings.md`. No real provider: verified against local servers;
+  needs a live-provider pass.
+- Binaries: none; an lce package carries the script library alone.
+- Publishing: `SethMorrowSoftware/mailxt` (created empty by the owner on 2026-11-30), to be
+  adopted by a publish-members dispatch once the member is on main.
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | A live-provider pass: a Gmail and a Microsoft 365 test mailbox of the tester's own, signed in with `mailOAuthSignIn` (and a Gmail app password), mail sent to that mailbox only and read back over IMAP | S1 + test mailboxes + registered OAuth clients | - | both providers send and read, and a token refresh works |
+| 2 | The first IDE pass on Windows, Linux and a Mac, and in HyperXTalk and LiveCode Community 9 | S1 | - | the example's dry run writes its .eml files, and a send to a local test server works |
+| 3 | Report the engine's dropped host-name check (a pending message read during a TLS handshake; `mailxt/docs/engine-findings.md`, finding 3) to OXT-Beyond | the owner | - | fixed there, or an issue open |
+| 4 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's mailxt row has a pill and a Run |
+| 6 | The adoption of `SethMorrowSoftware/mailxt` | a publish-members dispatch | - | the repository holds the member's history |
+
 ## 3. The apps
 
 ### 3.1 riptide

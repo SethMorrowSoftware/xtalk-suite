@@ -1,0 +1,149 @@
+# mailxt's engine lane, at the ROOT of the monorepo (GitHub runs only root
+# workflows here; member workflows are generated for published repos).
+#
+# mailxt is one pure-LiveCodeScript library: nothing to build and nothing
+# committed per platform. What it has is the engine. On Linux, Windows and
+# macOS this lane runs tools/run-engine-tests.py: the library, its tests and
+# its example in OXT-Beyond's standalone engine with -ui, against the local
+# SMTP, IMAP, OAuth2 and HTTPS servers of tools/mailservers.py on 127.0.0.1,
+# then Python's email package re-reads every message the library sent.
+# No mail leaves the runner: the servers accept only @example.test. The
+# member's compiler-free gates run in suite-gates.yml.
+#
+# Safe as a pull_request workflow: it reads the repository only, holds no
+# secret, and talks to nothing but 127.0.0.1 and the pinned release.
+name: native mailxt
+
+on:
+  pull_request:
+    paths:
+      - "mailxt/**"
+      - "!mailxt/docs/**"
+      - "!mailxt/**/*.md"
+      - "mailxt/THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/native-mailxt.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mailxt/**"
+      - "!mailxt/docs/**"
+      - "!mailxt/**/*.md"
+      - "mailxt/THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/native-mailxt.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: native-mailxt-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The OXT-Beyond release the other lanes pin. It predates 0.2.8's fix of
+  # the engine's TLS write hold (mailxt/docs/engine-findings.md, finding 8),
+  # which is why it is the engine to test on: HyperXTalk and LiveCode
+  # Community 9 have the same hold.
+  OXT_BEYOND_REPO: SethMorrowSoftware/OpenXTalk-Beyond
+  OXT_BEYOND_TAG: v0.2.7-rc.6
+
+defaults:
+  run:
+    working-directory: mailxt
+
+jobs:
+  engine:
+    name: engine ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            oxt: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
+            oxt_sha256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
+          - name: windows-x86_64
+            os: windows-2025
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
+          - name: macos-universal
+            os: macos-15
+            oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The standalone engine's core libraries; -ui needs no X display.
+      - name: Engine runtime libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-0t64 libfontconfig1 libfreetype6
+
+      # The release's binaries archive, checked against its pin. The Linux
+      # folder is renamed from linux-x86_64-bin: a folder of that name in
+      # the engine's path makes the engine look for a source checkout.
+      - name: Fetch OXT-Beyond's engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          oxt="$RUNNER_TEMP/oxt"
+          mkdir -p "$oxt"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt-archive" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/${{ matrix.oxt }}"
+          have=$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$RUNNER_TEMP/oxt-archive")
+          if [ "$have" != "${{ matrix.oxt_sha256 }}" ]; then
+            echo "::error::${{ matrix.oxt }} has SHA-256 $have, pinned ${{ matrix.oxt_sha256 }}"
+            exit 1
+          fi
+          case "${{ matrix.oxt }}" in
+            *.zip) python -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$oxt" ;;
+            *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$oxt" ;;
+          esac
+          rm "$RUNNER_TEMP/oxt-archive"
+          if [ -d "$oxt/linux-x86_64-bin" ]; then mv "$oxt/linux-x86_64-bin" "$oxt/engine"; fi
+          engine=$(find "$oxt" -type f \( -name standalone-community -o -name standalone-community.exe \
+                   -o -path "*Standalone-Community.app/Contents/MacOS/Standalone-Community" \) | head -n 1)
+          [ -n "$engine" ] || { echo "::error::no standalone engine in ${{ matrix.oxt }}"; exit 1; }
+          chmod +x "$engine" 2>/dev/null || true
+          echo "OXT_ENGINE=$engine" >> "$GITHUB_ENV"
+          echo "engine: $engine"
+
+      # The test servers make a throwaway certificate with `openssl req
+      # -addext`, which needs OpenSSL 1.1.1 or later: macOS's own openssl is
+      # LibreSSL, so the runner's Homebrew OpenSSL is named there.
+      - name: Choose an OpenSSL for the test certificate
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            echo "MAILXT_OPENSSL=$(brew --prefix openssl@3)/bin/openssl" >> "$GITHUB_ENV"
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            echo "MAILXT_OPENSSL=$(cygpath -w "$(command -v openssl)")" >> "$GITHUB_ENV"
+          else
+            echo "MAILXT_OPENSSL=$(command -v openssl)" >> "$GITHUB_ENV"
+          fi
+
+      - name: The servers, checked with Python's own clients
+        shell: bash
+        run: python tools/test-mailservers.py
+
+      - name: The library in the engine, against the local servers
+        shell: bash
+        run: python tools/run-engine-tests.py "$OXT_ENGINE" | tee engine-tests.txt
+
+      - name: Again with explicitVariables on
+        shell: bash
+        run: python tools/run-engine-tests.py "$OXT_ENGINE" --explicit | tee engine-tests-explicit.txt
+
+      - name: Keep the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mailxt-engine-${{ matrix.name }}
+          path: mailxt/engine-tests*.txt
+          if-no-files-found: ignore
