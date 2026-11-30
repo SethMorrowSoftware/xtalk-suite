@@ -234,30 +234,26 @@ class World:
         """A piece of land, with props round its rim that leave the way free."""
         self.plat(w, d, gap, rise, side, block, thick)
         x, z = self.x, self.z
-        tries = 0
-        spots = []
-        while props and len(spots) < count and tries < 400:
-            tries += 1
-            s = self.rng.uniform(-w / 2 + 0.9, w / 2 - 0.9)
-            f = self.rng.uniform(-d + 0.9, -0.9)
-            if abs(s) < (lane or max(1.9, w * 0.24)):
-                continue
-            px, pz = self.at(f, s)
-            if any(math.hypot(px - q[0], pz - q[1]) < 1.9 for q in spots):
-                continue
-            spots.append((px, pz))
-            name = self.rng.choice(props)
-            turn, scale = self.rng.uniform(0, 360), self.rng.uniform(0.85, 1.15)
-            loose = name in TOYS and self.toys < TOYS_MOST
-            if loose:
-                self.toy_at(name, px, self.y, pz, turn)
-            else:
-                self.decor_at(name, px, self.y, pz, turn, scale)
-            i, j = len(self.lines) - 1, None
-            if name in solid and not loose:
-                self.line('n', px, self.y + 1.0, pz, 0.7, 2.0, 0.7, 0.0)
-                j = i + 1
-            self.props.append((i, j, px, pz))
+        # in pairs, one either side of the way, the same model on both: a
+        # place that looks laid out, not strewn
+        rows = max(1, int(round(count / 2.0)))
+        edge = w / 2 - 1.1
+        for r in range(rows if props and edge > 1.5 else 0):
+            f = -d + 1.3 + (d - 2.6) * (r + 0.5) / rows
+            name = props[(r + len(self.pieces)) % len(props)]
+            turn = 90.0 * ((r + len(self.pieces)) % 4)
+            for s in (-edge, edge):
+                px, pz = self.at(f, s)
+                loose = name in TOYS and self.toys < TOYS_MOST
+                if loose:
+                    self.toy_at(name, px, self.y, pz, self.h)
+                else:
+                    self.decor_at(name, px, self.y, pz, self.h + turn * (1 if s > 0 else -1), 1.0)
+                i, j = len(self.lines) - 1, None
+                if name in solid and not loose:
+                    self.line('n', px, self.y + 1.0, pz, 0.7, 2.0, 0.7, 0.0)
+                    j = i + 1
+                self.props.append((i, j, px, pz))
         self.x, self.z = x, z
         return self
 
@@ -1031,7 +1027,24 @@ b 0 4.5 -35.7 sky_lift
 r 0 0.4 -27.5 sky_lift
 w 0 0 -24
 w -5 0 -8
-w -8 0 9
+w -3 0 10
+w 0 0 21
+w 6 0 23.2
+g 6 0 25 1
+w 5.36 0 25.73
+d 4.15 0 27.13 1
+w 5.36 0 25.73
+w 0 0 27.6
+o 0 0 28.6 1
+w 0 0 31.5
+w 0 0 34.5
+f 3 0 38
+q 0 0 47
+w 0 0 38
+w 0 0 34.5
+w 0 0 31.5
+w 0 0 27
+w -4 0 18
 h -9 0 13.5
 """
 

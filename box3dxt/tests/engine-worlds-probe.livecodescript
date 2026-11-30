@@ -752,7 +752,7 @@ function prCrateNear pX, pZ
    local tThing, tP, tD, tNear, tBest
    put 64 into tNear
    repeat for each line tThing in b3kThings()
-      if b3kNameOf(tThing) is not "heavy crate" then next repeat
+      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" then next repeat
       put b3kPosition(tThing) into tP
       put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
       if tD < tNear then
