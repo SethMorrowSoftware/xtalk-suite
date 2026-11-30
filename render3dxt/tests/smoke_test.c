@@ -1911,9 +1911,54 @@ static void test_gpu_many_meshes(void)
     r3x_material_destroy(m);
 }
 
-int main(void)
+/* ctest's smoke_canary (render3dxt_smoke --canary): with
+ * RENDER3DXT_GPU_CANARY=drop-a-light, set here before the GPU is first
+ * asked for (the Android and Rosetta runners launch a test with its
+ * arguments but not ctest's environment), the GPU's test picture
+ * (gpu_canary in render3d_gpu.c) is drawn with its blue light left out,
+ * so a GPU that would be taken otherwise must be refused, saying what it
+ * wanted, and a scene asking for "gpu" must draw on the processor. Where
+ * there is no GPU at all there is nothing to refuse (a skip, which
+ * RENDER3DXT_REQUIRE_GPU=1 makes a failure). */
+static int canary_main(void)
+{
+#if defined(_WIN32)
+    CHECK(_putenv_s("RENDER3DXT_GPU_CANARY", "drop-a-light") == 0, "the canary's setting is made");
+#else
+    CHECK(setenv("RENDER3DXT_GPU_CANARY", "drop-a-light", 1) == 0, "the canary's setting is made");
+#endif
+    int avail = r3x_gpu_is_available();
+    CHECK(!avail, "a GPU that draws its test picture wrong is refused: %s", cp(r3x_gpu_info()));
+    const char *info = r3x_gpu_info();
+    char why[512];
+    snprintf(why, sizeof why, "%s", r3x_last_error());
+    CHECK(info[0] == 0, "and has no info");
+    if (strstr(why, "test picture wrong")) {
+        /* red and green as wanted, blue 0.1 (ambient alone) for 0.3 */
+        CHECK(strstr(why, "; wanted ") != NULL, "the refusal says what it wanted: %s", why);
+        CHECK(strstr(why, "so the processor draws") != NULL, "and what happens instead: %s", why);
+        printf("canary: %s\n", why);
+        int s = r3x_scene_create();
+        r3x_scene_set_renderer(s, "gpu");
+        CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "a scene asking for gpu draws on the processor: %s",
+              cp(r3x_scene_renderer(s)));
+        r3x_scene_set_renderer(s, "auto");
+        CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "and so does auto");
+        CHECK(r3x_scene_render(s, 32, 24) == 32 * 24 * 4, "and draws: %s", r3x_last_error());
+        r3x_scene_destroy(s);
+    } else {
+        const char *need = getenv("RENDER3DXT_REQUIRE_GPU");
+        CHECK(!(need && strcmp(need, "1") == 0), "RENDER3DXT_REQUIRE_GPU=1 but there is no GPU: %s", why);
+        printf("SKIP no GPU here to refuse (%s)\n", why);
+    }
+    printf("smoke_canary: %d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}
+
+int main(int argc, char **argv)
 {
     const char *before;
+    if (argc > 1 && strcmp(argv[1], "--canary") == 0) return canary_main();
     if (!assets_write()) {
         printf("FAIL no folder to put the test's model and picture files in\n");
         printf("smoke: 0 checks, 1 failed\n");

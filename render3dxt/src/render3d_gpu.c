@@ -932,35 +932,43 @@ static const char *k_fs_scene =
     "        }\n"
     "        vec3 d = uAmbient;\n"
     "        vec3 sp = vec3(0.0);\n"
+    /* no break and no continue: the Android 5.0 emulator's SwiftShader
+     * (OpenGL ES 3.0, 2015) added no light at all through the loop that
+     * had them (2026-11-30); an if around each step is read the same by
+     * every compiler. gpu_canary checks the sums on every GPU */
     "        for (int i = 0; i < 8; i++) {\n"
-    "            if (i >= uNumLights) break;\n"
-    "            vec3 L;\n"
-    "            float att = 1.0;\n"
-    "            if (uLightA[i].w < 0.5) {\n"
-    "                L = -uLightA[i].xyz;\n"
-    "            } else {\n"
-    "                L = uLightA[i].xyz - vWorld;\n"
-    "                float dist = length(L);\n"
-    "                if (dist < 1e-6) continue;\n"
-    "                L /= dist;\n"
-    "                if (uLightB[i].w > 0.0) {\n"
-    "                    float f = 1.0 - dist / uLightB[i].w;\n"
-    "                    if (f <= 0.0) continue;\n"
-    "                    att = f * f;\n"
+    "            if (i < uNumLights) {\n"
+    "                vec3 L;\n"
+    "                float att = 1.0;\n"
+    "                if (uLightA[i].w < 0.5) {\n"
+    "                    L = -uLightA[i].xyz;\n"
     "                } else {\n"
-    "                    att = 1.0 / (1.0 + dist * dist);\n"
+    "                    L = uLightA[i].xyz - vWorld;\n"
+    "                    float dist = length(L);\n"
+    "                    if (dist < 1e-6) {\n"
+    "                        att = 0.0;\n"
+    "                    } else {\n"
+    "                        L /= dist;\n"
+    "                        if (uLightB[i].w > 0.0) {\n"
+    "                            float f = 1.0 - dist / uLightB[i].w;\n"
+    "                            att = f > 0.0 ? f * f : 0.0;\n"
+    "                        } else {\n"
+    "                            att = 1.0 / (1.0 + dist * dist);\n"
+    "                        }\n"
+    "                    }\n"
     "                }\n"
-    "            }\n"
-    "            float ndl = dot(N, L);\n"
-    "            if (ndl <= 0.0) continue;\n"
-    "            if (i == uShadowLight) att *= shadowAt(vWorld, N);\n"
-    "            d += uLightB[i].rgb * (ndl * att);\n"
-    "            if (uKs > 0.0) {\n"
-    "                vec3 H = L + V;\n"
-    "                float hl = length(H);\n"
-    "                if (hl > 0.0) {\n"
-    "                    float ndh = dot(N, H) / hl;\n"
-    "                    if (ndh > 0.0) sp += uLightB[i].rgb * (pow(ndh, uShin) * uKs * att);\n"
+    "                float ndl = dot(N, L);\n"
+    "                if (ndl > 0.0 && att > 0.0) {\n"
+    "                    if (i == uShadowLight) att *= shadowAt(vWorld, N);\n"
+    "                    d += uLightB[i].rgb * (ndl * att);\n"
+    "                    if (uKs > 0.0) {\n"
+    "                        vec3 H = L + V;\n"
+    "                        float hl = length(H);\n"
+    "                        if (hl > 0.0) {\n"
+    "                            float ndh = dot(N, H) / hl;\n"
+    "                            if (ndh > 0.0) sp += uLightB[i].rgb * (pow(ndh, uShin) * uKs * att);\n"
+    "                        }\n"
+    "                    }\n"
     "                }\n"
     "            }\n"
     "        }\n"
@@ -1114,6 +1122,160 @@ static int gpu_load_functions(void)
     return 1;
 }
 
+/* A test picture, drawn once when the GPU is brought up: an 8 x 8 square
+ * lit by four lights of eight sent (one straight on, a lamp in front of
+ * it, one from behind, one at 60 degrees) with four more beyond the
+ * count, checked at two pixels against the same sums done here. A driver
+ * that draws the lighting wrong is refused, and the processor draws: the
+ * Android 5.0 emulator's SwiftShader added no light at all through the
+ * first shader's loop (2026-11-30), and a scene asking for "gpu" there
+ * got pictures lit by ambient alone. Each colour channel carries one
+ * light, so a wrong picture says which. */
+static int gpu_canary(void)
+{
+    enum { CW = 8 };
+    static const float quad[4 * 12] = {
+        -1, -1, 0,  0, 0, 1,  0, 0,  1, 0, 0, 1,
+         1, -1, 0,  0, 0, 1,  1, 0,  1, 0, 0, 1,
+         1,  1, 0,  0, 0, 1,  1, 1,  1, 0, 0, 1,
+        -1,  1, 0,  0, 0, 1,  0, 1,  1, 0, 0, 1,
+    };
+    static const uint32_t tri[6] = { 0, 1, 2, 0, 2, 3 };
+    static const float ident4[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    static const float ident3[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    /* A: direction the light travels (w 0) or a lamp's place (w 1);
+     * B: colour, and a lamp's range (0: fading as 1 / (1 + d^2)) */
+    static const float LA[32] = {
+        0, 0, -1, 0,                /* red, straight on: n.l 1 */
+        0, 0, 1, 1,                 /* green, a lamp 1 in front of the middle */
+        0, 0, 1, 0,                 /* everything, from behind: adds nothing */
+        -0.8660254f, 0, -0.5f, 0,   /* blue, 60 degrees off: n.l 0.5 */
+        0, 0, -1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0, -1, 0,   /* beyond the count */
+    };
+    static const float LB[32] = {
+        0.2f, 0, 0, 0,
+        0, 0.4f, 0, 0,
+        0.5f, 0.5f, 0.5f, 0,
+        0, 0, 0.4f, 0,
+        0.3f, 0.3f, 0.3f, 0, 0.3f, 0.3f, 0.3f, 0, 0.3f, 0.3f, 0.3f, 0, 0.3f, 0.3f, 0.3f, 0,
+    };
+    r3GLuint fbo = 0, rb = 0, vao = 0, vbo = 0, ibo = 0;
+    unsigned char px[CW * CW * 4];
+    int ok = 0, lights = 4;
+    memset(px, 0, sizeof px);
+#if !defined(__EMSCRIPTEN__)
+    /* render3dxt's own test (ctest's smoke_canary) draws the picture with
+     * the blue light left out, as a driver that loses one would, and
+     * checks that the GPU is refused: a check that is never seen to fail
+     * proves nothing */
+    {
+        /* the test sets it in its own process, and a Windows library with
+         * its own C runtime keeps its own copy of the environment, made
+         * when it loaded: so ask the system there */
+        char t[16] = "";
+#if defined(_WIN32)
+        DWORD n = GetEnvironmentVariableA("RENDER3DXT_GPU_CANARY", t, (DWORD)sizeof t);
+        if (n == 0 || n >= sizeof t) t[0] = 0;
+#else
+        const char *e = getenv("RENDER3DXT_GPU_CANARY");
+        if (e) snprintf(t, sizeof t, "%s", e);
+#endif
+        if (strcmp(t, "drop-a-light") == 0) lights = 3;
+    }
+#endif
+    gl.GenFramebuffers(1, &fbo);
+    gl.GenRenderbuffers(1, &rb);
+    gl.BindRenderbuffer(R3GL_RENDERBUFFER, rb);
+    gl.RenderbufferStorage(R3GL_RENDERBUFFER, R3GL_RGBA8, CW, CW);
+    gl.BindFramebuffer(R3GL_FRAMEBUFFER, fbo);
+    gl.FramebufferRenderbuffer(R3GL_FRAMEBUFFER, R3GL_COLOR_ATTACHMENT0, R3GL_RENDERBUFFER, rb);
+    if (gl.CheckFramebufferStatus(R3GL_FRAMEBUFFER) == R3GL_FRAMEBUFFER_COMPLETE) {
+        gl.GenVertexArrays(1, &vao);
+        gl.GenBuffers(1, &vbo);
+        gl.GenBuffers(1, &ibo);
+        gl.BindVertexArray(vao);
+        gl.BindBuffer(R3GL_ARRAY_BUFFER, vbo);
+        gl.BufferData(R3GL_ARRAY_BUFFER, (r3GLsizeiptr)sizeof quad, quad, R3GL_STATIC_DRAW);
+        gl.BindBuffer(R3GL_ELEMENT_ARRAY_BUFFER, ibo);
+        gl.BufferData(R3GL_ELEMENT_ARRAY_BUFFER, (r3GLsizeiptr)sizeof tri, tri, R3GL_STATIC_DRAW);
+        const r3GLsizei stride = 12 * sizeof(float);
+        gl.EnableVertexAttribArray(0);
+        gl.VertexAttribPointer(0, 3, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)0);
+        gl.EnableVertexAttribArray(1);
+        gl.VertexAttribPointer(1, 3, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)(3 * sizeof(float)));
+        gl.EnableVertexAttribArray(2);
+        gl.VertexAttribPointer(2, 2, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)(6 * sizeof(float)));
+        gl.EnableVertexAttribArray(3);
+        gl.VertexAttribPointer(3, 4, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)(8 * sizeof(float)));
+        gl.Viewport(0, 0, CW, CW);
+        gl.Disable(R3GL_DEPTH_TEST);
+        gl.Disable(R3GL_CULL_FACE);
+        gl.Disable(R3GL_BLEND);
+        gl.Disable(R3GL_SCISSOR_TEST);
+        gl.ClearColor(0.0f, 1.0f, 1.0f, 1.0f);
+        gl.Clear(R3GL_COLOR_BUFFER_BIT);
+        gl.UseProgram(s_prog);
+        gl.UniformMatrix4fv(s_u[U_MODEL], 1, R3GL_FALSE, ident4);
+        gl.UniformMatrix3fv(s_u[U_NORMALMAT], 1, R3GL_FALSE, ident3);
+        gl.UniformMatrix4fv(s_u[U_VIEWPROJ], 1, R3GL_FALSE, ident4);
+        gl.Uniform3f(s_u[U_EYE], 0.0f, 0.0f, 5.0f);
+        gl.Uniform3f(s_u[U_FWD], 0.0f, 0.0f, -1.0f);
+        gl.Uniform3f(s_u[U_KD], 1.0f, 1.0f, 1.0f);
+        gl.Uniform3f(s_u[U_KE], 0.0f, 0.0f, 0.0f);
+        gl.Uniform1f(s_u[U_KS], 0.0f);
+        gl.Uniform1f(s_u[U_SHIN], 32.0f);
+        gl.Uniform1i(s_u[U_UNLIT], 0);
+        gl.Uniform1i(s_u[U_FLAT], 0);
+        gl.Uniform1i(s_u[U_CUTOUT], 0);
+        gl.Uniform1i(s_u[U_HASTEX], 0);
+        gl.Uniform1i(s_u[U_HASNRM], 0);
+        gl.Uniform1f(s_u[U_MIRROR], 1.0f);
+        gl.Uniform3f(s_u[U_AMBIENT], 0.1f, 0.1f, 0.1f);
+        gl.Uniform1i(s_u[U_NUMLIGHTS], lights);
+        gl.Uniform4fv(s_u[U_LIGHTA], 8, LA);
+        gl.Uniform4fv(s_u[U_LIGHTB], 8, LB);
+        gl.Uniform1i(s_u[U_SHADOWLIGHT], -1);
+        gl.Uniform1i(s_u[U_FOGON], 0);
+        gl.DrawElements(R3GL_TRIANGLES, 6, R3GL_UNSIGNED_INT, (const void *)0);
+        gl.PixelStorei(R3GL_PACK_ALIGNMENT, 1);
+        gl.ReadPixels(0, 0, CW, CW, R3GL_RGBA, R3GL_UNSIGNED_BYTE, px);
+        gl.BindVertexArray(0);
+        gl.UseProgram(0);
+        ok = 1;
+    }
+    gl.BindFramebuffer(R3GL_FRAMEBUFFER, 0);
+    gl.BindRenderbuffer(R3GL_RENDERBUFFER, 0);
+    if (ibo) gl.DeleteBuffers(1, &ibo);
+    if (vbo) gl.DeleteBuffers(1, &vbo);
+    if (vao) gl.DeleteVertexArrays(1, &vao);
+    gl.DeleteRenderbuffers(1, &rb);
+    gl.DeleteFramebuffers(1, &fbo);
+    if (!ok) {
+        gpu_why("the GPU could not draw its test picture");
+        return 0;
+    }
+    /* two pixels: the middle one (4,4) and a corner (0,0); the quad spans
+     * the picture, so pixel (x,y) is at (x + 0.5) / 4 - 1 each way. Only
+     * the lamp's share differs between them */
+    static const int at[2][2] = { { 4, 4 }, { 0, 0 } };
+    for (int k = 0; k < 2; k++) {
+        double x = (at[k][0] + 0.5) / 4.0 - 1.0, y = (at[k][1] + 0.5) / 4.0 - 1.0;
+        double d2 = x * x + y * y + 1.0, dist = sqrt(d2);
+        double want[3] = { 0.1 + 0.2, 0.1 + 0.4 * (1.0 / dist) / (1.0 + d2), 0.1 + 0.4 * 0.5 };
+        const unsigned char *p = px + ((size_t)at[k][1] * CW + (size_t)at[k][0]) * 4;
+        for (int c = 0; c < 3; c++) {
+            if (fabs(p[c + 1] - want[c] * 255.0) > 4.0) {
+                snprintf(s_gpuWhy, sizeof s_gpuWhy,
+                         "render3dxt: the GPU drew its test picture wrong (%d,%d,%d at %d,%d; wanted %.0f,%.0f,%.0f), "
+                         "so the processor draws", p[1], p[2], p[3], at[k][0], at[k][1],
+                         want[0] * 255.0, want[1] * 255.0, want[2] * 255.0);
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 static int gpu_start(void)
 {
 #if !defined(__EMSCRIPTEN__)
@@ -1172,6 +1334,7 @@ static int gpu_start(void)
             gl.UseProgram(s_shadowProg);
             gl.Uniform1i(s_su[S_TEX], 0);
             gl.UseProgram(0);
+            ok = gpu_canary();
         }
         while (gl.GetError() != R3GL_NO_ERROR) {}
     }
