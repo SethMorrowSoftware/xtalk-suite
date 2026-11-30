@@ -663,7 +663,7 @@ Gives a document a TrueType font from a file.
 
 Returns: The font's number in this document, or 0 if the file could not be read as a font.
 
-The whole font is stored in the PDF, so every letter it has can be written and every reader shows the text as you meant it, on any computer. That makes the file bigger by about the size of the font file. Check that the font's licence lets you embed it.
+The whole font is stored in the PDF, so every letter it has can be written and every reader shows the text as you meant it, on any computer. That makes the file bigger by about the size of the font file. Check that the font's licence lets you embed it. Many fonts draw two letters with one shape: a space and a no-break space, or the Greek capital omega and the ohm sign. A reader can file such a shape under only one letter, so pdfxt writes the first of the two (the space, the omega) whichever you gave it. The page looks the same, and its text reads back, and copies, as the plain letter.
 
 ```
 put pdfFontLoad(tDoc, tFolder & "/NotoSans-Regular.ttf") into tFont

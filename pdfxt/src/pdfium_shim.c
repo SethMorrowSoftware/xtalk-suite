@@ -484,6 +484,7 @@ typedef struct pdx_doc {
     int dirty;
     int fontCount;
     FPDF_FONT fonts[PDX_MAX_FONTS];
+    struct pdx_twins *twins[PDX_MAX_FONTS];  /* NULL for most fonts: see "Fonts" */
 } pdx_doc;
 
 static pdx_doc *s_docs[PDX_MAX_DOCS];
@@ -539,6 +540,22 @@ static void drop_page(pdx_doc *d)
     d->pageNo = 0;
 }
 
+/* A loaded TrueType font's letters that share their drawing with a lower
+ * letter (see "Fonts"): from[i] is written as to[i], sorted by from. */
+typedef struct pdx_twins {
+    size_t n;
+    uint32_t *from;
+    uint32_t *to;
+} pdx_twins;
+
+static void twins_free(pdx_twins *t)
+{
+    if (!t) return;
+    free(t->from);
+    free(t->to);
+    free(t);
+}
+
 static void doc_destroy(pdx_doc *d)
 {
     drop_page(d);
@@ -546,6 +563,8 @@ static void doc_destroy(pdx_doc *d)
     for (int i = 0; i < d->fontCount; i++) {
         if (d->fonts[i]) p_FPDFFont_Close(d->fonts[i]);
         d->fonts[i] = NULL;
+        twins_free(d->twins[i]);
+        d->twins[i] = NULL;
     }
     d->fontCount = 0;
     if (d->form) { p_FPDFDOC_ExitFormFillEnvironment(d->form); d->form = NULL; }
@@ -1812,12 +1831,54 @@ static double measure(pdx_doc *d, FPDF_FONT font, double size, const unsigned sh
     return width;
 }
 
+/* The twins of a document's font, or NULL. */
+static const pdx_twins *twins_of(pdx_doc *d, FPDF_FONT font)
+{
+    for (int i = 0; i < d->fontCount; i++)
+        if (d->fonts[i] == font) return d->twins[i];
+    return NULL;
+}
+
+/* Write each letter that has a lower twin in this font as that twin, in
+ * place: the page shows the same drawing, and a reader reads the letter
+ * the drawing is filed under. A twin is never above its letter, so the
+ * UTF-16 never grows (a letter beyond U+FFFF may shrink to one unit). */
+static void apply_twins(const pdx_twins *t, unsigned short *w)
+{
+    if (!t || t->n == 0) return;
+    size_t i = 0, o = 0;
+    while (w[i]) {
+        uint32_t cp = w[i];
+        size_t units = 1;
+        if (cp >= 0xD800 && cp <= 0xDBFF && w[i + 1] >= 0xDC00 && w[i + 1] <= 0xDFFF) {
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (uint32_t)(w[i + 1] - 0xDC00u);
+            units = 2;
+        }
+        size_t lo = 0, hi = t->n;
+        while (lo < hi) {
+            size_t mid = lo + (hi - lo) / 2;
+            if (t->from[mid] < cp) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo < t->n && t->from[lo] == cp) cp = t->to[lo];
+        if (cp >= 0x10000) {
+            w[o++] = (unsigned short)(0xD800 + ((cp - 0x10000) >> 10));
+            w[o++] = (unsigned short)(0xDC00 + ((cp - 0x10000) & 0x3FF));
+        } else {
+            w[o++] = (unsigned short)cp;
+        }
+        i += units;
+    }
+    w[o] = 0;
+}
+
 static double measure_utf8(pdx_doc *d, FPDF_FONT font, double size, const char *s, size_t n)
 {
     if (n == 0) return 0.0;
     size_t count = 0;
     unsigned short *w = utf8n_to_utf16(s, n, &count);
     if (!w) return 0.0;
+    apply_twins(twins_of(d, font), w);
     double width = measure(d, font, size, w);
     free(w);
     return width;
@@ -1832,6 +1893,7 @@ static int place_line(pdx_doc *d, FPDF_FONT font, double size, const pdx_frame *
     size_t count = 0;
     unsigned short *w = utf8n_to_utf16(s, n, &count);
     if (!w) return fail("out of memory");
+    apply_twins(twins_of(d, font), w);
     FPDF_PAGEOBJECT t = p_FPDFPageObj_CreateTextObj(d->doc, font, (float)size);
     if (!t) { free(w); return fail("the text could not be made"); }
     if (!p_FPDFText_SetText(t, (FPDF_WIDESTRING)w)) {
@@ -2110,14 +2172,238 @@ LC_API const unsigned char *pdx_save_data(int doc, int flags)
 /* ------------------------------------------------------------------ */
 /* Fonts                                                               */
 /* ------------------------------------------------------------------ */
-static int font_add(pdx_doc *d, FPDF_FONT f)
+static int font_add(pdx_doc *d, FPDF_FONT f, pdx_twins *twins)
 {
     if (d->fontCount >= PDX_MAX_FONTS) {
         p_FPDFFont_Close(f);
+        twins_free(twins);
         return fail("a document holds at most 256 fonts");
     }
+    d->twins[d->fontCount] = twins;
     d->fonts[d->fontCount++] = f;
     return d->fontCount;
+}
+
+/* ONE LETTER PER DRAWING. A TrueType font may draw two letters with one
+ * glyph: Arial draws a space and a no-break space alike, the Greek capital
+ * omega and the ohm sign, a hyphen and a soft hyphen. PDFium writes a
+ * loaded font's text as glyph numbers and files each glyph under ONE
+ * letter for readers (the PDF's ToUnicode map), the HIGHER of the two: so
+ * "Hello world" written in Arial read back, searched for and copied out of
+ * every reader as "Hello", a no-break space, "world" (the smoke test's
+ * Greek word failed so on Windows and macOS, release run 46499500834,
+ * 2026-11-30, and a font made to share a space's glyph did the same on
+ * Linux). PDFium has no call to say which letter a glyph is.
+ *
+ * So the font PDFium is given maps each glyph from its LOWEST letter only
+ * (a new cmap table, format 12, in place of the old), and each letter it
+ * no longer maps is written as that lowest twin (apply_twins): the page
+ * shows the same glyph, and a reader reads a space as a space. A font
+ * with no shared glyph (most, DejaVu Sans among them) is given to PDFium
+ * untouched. Anything this cannot read leaves the font untouched too: the
+ * rewrite is an improvement, never a reason to refuse a font. */
+
+static uint32_t be32(const unsigned char *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static unsigned be16(const unsigned char *p) { return ((unsigned)p[0] << 8) | (unsigned)p[1]; }
+
+static void put32(unsigned char *p, uint32_t v)
+{
+    p[0] = (unsigned char)(v >> 24); p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);  p[3] = (unsigned char)v;
+}
+
+static uint32_t sfnt_sum(const unsigned char *p, size_t n)
+{
+    uint32_t sum = 0;
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) sum += be32(p + i);
+    if (i < n) {
+        unsigned char last[4] = {0, 0, 0, 0};
+        memcpy(last, p + i, n - i);
+        sum += be32(last);
+    }
+    return sum;
+}
+
+#define PDX_CODEPOINTS 0x110000u
+
+/* gid[cp] for every letter of the font's Unicode cmap (0: none). 1 read,
+ * 0 not a table this reads. */
+static int cmap_read(const unsigned char *f, size_t len, size_t cmapAt, size_t cmapLen, unsigned numGlyphs,
+                     uint16_t *gid)
+{
+    if (cmapLen < 4) return 0;
+    unsigned nt = be16(f + cmapAt + 2);
+    if (4 + (size_t)nt * 8 > cmapLen) return 0;
+    size_t best12 = 0, best4 = 0;
+    for (unsigned i = 0; i < nt; i++) {
+        const unsigned char *r = f + cmapAt + 4 + (size_t)i * 8;
+        unsigned pid = be16(r), eid = be16(r + 2);
+        uint32_t off = be32(r + 4);
+        if (off + 8 > cmapLen) continue;
+        unsigned fmt = be16(f + cmapAt + off);
+        int unicode = pid == 0 || (pid == 3 && (eid == 1 || eid == 10));
+        if (!unicode) continue;
+        if (fmt == 12 && !best12) best12 = cmapAt + off;
+        if (fmt == 4 && !best4) best4 = cmapAt + off;
+    }
+    if (best12) {
+        const unsigned char *t = f + best12;
+        if (best12 + 16 > len) return 0;
+        uint32_t tlen = be32(t + 4), ng = be32(t + 12);
+        if (tlen < 16 || best12 + tlen > len || ng > (tlen - 16) / 12) return 0;
+        for (uint32_t g = 0; g < ng; g++) {
+            const unsigned char *e = t + 16 + (size_t)g * 12;
+            uint32_t a = be32(e), b = be32(e + 4), sg = be32(e + 8);
+            if (a > b || b >= PDX_CODEPOINTS) return 0;
+            for (uint32_t c = a; c <= b; c++) {
+                uint32_t gi = sg + (c - a);
+                if (gi == 0 || gi >= numGlyphs) continue;
+                if (!gid[c]) gid[c] = (uint16_t)gi;
+            }
+        }
+        return 1;
+    }
+    if (best4) {
+        const unsigned char *t = f + best4;
+        if (best4 + 14 > len) return 0;
+        unsigned tlen = be16(t + 2), segx2 = be16(t + 6);
+        size_t seg = segx2 / 2;
+        if (tlen < 16 + 4 * (size_t)segx2 || best4 + tlen > len || seg == 0) return 0;
+        const unsigned char *ends = t + 14, *starts = t + 16 + segx2, *deltas = t + 16 + 2 * (size_t)segx2,
+                            *roffs = t + 16 + 3 * (size_t)segx2;
+        for (size_t s = 0; s < seg; s++) {
+            unsigned end = be16(ends + 2 * s), start = be16(starts + 2 * s);
+            unsigned delta = be16(deltas + 2 * s), roff = be16(roffs + 2 * s);
+            if (start > end) continue;
+            for (unsigned c = start; c <= end && c < 0xFFFF; c++) {
+                unsigned gi;
+                if (roff == 0) {
+                    gi = (c + delta) & 0xFFFF;
+                } else {
+                    size_t at = (size_t)(roffs + 2 * s - t) + roff + 2 * (size_t)(c - start);
+                    if (at + 2 > tlen) continue;
+                    gi = be16(t + at);
+                    if (gi) gi = (gi + delta) & 0xFFFF;
+                }
+                if (gi == 0 || gi >= numGlyphs) continue;
+                if (!gid[c]) gid[c] = (uint16_t)gi;
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* The font with one letter per glyph, and its twins; NULL (and *twins
+ * NULL) when the font is better given to PDFium as it came. */
+static unsigned char *one_letter_per_glyph(const unsigned char *f, size_t len, size_t *outLen, pdx_twins **twins)
+{
+    *twins = NULL;
+    *outLen = 0;
+    if (len < 12) return NULL;
+    uint32_t version = be32(f);
+    if (version != 0x00010000u && version != 0x74727565u /* true */ && version != 0x4F54544Fu /* OTTO */) return NULL;
+    unsigned numTables = be16(f + 4);
+    if (numTables == 0 || 12 + (size_t)numTables * 16 > len) return NULL;
+    size_t cmapRec = 0, cmapAt = 0, cmapLen = 0, headAt = 0, headLen = 0;
+    unsigned numGlyphs = 0;
+    for (unsigned i = 0; i < numTables; i++) {
+        const unsigned char *r = f + 12 + (size_t)i * 16;
+        uint32_t off = be32(r + 8), tl = be32(r + 12);
+        if (off > len || tl > len - off) return NULL;
+        if (!memcmp(r, "cmap", 4)) { cmapRec = 12 + (size_t)i * 16; cmapAt = off; cmapLen = tl; }
+        else if (!memcmp(r, "head", 4)) { headAt = off; headLen = tl; }
+        else if (!memcmp(r, "maxp", 4) && tl >= 6) numGlyphs = be16(f + off + 4);
+    }
+    if (!cmapRec || numGlyphs == 0 || headLen < 12) return NULL;
+
+    uint16_t *gid = (uint16_t *)calloc(PDX_CODEPOINTS, sizeof *gid);
+    uint32_t *owner = (uint32_t *)malloc((size_t)numGlyphs * sizeof *owner);
+    unsigned char *out = NULL;
+    pdx_twins *tw = NULL;
+    if (!gid || !owner || !cmap_read(f, len, cmapAt, cmapLen, numGlyphs, gid)) goto done;
+    for (unsigned g = 0; g < numGlyphs; g++) owner[g] = PDX_CODEPOINTS;
+    size_t shared = 0, groups = 0;
+    for (uint32_t c = 0; c < PDX_CODEPOINTS; c++) {
+        if (!gid[c]) continue;
+        if (owner[gid[c]] == PDX_CODEPOINTS) owner[gid[c]] = c;
+        else shared++;
+    }
+    if (shared == 0) goto done;   /* nothing to change: the font as it came */
+
+    tw = (pdx_twins *)calloc(1, sizeof *tw);
+    if (!tw) goto done;
+    tw->from = (uint32_t *)malloc(shared * sizeof(uint32_t));
+    tw->to = (uint32_t *)malloc(shared * sizeof(uint32_t));
+    if (!tw->from || !tw->to) goto done;
+    /* the kept letters as format 12 groups: consecutive letters on
+     * consecutive glyphs share a group */
+    uint32_t prevC = 0, prevG = 0;
+    int have = 0;
+    for (uint32_t c = 0; c < PDX_CODEPOINTS; c++) {
+        if (!gid[c]) continue;
+        if (owner[gid[c]] != c) {
+            tw->from[tw->n] = c;
+            tw->to[tw->n] = owner[gid[c]];
+            tw->n++;
+            continue;
+        }
+        if (!have || c != prevC + 1 || gid[c] != prevG + 1) groups++;
+        have = 1;
+        prevC = c;
+        prevG = gid[c];
+    }
+    size_t subLen = 16 + groups * 12, newCmapLen = 4 + 8 + subLen;
+    size_t at = (len + 3) & ~(size_t)3;
+    size_t total = at + ((newCmapLen + 3) & ~(size_t)3);
+    out = (unsigned char *)calloc(1, total);
+    if (!out) goto done;
+    memcpy(out, f, len);
+    unsigned char *c12 = out + at;
+    c12[0] = 0; c12[1] = 0; c12[2] = 0; c12[3] = 1;            /* version 0, one subtable  */
+    c12[4] = 0; c12[5] = 3; c12[6] = 0; c12[7] = 10;           /* Windows, UCS-4           */
+    put32(c12 + 8, 12);
+    unsigned char *t = c12 + 12;
+    t[0] = 0; t[1] = 12; t[2] = 0; t[3] = 0;                   /* format 12                */
+    put32(t + 4, (uint32_t)subLen);
+    put32(t + 8, 0);
+    put32(t + 12, (uint32_t)groups);
+    unsigned char *e = t + 16 - 12;
+    have = 0;
+    for (uint32_t c = 0; c < PDX_CODEPOINTS; c++) {
+        if (!gid[c] || owner[gid[c]] != c) continue;
+        if (!have || c != prevC + 1 || gid[c] != prevG + 1) {
+            e += 12;
+            put32(e, c);
+            put32(e + 8, gid[c]);
+        }
+        put32(e + 4, c);
+        have = 1;
+        prevC = c;
+        prevG = gid[c];
+    }
+    /* the table record, its checksum, and the font's checksum adjustment */
+    put32(out + cmapRec + 4, sfnt_sum(c12, newCmapLen));
+    put32(out + cmapRec + 8, (uint32_t)at);
+    put32(out + cmapRec + 12, (uint32_t)newCmapLen);
+    put32(out + headAt + 8, 0);
+    put32(out + headAt + 8, 0xB1B0AFBAu - sfnt_sum(out, total));
+    *outLen = total;
+done:
+    free(gid);
+    free(owner);
+    if (out && tw && tw->n == shared) {
+        *twins = tw;
+        return out;
+    }
+    free(out);
+    twins_free(tw);
+    return NULL;
 }
 
 /* One of the 14 fonts every PDF reader has (Helvetica, Helvetica-Bold,
@@ -2132,15 +2418,28 @@ LC_API int pdx_font_standard(int doc, const char *name)
     if (!name || !name[0] || strlen(name) > 64) return fail("no font name");
     FPDF_FONT f = p_FPDFText_LoadStandardFont(d->doc, name);
     if (!f) return fail("not one of the 14 standard PDF fonts (Helvetica, Times-Roman, Courier, Symbol, ZapfDingbats and their bold and italic faces)");
-    return font_add(d, f);
+    return font_add(d, f, NULL);
 }
 
 static int font_from_bytes(pdx_doc *d, const unsigned char *bytes, size_t length)
 {
     if (length < 12) return fail("not a font file");
-    FPDF_FONT f = p_FPDFText_LoadFont(d->doc, bytes, (uint32_t)length, FPDF_FONT_TRUETYPE, 1);
+    if (d->fontCount >= PDX_MAX_FONTS) return fail("a document holds at most 256 fonts");
+    pdx_twins *twins = NULL;
+    size_t oneLen = 0;
+    unsigned char *one = one_letter_per_glyph(bytes, length, &oneLen, &twins);
+    FPDF_FONT f = NULL;
+    if (one) {
+        f = p_FPDFText_LoadFont(d->doc, one, (uint32_t)oneLen, FPDF_FONT_TRUETYPE, 1);
+        free(one);                /* PDFium keeps its own copy */
+        if (!f) {                 /* the font as it came, rather than none */
+            twins_free(twins);
+            twins = NULL;
+        }
+    }
+    if (!f) f = p_FPDFText_LoadFont(d->doc, bytes, (uint32_t)length, FPDF_FONT_TRUETYPE, 1);
     if (!f) return fail("PDFium could not read the font (a TrueType .ttf file is needed)");
-    return font_add(d, f);
+    return font_add(d, f, twins);
 }
 
 /* A TrueType font file, stored in the document whole, so every letter it

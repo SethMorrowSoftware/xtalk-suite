@@ -183,10 +183,11 @@ Joined the suite on 2026-11-20. What has run, and where:
   none failed.
 - **Writing (ABI 2, 0.2.0, 2026-11-30)**: the smoke test makes documents and pages, writes text
   in the standard fonts and in a system TrueType font (Greek, an accented letter and the euro
-  sign, read back after a save), wraps text boxes, draws shapes and pictures (checked pixel by
+  sign, read back after a save, and a font whose letters share drawings, `tests/fixtures/twins.ttf`,
+  read back as the plain letters), wraps text boxes, draws shapes and pictures (checked pixel by
   pixel, see-through ones included), merges pages, writes on a turned page, fills in a form of
   every kind of field (`tests/fixtures/fillable.pdf`) and flattens it, attaches files, and
-  saves to a file and to bytes, each reopened and read back: 386 checks on x86_64 Linux, clean
+  saves to a file and to bytes, each reopened and read back: 394 checks on x86_64 Linux, clean
   under ASan/UBSan. The engine self-test does the same from script (107 checks, 2026-11-30, a
   locally built library on OXT-Beyond 0.2.7-rc.6's Linux server engine). On every other
   platform and in any IDE, writing is verified statically; needs an OXT pass.

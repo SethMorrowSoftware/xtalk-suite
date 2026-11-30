@@ -1029,6 +1029,44 @@ static void test_truetype(void)
     pdx_close(d);
 }
 
+/* tests/fixtures/twins.ttf draws a space and a no-break space with ONE
+ * glyph, and capital omega and the ohm sign with another, as Arial does.
+ * PDFium files a shared glyph under its HIGHEST letter in the ToUnicode
+ * map it writes, so before 2026-11-30 a space read back as a no-break
+ * space and omega as the ohm sign on Windows and macOS. The shim now
+ * gives PDFium a copy of the font whose map names each glyph once, from
+ * its lowest letter, and writes the other letters as those twins: what a
+ * PDF reader shows is the same drawing, and the text it reads is the
+ * plain letter. Every machine runs this, whatever fonts it has. */
+static void test_shared_glyphs(void)
+{
+    int d = pdx_new();
+    pdx_page_add(d, 0, 300, 200);
+    int f = pdx_font_load_data(d, k_twins_ttf, (int)sizeof k_twins_ttf);
+    CHECK(f == 1, "a font whose letters share drawings loads");
+    CHECK(pdx_text_width(d, f, 12, "a\xC2\xA0" "b") == pdx_text_width(d, f, 12, "a b"),
+          "a no-break space is as wide as a space");
+    CHECK(pdx_text_width(d, f, 12, "\xE2\x84\xA6") == pdx_text_width(d, f, 12, "\xCE\xA9"),
+          "and the ohm sign as omega");
+    /* a, space, b, no-break space, omega, ohm */
+    CHECK(pdx_add_text(d, 1, f, 12, 20, 50, "a b\xC2\xA0\xCE\xA9\xE2\x84\xA6", "", 0) == 1, "the six letters are written");
+    const char *want = "a b \xCE\xA9\xCE\xA9";
+    CHECK(strstr(pdx_page_text(d, 1), want) != NULL, "and read back as a space and omega, the letters the drawings are filed under");
+    CHECK(strstr(pdx_page_text(d, 1), "\xC2\xA0") == NULL && strstr(pdx_page_text(d, 1), "\xE2\x84\xA6") == NULL,
+          "never as a no-break space or the ohm sign");
+    int n = 0;
+    unsigned char *saved = copy_data(pdx_save_data(d, 0), &n);
+    int e = pdx_open_data(saved, n, "");
+    CHECK(e > 0 && strstr(pdx_page_text(e, 1), want) != NULL, "and still after a save");
+    pdx_close(e);
+    free(saved);
+    /* the standard fonts were never rewritten: a no-break space is its own letter there */
+    int h = pdx_font_standard(d, "Helvetica");
+    pdx_page_add(d, 0, 300, 200);
+    CHECK(h == 2 && pdx_add_text(d, 2, h, 12, 20, 50, "x\xC2\xA0y", "", 0) == 1, "a standard font still writes a no-break space");
+    pdx_close(d);
+}
+
 static void test_writing_refusals(void)
 {
     static const int bad[] = { 0, -1, 1, 4095, 4096, 0x7FFFFFFF, (int)0x80000000u };
@@ -1115,6 +1153,7 @@ int main(void)
     test_import_and_attachments();
     test_filling_forms();
     test_truetype();
+    test_shared_glyphs();
     test_writing_refusals();
     test_handles();
 

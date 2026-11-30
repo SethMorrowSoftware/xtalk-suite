@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """build-test-pdfs.py - writes the PDF files pdfxt's tests and demo read.
 
-tests/fixtures/basic.pdf, locked.pdf, form.pdf and fillable.pdf (and tests/fixtures.h, the
-same bytes as C arrays for the native test) are written BY THIS FILE,
+tests/fixtures/basic.pdf, locked.pdf, form.pdf and fillable.pdf, and the font
+tests/fixtures/twins.ttf (and tests/fixtures.h, the same bytes as C arrays for
+the native test), are written BY THIS FILE,
 byte for byte, from the tables below: no PDF tool made them, so every
 number a test asserts (a page size, where a word is, where a link leads) is
 a number written here, in one place, and a test never has to trust a file
@@ -56,6 +57,7 @@ Standard library only.
 import base64
 import hashlib
 import os
+import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -488,6 +490,110 @@ def sample():
     return b.build(1, 20, b"1.7")
 
 
+# ---------------------------------------------------------------------
+# twins.ttf: a TrueType font of four drawings and six letters, made here.
+# A space and a no-break space are ONE drawing in it, as are the Greek
+# capital omega and the ohm sign, the way Arial draws them on Windows and
+# macOS. PDFium files a shared drawing under the higher letter, so text
+# written in such a font read back with no-break spaces for its spaces
+# until the shim gave PDFium one letter per drawing (2026-11-30). This font
+# is that case on every platform, with no system font needed: the smoke
+# test writes "a b", a no-break space, an omega and an ohm sign in it, and
+# must read back "a b", a space and two omegas.
+#   glyph 0 .notdef (empty)   1 space (empty)   2 a square   3 a triangle
+#   4 a diamond; cmap: U+0020 and U+00A0 -> 1, a -> 2, b -> 3,
+#   U+03A9 and U+2126 -> 4. Units per em 1000, every advance 500 but the
+#   space's 250.
+# ---------------------------------------------------------------------
+TWINS_CMAP = [(0x20, 1), (0x61, 2), (0x62, 3), (0xA0, 1), (0x3A9, 4), (0x2126, 4)]
+
+
+def ttf_sum(data):
+    data = data + b"\0" * ((-len(data)) % 4)
+    return sum(struct.unpack(">%dI" % (len(data) // 4), data)) & 0xFFFFFFFF
+
+
+def twins_font():
+    shapes = [None, None,
+              [(100, 0), (100, 600), (400, 600), (400, 0)],
+              [(100, 0), (250, 600), (400, 0)],
+              [(250, 0), (100, 300), (250, 600), (400, 300)]]
+    advances = [500, 250, 500, 500, 500]
+    glyf, loca = b"", [0]
+    for pts in shapes:
+        if pts:
+            xs = [x for x, _ in pts]
+            ys = [y for _, y in pts]
+            g = struct.pack(">hhhhh", 1, min(xs), min(ys), max(xs), max(ys))
+            g += struct.pack(">HH", len(pts) - 1, 0)          # end point, no instructions
+            g += bytes([0x01] * len(pts))                     # on the curve, 2-byte deltas
+            px = py = 0
+            for x, _ in pts:
+                g += struct.pack(">h", x - px)
+                px = x
+            for _, y in pts:
+                g += struct.pack(">h", y - py)
+                py = y
+            g += b"\0" * ((-len(g)) % 4)
+            glyf += g
+        loca.append(len(glyf))
+    n = len(shapes)
+    head = struct.pack(">IIIIHHqqhhhhHHhhh", 0x00010000, 0x00010000, 0, 0x5F0F3CF5, 0x000B, 1000,
+                       0, 0, 0, 0, 400, 600, 0, 8, 2, 0, 0)
+    hhea = struct.pack(">IhhhHhhhhhhhhhhhH", 0x00010000, 800, -200, 0, 500, 0, 0, 400, 1, 0, 0,
+                       0, 0, 0, 0, 0, n)
+    maxp = struct.pack(">IHHHHHHHHHHHHHH", 0x00010000, n, 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
+    hmtx = b"".join(struct.pack(">Hh", advances[i], min(x for x, _ in shapes[i]) if shapes[i] else 0)
+                    for i in range(n))
+    locab = b"".join(struct.pack(">H", o // 2) for o in loca)
+    # cmap: (3,1) format 4, a segment a letter, then the closing 0xFFFF
+    segs = [(c, c, (g - c) & 0xFFFF) for c, g in sorted(TWINS_CMAP)] + [(0xFFFF, 0xFFFF, 1)]
+    sc = len(segs)
+    es = 1
+    while (1 << (es + 1)) <= sc:
+        es += 1
+    sr = 2 * (1 << es)
+    f4 = struct.pack(">HHHHHHH", 4, 16 + 8 * sc, 0, 2 * sc, sr, es, 2 * sc - sr)
+    f4 += b"".join(struct.pack(">H", e) for _, e, _ in segs) + b"\0\0"
+    f4 += b"".join(struct.pack(">H", s) for s, _, _ in segs)
+    f4 += b"".join(struct.pack(">H", d) for _, _, d in segs)
+    f4 += b"\0\0" * sc
+    cmap = struct.pack(">HHHHI", 0, 1, 3, 1, 12) + f4
+    names = [(1, "pdfxt twins"), (2, "Regular"), (4, "pdfxt twins"), (6, "pdfxt-twins")]
+    strings, recs = b"", b""
+    for nid, text in names:
+        raw = text.encode("utf-16-be")
+        recs += struct.pack(">HHHHHH", 3, 1, 0x409, nid, len(raw), len(strings))
+        strings += raw
+    name = struct.pack(">HHH", 0, len(names), 6 + 12 * len(names)) + recs + strings
+    post = struct.pack(">IIhhIIIII", 0x00030000, 0, -100, 50, 0, 0, 0, 0, 0)
+    os2 = struct.pack(">HhHHHhhhhhhhhhhh", 1, 469, 400, 0, 0, 650, 700, 0, 140, 650, 700, 0, 480, 50, 250, 0)
+    os2 += b"\0" * 10 + b"\0" * 16 + b"XTLK" + struct.pack(">HHHhhhHH", 0x40, 0x20, 0x2126, 800, -200, 0, 800, 200)
+    os2 += struct.pack(">II", 1, 0)
+    tables = {b"OS/2": os2, b"cmap": cmap, b"glyf": glyf, b"head": head, b"hhea": hhea,
+              b"hmtx": hmtx, b"loca": locab, b"maxp": maxp, b"name": name, b"post": post}
+    tags = sorted(tables)
+    es = 0
+    while (1 << (es + 1)) <= len(tags):
+        es += 1
+    sr = 16 * (1 << es)
+    out = struct.pack(">IHHHH", 0x00010000, len(tags), sr, es, 16 * len(tags) - sr)
+    at = 12 + 16 * len(tags)
+    body = b""
+    for tag in tags:
+        data = tables[tag]
+        out += struct.pack(">4sIII", tag, ttf_sum(data), at + len(body), len(data))
+        body += data + b"\0" * ((-len(data)) % 4)
+    font = bytearray(out + body)
+    head_at = None
+    # head's checkSumAdjustment: 0xB1B0AFBA minus the sum of the whole font
+    for i, tag in enumerate(tags):
+        if tag == b"head":
+            head_at = struct.unpack(">I", font[12 + 16 * i + 8:12 + 16 * i + 12])[0]
+    struct.pack_into(">I", font, head_at + 8, (0xB1B0AFBA - ttf_sum(bytes(font))) & 0xFFFFFFFF)
+    return bytes(font)
+
+
 def header():
     """tests/fixtures.h: the same files as C arrays, so the native smoke
     test carries them and needs no path handed to it (it runs on an Android
@@ -496,9 +602,10 @@ def header():
     out = ["/* GENERATED by tools/build-test-pdfs.py from the files beside this one's",
            " * folder (tests/fixtures/). Do not edit: run the script. */",
            "#ifndef PDFXT_TEST_FIXTURES_H", "#define PDFXT_TEST_FIXTURES_H", ""]
-    for name, make in (("basic", basic), ("locked", locked), ("form", form), ("fillable", fillable)):
+    for name, make, kind in (("basic", basic, "pdf"), ("locked", locked, "pdf"), ("form", form, "pdf"),
+                             ("fillable", fillable, "pdf"), ("twins", twins_font, "ttf")):
         data = make()
-        out.append("static const unsigned char k_%s_pdf[%d] = {" % (name, len(data)))
+        out.append("static const unsigned char k_%s_%s[%d] = {" % (name, kind, len(data)))
         for i in range(0, len(data), 16):
             out.append("    " + ", ".join("0x%02x" % b for b in data[i:i + 16]) + ",")
         out.append("};")
@@ -510,7 +617,7 @@ def header():
 # Every file this script writes, by its path from the member root.
 FILES = {"tests/fixtures/basic.pdf": basic, "tests/fixtures/locked.pdf": locked,
          "tests/fixtures/form.pdf": form, "tests/fixtures/fillable.pdf": fillable,
-         "tests/fixtures.h": header}
+         "tests/fixtures/twins.ttf": twins_font, "tests/fixtures.h": header}
 
 # The demo stack carries the sample and locked.pdf as text, so it stays one
 # paste-and-run file: a block of it, between these two marker lines, is

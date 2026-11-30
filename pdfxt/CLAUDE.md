@@ -96,6 +96,15 @@ box3dxt is the member this one was shaped on.
   A text box measures by glyph ADVANCE (`FPDFFont_GetGlyphWidth`, which takes the letter's
   Unicode value), never by a text object's bounds: those are the ink's, so a space measured 0
   and "ab" more than "a" plus "b" (the first smoke run, 2026-11-30).
+- **A loaded font is handed to PDFium with one letter per drawing.** PDFium's ToUnicode map
+  files a glyph two letters share under the HIGHER one, so in Arial a space read back as a
+  no-break space and omega as the ohm sign (the first release run, 2026-11-30, on Windows and
+  macOS; Linux's DejaVu shares neither). `one_letter_per_glyph` gives PDFium a copy whose cmap
+  is one format 12 table naming each glyph from its LOWEST letter, and keeps the pairs as the
+  font's twins; `apply_twins` writes and measures each higher letter as its twin. A font with
+  no shared glyph, or one that cannot be read that way, goes in unchanged.
+  `tests/fixtures/twins.ttf` (built by `tools/build-test-pdfs.py`) shares both pairs, so every
+  machine tests it.
 - **Form filling is the one place a click reaches a form**, and it is the shim's own, never a
   person's: `pdx_form_set` focuses a field, selects its text and replaces it (or clicks a
   check box or radio button at its centre) through the form module, then takes the focus
