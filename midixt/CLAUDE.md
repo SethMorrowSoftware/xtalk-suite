@@ -39,7 +39,13 @@ library's words, which `mdsWebWhy` keeps and `mdsCableHint` words (a frame witho
 secure). While the browser has not answered, `mdsAskAgain` looks again each second from the
 show's own loop, then connects. The mock speaks a desktop's errors, so the tests hand
 `mdsHeard` the web's (`TestOnTheWebEachReasonHasItsWords`,
-`TestOnTheWebItWaitsForTheBrowsersAnswer`, both failing against the stage before them).
+`TestOnTheWebItWaitsForTheBrowsersAnswer`, both failing against the stage before them). Sound's
+output is Automatic (`mdsFindSound`, unchanged) or one chosen by name in the `mdsSoundPick`
+option menu (`mdsChooseSound`): a choice is kept by NAME across a close and an unplug, picked
+by menu LINE (a port's name is the system's, and a menu reads characters of an item as its own),
+and its menuHistory is set with messages locked (a set sends menuPick). Scene 5 sends each
+program change a step before the first note in its sound: an old Yamaha PSR lost a note that
+came with it (a tester's M4 Mac, 2026-11-30; `TestAProgramChangeComesAheadOfItsNotes`).
 
 It is the MIDI third of ShowControl (Seth Morrow Software's OSC, MIDI and Art-Net
 extensions), which joined the suite on 2026-11-21 as oscxt, midixt and artnetxt. The library
@@ -198,9 +204,9 @@ built from the fix, it opened again after either kind of close on both PCs, with
 and left playing 10 s on Linux it read back through ALSA all 86 messages its player sent
 (3 ms from send to stage on average): its first messages through a MIDI service. It had
 opened without midixt in 0.2.8-dp.1's IDE on Windows (2026-11-21) and said what was
-missing; that run found the two Windows faults above. No message through CoreMIDI,
-Windows MM or a MIDI keyboard is on the record, and no engine has loaded the mac, 32-bit or
-ARM libraries: verified statically; needs an OXT pass. The web archive (2026-11-22) has run
+missing; that run found the two Windows faults above. By a tester's account (2026-11-30) it played a USB keyboard through CoreMIDI on an M4 Mac;
+no message through Windows MM is on the record, the mac library has loaded only by that
+account, and no engine has loaded the 32-bit or ARM libraries: verified statically; needs an OXT pass. The web archive (2026-11-22) has run
 only under node, against a stand-in for the browser's Web MIDI, and no web engine links it
 yet: verified statically; needs a pass in a browser. Open work is in the suite's
 `docs/WORK-PLAN.md`.

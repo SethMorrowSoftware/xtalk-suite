@@ -366,6 +366,9 @@ local sCableIn, sCableOut, sCableName, sCableHow, sNoCable
 local sListWhy, sAskAt    -- on the web: why no port could be listed; when to look again
 local sYouIns, sYouNames  -- other inputs, read for the player at the keys
 local sSoundOut, sSoundName, sSoundOn, sSoundWhy
+local sSoundPick          -- the output chosen by name; empty: automatic
+local sSoundAuto          -- the output automatic would play through
+local sSoundList          -- the outputs the chooser offers, one a line
 local sTrouble            -- an error the loop caught
 -- the player
 local sOffs               -- note-offs to come: "due|channel|note" lines
@@ -415,6 +418,25 @@ on mouseUp
       pass mouseUp
    end if
 end mouseUp
+
+-- The output chooser lists the outputs there are as it opens, so a
+-- keyboard plugged in after the stage opened is offered too
+on mouseDown
+   if the short name of the target is "mdsSoundPick" then
+      mdsListSound
+   end if
+   pass mouseDown
+end mouseDown
+
+on menuPick pItem
+   if the short name of the target is "mdsSoundPick" then
+      -- by line, not by text: a port's name is the user's system's, and a
+      -- menu reads some characters in an item's text as its own
+      mdsPickSound the menuHistory of the target
+   else
+      pass menuPick
+   end if
+end menuPick
 
 -- ===== Starting and stopping ================================================
 
@@ -523,8 +545,11 @@ command mdsConnect
    put empty into sSoundWhy
    put empty into sListWhy
    put empty into sAskAt
+   put empty into sSoundAuto
+   put empty into sSoundList
    if sHaveMidi is not true then
       put "none" into sMode
+      mdsShowSoundMenu
       exit mdsConnect
    end if
    put "decode" into sMode
@@ -595,14 +620,160 @@ command mdsConnect
          put line tI of tIns & return after sYouNames
       end if
    end repeat
-   -- 4. an output to play through when Sound is on (opened only then)
-   put mdsFindSound(tOuts, sCableName) into tIndex
+   -- 4. an output to play through when Sound is on (opened only then):
+   -- the one chosen by name, while it is listed; else the automatic one
+   mdsChooseSound tOuts
+end mdsConnect
+
+-- Which output Sound plays through, from a listing of the outputs. Left on
+-- Automatic it is the one mdsFindSound finds, as it always was. Chosen by
+-- name, it is that one while it is listed; unplugged, Automatic stands in
+-- and the choice is kept, so the keyboard is used again once it is back.
+command mdsChooseSound pOuts
+   local tIndex
+   put mdsSoundChoices(pOuts, sCableName) into sSoundList
+   put empty into sSoundAuto
+   put mdsFindSound(pOuts, sCableName) into tIndex
    if tIndex >= 0 then
-      put line (tIndex + 1) of tOuts into sSoundName
+      put line (tIndex + 1) of pOuts into sSoundAuto
+   end if
+   put empty into sSoundWhy
+   if sSoundPick is not empty and mdsLineOf(sSoundList, sSoundPick) > 0 then
+      put sSoundPick into sSoundName
    else
+      put sSoundAuto into sSoundName
+   end if
+   if sSoundName is empty then
       put "There is no MIDI output here to play through." into sSoundWhy
    end if
-end mdsConnect
+   mdsShowSoundMenu
+end mdsChooseSound
+
+-- The outputs the chooser offers: every output but this demo's own port,
+-- the cable (sending into it would play nothing) and a port a program reads
+-- MIDI through. A loopback that is not the cable is offered, on purpose: it
+-- may carry the notes to a soft synth or a DAW. Automatic never takes one.
+function mdsSoundChoices pOuts, pCableName
+   local tName, tOut
+   repeat for each line tName in pOuts
+      if tName is empty or tName contains kMdsPortName or mdsReads(tName) then
+         next repeat
+      end if
+      if pCableName is not empty and mdsBaseName(tName) is mdsBaseName(pCableName) then
+         next repeat
+      end if
+      put tName & return after tOut
+   end repeat
+   delete the last char of tOut
+   return tOut
+end mdsSoundChoices
+
+-- The line of pLines that is pName, whole ("Port 1" is inside "Port 10",
+-- so never lineOffset), or 0
+function mdsLineOf pLines, pName
+   local tI
+   repeat with tI = 1 to the number of lines of pLines
+      if line tI of pLines is pName then
+         return tI
+      end if
+   end repeat
+   return 0
+end mdsLineOf
+
+-- The chooser shows Automatic first, naming what it plays through, then
+-- every output it offers, the one in use marked
+command mdsShowSoundMenu
+   local tText, tAt, tWasQuiet, tTip
+   if there is not a button "mdsSoundPick" then
+      exit mdsShowSoundMenu
+   end if
+   if sSoundAuto is empty then
+      put "Automatic: no output found" into tText
+   else
+      put "Automatic: " & sSoundAuto into tText
+   end if
+   if sSoundList is not empty then
+      put return & sSoundList after tText
+   end if
+   put 1 into tAt
+   if sSoundPick is not empty and mdsLineOf(sSoundList, sSoundPick) > 0 then
+      put mdsLineOf(sSoundList, sSoundPick) + 1 into tAt
+   end if
+   put "The MIDI output Sound plays through. Automatic picks one for you; choose your keyboard or synth to play through it instead." into tTip
+   if sSoundPick is not empty and tAt is 1 then
+      put return & sSoundPick & " is not connected, so Automatic plays instead until it is." after tTip
+   end if
+   -- set quietly: a menuHistory set sends menuPick, which would choose again
+   put the lockMessages into tWasQuiet
+   lock messages
+   set the text of button "mdsSoundPick" to tText
+   set the menuHistory of button "mdsSoundPick" to tAt
+   set the label of button "mdsSoundPick" to line tAt of tText
+   set the tooltip of button "mdsSoundPick" to tTip
+   set the enabled of button "mdsSoundPick" to (sHaveMidi is true)
+   set the lockMessages to tWasQuiet
+end mdsShowSoundMenu
+
+-- List the outputs again (the chooser is opening). An output that is
+-- playing keeps playing; one chosen while Sound is off is opened when
+-- Sound is pressed.
+command mdsListSound
+   local tOuts, tName
+   if sHaveMidi is not true then
+      exit mdsListSound
+   end if
+   put mdsPortLines(midiOutputPorts()) into tOuts
+   put sSoundName into tName
+   mdsChooseSound tOuts
+   if sSoundOn is true then
+      put tName into sSoundName
+      put empty into sSoundWhy
+   end if
+   mdsShowStatus
+end mdsListSound
+
+-- The chooser's line pLine was picked: 1 is Automatic, the rest are the
+-- outputs it offered. A change while Sound plays silences the old output,
+-- closes it and plays on through the new one.
+command mdsPickSound pLine
+   local tChoice, tWasOn
+   if sHaveMidi is not true or pLine is not an integer or pLine < 1 then
+      exit mdsPickSound
+   end if
+   if pLine > 1 then
+      put line (pLine - 1) of sSoundList into tChoice
+      if tChoice is empty then
+         exit mdsPickSound
+      end if
+   end if
+   put (sSoundOn is true) into tWasOn
+   if tWasOn then
+      mdsSilence
+      put false into sSoundOn
+   end if
+   if sSoundOut is an integer and sSoundOut > 0 then
+      midiClose sSoundOut
+   end if
+   put empty into sSoundOut
+   put tChoice into sSoundPick
+   put empty into sSoundWhy
+   if tChoice is empty then
+      put sSoundAuto into sSoundName
+   else
+      put tChoice into sSoundName
+   end if
+   if sSoundName is empty then
+      put "There is no MIDI output here to play through." into sSoundWhy
+   end if
+   if tWasOn and sSoundName is not empty then
+      -- Sound stays on: opened by name, as the Sound button opens it
+      mdsSoundSwitch
+   else
+      mdsShowStatus
+      mdsShowSwitches
+   end if
+   mdsShowSoundMenu
+end mdsPickSound
 
 -- A listing's error, kept when it is the web's reason that no port could be
 -- listed (the first one heard): the page may not use MIDI here, or the
@@ -923,7 +1094,17 @@ command mdsStep pStep
          mdsNote 1, 69, 96, kMdsBeat * 8 - 0.1
          break
       case 5
-         mdsStepDrums pStep
+         -- Step 0 is the first program change alone; the bars start a step
+         -- later. Every program change goes out one step (a sixteenth,
+         -- 134 ms) before the first note in its sound: an old Yamaha PSR
+         -- lost that note when the change came with it, as it did here
+         -- (a Korg Pa4X did not; reported 2026-11-30). A synth may take
+         -- that long to load a sound, and no channel 1 note sounds then.
+         if pStep is 0 then
+            mdsOut 192, item 1 of kMdsScenePrograms, empty
+         else
+            mdsStepDrums pStep - 1
+         end if
          break
    end switch
 end mdsStep
@@ -1019,7 +1200,11 @@ command mdsBendNow
 end mdsBendNow
 
 -- Scene 5: sixteen steps a bar on channel 10, and on channel 1 a program
--- change every two bars and a riff in the new sound
+-- change every two bars and a riff in the new sound. The change for bar
+-- 2, 4, ... goes out on the last step of the bar before it, a sixteenth
+-- ahead of the riff's first note (the first bar's, mdsStep sends): the
+-- riff's last note before it ends on step 12.8 of that bar, so a change
+-- never lands under a sounding note either.
 command mdsStepDrums pStep
    local tAt, tBar, tProgram, tWord
    put pStep mod 16 into tAt
@@ -1044,8 +1229,8 @@ command mdsStepDrums pStep
    if tAt is 14 then
       mdsNote 10, 46, 70, 0.2
    end if
-   if tAt is 0 and tBar mod 2 is 0 then
-      put item ((tBar div 2) mod 5 + 1) of kMdsScenePrograms into tProgram
+   if tAt is 15 and tBar mod 2 is 1 then
+      put item (((tBar + 1) div 2) mod 5 + 1) of kMdsScenePrograms into tProgram
       mdsOut 192, tProgram, empty
    end if
    if tAt is 0 or tAt is 3 or tAt is 6 or tAt is 10 then
@@ -1861,6 +2046,9 @@ function mdsState
    put sSoundName into tState["soundName"]
    put sSoundOn into tState["soundOn"]
    put sSoundOut into tState["soundOut"]
+   put sSoundPick into tState["soundPick"]
+   put sSoundAuto into tState["soundAuto"]
+   put sSoundList into tState["soundList"]
    put sTrouble into tState["trouble"]
    put sRunning into tState["running"]
    put sPaused into tState["paused"]
@@ -2031,10 +2219,18 @@ command mdsBuild
    mdsButton "mdsTour", "Play them all", kMdsSideL, 258, kMdsSideL + 112, 282
    mdsButton "mdsPause", "Pause", kMdsSideL + 120, 258, kMdsSideL + 200, 282
    mdsButton "mdsSound", "Sound", kMdsSideL + 208, 258, kMdsSideR, 282
-   mdsLabel "mdsAboutCap", "WHAT THIS SHOWS", 11, kMdsAccent, "bold", kMdsSideL, 288, kMdsSideR, 309
-   mdsText "mdsAbout", empty, 12, kMdsInk, kMdsSideL, 310, kMdsSideR, 424
-   mdsLabel "mdsWireCap", "ON THE WIRE", 11, kMdsAccent, "bold", kMdsSideL, 426, kMdsSideR, 447
-   mdsText "mdsWire", empty, 10, kMdsInk, kMdsSideL, 448, kMdsSideR, 560
+   -- which output Sound plays through: Automatic, or one chosen by name
+   -- (an M4 Mac's automatic pick was a network MIDI session, not the USB
+   -- keyboard it was meant to play, 2026-11-30)
+   mdsButton "mdsSoundPick", "Automatic", kMdsSideL, 286, kMdsSideR, 306
+   set the style of button "mdsSoundPick" to "menu"
+   set the menuMode of button "mdsSoundPick" to "option"
+   set the textSize of button "mdsSoundPick" to 11
+   set the textAlign of button "mdsSoundPick" to "left"
+   mdsLabel "mdsAboutCap", "WHAT THIS SHOWS", 11, kMdsAccent, "bold", kMdsSideL, 308, kMdsSideR, 326
+   mdsText "mdsAbout", empty, 12, kMdsInk, kMdsSideL, 326, kMdsSideR, 436
+   mdsLabel "mdsWireCap", "ON THE WIRE", 11, kMdsAccent, "bold", kMdsSideL, 437, kMdsSideR, 454
+   mdsText "mdsWire", empty, 10, kMdsInk, kMdsSideL, 454, kMdsSideR, 560
    set the textFont of field "mdsWire" to mdsMonoFont()
    set the dontWrap of field "mdsWire" to true
    mdsWell "mdsWire"
