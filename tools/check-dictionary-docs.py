@@ -137,6 +137,8 @@ CORPUS = [
     "artnetxt/src/artnet.lcb",
     # duckdbxt (2026-11-30), not shipped by Beyond yet either.
     "duckdbxt/src/duckdbxt.lcb",
+    # mssqlxt (2026-11-30), not shipped by Beyond yet either.
+    "mssqlxt/src/mssqlxt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

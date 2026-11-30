@@ -1,0 +1,290 @@
+<?lc
+-- engine-selftest.lc - mssqlxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY FOLDER
+--      MODULE    mssqlxt.lcm, compiled from src/mssqlxt.lcb by lc-compile
+--      LIBRARY   the built native library WITHOUT its extension
+--                (.../mssqlxt for .../mssqlxt.so); freetds.so must be in
+--                the same folder
+--      FOLDER    a folder this test may write into (it writes nothing yet)
+--
+-- With MSSQLXT_TEST_SERVER in the environment (such as "127.0.0.1,1433",
+-- with MSSQLXT_TEST_USER and MSSQLXT_TEST_PASSWORD) the scenes that need a
+-- SQL Server run against it; without one they print SKIP, unless
+-- MSSQLXT_REQUIRE_SERVER is 1, when that is a failure (the native lane sets
+-- it, and starts a server).
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that the shim finds FreeTDS beside itself when an ENGINE loaded
+-- it, and that every argument and result marshals (a Boolean as an int,
+-- UTF-8 text both ways, a count as a double, bytes going in). Two halves:
+--
+--   the SCENES, written by hand;
+--   the SWEEP, generated (tools/check-lcb-signatures.py --write, and the
+--     gate holds it): every public handler called once with zeros and
+--     empties. Those are safe by the binding's contract (a 0 handle is a
+--     no-op), so a call that throws or kills the engine here is a binding
+--     that does not match its C definition.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE or on Windows, macOS or Android. It
+-- runs the Linux x86-64 libraries on the Linux x86-64 server engine.
+
+local sPassed, sFailed, sFolder
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=mssqlxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- ---------------------------------------------------------------------
+-- The scenes
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", mssqlABIVersion() is 1, mssqlABIVersion()
+   check "FreeTDS loads from beside the shim", mssqlIsLoaded() is true, mssqlLastError()
+   check "the FreeTDS beside it", mssqlLibraryVersion() is "mssqlxt ABI 1; freetds v1.5.9", mssqlLibraryVersion()
+   check "no connection open", mssqlOpenCount() is 0, mssqlOpenCount()
+   check "quote text", mssqlQuoteText("it's") is "N'it''s'", mssqlQuoteText("it's")
+   check "quote name", mssqlQuoteName("a]b") is "[a]]b]", mssqlQuoteName("a]b")
+end testLibrary
+
+command testRefusals
+   check "no server named is 0, with a reason", mssqlConnect(empty, "u", "p", empty, empty) is 0 and mssqlLastError() contains "no server", mssqlLastError()
+   check "an unknown setting is refused by name", mssqlConnect("h", "u", "p", empty, "colour=blue") is 0 and mssqlLastError() contains "colour", mssqlLastError()
+   check "a server nothing answers", mssqlConnect("127.0.0.1,1", "u", "p", empty, "login_timeout=3") is 0 and mssqlLastError() is not empty, mssqlLastError()
+   check "a closed handle is refused, not thrown", mssqlExecute(12345, "SELECT 1") is -1, mssqlLastError()
+end testRefusals
+
+command testLive pServer, pUser, pPassword
+   local tC, tT, tR, tS, tBytes, tRun, tState, tCount
+   put mssqlConnect(pServer, pUser, pPassword, "master", "encrypt=request" & return & "login_timeout=20") into tC
+   check "connects", tC > 0 and mssqlIsOpen(tC) is true, mssqlLastError()
+   if tC is 0 then exit testLive
+   put mssqlQueryText(tC, "SELECT 1 AS a, N'x' AS b UNION ALL SELECT 2, NULL ORDER BY a", 1) into tT
+   check "a table with a header, as script reads one", the number of lines of tT is 3 and the last char of line 3 of tT is tab, oneLine(tT)
+   set the itemDelimiter to tab
+   check "split by tab", item 1 of line 1 of tT is "a" and item 2 of line 2 of tT is "x" and item 1 of line 3 of tT is 2, oneLine(tT)
+   set the itemDelimiter to comma
+   check "NULL as NULL", mssqlQueryText(tC, "SELECT NULL", 2) is "NULL", mssqlQueryText(tC, "SELECT NULL", 2)
+   check "text outside ASCII goes in and comes out", mssqlQueryText(tC, "SELECT upper(N'caf" & numToCodepoint(233) & " " & numToCodepoint(969) & "')", 0) is "CAF" & numToCodepoint(201) & " " & numToCodepoint(937), \
+         mssqlQueryText(tC, "SELECT upper(N'caf" & numToCodepoint(233) & "')", 0)
+   check "a syntax error is empty and a reason", mssqlQueryText(tC, "SELECT FROM WHERE", 0) is empty and mssqlLastError() contains "syntax", mssqlLastError()
+   check "the connection survives it", mssqlQueryText(tC, "SELECT 7", 0) is 7, mssqlLastError()
+
+   check "a temp table", mssqlExecute(tC, "CREATE TABLE #p (id int, label nvarchar(100), price float, ok bit, raw varbinary(10), made datetime2)") is 0, mssqlLastError()
+   put mssqlPrepare(tC, "INSERT INTO #p VALUES (@p1, @p2, @p3, @p4, @p5, @p6)") into tS
+   check "prepared", tS > 0, mssqlLastError()
+   put numToByte(0) & numToByte(1) & numToByte(255) into tBytes
+   check "every bind answers true", mssqlBindNumber(tS, 1, 1) and mssqlBindText(tS, 2, "Robert'); DROP TABLE #p;--") \
+         and mssqlBindNumber(tS, 3, 9.75) and mssqlBindBoolean(tS, 4, true) and mssqlBindBlob(tS, 5, tBytes) and mssqlBindText(tS, 6, "2026-11-30 08:09:10"), mssqlLastError()
+   check "empty bytes are refused without a call", mssqlBindBlob(tS, 5, empty) is false, mssqlLastError()
+   check "six parameters", mssqlStmtParamCount(tS) is 6, mssqlStmtParamCount(tS)
+   check "executed", mssqlStmtExecute(tS) is 1, mssqlLastError()
+   check "run again with NULL and false", mssqlBindNumber(tS, 1, 2) and mssqlBindNull(tS, 2) and mssqlBindBoolean(tS, 4, false) and mssqlStmtExecute(tS) is 1, mssqlLastError()
+   check "clear bindings", mssqlClearBindings(tS) is true and mssqlStmtParamCount(tS) is 0, mssqlLastError()
+   mssqlStmtFree tS
+   check "the text was a value, never SQL", mssqlQueryText(tC, "SELECT label, datalength(raw), ok FROM #p ORDER BY id", 2) is \
+         "Robert'); DROP TABLE #p;--" & tab & "3" & tab & "true" & return & "NULL" & tab & "3" & tab & "false", oneLine(mssqlQueryText(tC, "SELECT label FROM #p", 2))
+
+   put mssqlQuery(tC, "SELECT id, label, price, made, raw FROM #p ORDER BY id; SELECT count(*) AS n FROM #p; PRINT 'from print'") into tR
+   check "a result handle with two sets", tR > 0 and mssqlResultSetCount(tR) is 2, mssqlLastError()
+   check "counts", mssqlResultRowCount(tR) is 2 and mssqlResultColumnCount(tR) is 5, mssqlResultRowCount(tR) && mssqlResultColumnCount(tR)
+   check "names and types", mssqlResultColumnName(tR, 2) is "label" and mssqlResultColumnType(tR, 2) is "nvarchar(100)" and mssqlResultColumnType(tR, 3) is "float", mssqlResultColumnType(tR, 2)
+   check "a number is a number", mssqlResultNumber(tR, 1, 3) + 1 is 10.75, mssqlResultNumber(tR, 1, 3)
+   check "a datetime2 as ISO text", mssqlResultValue(tR, 1, 4) is "2026-11-30 08:09:10", mssqlResultValue(tR, 1, 4)
+   check "binary as hex", mssqlResultValue(tR, 1, 5) is "0x0001FF", mssqlResultValue(tR, 1, 5)
+   check "NULL is empty and is NULL, as a Boolean", mssqlResultValue(tR, 2, 2) is empty and mssqlResultIsNull(tR, 2, 2) is true and mssqlResultIsNull(tR, 1, 2) is false, mssqlResultIsNull(tR, 2, 2)
+   check "a page of rows", the number of lines of mssqlResultText(tR, 1, 5, 1) is 3, oneLine(mssqlResultText(tR, 1, 5, 1))
+   check "a row that is not there", mssqlResultValue(tR, 9, 1) is empty and mssqlLastError() contains "row", mssqlLastError()
+   check "the second set", mssqlResultSelect(tR, 2) is true and mssqlResultValue(tR, 1, 1) is 2, mssqlLastError()
+   check "PRINT is a message", mssqlMessages() is "from print", mssqlMessages()
+   mssqlResultFree tR
+   check "freed", mssqlResultRowCount(tR) is 0, mssqlResultRowCount(tR)
+   put mssqlQuery(tC, "UPDATE #p SET ok = 1") into tR
+   check "rows changed", mssqlResultRowsChanged(tR) is 2, mssqlResultRowsChanged(tR)
+   mssqlResultFree tR
+   check "a BIGINT past 2^53 kept as text", mssqlQueryText(tC, "SELECT CAST(9007199254740993 AS bigint)", 0) is "9007199254740993", mssqlLastError()
+
+   put mssqlQueryStart(tC, "WAITFOR DELAY '00:00:01'; SELECT 42") into tRun
+   check "a query started", tRun > 0, mssqlLastError()
+   check "the connection is busy meanwhile", mssqlExecute(tC, "SELECT 1") is -1 and mssqlLastError() contains "running", mssqlLastError()
+   put 0 into tCount
+   put 0 into tState
+   repeat until tState is not 0 or tCount > 500
+      put mssqlQueryStep(tRun, 20) into tState
+      add 1 to tCount
+   end repeat
+   check "it answered after some steps", tState is 1 and tCount > 2, tState && tCount
+   put mssqlQueryFinish(tRun) into tR
+   check "its result", mssqlResultNumber(tR, 1, 1) is 42, mssqlLastError()
+   mssqlResultFree tR
+   put mssqlQueryStart(tC, "WAITFOR DELAY '00:00:10'; SELECT 1") into tRun
+   mssqlQueryCancel tRun
+   check "a cancel, and the connection works", mssqlQueryText(tC, "SELECT 3", 0) is 3, mssqlLastError()
+   mssqlClose tC
+   check "closed", mssqlIsOpen(tC) is false, mssqlOpenCount()
+end testLive
+
+-- The boundary is TYPED: an empty or a word where a number belongs is an
+-- error script can catch, never a crash, and a later call works.
+command testTypedBoundary
+   local tThrew
+   put false into tThrew
+   try
+      get mssqlResultValue("not a number", 1, 1)
+   catch tError
+      put true into tThrew
+   end try
+   check "a word for an Integer is an error script can catch", tThrew, "no error"
+   check "and the next call works", mssqlQuoteName("t") is "[t]", mssqlLastError()
+end testTypedBoundary
+
+-- >>> BEGIN SWEEP (generated: tools/check-lcb-signatures.py --write) >>>
+-- Every public handler of src/mssqlxt.lcb, in file order, called once with
+-- zeros (false for a Boolean, empty for text and bytes). One try for the
+-- lot: tName is the call that was being made when anything threw.
+command sweepEveryHandler
+   local tName
+   try
+      put "mssqlABIVersion" into tName
+      get mssqlABIVersion()
+      put "mssqlLibraryVersion" into tName
+      get mssqlLibraryVersion()
+      put "mssqlLastError" into tName
+      get mssqlLastError()
+      put "mssqlMessages" into tName
+      get mssqlMessages()
+      put "mssqlIsLoaded" into tName
+      get mssqlIsLoaded()
+      put "mssqlConnect" into tName
+      get mssqlConnect(empty, empty, empty, empty, empty)
+      put "mssqlClose" into tName
+      mssqlClose 0
+      put "mssqlCloseAll" into tName
+      get mssqlCloseAll()
+      put "mssqlOpenCount" into tName
+      get mssqlOpenCount()
+      put "mssqlIsOpen" into tName
+      get mssqlIsOpen(0)
+      put "mssqlExecute" into tName
+      get mssqlExecute(0, empty)
+      put "mssqlQuery" into tName
+      get mssqlQuery(0, empty)
+      put "mssqlQueryText" into tName
+      get mssqlQueryText(0, empty, 0)
+      put "mssqlQuoteText" into tName
+      get mssqlQuoteText(empty)
+      put "mssqlQuoteName" into tName
+      get mssqlQuoteName(empty)
+      put "mssqlResultSetCount" into tName
+      get mssqlResultSetCount(0)
+      put "mssqlResultSelect" into tName
+      get mssqlResultSelect(0, 0)
+      put "mssqlResultRowCount" into tName
+      get mssqlResultRowCount(0)
+      put "mssqlResultColumnCount" into tName
+      get mssqlResultColumnCount(0)
+      put "mssqlResultRowsChanged" into tName
+      get mssqlResultRowsChanged(0)
+      put "mssqlResultColumnName" into tName
+      get mssqlResultColumnName(0, 0)
+      put "mssqlResultColumnType" into tName
+      get mssqlResultColumnType(0, 0)
+      put "mssqlResultValue" into tName
+      get mssqlResultValue(0, 0, 0)
+      put "mssqlResultIsNull" into tName
+      get mssqlResultIsNull(0, 0, 0)
+      put "mssqlResultNumber" into tName
+      get mssqlResultNumber(0, 0, 0)
+      put "mssqlResultText" into tName
+      get mssqlResultText(0, 0, 0, 0)
+      put "mssqlResultFree" into tName
+      mssqlResultFree 0
+      put "mssqlPrepare" into tName
+      get mssqlPrepare(0, empty)
+      put "mssqlBindText" into tName
+      get mssqlBindText(0, 0, empty)
+      put "mssqlBindNumber" into tName
+      get mssqlBindNumber(0, 0, 0)
+      put "mssqlBindBoolean" into tName
+      get mssqlBindBoolean(0, 0, false)
+      put "mssqlBindNull" into tName
+      get mssqlBindNull(0, 0)
+      put "mssqlBindBlob" into tName
+      get mssqlBindBlob(0, 0, empty)
+      put "mssqlClearBindings" into tName
+      get mssqlClearBindings(0)
+      put "mssqlStmtParamCount" into tName
+      get mssqlStmtParamCount(0)
+      put "mssqlStmtQuery" into tName
+      get mssqlStmtQuery(0)
+      put "mssqlStmtExecute" into tName
+      get mssqlStmtExecute(0)
+      put "mssqlStmtFree" into tName
+      mssqlStmtFree 0
+      put "mssqlQueryStart" into tName
+      get mssqlQueryStart(0, empty)
+      put "mssqlQueryStep" into tName
+      get mssqlQueryStep(0, 0)
+      put "mssqlQueryFinish" into tName
+      get mssqlQueryFinish(0)
+      put "mssqlQueryCancel" into tName
+      mssqlQueryCancel 0
+      put "mssqlShutdown" into tName
+      mssqlShutdown
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: all 43 public handlers called with zeros and empties, none threw", true
+end sweepEveryHandler
+-- <<< END SWEEP <<<
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put $2 into sFolder
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["mssqlxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.mssqlxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      testLibrary
+      testRefusals
+      testTypedBoundary
+      if $MSSQLXT_TEST_SERVER is not empty then
+         testLive $MSSQLXT_TEST_SERVER, $MSSQLXT_TEST_USER, $MSSQLXT_TEST_PASSWORD
+      else if $MSSQLXT_REQUIRE_SERVER is 1 then
+         check "a SQL Server to test against", false, "MSSQLXT_REQUIRE_SERVER is 1 but MSSQLXT_TEST_SERVER is not set"
+      else
+         put "SKIP the live scenes: set MSSQLXT_TEST_SERVER to run them" & return
+      end if
+      sweepEveryHandler
+      check "close all", mssqlCloseAll() is 0 and mssqlOpenCount() is 0, mssqlOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

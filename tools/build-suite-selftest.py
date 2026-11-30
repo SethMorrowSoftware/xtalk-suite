@@ -250,6 +250,11 @@ NO_HARNESS = {
              "its native smoke and fuzz tests (ASan/UBSan) and its own engine "
              "self-test on the headless server engine run in its native lane "
              "(xlsxt/tests/engine-selftest.lc)",
+    "mssqlxt": "joined 2026-11-30 with no in-engine harness in the paste "
+               "yet, and every scene of one needs a SQL Server; its native "
+               "smoke test (ASan/UBSan) and its own engine self-test on the "
+               "headless server engine run against one in its native lane "
+               "(mssqlxt/tests/engine-selftest.lc)",
     "duckdbxt": "joined 2026-11-30 with no in-engine harness in the paste "
                 "yet; its native smoke test (ASan/UBSan) and its own engine "
                 "self-test on the headless server engine run in its native "

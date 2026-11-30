@@ -145,6 +145,9 @@ LCB_LIBS = {
     # duckdbxt joined 2026-11-30. No other prefix begins with "duck" or
     # begins it.
     "duckdbxt/src/duckdbxt.lcb": ("duck",),
+    # mssqlxt joined 2026-11-30. No other prefix begins with "mssql" or
+    # begins it.
+    "mssqlxt/src/mssqlxt.lcb": ("mssql",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

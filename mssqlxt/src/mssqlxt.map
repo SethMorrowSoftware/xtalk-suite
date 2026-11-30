@@ -1,0 +1,6 @@
+{
+  global:
+    msx_*;
+  local:
+    *;
+};

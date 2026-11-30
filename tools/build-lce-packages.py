@@ -237,6 +237,7 @@ VERSION_FROM = {
     'midixt': ('src/midi.lcb', LCB_VERSION),
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
+    'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
 }
@@ -290,6 +291,10 @@ LICENCES = {
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
+    # FreeTDS's LGPL text in full (with where its source is) and OpenSSL's,
+    # which FreeTDS's library links in
+    'mssqlxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None),
+                (OPENSSL, 'OpenSSL-LICENSE.txt', None)],
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
 }
@@ -444,6 +449,16 @@ PACKAGES = [
     # duckLibraryVersion() checks the ABI first and opens no database.
     P('lcb', 'duckdbxt', 'org.openxtalk.library.duckdbxt', 'src/duckdbxt.lcb', 'duckdbxt',
       'duckLibraryVersion()', '^v[0-9]+\\.[0-9]+\\.[0-9]+'),
+    # mssqlxt (2026-11-30): SQL Server and Azure SQL through FreeTDS's
+    # DB-Library. Two files a platform, like pdfxt: the shim and
+    # freetds.<ext>, FreeTDS built by the same CMake (LGPL, so never linked
+    # in), which the shim loads from its own folder; a package carries every
+    # file of a platform's folder, so both go in. It joined with no library
+    # committed, so this row WAITS for its first release-binaries dispatch.
+    # mssqlLibraryVersion() checks the ABI, loads FreeTDS and asks its
+    # version, which proves the pair, and connects to nothing.
+    P('lcb', 'mssqlxt', 'org.openxtalk.library.mssqlxt', 'src/mssqlxt.lcb', 'mssqlxt',
+      'mssqlLibraryVersion()', '^mssqlxt ABI [0-9]+; freetds v[0-9]+\\.[0-9]+'),
     P('lcs', 'onionxt', 'onionxt', 'src/onionxt.livecodescript', 'onionxt',
       'oxVersion()', r'^[0-9]+\.[0-9]+', stack='onionxt', title='OnionXT', author='Seth Morrow Software',
       requires=[]),

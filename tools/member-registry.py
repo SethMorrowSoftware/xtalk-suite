@@ -164,6 +164,11 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository is "
                        "created empty for the suite to publish into"),
+    Member("mssqlxt", "mssqlxt", "extension", OWNER + "/mssqlxt",
+           # Its gates read its own files only: no sibling beside it.
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository was "
+                       "created empty for the suite to publish into"),
     Member("curlxt", "curlxt", "extension", OWNER + "/curlxt",
            native=True,
            # tools/check-script-vectors.py (2026-11-14) runs the helpers and

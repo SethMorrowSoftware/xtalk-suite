@@ -923,6 +923,55 @@ jobs:
             platform_id: x86-win32
             os: windows-2025
             cmake_args: -A Win32
+
+          # ---- mssqlxt: added 2026-11-30. FreeTDS is fetched as source at
+          # the commit its v1.5.9 tag names and built by its OWN CMake as an
+          # ExternalProject, into freetds.<ext>, a library of its own that
+          # the shim loads from beside itself (LGPL: never linked in). So
+          # every row ships TWO files, `companion` names the second, and the
+          # births below check it as they check the shim. TLS is OpenSSL on
+          # every platform (FreeTDS has no other), following datachannelxt's
+          # rows: the manylinux container's pinned static OpenSSL 3.5.9, the
+          # runner's i386 libssl for the 32-bit row, vcpkg's static OpenSSL
+          # on Windows. The mac dylibs ride the mac-lipo job.
+          - member: mssqlxt
+            companion: freetds
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+            manylinux_deps: "1"
+            cmake_args: -DOPENSSL_ROOT_DIR=/opt/static-openssl -DOPENSSL_USE_STATIC_LIBS=ON
+          - member: mssqlxt
+            companion: freetds
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+            manylinux_deps: "1"
+            openssl_target: linux-aarch64
+            cmake_args: -DOPENSSL_ROOT_DIR=/opt/static-openssl -DOPENSSL_USE_STATIC_LIBS=ON
+          - member: mssqlxt
+            companion: freetds
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib
+            apt_i386: libssl-dev:i386
+            cmake_args: -DCMAKE_C_FLAGS=-m32 -DOPENSSL_SSL_LIBRARY=/usr/lib/i386-linux-gnu/libssl.so -DOPENSSL_CRYPTO_LIBRARY=/usr/lib/i386-linux-gnu/libcrypto.so -DOPENSSL_INCLUDE_DIR=/usr/include
+          - member: mssqlxt
+            companion: freetds
+            platform_id: x86_64-win32
+            os: windows-2025
+            vcpkg_port: openssl
+            triplet: x64-windows-static
+            cmake_args: -A x64
+          - member: mssqlxt
+            companion: freetds
+            platform_id: x86-win32
+            os: windows-2025
+            vcpkg_port: openssl
+            triplet: x86-windows-static
+            cmake_args: -A Win32
     runs-on: ${{ matrix.os }}
     # Empty for every row that does not set one, which Actions treats as "no
     # container" - only the manylinux lane runs containerized.
@@ -1194,6 +1243,10 @@ jobs:
         run: |
           ls -l "src/code/${{ matrix.platform_id }}/"
           test -n "$(ls src/code/${{ matrix.platform_id }}/${{ matrix.member }}.* 2>/dev/null)"
+          # A built companion (mssqlxt's freetds) lands beside it, or the lane fails.
+          if [ -n "${{ matrix.companion }}" ]; then
+            test -n "$(ls src/code/${{ matrix.platform_id }}/${{ matrix.companion }}.* 2>/dev/null)"
+          fi
 
       # The mac lanes' CONTRACT, asserted where the artifact is born (the
       # manylinux pattern): `universal-mac` promises BOTH slices, and this is
@@ -1240,7 +1293,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          so="src/code/${{ matrix.platform_id }}/${{ matrix.member }}.so"
+          # The shim and, for a member with a built companion (mssqlxt's
+          # freetds.so), that library too: both ship, so both meet the floor.
+          for so in "src/code/${{ matrix.platform_id }}/${{ matrix.member }}.so" \
+                    ${{ matrix.companion && format('"src/code/{0}/{1}.so"', matrix.platform_id, matrix.companion) || '' }}; do
+          echo "== $so"
           echo "dynamic dependencies:"
           readelf -d "$so" | grep NEEDED || true
           if [ -n "${{ matrix.system_cxx }}" ]; then
@@ -1276,6 +1333,7 @@ jobs:
             echo "FAIL: the glibc floor is above 2.28"
             exit 1
           fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -1555,6 +1613,11 @@ jobs:
           # certificates come from the OS through curl's Apple SecTrust.
           - member: curlxt
             build_jobs: 3
+          # mssqlxt (2026-11-30): FreeTDS's OpenSSL per slice the same way;
+          # its freetds.dylib is lipo'd and checked beside the shim.
+          - member: mssqlxt
+            companion: freetds
+            build_jobs: 3
     runs-on: macos-15
     defaults:
       run:
@@ -1660,16 +1723,24 @@ jobs:
             "build-arm64/${{ matrix.member }}.dylib" \
             "build-x86_64/${{ matrix.member }}.dylib" \
             -output "stage/${{ matrix.member }}.dylib"
+          if [ -n "${{ matrix.companion }}" ]; then
+            lipo -create \
+              "build-arm64/${{ matrix.companion }}.dylib" \
+              "build-x86_64/${{ matrix.companion }}.dylib" \
+              -output "stage/${{ matrix.companion }}.dylib"
+          fi
           python3 tools/package-extension.py --platform-id universal-mac --build-dir stage
 
       - name: Assert the dylib is genuinely universal
         shell: bash
         run: |
           set -euo pipefail
-          archs=$(lipo -archs "src/code/universal-mac/${{ matrix.member }}.dylib")
-          echo "slices: $archs"
-          case " $archs " in *" x86_64 "*) : ;; *) echo "FAIL: no x86_64 slice"; exit 1 ;; esac
-          case " $archs " in *" arm64 "*)  : ;; *) echo "FAIL: no arm64 slice";  exit 1 ;; esac
+          for lib in ${{ matrix.member }} ${{ matrix.companion }}; do
+            archs=$(lipo -archs "src/code/universal-mac/$lib.dylib")
+            echo "$lib slices: $archs"
+            case " $archs " in *" x86_64 "*) : ;; *) echo "FAIL: no x86_64 slice in $lib"; exit 1 ;; esac
+            case " $archs " in *" arm64 "*)  : ;; *) echo "FAIL: no arm64 slice in $lib";  exit 1 ;; esac
+          done
 
       # Each thin slice was built under the env block's target, the pinned
       # OpenSSL included, so the lipo'd dylib must meet the floor too.
@@ -1677,7 +1748,8 @@ jobs:
         shell: bash
         run: |
           python3 "$GITHUB_WORKSPACE/tools/install-release-binaries.py" --mac-floor \
-            "src/code/universal-mac/${{ matrix.member }}.dylib"
+            "src/code/universal-mac/${{ matrix.member }}.dylib" \
+            ${{ matrix.companion && format('"src/code/universal-mac/{0}.dylib"', matrix.companion) || '' }}
 
       - uses: actions/upload-artifact@v4
         with:
