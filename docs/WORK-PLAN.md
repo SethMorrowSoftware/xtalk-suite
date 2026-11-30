@@ -1554,6 +1554,31 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 9 | DONE 2026-12-01 (release run 46509520396, commit 460827a): the ABI 2 libraries, a release-binaries dispatch with `members: pdfxt`, so the committed files carry the writing calls | - | - | every committed `pdfxt.<ext>` decodes ABI 2 and the freshness gate passes |
 | 10 | The writing calls in an IDE: the getting-started invoice, the letter and the filled-in form, made on Windows, Linux and a Mac, and each opened in another PDF reader (Acrobat, a browser, Preview) | S1, after #9 | - | each file opens in the other reader and looks as the guide says |
 
+### 2.21 docxt
+
+- Joined 2026-11-30: Word `.docx` templates filled from LiveCode Script, one document or a
+  whole mail merge, in pure script with no shim and no native library (a `.docx` is a zip of
+  XML, read and written with the engine's own compress and decompress). Records: its engine
+  self-test in OXT-Beyond 0.2.7-rc.6's standalone engine with `-ui`, Linux x86_64, the same
+  day (59 checks over five generated templates), every document it wrote read again by
+  Python's zip and XML readers (`tools/verify-output.py`, itself proven by fifteen breaks it
+  must refuse) and by LibreOffice. Its native lane repeats the run on Linux, Windows and a
+  Mac. No IDE and no copy of Microsoft Word has opened its documents: verified statically;
+  needs an OXT pass.
+- Binaries: none, ever; there is no `src/code/`. Its lce package carries the library alone.
+- Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30, for a
+  publish-members run to adopt (row 4).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first IDE pass: install the package from the site, `docxVersion()`, then the self-test (`tests/engine-selftest.livecodescript`, saved into `tests/` and reopened) on Windows, Linux and a Mac | S1 | - | the self-test's SUMMARY shows no failure on each |
+| 2 | Microsoft Word opens every document the self-test writes, on Windows and a Mac, with no "unreadable content" message and no data source prompt, and the merge prints a page per letter | S1 + Word | - | each opens cleanly and reads as `tools/verify-output.py` expects |
+| 3 | A template made by a person in Word (not generated): an invoice with a table of items, filled and opened again in Word | S1 + Word | - | the result keeps the template's look and holds every value |
+| 4 | Adopt and publish `SethMorrowSoftware/docxt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 5 | A showcase demo: a form built from a template's fields (`docxFields`), filled and saved, and a merge from a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
+| 6 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's docxt row has a pill and a Run |
+| 7 | Pictures from data: a tag whose value is an image put where the tag was | coding | - | a filled template shows the picture in Word and LibreOffice |
+
 ---
 
 ## 3. The apps

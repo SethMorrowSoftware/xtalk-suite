@@ -17,11 +17,11 @@
 capabilities app authors reach for: cryptography, BitTorrent, reliable-UDP realtime, WebRTC, Tor,
 Bitcoin and Ethereum primitives, 2-D physics with a game kit, Nostr, and show control (OSC, MIDI
 and Art-Net lighting).** Each is a small, friendly set of xTalk handlers, and each native member
-bundles its library inside the extension, so there is nothing else to install. Sixteen
+bundles its library inside the extension, so there is nothing else to install. Twenty-one
 extensions, plus three apps built on them.
 
-Every member is a thin binding over a proven C/C++ library (or pure LiveCodeScript for OnionXT
-and NostrXT, and pure LiveCode Builder for artnetxt), built to one set of engineering rules so
+Every member is a thin binding over a proven C/C++ library (or pure LiveCodeScript for OnionXT,
+NostrXT and docxt, and pure LiveCode Builder for artnetxt), built to one set of engineering rules so
 they read as one system and compose: identity, transport and storage can come from different
 members. The apps are the proof. All of it is developed here, and each member is also published
 into its own repository ([docs/MEMBER-REPO-SPLIT.md](docs/MEMBER-REPO-SPLIT.md)).
@@ -50,6 +50,7 @@ into its own repository ([docs/MEMBER-REPO-SPLIT.md](docs/MEMBER-REPO-SPLIT.md))
 | [oscxt](oscxt/) | `osc*` / `scOsc*` | tinyosc (vendored) | Open Sound Control, the network language of TouchOSC, QLab, Resolume and SuperCollider: messages and bundles built from typed arguments and read back into arrays, OSC 1.0 address patterns matched, sent and received over the engine's own UDP sockets |
 | [midixt](midixt/) | `midi*` / `scMidi*` | RtMidi 6.0.0 (on the web, the browser's Web MIDI) | Realtime MIDI: every port listed and opened (and virtual ports of your own on macOS and Linux), notes, controllers, program changes, pitch bends and SysEx sent, and everything that arrives drained by polling, decoded and time-stamped |
 | [artnetxt](artnetxt/) | `artnet*` / `scArtnet*` | pure LCB (no native library) | Art-Net DMX lighting: up to 512 channel levels per universe sent to nodes and read from other controllers, and nodes found by ArtPoll discovery, over the engine's own UDP sockets |
+| [docxt](docxt/) | `docx*` | pure script (no native library) | Word documents made from a stack: a template designed in Word filled from an array, its tags cut across runs found whole, table rows and paragraphs repeated per list item, sections shown or hidden, Word's own merge fields filled, and a mail merge of many records a page each, every font, picture, header and footer kept |
 
 Design facts that decide how you use them (each member's own docs have the rest):
 
@@ -180,6 +181,7 @@ holds every dated record); open work is in [docs/WORK-PLAN.md](docs/WORK-PLAN.md
 | oscxt | 6 platforms, ABI 2 | its LCB suite under lc-run and its Script suite in OXT-Beyond's headless standalone engine (`-ui`), Linux x86_64, 2026-11-21, over a locally built library: real UDP through the engine's own sockets and an independent OSC peer included (`oscxt/tools/run-lcb-tests.py`, `run-lcs-tests.py`; its native lane runs both on Linux, Windows and macOS on every change); the parser fuzzed under ASan/UBSan the same day; on 2026-11-22 both suites over the committed `x86_64-linux` library (release run 44985328988): the LCB suite's 23 tests (328 checks) and the Script suite's 39 (255 checks), none failed or skipped; the same day the IDE on the maintainer's Windows PC (OXT-Beyond 0.2.8-dp.1, 64-bit) loaded the committed `x86_64-win32` library as an installed extension, `oscVersion()` answered 2 and the shipped self-test passed (29 checks and its UDP loopback), and the IDE on the maintainer's Linux PC (0.2.8-dp.2) loaded the `x86_64-linux` one | an IDE on a Mac; a real OSC application (TouchOSC, QLab, Max); Android; a row in the suite paste |
 | midixt | 6 platforms and a web archive, ABI 2 | the same two suites on the same engine, 2026-11-21, over a locally built library and the member's mock MIDI backend; on 2026-11-22 both over the committed `x86_64-linux` library (release run 44985328988) beside the mock: the LCB suite's 25 tests (191 checks) and the Script suite's 38 (322 checks), none failed; with no MIDI service there the real library took its no-service path and said so, and the checks that need a service skipped; the same day, on the maintainer's Linux PC (the IDE of OXT-Beyond 0.2.8-dp.2 with it installed), the shipped self-test passed with every check run, its loopback through an ALSA virtual port among them, and the IDE on the maintainer's Windows PC (0.2.8-dp.1, 64-bit) loaded the committed `x86_64-win32` library, `midiVersion()` answered 2 and the self-test passed (29 checks; 2 skipped, Windows MM having no virtual ports); the web archive's tests (2026-11-22) under node, against a stand-in for the browser's Web MIDI | a message through CoreMIDI, Windows MM or a MIDI keyboard on the record; an IDE on a Mac; a row in the suite paste; the web archive in a web engine and a browser |
 | artnetxt | pure LCB (no library to commit) | the same two suites on the same engine, 2026-11-21: lc-compile `-Werror`, real UDP, discovery and DMX against an independent virtual node | a hardware node or lighting desk on the record; any desktop IDE; Windows and macOS on the record outside CI; a row in the suite paste |
+| docxt | pure script (no library to commit) | its engine self-test in OXT-Beyond's headless standalone engine (`-ui`), Linux x86_64, 2026-11-30: five test templates filled (59 checks), every document it wrote read again by Python's zip and XML readers and by LibreOffice (`docxt/tools/run-engine-selftest.py`) | any desktop IDE; Windows and macOS on the record outside CI; Microsoft Word opening its documents; a row in the suite paste |
 | onionxt | pure script | live-Tor core and `oxh*` hosting at bring-up (pre-suite, undated); offline self-test 74/0/1 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26; Esplora and Electrum over Tor from the coin wallet, 2026-09-02 and 09-03 | launching tor from the library (Mode B); four inline probes; an OnionXT-to-OnionXT round trip; live negative paths |
 | nostrxt | pure script | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (the NIP-44 cipher round trip included); relay connect, publish and ok-confirm live against wss://nos.lol, 2026-08-24 | the relay receive leg; NIP-42; `ws://`; bad-certificate TLS (engine note 6.8) |
 | box2dxt | 5 platforms, ABI 4 | Kit harness v32: 385/0 in the suite paste on its 1200-wide card, Linux 2026-09-25 and 09-26 (run 12's `x86_64-linux` file, by the maintainer's account) and Windows 2026-09-24 to 09-26 (on the 2026-09-12 DLL there); every run settles the itemDelimiter half of engine note 2.3 (handler-local). `playLoudness` reads back 0 on Linux and exact on Windows (engine note 5.4), a printed note since v31 | the five game stacks since the 2026-08-14 fold; risk R1 on Linux and macOS |
@@ -251,7 +253,7 @@ webpxt's rebuilt on 2026-11-22 for its animation-length limit, 3d35c4a), tested 
 emulator for the two x86 ABIs, the ARM ones built and checked, not run.
 gamepadxt, which joined the same day too, is not built for Android. oscxt and midixt joined on
 2026-11-21 with no Android build either (`tools/build-android.sh` names the three desktop-only
-and says why); artnetxt has no library.
+and says why); artnetxt and docxt have no library.
 [docs/ANDROID.md](docs/ANDROID.md) has the method and what differs per member (curlxt reads
 Android's system certificate store; onionxt, nostrxt and the three apps are not examined there).
 
@@ -317,8 +319,8 @@ libraries in a package are the committed ones (verified statically; needs an IDE
 
 **From the tree.** Each native member is a standard OXT extension: an LCB module plus the
 per-platform library bundled under `src/code/<arch>-<platform>/`, which the engine finds itself
-(no `sudo`, no `LD_LIBRARY_PATH`); artnetxt is the same with no library at all. OnionXT and
-NostrXT are pure LiveCodeScript: `start using`
+(no `sudo`, no `LD_LIBRARY_PATH`); artnetxt is the same with no library at all. OnionXT,
+NostrXT and docxt are pure LiveCodeScript: `start using`
 their `src/*.livecodescript` libraries, or open a demo that carries them
 (`onionxt/examples/onionxt-demo.livecodescript`, `nostrxt/examples/nostrxt-demo.livecodescript`).
 Install only what you need. Each member answers a load check in the message box:
@@ -344,6 +346,7 @@ put midiVersion()        -- midixt: prints 2 (its ABI)
 put the number of bytes in artnetBuildPoll()   -- artnetxt: prints 14
 put oxVersion()          -- onionxt (its library in use)
 put nxVersion()          -- nostrxt (after start using stack "nostrxt")
+put docxVersion()        -- docxt (after start using stack "docxt")
 ```
 
 ## The suite self-test

@@ -88,6 +88,7 @@ on:
       - 'artnetxt/src/**'
       - 'onionxt/src/**'
       - 'nostrxt/src/**'
+      - 'docxt/src/**'
       - '*/examples/*-helpers.livecodescript'
       - '*/LICENSE'
       - '*/THIRD-PARTY-LICENSES.md'

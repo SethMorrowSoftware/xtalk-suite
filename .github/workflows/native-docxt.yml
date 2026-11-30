@@ -1,0 +1,140 @@
+# docxt's engine lane, at the ROOT of the monorepo (GitHub runs only root
+# workflows here; member workflows are generated for published repos).
+#
+# docxt is pure LiveCode Script: there is no shim, no native library and
+# nothing to build or commit per platform, so this lane has no build matrix.
+# What it has is the engine. On Linux, Windows and macOS,
+# tools/run-engine-selftest.py runs tests/engine-selftest.livecodescript in
+# OXT-Beyond's standalone engine with -ui, which fills every test template and
+# saves the results; then tools/verify-output.py reads those files with
+# Python's zip and XML readers (sharing no code with docxt), and
+# tools/test-verify-output.py proves the verifier refuses fifteen kinds of
+# break. On Linux LibreOffice reads every document too, and must see the
+# expected words line for line. The member's compiler-free gates run in
+# suite-gates.yml.
+name: native docxt
+
+on:
+  pull_request:
+    paths:
+      - "docxt/**"
+      - "!docxt/docs/**"
+      - "!docxt/**/*.md"
+      - "docxt/THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/native-docxt.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docxt/**"
+      - "!docxt/docs/**"
+      - "!docxt/**/*.md"
+      - "docxt/THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/native-docxt.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: native-docxt-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The OXT-Beyond release whose engines the `engine` job runs: the release
+  # lce-packages.yml and the other native lanes pin. Each archive's SHA-256
+  # is pinned in the matrix row that downloads it (the release's own
+  # digests, as artnetxt's lane reads them).
+  OXT_BEYOND_REPO: SethMorrowSoftware/OpenXTalk-Beyond
+  OXT_BEYOND_TAG: v0.2.7-rc.6
+
+defaults:
+  run:
+    working-directory: docxt
+
+jobs:
+  engine:
+    name: engine ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            oxt: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
+            oxt_sha256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
+            libreoffice: "--libreoffice"
+          - name: windows-x86_64
+            os: windows-2025
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
+            libreoffice: ""
+          - name: macos-universal
+            os: macos-15
+            oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
+            libreoffice: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The standalone engine's core libraries (OXT-Beyond's
+      # Installer/linux/libraries.txt); -ui needs no X display. LibreOffice
+      # without its desktop parts is the second reader of every document.
+      - name: Engine runtime libraries and LibreOffice (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libfontconfig1 libfreetype6 \
+            libreoffice-writer-nogui
+          soffice --version
+
+      # The standalone engine from the release's binaries archive, checked
+      # against its pin. The Linux folder is renamed from linux-x86_64-bin:
+      # a folder of that name in the engine's path makes the engine look for
+      # a source checkout.
+      - name: Fetch OXT-Beyond's engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          oxt="$RUNNER_TEMP/oxt"
+          mkdir -p "$oxt"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt-archive" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/${{ matrix.oxt }}"
+          have=$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$RUNNER_TEMP/oxt-archive")
+          if [ "$have" != "${{ matrix.oxt_sha256 }}" ]; then
+            echo "::error::${{ matrix.oxt }} has SHA-256 $have, pinned ${{ matrix.oxt_sha256 }}"
+            exit 1
+          fi
+          case "${{ matrix.oxt }}" in
+            *.zip) python -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$oxt" ;;
+            *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$oxt" ;;
+          esac
+          rm "$RUNNER_TEMP/oxt-archive"
+          if [ -d "$oxt/linux-x86_64-bin" ]; then mv "$oxt/linux-x86_64-bin" "$oxt/engine"; fi
+          lcc=$(find "$oxt" -maxdepth 2 -type f \( -name lc-compile -o -name lc-compile.exe \) | head -n 1)
+          [ -n "$lcc" ] || { echo "::error::no lc-compile in ${{ matrix.oxt }}"; exit 1; }
+          bin=$(dirname "$lcc")
+          chmod +x "$bin"/standalone-community* 2>/dev/null || true
+          echo "OXT_BIN=$bin" >> "$GITHUB_ENV"
+          echo "engine folder: $bin"
+
+      # The floor guards a run that collapsed to a few checks (59 on Linux,
+      # 2026-11-30). The documents go into docxt-out/ (ignored by git), to
+      # be kept as the run's artifact.
+      - name: The self-test in the engine, and the documents it wrote
+        shell: bash
+        run: |
+          python tools/run-engine-selftest.py --oxt-bin "$OXT_BIN" --out docxt-out \
+            --min-passed 55 ${{ matrix.libreoffice }}
+
+      - name: Keep the documents
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docxt-documents-${{ matrix.name }}
+          path: docxt/docxt-out
+          if-no-files-found: ignore
