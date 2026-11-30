@@ -1609,6 +1609,40 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | A demo stack: a CSV or Parquet file opened, queried and charted, with a long query stepped and stopped | coding | - | the demo's drive passes on the Linux desktop engine |
 | 7 | The suite board on an engine with duckdbxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | duckdbxt's name shows whole in the band, and the band ends above the members caption |
 
+### 2.23 aixt
+
+- Joined 2026-11-30: llama.cpp b12868 (with its ggml) and whisper.cpp 1.9.6, each pinned to
+  the commit of its tag and compiled into one library against ONE ggml, behind the `aix_*`
+  C++ shim (ABI 1) and the `ai*` binding: GGUF language models answer and hold a
+  conversation on a job a stack follows from a timer, embeddings compare texts by meaning,
+  and whisper models transcribe WAV, MP3 and FLAC recordings. Records: the shim's smoke test
+  (every export over a two-layer test model the repository makes from nothing, and
+  whisper.cpp's own test model and recording) and its random-call test (jobs left running,
+  models freed under them, damaged model files and noise as recordings), both clean under
+  ASan/UBSan, the random-call test over 150 seeds; three faults it found are fixed, each
+  with a check that fails without the fix. And `tests/engine-selftest.lc` on OXT-Beyond's
+  headless Linux server engine over a locally built library, the same day: 70 checks, none
+  failed. Its native lane repeats both on every change. What a REAL model writes, hears and
+  finds alike is the smoke test's REAL section, over pinned downloads in the native lane.
+  No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an OXT
+  pass.
+- Binaries: none yet (row 2). 64-bit desktop only by design (`aixt/CLAUDE.md`, "As built"):
+  `x86_64-linux`, `arm64-linux`, `x86_64-win32` and `universal-mac`, the Mac's two slices
+  built one at a time and joined by the release workflow's mac-lipo job.
+- Publishing: `SethMorrowSoftware/aixt` was created empty on 2026-11-30, for a
+  publish-members run to adopt (row 6).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | Pin the REAL models in `native-aixt.yml` (the language and embedding models' SHA-256 read from the lane's first run, which fails until they are written) and see the REAL section pass | coding | - | the lane's real-models job is green with every model pinned |
+| 2 | The first release-binaries dispatch with `members: aixt` and `build: named`, then the `ships` row | dispatch | - | `aixt/src/code/` holds the four platforms and the freshness gate demands them |
+| 3 | The first IDE pass: install the package from the site, `aiLibraryVersion()`, then a real model (Qwen2.5 1.5B Instruct) answering the getting-started questions, a job followed into a field, and a recording transcribed, on Windows, Linux and a Mac | S1, after #2 | - | each answers as `aixt/docs/getting-started.md` says, and the window stays alive while a job writes |
+| 4 | Speed where AVX2 exists: the x86_64 libraries are built for SSE4.2 (`GGML_NATIVE` off), about half of what AVX2 gives. Measure a model's tokens a second both ways on one machine and decide whether a second x86_64 build, chosen at run time by the binding, is worth its size | coding + S1 | - | the measured numbers are in `aixt/docs/building.md` and the decision in `docs/OPEN-DECISIONS.md` |
+| 5 | Android: whether a phone can hold a useful model beside an app, and ggml's arm64 Android paths tested on the emulator; until then `tools/build-android.sh` names aixt desktop-only | coding | - | an Android row of its own, or the reason it stays desktop-only written there for good |
+| 6 | Adopt and publish `SethMorrowSoftware/aixt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 7 | A showcase demo: a chat window over a model the person picks, its answer shown as it is written with a Stop button, and a search by meaning over a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
+| 8 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (the test model is 172 KB, small enough to carry) | coding | - | the board's aixt row has a pill and a Run |
+
 ---
 
 ## 3. The apps

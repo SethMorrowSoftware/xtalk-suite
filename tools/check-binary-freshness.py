@@ -623,6 +623,27 @@ MEMBERS = [
                     "wasm": WASM_CLOSURE_REASON},
     },
     {
+        "name": "aixt",
+        "lib": "aixt",
+        "lcb": ["aixt/src/aixt.lcb"],
+        # Joined 2026-11-30 and not yet shipped: its first release dispatch
+        # fills this row. 64-bit desktop only (aixt/CLAUDE.md, "As built"):
+        # no 32-bit row, no Android, no web archive.
+        "ships": [],
+        "shim": "aixt/src/aix_shim.cpp",
+        "prefix": "aix_",
+        "abi_header": "aixt/src/aix_shim.cpp",
+        "abi_define": "AIX_ABI_VERSION",
+        "abi_symbol": "aix_abi_version",
+        # src/aixt.map (GNU ld) and the same pattern for ld64 export aix_*
+        # and nothing else: llama.cpp, ggml, whisper.cpp and the statically
+        # linked C++ runtime stay inside (measured on the x86_64-linux build,
+        # 2026-11-30: 27 aix_* and nothing more). The DLL exports only what
+        # the shim marks, since none of the three is built shared.
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": WASM_CLOSURE_REASON},
+    },
+    {
         "name": "box2dxt",
         "lib": "box2dxt",
         "lcb": ["box2dxt/src/box2dxt.lcb"],

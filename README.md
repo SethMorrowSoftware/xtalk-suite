@@ -15,9 +15,10 @@
 
 **Extensions that give OpenXTalk (OXT) and the xTalk family (also LiveCode 9.6.3+) the
 capabilities app authors reach for: cryptography, BitTorrent, reliable-UDP realtime, WebRTC, Tor,
-Bitcoin and Ethereum primitives, 2-D physics with a game kit, Nostr, and show control (OSC, MIDI
-and Art-Net lighting).** Each is a small, friendly set of xTalk handlers, and each native member
-bundles its library inside the extension, so there is nothing else to install. Twenty-two
+Bitcoin and Ethereum primitives, 2-D physics with a game kit, Nostr, show control (OSC, MIDI
+and Art-Net lighting), and local AI (language models and speech recognition that run on the
+computer itself).** Each is a small, friendly set of xTalk handlers, and each native member
+bundles its library inside the extension, so there is nothing else to install. Twenty-three
 extensions, plus three apps built on them.
 
 Every member is a thin binding over a proven C/C++ library (or pure LiveCodeScript for OnionXT,
@@ -52,6 +53,7 @@ into its own repository ([docs/MEMBER-REPO-SPLIT.md](docs/MEMBER-REPO-SPLIT.md))
 | [duckdbxt](duckdbxt/) | `duck*` | DuckDB 1.5.6 (Parquet and JSON compiled in) | SQL in a stack with no server: big CSV, Parquet and JSON files queried where they are, tables kept in a database file, results as one tab-delimited text or value by value, prepared statements, long queries stepped from a timer, a tab-delimited table (or an Excel sheet read with xlsxt) added in one call |
 | [artnetxt](artnetxt/) | `artnet*` / `scArtnet*` | pure LCB (no native library) | Art-Net DMX lighting: up to 512 channel levels per universe sent to nodes and read from other controllers, and nodes found by ArtPoll discovery, over the engine's own UDP sockets |
 | [docxt](docxt/) | `docx*` | pure script (no native library) | Word documents made from a stack: a template designed in Word filled from an array, its tags cut across runs found whole, table rows and paragraphs repeated per list item, sections shown or hidden, Word's own merge fields filled, and a mail merge of many records a page each, every font, picture, header and footer kept |
+| [aixt](aixt/) | `ai*` | llama.cpp b12868 + whisper.cpp 1.9.6 | Local AI with no service and no account: any GGUF language model (Llama, Qwen, Phi, Gemma, Mistral) answers a question or holds a conversation, its answer shown as it is written, held to a grammar when a script must read it; texts compared by meaning; and recordings in about a hundred languages turned into timed text, all on the computer the stack runs on |
 
 Design facts that decide how you use them (each member's own docs have the rest):
 
@@ -117,6 +119,11 @@ Design facts that decide how you use them (each member's own docs have the rest)
   the helpers' timer) drains it on the engine's thread, up to 256 messages in one call; no
   callback ever runs script. ShowControl's stacks keep working: the library ids, handlers and
   helper names of all three are ShowControl's, unchanged.
+- **aixt** runs models on the processor, on a thread of its own per job: an answer or a
+  transcription is a job a stack follows from a timer, and no callback runs script. A model is
+  a file the stack points at (none ships with the extension, as a useful one is hundreds of
+  megabytes) and is trusted as a program is. 64-bit only, with no Android or web build
+  (`aixt/docs/getting-started.md`).
 - **coinxt** signs only a digest the app hands it: the app owns custody. Secrets are wiped before
   free. `coinxt/examples/coin-wallet.livecodescript` is a full wallet over Esplora, Electrum or
   Bitcoin Core, clearnet or Tor.
@@ -188,6 +195,7 @@ holds every dated record); open work is in [docs/WORK-PLAN.md](docs/WORK-PLAN.md
 | duckdbxt | none yet (the first release dispatch lands them), ABI 1 | natively on x86_64 Linux, 2026-11-30: its smoke test over every export, 125 checks, clean under ASan/UBSan; and its own engine self-test on OXT-Beyond's headless Linux server engine the same day, over a locally built library: CSV, Parquet and JSON files queried, results read through every reader, statements bound, a query stepped from the script, rows added from text, and every public handler called, 61 checks, none failed (`duckdbxt/tests/engine-selftest.lc`, run again by its native lane on every change) | any desktop IDE; Windows, macOS, 32-bit, ARM and Android on an engine; a committed library; a row in the suite paste |
 | artnetxt | pure LCB (no library to commit) | the same two suites on the same engine, 2026-11-21: lc-compile `-Werror`, real UDP, discovery and DMX against an independent virtual node | a hardware node or lighting desk on the record; any desktop IDE; Windows and macOS on the record outside CI; a row in the suite paste |
 | docxt | pure script (no library to commit) | its engine self-test in OXT-Beyond's headless standalone engine (`-ui`), Linux x86_64, 2026-11-30: five test templates filled (59 checks), every document it wrote read again by Python's zip and XML readers and by LibreOffice (`docxt/tools/run-engine-selftest.py`) | any desktop IDE; Windows and macOS on the record outside CI; Microsoft Word opening its documents; a row in the suite paste |
+| aixt | none yet (64-bit only: four platforms) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-11-30, over a locally built library: 70 checks, none failed (the module loaded, jobs followed from script, options and conversations as arrays, text beyond ASCII both ways, embedding, transcription and cancelling; `aixt/tests/engine-selftest.lc`) | a committed library; what a real model writes, hears and finds alike on the record (the smoke test's REAL section); any desktop IDE; Windows and macOS engines; a row in the suite paste |
 | onionxt | pure script | live-Tor core and `oxh*` hosting at bring-up (pre-suite, undated); offline self-test 74/0/1 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26; Esplora and Electrum over Tor from the coin wallet, 2026-09-02 and 09-03 | launching tor from the library (Mode B); four inline probes; an OnionXT-to-OnionXT round trip; live negative paths |
 | nostrxt | pure script | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (the NIP-44 cipher round trip included); relay connect, publish and ok-confirm live against wss://nos.lol, 2026-08-24 | the relay receive leg; NIP-42; `ws://`; bad-certificate TLS (engine note 6.8) |
 | box2dxt | 5 platforms, ABI 4 | Kit harness v32: 385/0 in the suite paste on its 1200-wide card, Linux 2026-09-25 and 09-26 (run 12's `x86_64-linux` file, by the maintainer's account) and Windows 2026-09-24 to 09-26 (on the 2026-09-12 DLL there); every run settles the itemDelimiter half of engine note 2.3 (handler-local). `playLoudness` reads back 0 on Linux and exact on Windows (engine note 5.4), a printed note since v31 | the five game stacks since the 2026-08-14 fold; risk R1 on Linux and macOS |
@@ -258,8 +266,8 @@ webpxt and barcodext joined the same day too; their four Android libraries each 
 webpxt's rebuilt on 2026-11-22 for its animation-length limit, 3d35c4a), tested on the
 emulator for the two x86 ABIs, the ARM ones built and checked, not run.
 gamepadxt, which joined the same day too, is not built for Android. oscxt and midixt joined on
-2026-11-21 with no Android build either (`tools/build-android.sh` names the three desktop-only
-and says why); artnetxt and docxt have no library.
+2026-11-21 with no Android build either, nor aixt on 2026-11-30 (`tools/build-android.sh` names
+the four desktop-only and says why); artnetxt and docxt have no library.
 [docs/ANDROID.md](docs/ANDROID.md) has the method and what differs per member (curlxt reads
 Android's system certificate store; onionxt, nostrxt and the three apps are not examined there).
 
@@ -353,6 +361,7 @@ put the number of bytes in artnetBuildPoll()   -- artnetxt: prints 14
 put oxVersion()          -- onionxt (its library in use)
 put nxVersion()          -- nostrxt (after start using stack "nostrxt")
 put docxVersion()        -- docxt (after start using stack "docxt")
+put aiLibraryVersion()   -- aixt
 ```
 
 ## The suite self-test

@@ -1,0 +1,371 @@
+<?lc
+-- engine-selftest.lc - aixt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY MODEL [SPEECH AUDIO]
+--      MODULE   aixt.lcm, compiled from src/aixt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../aixt for .../aixt.so)
+--      MODEL    tests/fixtures/tiny.gguf
+--      SPEECH   a whisper.cpp model (the pinned source's
+--               models/for-tests-ggml-tiny.bin), optional
+--      AUDIO    a recording (the pinned source's samples/jfk.wav), optional
+--
+-- tests/smoke_test.c proves the C++ shim. This proves the layer above it,
+-- the one a compile cannot: that every binding resolves by name in the built
+-- library, that a script array of options and of messages crosses as the
+-- shim's records, that text crosses both ways whole in UTF-8, that a job is
+-- followed from script the way a stack follows one (take, state, free),
+-- that an answer written on the shim's thread reaches script only when
+-- script asks, and that a refused call comes back as 0, false or empty,
+-- never as a script error.
+--
+-- The model's weights are random (tools/build-test-model.py), so its words
+-- are nonsense: what is checked is that they come, whole, and the same for
+-- the same seed. What a REAL model says is the smoke test's, in the lane.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE or on Windows or macOS. It runs the
+-- Linux x86-64 library on the Linux x86-64 server engine.
+
+local sPassed, sFailed, sModelPath
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=aixt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- What a stack does from its timer, done here in a loop: take what came,
+-- wait a little, until the job ends; then the last take.
+function followJob pJob
+   local tText, tGuard
+   put empty into tText
+   repeat with tGuard = 1 to 2000
+      put aiJobTake(pJob) after tText
+      if aiJobState(pJob) is not "running" then exit repeat
+      get aiJobWait(pJob, 20)
+   end repeat
+   put aiJobTake(pJob) after tText
+   return tText
+end followJob
+
+function userSays pText
+   local tMessages
+   put "user" into tMessages[1]["role"]
+   put pText into tMessages[1]["content"]
+   return tMessages
+end userSays
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "version text", aiLibraryVersion() begins with "aixt 0.1.0 (llama.cpp b", aiLibraryVersion()
+   check "no error after a good call", aiLastError() is empty, aiLastError()
+   check "the processor's features", aiSystemInfo() contains "CPU", aiSystemInfo()
+   check "the chat templates, a line each", "chatml" is among the lines of aiChatTemplates() \
+         and "llama3" is among the lines of aiChatTemplates(), oneLine(aiChatTemplates())
+   check "the languages, a code and a name", "en" & tab & "english" is among the lines of aiSpeechLanguages(), \
+         line 1 of aiSpeechLanguages()
+end testLibrary
+
+command testModel
+   local tModel, tInfo, tMessages, tPrompt, tJob, tTaken, tWhole, tOptions, tA, tB, tVector, tSimilarity
+   put aiModelLoad(sModelPath, 0, 1) into tModel
+   check "the test model loads", tModel > 0, aiLastError()
+   if tModel is 0 then exit testModel
+
+   put aiModelInfo(tModel) into tInfo
+   check "its info is an array", tInfo is an array, tInfo
+   check "its name", tInfo["name"] is "aixt test model", tInfo["name"]
+   check "its vocabulary and size", tInfo["vocabulary"] is 314 and tInfo["embeddingSize"] is 32, \
+         tInfo["vocabulary"] && tInfo["embeddingSize"]
+   check "its context, its own limit", tInfo["context"] is 512 and tInfo["trainedContext"] is 512, tInfo["context"]
+   check "true and false arrive as words a script tests", tInfo["chatTemplate"] is true and tInfo["busy"] is false, \
+         tInfo["chatTemplate"] && tInfo["busy"]
+
+   check "tokens: a word or two", aiTokenCount(tModel, "the cat") > 0, aiLastError()
+   check "tokens: UTF-8 counts as its bytes' tokens", aiTokenCount(tModel, "caf" & numToCodepoint(233)) > 3, aiLastError()
+
+   -- a conversation: a script array of arrays, numbered from 1
+   put "system" into tMessages[1]["role"]
+   put "You are terse." into tMessages[1]["content"]
+   put "user" into tMessages[2]["role"]
+   put "Caf" & numToCodepoint(233) && numToCodepoint(8364) into tMessages[2]["content"]
+   put aiChatPrompt(tModel, tMessages, empty) into tPrompt
+   check "a chat prompt in the model's own template", tPrompt contains "<|im_start|>system" & lf & "You are terse.<|im_end|>", oneLine(tPrompt)
+   check "UTF-8 crosses whole, both ways", tPrompt contains "Caf" & numToCodepoint(233) && numToCodepoint(8364), oneLine(tPrompt)
+   check "it ends where the answer begins", tPrompt ends with "<|im_start|>assistant" & lf, oneLine(tPrompt)
+   put aiChatPrompt(tModel, tMessages, "llama3") into tPrompt
+   check "or in a template named", tPrompt contains "<|start_header_id|>user<|end_header_id|>", oneLine(tPrompt)
+
+   -- a job, followed the way a stack follows one
+   put 12 into tOptions["maxTokens"]
+   put 5 into tOptions["seed"]
+   put aiChat(tModel, tMessages, tOptions) into tJob
+   check "a chat job starts", tJob > 0, aiLastError()
+   put followJob(tJob) into tTaken
+   check "it ends done", aiJobState(tJob) is "done", aiJobState(tJob)
+   put aiJobText(tJob) into tWhole
+   check "what was taken is its whole text", tTaken is tWhole and tWhole is not empty, the number of chars of tTaken && the number of chars of tWhole
+   put aiJobInfo(tJob) into tInfo
+   check "its info: why it ended, and how much", tInfo["reason"] is "length" and tInfo["tokens"] is 12 and tInfo["promptTokens"] > 10, \
+         tInfo["reason"] && tInfo["tokens"] && tInfo["promptTokens"]
+   check "a finished job is freed", aiJobFree(tJob), aiLastError()
+   check "and is gone", aiJobState(tJob) is empty and aiJobText(tJob) is empty, aiJobState(tJob)
+
+   -- options: the same seed writes the same words; numbers may be text
+   put "8" into tOptions["maxTokens"]
+   put "0.7" into tOptions["temperature"]
+   put aiGenerate(tModel, "Once upon a time", tOptions) into tJob
+   put followJob(tJob) into tA
+   get aiJobFree(tJob)
+   put aiGenerate(tModel, "Once upon a time", tOptions) into tJob
+   put followJob(tJob) into tB
+   get aiJobFree(tJob)
+   check "the same seed, the same words", tA is tB and tA is not empty, tA & " / " & tB
+   put empty into tOptions
+   put 4 into tOptions["maxTokens"]
+   put "root ::= " & quote & "yes" & quote & " | " & quote & "no" & quote into tOptions["grammar"]
+   put aiGenerate(tModel, "Is it?", tOptions) into tJob
+   put followJob(tJob) into tA
+   get aiJobFree(tJob)
+   check "a grammar is followed", tA is "yes" or tA is "no", tA
+
+   -- the blocking call
+   put empty into tOptions
+   put 6 into tOptions["maxTokens"]
+   put aiAnswer(tModel, "hello", tOptions) into tA
+   check "aiAnswer returns the answer", tA is not empty and aiLastError() is empty, aiLastError()
+
+   -- a job cancelled, and a second job while one writes
+   put empty into tOptions
+   put 400 into tOptions["maxTokens"]
+   put aiGenerate(tModel, "a", tOptions) into tJob
+   check "a long job starts", tJob > 0, aiLastError()
+   put aiGenerate(tModel, "b", tOptions) into tA
+   put aiLastError() into tB
+   if aiJobState(tJob) is "running" then
+      check "a second job for a busy model is refused", tA is 0 and tB contains "already writing", tA && tB
+   end if
+   if tA > 0 then get aiJobFree(tA)
+   check "a job is cancelled", aiJobCancel(tJob), aiLastError()
+   check "and ends", aiJobWait(tJob, 30000), aiJobState(tJob)
+   check "cancelled, or done first", aiJobState(tJob) is among the items of "cancelled,done", aiJobState(tJob)
+   get aiJobFree(tJob)
+
+   -- meaning
+   put aiEmbed(tModel, "a cat sat on the mat") into tVector
+   check "an embedding is 32 numbers", the number of items of tVector is 32 and item 1 of tVector is a number, \
+         the number of items of tVector && aiLastError()
+   put aiSimilarity(tVector, tVector) into tSimilarity
+   check "a text is its own twin", abs(tSimilarity - 1) < 0.0001, tSimilarity
+   put aiSimilarity(tVector, aiEmbed(tModel, "quarterly revenue")) into tSimilarity
+   check "two texts are -1 to 1 apart", tSimilarity >= -1 and tSimilarity <= 1, tSimilarity
+
+   check "the model is freed", aiModelFree(tModel), aiLastError()
+   check "and is gone", aiModelInfo(tModel) is empty and aiLastError() contains "no model", aiLastError()
+end testModel
+
+command testRefusals
+   local tModel, tMessages, tOptions, tJob, tA
+   check "a missing model file", aiModelLoad("/no/such/model.gguf", 0, 0) is 0 and aiLastError() is not empty, aiLastError()
+   check "a file that is no model", aiModelLoad($0, 0, 0) is 0 and aiLastError() contains "GGUF", aiLastError()
+   put aiModelLoad(sModelPath, 64, 1) into tModel
+   put aiModelInfo(tModel) into tA
+   -- llama.cpp rounds a context up to a whole number of its blocks
+   check "a small context", tModel > 0 and tA["context"] >= 64 and tA["context"] < 512, tA["context"] && aiLastError()
+   put empty into tA
+
+   put 1 into tOptions["noSuchOption"]
+   check "an option that does not exist", aiGenerate(tModel, "x", tOptions) is 0 and aiLastError() contains "no option named noSuchOption", aiLastError()
+   put empty into tOptions
+   put "lots" into tOptions["maxTokens"]
+   check "an option that is not a number", aiGenerate(tModel, "x", tOptions) is 0 and aiLastError() contains "not a number", aiLastError()
+   put empty into tOptions
+   put "root ::= (" into tOptions["grammar"]
+   check "a grammar that does not parse", aiGenerate(tModel, "x", tOptions) is 0 and aiLastError() contains "grammar", aiLastError()
+
+   put "hello" into tMessages[1]
+   check "a message that is not an array", aiChat(tModel, tMessages, empty) is 0 and aiLastError() contains "is not an array", aiLastError()
+   put empty into tMessages
+   put "hi" into tMessages[1]["content"]
+   check "a message with no role", aiChatPrompt(tModel, tMessages, empty) is empty and aiLastError() contains "no role", aiLastError()
+   put "user" into tMessages[1]["role"]
+   put "user" into tMessages[3]["role"]
+   check "messages with a gap", aiChat(tModel, tMessages, empty) is 0 and aiLastError() contains "no message 2", aiLastError()
+   put empty into tMessages
+   put "robot" into tMessages[1]["role"]
+   check "a role that is not a chat role", aiChatPrompt(tModel, tMessages, empty) is empty and aiLastError() contains "not robot", aiLastError()
+   check "no messages at all", aiChat(tModel, empty, empty) is 0 and aiLastError() contains "no messages", aiLastError()
+   check "a template that does not exist", aiChatPrompt(tModel, userSays("hi"), "no-such") is empty and aiLastError() contains "no-such", aiLastError()
+   check "and the next good call clears the error", aiTokenCount(tModel, "hi") > 0 and aiLastError() is empty, aiLastError()
+
+   -- a job that fails on its thread: aiAnswer says why
+   put empty into tOptions
+   repeat 40 times
+      put "the cat sat on the mat " after tA
+   end repeat
+   put aiAnswer(tModel, tA, tOptions) into tA
+   check "a question longer than the context: empty, and why", tA is empty and aiLastError() contains "tokens", aiLastError()
+
+   check "no such job: state is empty", aiJobState(999) is empty, aiJobState(999)
+   check "no such job: free is false", aiJobFree(999) is false and aiLastError() contains "no job", aiLastError()
+   check "no such job: info is empty", the number of elements of aiJobInfo(999) is 0, aiLastError()
+   check "no such model: tokens are -1", aiTokenCount(999, "x") is -1, aiLastError()
+   check "vectors of two lengths", aiSimilarity("1,2", "1") is 0 and aiLastError() contains "not the same length", aiLastError()
+   check "a vector that is not numbers", aiSimilarity("a,b", "a,b") is 0 and aiLastError() contains "numbers", aiLastError()
+   get aiModelFree(tModel)
+end testRefusals
+
+command testSpeech pSpeechPath, pAudioPath
+   local tSpeech, tInfo, tOptions, tJob, tText
+   if pSpeechPath is empty then
+      put "INFO no speech model given: the speech checks are skipped" & return
+      exit testSpeech
+   end if
+   put aiSpeechLoad(pSpeechPath, 0) into tSpeech
+   check "a speech model loads", tSpeech > 0, aiLastError()
+   if tSpeech is 0 then exit testSpeech
+   put aiSpeechInfo(tSpeech) into tInfo
+   check "its info", tInfo["type"] is not empty and tInfo["multilingual"] is among the items of "true,false", tInfo["type"] && tInfo["multilingual"]
+
+   put "xx-nope" into tOptions["language"]
+   check "a language whisper.cpp does not know", aiTranscribe(tSpeech, pAudioPath, tOptions) is 0 and aiLastError() contains "language", aiLastError()
+   put empty into tOptions
+   -- a recording that is not there fails on the job's thread
+   put aiTranscribeText(tSpeech, "/no/such/recording.wav", tOptions) into tText
+   check "a missing recording: empty, and why", tText is empty and aiLastError() is not empty, aiLastError()
+   put "en" into tOptions["language"]
+   put aiTranscribe(tSpeech, pAudioPath, tOptions) into tJob
+   check "a recording is transcribed on a job", tJob > 0, aiLastError()
+   check "a busy speech model takes no second", aiTranscribe(tSpeech, pAudioPath, tOptions) is 0 and aiLastError() contains "already", aiLastError()
+   -- the test model's weights are placeholders: it writes nonsense until
+   -- its limit, so the job is cancelled here (the smoke test runs one out)
+   get aiJobWait(tJob, 300)
+   check "a transcription is cancelled", aiJobCancel(tJob) and aiJobWait(tJob, 60000), aiJobState(tJob)
+   put aiJobInfo(tJob) into tInfo
+   check "its info: cancelled, or done in English", tInfo["reason"] is "cancelled" or tInfo["language"] is "en", tInfo["reason"] && tInfo["language"]
+   check "its job is freed", aiJobFree(tJob), aiLastError()
+   check "the speech model is freed", aiSpeechFree(tSpeech) and aiSpeechInfo(tSpeech) is empty, aiLastError()
+end testSpeech
+
+command testTypedBoundary
+   local tThrew
+   put false into tThrew
+   try
+      get aiModelLoad("x", empty, 0)
+   catch tError
+      put true into tThrew
+   end try
+   check "an empty context is a catchable script error (pass 0, not empty)", tThrew, "aiModelLoad(x, empty, 0) did not throw on this engine"
+end testTypedBoundary
+
+-- Every public handler, called once with zeros and empties: none may throw.
+-- tools/check-shim-coverage.py holds this list to the binding's public
+-- handlers, so a new one cannot be left out.
+command sweepEveryHandler
+   local tName
+   try
+      put "aiLibraryVersion" into tName
+      get aiLibraryVersion()
+      put "aiLastError" into tName
+      get aiLastError()
+      put "aiSystemInfo" into tName
+      get aiSystemInfo()
+      put "aiModelLoad" into tName
+      get aiModelLoad(empty, 0, 0)
+      put "aiModelFree" into tName
+      get aiModelFree(0)
+      put "aiModelInfo" into tName
+      get aiModelInfo(0)
+      put "aiTokenCount" into tName
+      get aiTokenCount(0, empty)
+      put "aiChatPrompt" into tName
+      get aiChatPrompt(0, empty, empty)
+      put "aiChatTemplates" into tName
+      get aiChatTemplates()
+      put "aiGenerate" into tName
+      get aiGenerate(0, empty, empty)
+      put "aiChat" into tName
+      get aiChat(0, empty, empty)
+      put "aiAnswer" into tName
+      get aiAnswer(0, empty, empty)
+      put "aiEmbed" into tName
+      get aiEmbed(0, empty)
+      put "aiSimilarity" into tName
+      get aiSimilarity(empty, empty)
+      put "aiJobTake" into tName
+      get aiJobTake(0)
+      put "aiJobText" into tName
+      get aiJobText(0)
+      put "aiJobState" into tName
+      get aiJobState(0)
+      put "aiJobInfo" into tName
+      get aiJobInfo(0)
+      put "aiJobCancel" into tName
+      get aiJobCancel(0)
+      put "aiJobWait" into tName
+      get aiJobWait(0, 0)
+      put "aiJobFree" into tName
+      get aiJobFree(0)
+      put "aiSpeechLoad" into tName
+      get aiSpeechLoad(empty, 0)
+      put "aiSpeechFree" into tName
+      get aiSpeechFree(0)
+      put "aiSpeechInfo" into tName
+      get aiSpeechInfo(0)
+      put "aiTranscribe" into tName
+      get aiTranscribe(0, empty, empty)
+      put "aiTranscribeText" into tName
+      get aiTranscribeText(0, empty, empty)
+      put "aiSpeechLanguages" into tName
+      get aiSpeechLanguages()
+      put "aiFreeAll" into tName
+      get aiFreeAll()
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   put $2 into sModelPath
+   set the revLibraryMapping["aixt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.aixt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & aiLibraryVersion() & return
+      testLibrary
+      testModel
+      testRefusals
+      testSpeech $3, $4
+      testTypedBoundary
+      sweepEveryHandler
+      check "nothing is left open", aiFreeAll() is 0, aiLastError()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

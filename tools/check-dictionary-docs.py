@@ -140,6 +140,8 @@ CORPUS = [
     # docxt (2026-11-30), a script library, not shipped by Beyond yet either:
     # its package is on the extensions site, whose IDEs read the same blocks.
     "docxt/src/docxt.livecodescript",
+    # aixt (2026-11-30), not shipped by Beyond either, on the same reasoning.
+    "aixt/src/aixt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

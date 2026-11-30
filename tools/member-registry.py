@@ -209,6 +209,12 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository is "
                        "created empty for the suite to publish into"),
+    # aixt (2026-11-30): llama.cpp and whisper.cpp, local language models
+    # and speech recognition. Its gates read its own files only.
+    Member("aixt", "aixt", "extension", OWNER + "/aixt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository is "
+                       "created empty for the suite to publish into"),
     Member("onionxt", "OnionXT", "extension", OWNER + "/OnionXT",
            native=False, siblings=[],
            mirror_note="the pre-suite home"),

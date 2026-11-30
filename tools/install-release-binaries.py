@@ -155,9 +155,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # is the largest here (DuckDB is linked in whole): about 44 MB stripped on
 # x86_64 Linux, so a universal mac file is the one to watch against GitHub's
 # 100 MB limit.
+#
+# AIXT JOINED 2026-11-30 (llama.cpp and whisper.cpp), 64-bit desktop only:
+# four rows in release-binaries.yml (x86_64 and arm64 Linux, x86_64 Windows,
+# universal mac by lipo), desktop-only in tools/build-android.sh.
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "aixt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

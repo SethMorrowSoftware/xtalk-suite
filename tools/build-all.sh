@@ -64,7 +64,9 @@ done
 # duckdbxt (2026-11-30) is the heaviest walk here: it builds DuckDB from
 # source by DuckDB's own CMake (about a thousand C++ files, always Release),
 # so a full local walk wants several GB of disk and some minutes per core.
-CMAKE_MEMBERS=(sodiumxt torrentxt enetxt datachannelxt box2dxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt duckdbxt)
+# aixt (2026-11-30) fetches llama.cpp and whisper.cpp by tag, shallow, and
+# checks each commit; the build is a few minutes of ggml.
+CMAKE_MEMBERS=(sodiumxt torrentxt enetxt datachannelxt box2dxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt duckdbxt aixt)
 
 # HOW MANY COMPILER PROCESSES, and why this is not left to CMake.
 # `cmake --build --parallel` with NO NUMBER passes a BARE `-j` to GNU make,
@@ -475,7 +477,7 @@ fi
 # riptide, nocloud, and holde-em are not extensions but carry the same gate
 # shape (script checker, golden glob, vector gate, docs style), so they ride
 # the same loop.
-for m in sodiumxt torrentxt enetxt datachannelxt onionxt coinxt riptide nocloud box2dxt holde-em nostrxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt artnetxt duckdbxt docxt; do
+for m in sodiumxt torrentxt enetxt datachannelxt onionxt coinxt riptide nocloud box2dxt holde-em nostrxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt artnetxt duckdbxt docxt aixt; do
   [ -d "$m" ] || continue
   # the same skip the native loop applies - see SUITE_ONLY_MEMBERS above for
   # why the gate walk has to honour it too

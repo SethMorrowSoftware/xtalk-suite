@@ -1,0 +1,19 @@
+/* aixt.map - the linker version script for the shipped shared library.
+ *
+ * aixt statically links llama.cpp, ggml and whisper.cpp (C++) and, on
+ * Linux, the C++ runtime itself (-static-libstdc++), and
+ * -fvisibility=hidden does not reach an archive's own objects: without this
+ * script the library would export every llama_*, ggml_* and whisper_*
+ * function and the C++ exception ABI, any of which could interpose on
+ * another copy in the same process (the enetxt lesson, release run 10,
+ * 2026-08-26; torrentxt's map says what a leaked C++ runtime costs). A
+ * second ggml in one process is likely: other programs embed llama.cpp too.
+ * It keeps only aix_*, which is all the .lcb binds by name; CMakeLists.txt
+ * gives ld64 the same pattern.
+ */
+{
+    global:
+        aix_*;
+    local:
+        *;
+};

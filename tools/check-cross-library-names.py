@@ -148,6 +148,9 @@ LCB_LIBS = {
     # duckdbxt joined 2026-11-30. No other prefix begins with "duck" or
     # begins it.
     "duckdbxt/src/duckdbxt.lcb": ("duck",),
+    # aixt joined 2026-11-30. No other prefix begins with "ai", and "ai"
+    # begins none ("artnet" and "au" share only the "a").
+    "aixt/src/aixt.lcb": ("ai",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")
