@@ -294,13 +294,13 @@ function mailEncodeQP pText
    put 0 into tLen
    put the number of chars of tBytes into tNext
    repeat with i = 1 to tNext
-      put charToNum(char i of tBytes) into tNum
+      put codepointToNum(char i of tBytes) into tNum
       if tNum is 10 then
          put crlf after tOut
          put 0 into tLen
          next repeat
       end if
-      put (i is tNext) or (charToNum(char (i + 1) of tBytes) is 10) into tIsLast
+      put (i is tNext) or (codepointToNum(char (i + 1) of tBytes) is 10) into tIsLast
       if (tNum >= 33 and tNum <= 126 and tNum is not 61) or \
             ((tNum is 32 or tNum is 9) and not tIsLast) then
          put char i of tBytes into tPiece
@@ -343,7 +343,7 @@ function mailDecodeQP pText
       if tChar is "=" and tPos + 2 <= tLen then
          put char (tPos + 1) to (tPos + 2) of pText into tHex
          if matchText(tHex, "^[0-9A-Fa-f]{2}$") then
-            put numToChar(baseConvert(tHex, 16, 10)) after tOut
+            put numToCodepoint(baseConvert(tHex, 16, 10)) after tOut
             add 3 to tPos
             next repeat
          end if
@@ -2717,7 +2717,7 @@ private function __mailDecode2231 pText
    put 1 into tPos
    repeat while tPos <= the length of tData
       if char tPos of tData is "%" and matchText(char (tPos + 1) to (tPos + 2) of tData, "^[0-9A-Fa-f]{2}$") then
-         put numToChar(baseConvert(char (tPos + 1) to (tPos + 2) of tData, 16, 10)) after tBytes
+         put numToCodepoint(baseConvert(char (tPos + 1) to (tPos + 2) of tData, 16, 10)) after tBytes
          add 3 to tPos
       else
          put char tPos of tData after tBytes

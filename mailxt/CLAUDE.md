@@ -61,6 +61,10 @@ type `mailTypeOfFile` does not know, when it is there.
   text encodes back to the bytes (`__mailValidUtf8`). It knows only the host's 8-bit
   charset: "ISO-8859-1" throws on Windows and macOS, so go through `__mailByteText` and
   `__mailLatin1Bytes`, never textDecode with that name.
+- In byte text (one char per byte), use `codepointToNum` and `numToCodepoint`, never
+  `charToNum` and `numToChar`: those go through the NATIVE charset, CP1252 on Windows,
+  where 0x80-0x9F are not the same characters (QP turned the euro sign into the wrong
+  bytes there, CI 2026-11-30).
 - Text built with `numToByte` and `&` is no longer strictly binary.
 - Decode a header once: running `mailDecodeHeader` over text it already decoded must leave it
   alone (non-ASCII text is checked before it is re-read as bytes).

@@ -238,6 +238,14 @@ def compile_check(engine, files, explicit, work):
 
 
 def main():
+    # A Windows console prints in cp1252, which has no U+FFFD: an engine
+    # line carrying one crashed the runner there (CI, 2026-11-30) and hid
+    # the verdict. Escape what the console cannot show instead.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("engine")
     ap.add_argument("--explicit", action="store_true",
