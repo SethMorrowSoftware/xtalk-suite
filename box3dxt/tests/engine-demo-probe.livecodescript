@@ -1687,6 +1687,15 @@ command prGround
    prSteps 120
    prCheck "what is far off is made a piece at a time", oiGroundLeft() < tLeft or tLeft is 0 or b3kRenderer() is not "render3dxt", tLeft && oiGroundLeft()
    prSteps 200
+   prCheck "what is made in a square out of sight is out of sight too", oiState("stray") is 0, oiState("stray") && oiState("cells")
+   -- and a trail that changes far behind the player stays out of sight
+   b3kPlayerRespawn 0, 0.9, -110
+   b3kCamOrbit 0, 17, 10
+   prSteps 30
+   oiTrailShow 1
+   prCheck "a trail that changes in a square out of sight waits for it", oiState("stray") is 0, oiState("stray")
+   b3kPlayerRespawn 0, 0.9, 5
+   prSteps 30
    prCheck "until all of it is there, where render3dxt draws", (b3kRenderer() is "render3dxt") is (oiGroundLeft() is 0), oiGroundLeft()
    put b3kRayHit(0, 5, 0, 0, -9, 0) into tHit
    prCheck "there is ground under the way", tHit is not empty and abs(item 2 of b3kHitPoint()) < 0.1, tHit && b3kHitPoint()

@@ -906,6 +906,8 @@ local sOiSeaX         -- where it was last put
 local sOiSeaZ
 local sOiDecorKnown   -- [model] -> true once the Kit has it
 local sOiDecorGone    -- [decor] -> true when its cell must not show it again
+local sOiDecorCell    -- [decor] -> the cell it stands in
+local sOiDecorOff     -- [decor] -> true while its cell is out of sight
 local sOiCells        -- the cells decor stands in, "column,row" a line
 local sOiCellList     -- [cell] -> its decor, "n,n,..."
 local sOiCellOn       -- [cell] -> true while shown
@@ -1307,6 +1309,8 @@ command oiWorldForget
    put 0 into sOiSeaX
    put 0 into sOiSeaZ
    put empty into sOiDecorGone
+   put empty into sOiDecorOff
+   put empty into sOiDecorCell
    put empty into sOiCells
    put empty into sOiCellList
    put empty into sOiCellOn
@@ -3905,8 +3909,40 @@ command oiDecor pModel, pX, pY, pZ, pTurn, pSx, pSy, pSz
       if sOiCellPart is an array then put tCell & return after sOiCellPart[(the number of lines of sOiCells) mod 6]
    end if
    put tDecor & comma after sOiCellList[tCell]
+   put tCell into sOiDecorCell[tDecor]
+   -- one made while its cell is out of sight (ground is made a piece at a
+   -- time) is out of sight with it, until the cell comes back
+   if sOiCellOn[tCell] is false then oiDecorShow tDecor, false
    return tDecor
 end oiDecor
+
+-- shown, unless its cell is out of sight: then it waits for the cell
+command oiDecorIn pDecor, pOn
+   oiDecorShow pDecor, (pOn and sOiCellOn[sOiDecorCell[pDecor]] is not false)
+end oiDecorIn
+
+command oiDecorShow pDecor, pOn
+   if pOn then
+      delete variable sOiDecorOff[pDecor]
+   else
+      put true into sOiDecorOff[pDecor]
+   end if
+   b3kShowDecor pDecor, pOn
+end oiDecorShow
+
+-- how many decors are shown in cells that are not (none should be)
+function oiStray
+   local tCell, tDecor, tN
+   put 0 into tN
+   set the itemDelimiter to comma
+   repeat for each line tCell in sOiCells
+      if sOiCellOn[tCell] is not false then next repeat
+      repeat for each item tDecor in sOiCellList[tCell]
+         if sOiDecorOff[tDecor] is not true and sOiDecorGone[tDecor] is not true then add 1 to tN
+      end repeat
+   end repeat
+   return tN
+end oiStray
 
 -- the 12 metre square a point is in, "column,row"
 function oiCellOf pX, pZ
@@ -4501,8 +4537,8 @@ command oiTrailShow pSource
    repeat for each line tLine in sOiTrail[pSource]
       put tOn into sOiDecorGone[item 1 of tLine]
       put not tOn into sOiDecorGone[item 2 of tLine]
-      b3kShowDecor item 1 of tLine, not tOn
-      b3kShowDecor item 2 of tLine, tOn
+      oiDecorIn item 1 of tLine, not tOn
+      oiDecorIn item 2 of tLine, tOn
    end repeat
 end oiTrailShow
 
@@ -6685,7 +6721,7 @@ command oiTickCells
       if sOiCellOn[tCell] is not tOn then
          put tOn into sOiCellOn[tCell]
          repeat for each item tDecor in sOiCellList[tCell]
-            if sOiDecorGone[tDecor] is not true then b3kShowDecor tDecor, tOn
+            if sOiDecorGone[tDecor] is not true then oiDecorShow tDecor, tOn
          end repeat
       end if
    end repeat
@@ -7295,6 +7331,8 @@ function oiState pName
          return sOiGoal
       case "cells"
          return the number of lines of sOiCells
+      case "stray"
+         return oiStray()
       case "check"
          return sOiCheck
       case "clock"
