@@ -840,6 +840,14 @@ an offline engine (`auEngineCreateOffline`, `auEngineRender`) and then looped
 on the live one as one sound (`auSoundFromPCM`). It takes some 30 ms on a
 desktop, once; N turns it off.
 
+Version 2.2 (2026-11-29) makes a shut gate hold: in 2.1 nine of nineteen could
+be jumped round, and the bridges' gaps jumped. A gate now has walls either
+side of it and over it, further out than a jump carries, and a bridge spans
+more than one; the layout tool refuses a gate without them, and
+`tests/engine-worlds.lc` sends rays along every gate's line. The island gains
+a bridge, an arena and a boss, and what is thrown hurts a boss while it is
+dizzy.
+
 Version 2.1 (2026-11-29) opened the worlds up: wide lands to cross on foot,
 levers, timed buttons, gates that ask for two crates, bridges a crate raises,
 arenas, cracked crates, and a boss at the end of each of the nine (in 2.0 the

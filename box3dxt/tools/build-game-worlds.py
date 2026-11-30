@@ -86,12 +86,14 @@ class World:
         self.cx = self.cz = self.cw = self.cd = 0.0
         self.sea_y = sea_y
         self.toys = 0
+        self.bars, self.gaps = [], []
         self.sources = self.chans = self.foes = 0
         self.openers, self.doors, self.opener_y, self.keys, self.locks = [], [], {}, 0, 0
         self.head = 'w,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s' % (
             name, sky, sea, sun, shade, fog[0], fog[1], light[0], light[1], light[2], kill, gravity, need, sea_y)
         self.goal_put = False
         self.pave = 'stones'
+        self.wall = block
 
     # ---- where things are
     def at(self, fwd, side=0.0):
@@ -476,7 +478,9 @@ class World:
     # ---- gates
     def locked(self, w=3.0, d=4.0, gap=0.0, rise=0.0):
         """A short bridge with a locked gate across it: a key opens it."""
+        land = self.cw
         self.plat(w, d, gap, rise, 0, None, 0.8, route=False)
+        self.bar(land, d / 2, (w + 1.6) / 2 - 0.05)
         px, pz = self.at(-d / 2)
         self.locks += 1
         if self.keys < self.locks:
@@ -497,8 +501,8 @@ class World:
         self.plat(4.0, 3.0, 0.0, 0.0, 0, None, 1.4, route=False)
         gx, gz = self.at(-1.5)
         self.line('p', px, self.y, pz, gx, self.y + 1.6, gz, 5.0, 3.2, 0.6, float(self.h % 360))
-        # a lintel nobody sees, so the gate cannot be jumped
-        self.line('n', gx, self.y + 4.6, gz, 5.6, 2.6, 0.6, float(self.h % 360))
+        # walls nobody sees, so the gate cannot be jumped, over or round
+        self.bar(w, 1.5, 2.45)
         # the bot: to the crate, pick it up, to the plate, put it down, on
         a = math.radians(self.h)
         sx, sz = kx + sin(a) * 1.5, kz + cos(a) * 1.5
@@ -592,6 +596,29 @@ class World:
         self.opener_y[self.sources] = self.y
         return self.sources, px, pz
 
+    def bar(self, land, back, half, seen=True):
+        """What makes a gate one: without it a player jumps round it. Walls
+        nobody sees go out from the gate's two sides, further than a jump
+        from the land's own edge carries, and over it; `land` is the width
+        of what it stands before and `back` how far behind the turtle the
+        gate's line is. A low wall that is seen closes the land's far edge."""
+        out = land / 2.0 + 1.15 * self.reach(0.0) + 1.0
+        length = out - half
+        for s in (-1, 1):
+            x, z = self.at(-back, s * (half + length / 2))
+            self.line('n', x, self.y + 2.5, z, float(length), 13.0, 0.6, float(self.h % 360))
+            self.bars.append((x, z, length, 0.6, self.y + 9.0, self.y - 4.0, self.h, len(self.pieces)))
+        x, z = self.at(-back)
+        self.line('n', x, self.y + 3.3 + 4.6, z, float(2 * half + 0.6), 9.2, 0.6, float(self.h % 360))
+        self.line('bar', x, self.y, z, float(self.h % 360), float(out - 0.5))
+
+    def edge_wall(self, land, gap):
+        """The low wall along a land's far edge, open `gap` in the middle."""
+        length = (land - gap) / 2.0 - 0.3
+        for s in (-1, 1):
+            x, z = self.at(-0.5, s * (gap / 2 + length / 2))
+            self.line('b', self.wall, x, self.y + 0.55, z, float(length), 1.1, 0.5, float(self.h % 360), '')
+
     def trail(self, n, kind, x, z, to):
         """Dots from an opener to what it opens."""
         length = math.hypot(to[0] - x, to[1] - z)
@@ -611,10 +638,12 @@ class World:
         for n, kind, c, sx, sz in self.openers:
             if c == ch and kind != 'arena':
                 self.trail(n, kind, sx, sz, (x, z))
+        land = self.cw
+        self.edge_wall(land, 4.4)
         self.plat(4.0, 3.0, 0.0, 0.0, 0, None, 1.4, route=False)
         gx, gz = self.at(-1.5)
         self.line('door', ch, 'gate', 5.0, 3.2, 0.6, float(self.h % 360), gx, self.y + 1.6, gz, gx, self.y - 1.75, gz, 0.9)
-        self.line('n', gx, self.y + 4.6, gz, 5.6, 2.6, 0.6, float(self.h % 360))
+        self.bar(land, 1.5, 2.45)
         self.gx = self.at(-4.8)
         return self
 
@@ -686,8 +715,8 @@ class World:
         self.gate(ch)
         return self.wait_gate(ch)
 
-    def bridge_up(self, gap=6.0, model='mv-wood'):
-        """A bridge, two pieces long, that rises out of the deep while a
+    def bridge_up(self, model='mv-wood'):
+        """A bridge, too long to jump, that rises out of the deep while a
         crate stands on its plate."""
         ch, w, d = self.channel(), self.cw, self.cd
         self.flush()
@@ -695,15 +724,18 @@ class World:
         x, z = self.at(-0.6)
         self.mouth(ch, x, z)
         self.trail(self.openers[-1][0], 'plate', self.openers[-1][3], self.openers[-1][4], (x, z))
-        for k in (0, 1):
+        # as many pieces as it takes to be too far to jump
+        pieces = int(math.ceil((1.15 * self.reach(0.0) + 1.0) / 3.0))
+        for k in range(pieces):
             bx, bz = self.at(1.5 + 3.0 * k)
             self.line('door', ch, model, 3.0, 0.6, 3.0, float(self.h % 360), bx, self.y - 7.0, bz, bx, self.y - 0.32, bz, 1.6)
+        self.gaps.append((3.0 * pieces, self.y))
         x, z = self.at(-1.0)
         self.add_node(x, self.y, z, 'o', ch)
-        for f in (1.5, 4.5):
-            x, z = self.at(f)
+        for k in range(pieces):
+            x, z = self.at(1.5 + 3.0 * k)
             self.add_node(x, self.y, z, 'w')
-        self.move(6.0)
+        self.move(3.0 * pieces)
         return self
 
     def boss(self, style, model, hp, tall, scale, name):
@@ -824,6 +856,21 @@ class World:
                 at = {'toy': 2, 'break': 1, 'k': 1}.get(v[0])
                 if at and abs(float(v[at + 1]) - self.opener_y[n]) < 2 and math.hypot(float(v[at]) - sx, float(v[at + 2]) - sz) < 2.6:
                     self.errors.append('%s: a %s that something loose holds down from the start' % (self.name, kind))
+        # a gate has its walls, they stand in nobody's way, and a bridge is
+        # further across than a jump
+        gates = sum(1 for l in self.lines if l.startswith(('l,', 'p,')) or (l.startswith('door,') and ',gate,' in l))
+        if gates != len(self.bars) // 2:
+            self.errors.append('%s: %d gates and the walls of %d: one can be jumped round' % (self.name, gates, len(self.bars) // 2))
+        for x, z, bw, bd, top, bottom, h, own in self.bars:
+            for i, (ox, oz, ow, od, ot, ob, oh, what) in enumerate(self.pieces):
+                # the land and the neck it stands on, and what follows them
+                if own - 2 <= i <= own:
+                    continue
+                if overlap((x, z, bw, bd, h), (ox, oz, ow, od, oh)) and ob < top and ot + 2.0 > bottom:
+                    self.errors.append("%s: a gate's wall at %.1f,%.1f is in the way of %s at %.1f,%.1f,%.1f" % (self.name, x, z, what, ox, ot, oz))
+        for gap, _ in self.gaps:
+            if gap < 1.1 * self.reach(0.0):
+                self.errors.append('%s: a bridge of %.1f m, which can be jumped' % (self.name, gap))
         # every door has what opens it: near, on its own land, in the open
         for ch, x, y, z in self.doors:
             mine = [o for o in self.openers if o[2] == ch]
@@ -1038,9 +1085,13 @@ w 0 0 27.6
 o 0 0 28.6 1
 w 0 0 31.5
 w 0 0 34.5
-f 3 0 38
-q 0 0 47
-w 0 0 38
+w 0 0 37.5
+w 0 0 40.5
+f 3 0 44
+q 0 0 53
+w 0 0 44
+w 0 0 40.5
+w 0 0 37.5
 w 0 0 34.5
 w 0 0 31.5
 w 0 0 27
@@ -1054,6 +1105,7 @@ def bay():
     w = World('Buccaneer Bay', '#a8dcf0', '#2f8fc4', '#cfc3a4', '#66788e', (34, 92), (0.4, -0.7, -0.5), -9, -10, 15, -3.2, 'block-grass', 2)
     pr = ('p-palm', 'p-palm2', 'p-barrel', 'p-grass', 'p-crate', 'flowers', 'rocks')
     so = ('p-palm', 'p-palm2', 'p-barrel', 'p-crate')
+    w.wall = 'p-dock'
     w.pave = 'p-dock'
     w.begin(14, 14, pr, 10, so)
     w.sea_prop('p-ship', -4, 24, 60).sea_prop('p-fishing', -8, -18, 30).sea_prop('p-rocks', 14, -20, 10)
@@ -1116,6 +1168,7 @@ def castle():
     w = World('Castle Heights', '#bfd8ee', '#5f8f6a', '#cfc6b4', '#666e84', (36, 96), (0.5, -0.8, -0.3), -11, -10, 16, -5, 'block-grass', 3)
     pr = ('c-tree', 'c-tree2', 'c-rocks', 'c-hedge', 'flowers', 'flowers-tall', 'c-round')
     so = ('c-tree', 'c-tree2', 'c-rocks', 'c-round')
+    w.wall = 'c-stone'
     w.pave = 'c-stone'
     w.begin(16, 14, pr, 12, so)
     w.prop('c-stall', -8, 6.2, 0, -90, 1, (1.6, 3, 1.6)).prop('c-stall2', -4.6, 6.2, 0, -90, 1, (1.6, 3, 1.6)).prop('c-cart', -8, -6, 0, 30).prop('c-lamp', -4, -3).prop('c-lamp', -4, 3)
@@ -1174,6 +1227,7 @@ def hollow():
     w = World('Haunted Hollow', '#4a3f68', '#2c2a4a', '#b9a8e8', '#5c587c', (22, 66), (0.3, -0.8, 0.5), -10, -10, 16, -4.2, 'block-grass', 4)
     pr = ('g-pine', 'g-fall', 'g-stone', 'g-cross', 'g-decor', 'g-broken', 'g-pumpkin', 'g-pumpkin2', 'g-trunk')
     so = ('g-pine', 'g-fall', 'g-trunk')
+    w.wall = 'g-wall'
     w.pave = 'g-wall'
     w.begin(15, 14, pr, 13, so)
     w.prop('g-lamp', -3, 2.4, 0, 90).prop('g-lamp', -3, -2.4, 0, -90).lamp(-3, 0, 3, '#ffbe78', 11)
@@ -1230,6 +1284,7 @@ def peaks():
     w = World('Frostbite Peaks', '#d6e8f6', '#9cc4e0', '#b8b2a8', '#6c7890', (32, 88), (0.5, -0.8, -0.4), -10, -10, 17, -4.5, 'block-snow', 5)
     pr = ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman', 'f-cane', 'f-cane2', 'f-pile', 'f-present', 'f-present2')
     so = ('f-tree', 'f-tree2', 'pine-snow', 'tree-snow', 'f-snowman')
+    w.wall = 'block-snow'
     w.pave = 'f-cabin'
     w.begin(16, 14, pr, 13, so)
     w.prop('f-xmas', -9, 6, 0, 0, 1, (1.4, 4, 1.4)).prop('f-lantern', -3, 2.6).prop('f-lantern', -3, -2.6).prop('f-sled', -8, -5.6, 0, 40).prop('f-reindeer', -5.4, -5.6, 0, 160)
@@ -1290,6 +1345,7 @@ def sweets():
     pr = ('s-lolly', 's-icecream', 's-popsicle', 's-popsicle2', 's-cupcake', 's-muffin', 's-straw', 's-cherry', 's-cream')
     so = ('s-icecream', 's-cupcake', 's-muffin')
     fr = ('s-apple', 's-orange', 's-pine', 's-melon', 's-banana', 's-tomato', 's-straw', 's-mushroom')
+    w.wall = 's-waffle'
     w.pave = 's-cookie'
     w.begin(15, 14, pr, 13, so)
     w.coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4).prop('s-sundae', -12, 6, 0, 0, 1.4).prop('s-frappe', -12, -6, 0, 0, 1.4)
@@ -1347,6 +1403,7 @@ def works():
     w = World('Clockwork Works', '#c8c2b6', '#6a6470', '#d0bc9c', '#6c6872', (30, 84), (0.4, -0.8, -0.4), -12, -10, 17, -6, 'w-floor', 7)
     pr = ('w-machine', 'w-machine2', 'w-fort', 'w-hopper', 'w-box', 'w-cone', 'w-warn', 'w-screen', 'w-screen2')
     so = ('w-machine', 'w-machine2', 'w-fort', 'w-hopper', 'w-box', 'w-screen')
+    w.wall = 'w-floor'
     w.pave = 'w-piston'
     w.begin(16, 14, pr, 10, so)
     w.prop('w-crane', -10, 10, -3, 30).prop('w-arm', -6, -9.4, -2).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
@@ -1406,6 +1463,7 @@ def caverns():
     w = World('Crystal Caverns', '#1e2a3e', '#16202f', '#9ab4d0', '#62708c', (20, 62), (0.2, -0.9, 0.3), -11, -10, 17, -5, 'd-stone', 8)
     pr = ('d-rocks', 'd-stones', 'd-crystal', 'd-crystal2', 'd-crystal3', 'd-mush', 'd-mush2', 'd-pot', 'd-barrel')
     so = ('d-rocks', 'd-crystal', 'd-barrel')
+    w.wall = 'g-wall'
     w.pave = 'g-wall'
     w.begin(15, 14, pr, 13, so)
     w.lamp(-7, 0, 4, '#78d8ff', 13).prop('d-tent', -11, -5, 0, 30).prop('d-fire', -9, -3).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4.4)
@@ -1422,8 +1480,8 @@ def caverns():
     w.turner(1.5, 0.2, 40).hops(2, 2.2, 2.2, 0.5).orb_mid()
     w.plat(6, 6, 2, 0.3).item('key', -2.4).lamp(-3, 0, 3, '#ffd070', 9)
     w.back()
-    w.turn(-45)
     w.locked(3.4, 4.4)
+    w.turn(-45)
     w.island(12, 11, 0, 0, pr, 8, so).foe('walk', 'g-skeleton', 1.6, 2.2, -7.4, -4, -7.4, 4).foe('walk', 'g-skeleton', 1.6, 2.2, -3.4, 4, -3.4, -4).orb(-5.4, 0, 1.2).heart(-9, 4).lamp(-5, 0, 4, '#78d8ff', 13)
     w.lift(6).plat(4, 4, 0.35, 0).orb_mid()
     w.hops(5, 2.2, 2.3, 0.4, 0.7).orb_mid()
@@ -1441,8 +1499,8 @@ def caverns():
     w.turn(-45)
     w.turner(1.5, 0.2, 40).turner(1.5, 0.3, -40).orb(-1.5, 0, 1.3)
     w.island(9, 9, 1.5, 0.2, pr, 5, so).heart(-4, 2.8).orb(-4, -2.8)
-    w.turn(-45)
     w.locked(3.4, 4.4)
+    w.turn(-45)
     w.island(11, 11, 0, 0, pr, 7, so).foe('fly', 'g-ghost', 1.5, 2.8, -7.4, -3.8, -7.4, 3.8, 0.4).foe('walk', 'g-skeleton', 1.6, 2.4, -3.4, 3.6, -3.4, -3.6).orb(-5.4, 0, 1.2).flag(-1.6, -3).lamp(-5, 0, 4, '#b080ff', 12)
     w.ferry(11, 2).plat(5, 5, 0.35, 0).orb_mid().heart(-1.4, 1.4)
     w.crumble(4, 1.5, 0.3).orb(-1.2, 0, 1.2)
@@ -1467,6 +1525,7 @@ def toys():
     cols = ('t-brick', 't-brickr', 't-bricky', 't-brickg')
     pr = ('t-arcade', 't-claw', 't-wheel', 't-pinball', 't-vend', 't-bear', 't-books', 't-tv', 't-radio', 't-cone', 't-tree', 't-flag', 't-lamp')
     so = ('t-arcade', 't-claw', 't-pinball', 't-vend', 't-bear', 't-tree')
+    w.wall = 't-brickr'
     w.pave = 't-brickr'
     w.begin(16, 14, pr, 12, so)
     w.prop('t-loop', -6, 12, -2, 90).prop('t-castle', -10, -11, -2, 20, 1.3).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
@@ -1525,6 +1584,7 @@ def station():
     w = World('Star Station', '#141428', '#141428', '#e8ecff', '#5a5e7c', (40, 110), (0.4, -0.7, -0.5), -14, -5.5, 18, 'none', 'x-floor', 10)
     pr = ('x-gen', 'x-barrel', 'x-comp', 'x-cont', 'x-dish2', 'x-planet', 'x-turret', 'x-rock2')
     so = ('x-gen', 'x-barrel', 'x-cont')
+    w.wall = 'x-floor'
     w.pave = 'w-floor'
     w.begin(16, 14, pr, 10, so)
     w.prop('x-hangar', -7, 14, -2, -90, 1.4).prop('x-rocket', -10, -6, 0, 0, 1, (2.4, 4, 2.4)).prop('x-rocket2', -10, -6, 4).prop('x-rocket3', -10, -6, 8)
