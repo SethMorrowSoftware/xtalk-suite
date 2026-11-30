@@ -108,7 +108,11 @@ Joined the suite on 2026-11-20. What has run, and where:
   from its first engine, capture or device scan until the process ends. Before, an engine
   that unloaded it while a sound device was open crashed. `tests/unload_test.c` unloads it
   that way; 0.1.1's 64-bit Windows DLL crashed it with an engine or a capture open, 3 of 3
-  each. Nothing else a script can see is changed.
+  each, and 0.1.2's neither. On OXT-Beyond's engine (9.7.1-BeyondEngine, 64-bit Windows,
+  `-ui`), quitting with a sound engine open crashed 5 times of 5 with 0.1.1's library and 0
+  of 30 with this one. Quitting the IDE itself that way: needs an OXT pass. What else this
+  changes: on Windows the library's file stays in use until the program ends, and an
+  extension unloaded with its sound still running plays on.
 - **A longer web buffer**, 2026-11-28 (0.1.1): a page that sets `window.audioxtWebBuffer`
   (milliseconds) before it makes an engine gets a buffer that long or longer, so a stack that
   holds the page for a long frame is not heard to crackle. In headless Chromium a page that
