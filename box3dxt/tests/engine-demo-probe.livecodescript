@@ -156,6 +156,10 @@ end prRunAll
 -- ---------------------------------------------------------------------
 command prBuild pR3
    local tErr, tName, tI, tBad, tCount
+   -- audioxt's silent test device from the first moment: until 2026-11-30
+   -- the game opened on the real one, and whoever ran the tests heard it
+   oiSoundStart -1
+   oiSoundStop
    try
       dispatch "openStack" to stack "OrbIsland"
    catch tErr
@@ -1604,7 +1608,7 @@ command prWind
 end prWind
 
 command prCannon
-   local tN, tHigh
+   local tN, tHigh, tT0
    prFloor
    oiWorldBuild "cannon,0,60,0,0,0,60,-20"
    b3kPlayerRespawn 0, 61, 0
@@ -1620,6 +1624,27 @@ command prCannon
    b3kInputInject empty
    prCheck "and shoots it in an arc", tHigh > 62, tHigh
    prCheck "to its place, whatever keys are held", abs(b3kX(b3kPlayer())) < 1.5 and abs(b3kZ(b3kPlayer()) + 20) < 2.5, b3kPosition(b3kPlayer())
+   prSteps 10
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "a"
+   prSteps 20
+   b3kInputInject empty
+   prCheck "and lets the player go", b3kX(b3kPlayer()) < -0.5, b3kPosition(b3kPlayer())
+   -- the same at ten frames a second, by the game's own loop, to a spot a
+   -- river's width away (seen by the review of #235: it fell 3 m short)
+   prFloor
+   oiWorldBuild "cannon,0,60,8,0,0,60,-20"
+   b3kPlayerRespawn 0, 61, 8
+   prSteps 10
+   prCheck "taken in again", oiFlying(), oiFlying()
+   b3kResume
+   put the milliseconds into tT0
+   repeat until not oiFlying() or the milliseconds - tT0 > 9000
+      wait 95 milliseconds
+      wait 4 milliseconds with messages
+   end repeat
+   b3kPause
+   prCheck "a slow computer's shot lands there as well", abs(b3kX(b3kPlayer())) < 1.5 and abs(b3kZ(b3kPlayer()) + 20) < 2 and b3kY(b3kPlayer()) > 60,          b3kPosition(b3kPlayer()) && (the milliseconds - tT0)
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prCannon
 

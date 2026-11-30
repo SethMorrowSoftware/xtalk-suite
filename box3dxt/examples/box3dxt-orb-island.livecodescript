@@ -5116,7 +5116,9 @@ end oiTickWind
 -- ---------------------------------------------------------------------
 -- Cannons: "cannon,x,y,z,turn,x,y,z": stood on, it takes the player in and
 -- shoots it, in an arc worked out from the world's weight, to the second
--- place. Nothing steers on the way.
+-- place. Nothing steers on the way: the Kit's player would, before every
+-- step, and the longer the frame the more of the speed it took (at ten
+-- frames a second 3 of 13 metres a second, and the shot fell short).
 -- ---------------------------------------------------------------------
 command oiCannonMake pText
    set the itemDelimiter to comma
@@ -5134,6 +5136,7 @@ command oiTickCannons
       -- in flight: the speed across is kept, until it lands
       if sOiClockMS > sOiFlyUntil or (b3kPlayerOnGround() and sOiClockMS > sOiCannonAt + 400) then
          put 0 into sOiFlyUntil
+         b3kPlayerControl true
       else
          b3kSetVelocity b3kPlayer(), sOiFlyX, item 2 of b3kVelocity(b3kPlayer()), sOiFlyZ
       end if
@@ -5151,7 +5154,7 @@ command oiTickCannons
       put (item 6 of tLine + 0.8 - item 2 of tLine - 1.2) / tT + 0.5 * tG * tT into tV
       b3kSetVelocity b3kPlayer(), sOiFlyX, tV, sOiFlyZ
       put sOiClockMS into sOiCannonAt
-      put sOiClockMS + 1000 * tT + 350 into sOiFlyUntil
+      put sOiClockMS + 1600 * tT + 800 into sOiFlyUntil
       put empty into sOiCannonIn
       oiSparks item 1 of tLine, item 2 of tLine + 1, item 3 of tLine
       b3kCamShake 0.3, 300
@@ -5163,6 +5166,7 @@ command oiTickCannons
       if abs(item 1 of tLine - sOiPx) > 0.9 or abs(item 3 of tLine - sOiPz) > 0.9 then next repeat
       if abs(item 2 of tLine + 0.8 - sOiPy) > 1.2 then next repeat
       put tLine into sOiCannonIn
+      b3kPlayerControl false
       put sOiClockMS + 750 into sOiCannonAt
       oiSound "tell"
       exit repeat
@@ -8119,7 +8123,7 @@ end oiPadButton
 -- have), or once more in the air with the feather. Until 2.0 the pad had
 -- neither of the last two.
 command oiPadJump
-   if b3kPlayer() is empty then exit oiPadJump
+   if b3kPlayer() is empty or oiFlying() then exit oiPadJump
    if b3kPlayerOnGround() then
       put b3kNum(b3kPlayerGet("airJumps"), 0) into sOiPadAir
       put 0 into sOiPadGround
