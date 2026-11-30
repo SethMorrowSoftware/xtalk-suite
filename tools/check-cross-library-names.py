@@ -154,6 +154,9 @@ LCB_LIBS = {
     # mssqlxt joined 2026-11-30. No other prefix begins with "mssql" or
     # begins it.
     "mssqlxt/src/mssqlxt.lcb": ("mssql",),
+    # ocrxt joined 2026-11-30. No other prefix begins with "ocr" or begins
+    # it (onionxt's is "ox").
+    "ocrxt/src/ocrxt.lcb": ("ocr",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

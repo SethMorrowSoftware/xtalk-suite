@@ -9,7 +9,7 @@
 #
 #   <member>       sodiumxt | enetxt | box2dxt | box3dxt | audioxt | render3dxt |
 #                  pdfxt | xlsxt | webpxt | barcodext | coinxt | curlxt |
-#                  datachannelxt | torrentxt | duckdbxt | mssqlxt
+#                  datachannelxt | torrentxt | duckdbxt | mssqlxt | ocrxt
 #   <platform-id>  arm64-android | armv7-android | x86_64-android | x86-android
 #
 # It writes <member>/src/code/<platform-id>/<member>.so, the place every
@@ -100,7 +100,7 @@ OPENSSL_SHA256="603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 BOOST_VERSION="1.86.0"
 BOOST_SHA256="2128a4c96862b5c0970c1e34d76b1d57e4a1016b80df85ad39667f30b1deba26"
 
-MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt barcodext coinxt curlxt datachannelxt torrentxt duckdbxt mssqlxt"
+MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt barcodext coinxt curlxt datachannelxt torrentxt duckdbxt mssqlxt ocrxt"
 # Native members with NO Android library, each for a reason given here.
 # --list prints them, so tools/test-build-android.py holds MEMBERS plus
 # these to exactly the native members every other table names: a member
@@ -540,6 +540,14 @@ else
       # without running short of memory (measured on x86_64 Linux,
       # 2026-11-30), so the default job count stands. Its smoke test runs on
       # the emulator from the pushed folder, where it writes its files.
+      : ;;
+    ocrxt)
+      # Nothing to pass: the member's CMake hands this toolchain file, the
+      # ABI and the platform on to each pinned library's own CMake (zlib,
+      # libpng, libjpeg-turbo, Leptonica, Google's cpu_features, which
+      # Tesseract requires on Android alone, and Tesseract), and the NDK's
+      # libc++ goes into the library. Its smoke test runs its offline half
+      # on the emulator (no language data is pushed) and says PARTIAL.
       : ;;
     mssqlxt)
       # FreeTDS links OpenSSL (it has no other TLS on Android), built here

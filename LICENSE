@@ -75,6 +75,17 @@ licenses, reproduced with their sources:
                   OpenSSL 3, linked into        Apache-2.0
                   freetds.<ext> (32-bit Linux
                   uses the system's)
+  ocrxt           Tesseract 5.5.5               Apache-2.0
+                  Leptonica 1.87.0              BSD-2-Clause
+                  libjpeg-turbo 3.1.4.1         IJG + BSD-3-Clause
+                  libpng 1.6.59                 libpng-2.0
+                  zlib 1.4                      Zlib
+                  cpu_features 0.11.0           Apache-2.0
+                  (Android libraries only);
+                  all built from pinned
+                  commits and linked in. The
+                  language data a stack
+                  downloads is not bundled
   onionxt         (no bundled code — connects to a Tor daemon you run)
   nostrxt         (no bundled code — pure script over sibling extensions
                   and relays you choose; published test vectors are
@@ -141,7 +152,7 @@ coinxt/THIRD-PARTY-LICENSES.md.
 
 The full license text for each is reproduced inside the member that bundles it:
 in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext), in a THIRD-PARTY-LICENSES.md next to
-the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt), or
+the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
 each member that links it (torrentxt, datachannelxt, curlxt, mssqlxt).

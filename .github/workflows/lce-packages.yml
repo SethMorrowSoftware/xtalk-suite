@@ -88,6 +88,7 @@ on:
       - 'artnetxt/src/**'
       - 'duckdbxt/src/**'
       - 'mssqlxt/src/**'
+      - 'ocrxt/src/**'
       - 'onionxt/src/**'
       - 'nostrxt/src/**'
       - 'docxt/src/**'

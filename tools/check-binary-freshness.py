@@ -697,6 +697,27 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": "duckdbxt has no web build"},
     },
+    # ocrxt joined 2026-11-30 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. It has no web build
+    # (its CMake refuses Emscripten; docs/building.md says why).
+    {
+        "name": "ocrxt",
+        "lib": "ocrxt",
+        "lcb": ["ocrxt/src/ocrxt.lcb"],
+        "ships": [],
+        "shim": "ocrxt/src/ocr_shim.cpp",
+        "prefix": "ocx_",
+        "abi_header": "ocrxt/src/ocr_shim.cpp",
+        "abi_define": "OCX_ABI_VERSION",
+        "abi_symbol": "ocx_abi_version",
+        # src/ocrxt.map (GNU ld) and the derived -exported_symbols_list
+        # (ld64) export ocx_* and nothing else: Tesseract, Leptonica, the
+        # image libraries and the statically linked C++ runtime stay hidden
+        # (measured on the x86_64-linux build, 2026-11-30: 37 dynamic
+        # symbols, every one ocx_*; DT_NEEDED libc, libm and the loader).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": "ocrxt has no web build"},
+    },
     {
         "name": "mssqlxt",
         "lib": "mssqlxt",
