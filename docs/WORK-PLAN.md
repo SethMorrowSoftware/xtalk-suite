@@ -1526,6 +1526,17 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   by `tools/build-lce-packages.py` (both files a platform), was installed by OXT-Beyond's
   extension-utils, loaded and probed (`pdfLibraryVersion()`), and the same self-test passed
   over the installed copy, 70, none failed.
+- Writing (ABI 2, 2026-11-30): 26 calls that make and change PDFs: new documents and pages,
+  rotation, deleting, importing pages from another document, flattening, the 14 standard fonts
+  and loaded TrueType fonts (measured by glyph advance), text at a point and in a wrapped,
+  aligned box, lines, rectangles, images and JPEGs, the fields of a form listed and filled in,
+  attachments, and saving to a file or to bytes. Records: the smoke test, 386 checks, clean
+  under ASan/UBSan, and the engine self-test, 107 checks, and the demo drive (84, and the
+  demo's own 50), all over a locally built library on OXT-Beyond 0.2.7-rc.6's Linux engines,
+  none failing; the getting-started examples (an invoice, a stamped letter, a filled-in
+  form) run on the server engine and drawn by Poppler's pdftoppm, a reader that shares no
+  code with PDFium, each as written. Everything else about writing is verified statically;
+  needs an OXT pass.
 - Publishing: `SethMorrowSoftware/pdfxt` (created empty by the owner on 2026-11-20) was
   adopted on 2026-11-22 (publish-members run 45074787966 at ce705cb, 2 commits), and each
   green main publishes it from then on.
@@ -1540,6 +1551,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | `pdfxt/examples/pdfxt-demo.livecodescript` used by a person: the tour it opens playing (five scenes; any click stops it), each scene's button and Play them all, then Open on a PDF of your own, zoom and scroll, the outline, a search, a click on a link and on a word, a box dragged out, the locked sample, Save page, Run every check (driven without a display on the Linux engine by `pdfxt/tests/demo-drive.livecodescript` since 2026-11-21; its earlier kit look drew two fields white on white in the Windows IDE's dark appearance that day, which the dark look of the same day was made to end; the dark look then played its whole tour there and opened partly off the screen with every label's words 5 pixels above it, both fixed that day, and the fixed window seen there the same day, on the screen with no label cut; nobody has used it by hand yet) | S1, after #1 | - | the window looks right on each desktop platform in both the light and the dark system appearance, the tour moves smoothly, the pages draw in the right colours, and the saved BMP opens |
 | 7 | The suite board on an engine with pdfxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | pdfxt's name shows whole in the band, and the band ends above the members caption |
 | 8 | Decide whether to build PDFium from source (to bring its floors down to the suite's) or keep the prebuilt | owner | - | recorded in `docs/OPEN-DECISIONS.md` |
+| 9 | The ABI 2 libraries: a release-binaries dispatch with `members: pdfxt`, so the committed files carry the writing calls | S1 | - | every committed `pdfxt.<ext>` decodes ABI 2 and the freshness gate passes |
+| 10 | The writing calls in an IDE: the getting-started invoice, the letter and the filled-in form, made on Windows, Linux and a Mac, and each opened in another PDF reader (Acrobat, a browser, Preview) | S1, after #9 | - | each file opens in the other reader and looks as the guide says |
 
 ---
 

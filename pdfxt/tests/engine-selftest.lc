@@ -9,9 +9,9 @@
 --      MODULE    pdfxt.lcm, compiled from src/pdfxt.lcb by lc-compile
 --      LIBRARY   the built native library WITHOUT its extension
 --                (.../pdfxt for .../pdfxt.so), with PDFium beside it
---      FIXTURES  the folder tests/fixtures (basic.pdf, locked.pdf and
---                form.pdf, which tools/build-test-pdfs.py writes: its
---                header says what is on each page)
+--      FIXTURES  the folder tests/fixtures (basic.pdf, locked.pdf,
+--                form.pdf and fillable.pdf, which tools/build-test-pdfs.py
+--                writes: its header says what is on each page)
 --
 -- tests/smoke_test.c proves the C shim. This proves the layer above it, the
 -- one a compile cannot: that every binding resolves by name in the built
@@ -75,8 +75,8 @@ end pixelOf
 global gPdxSelfTestLoaded
 
 command testLibrary
-   check "ABI", pdfABIVersion() is 1, pdfABIVersion()
-   check "version text", pdfLibraryVersion() begins with "pdfxt ABI 1; PDFium chromium/", pdfLibraryVersion()
+   check "ABI", pdfABIVersion() is 2, pdfABIVersion()
+   check "version text", pdfLibraryVersion() begins with "pdfxt ABI 2; PDFium chromium/", pdfLibraryVersion()
    check "PDFium is not loaded until asked for", pdfIsLoaded() is false, pdfIsLoaded()
    if gPdxSelfTestLoaded is true then
       put "INFO not checked: a folder with no PDFium is refused (an earlier run in this process loaded PDFium, which stays loaded; run the test in a fresh engine for these two)" & return
@@ -252,11 +252,13 @@ command testTypedBoundary
       put true into tThrew
    end try
    check "a word where a page number belongs is a catchable error", tThrew, "it did not throw"
-   check "and the library still answers", pdfABIVersion() is 1, pdfABIVersion()
+   check "and the library still answers", pdfABIVersion() is 2, pdfABIVersion()
 end testTypedBoundary
 
 command testShutdown
    local tDoc
+   -- the sweep's pdfNew() made a document of its own: start from none
+   get pdfCloseAll()
    put pdfOpen(sFixtures & "/basic.pdf", empty) into tDoc
    get pdfOpen(sFixtures & "/basic.pdf", empty)
    check "close all says how many", pdfCloseAll() is 2 and pdfOpenCount() is 0, pdfOpenCount()
@@ -268,6 +270,89 @@ command testShutdown
    check "and the next open starts it again", tDoc > 0 and pdfIsLoaded() is true and pdfPageCount(tDoc) is 3, pdfLastError()
    pdfShutdown
 end testShutdown
+
+-- Writing (ABI 2), from script: what a stack making an invoice, filling in
+-- a form or merging files does, each result read back through the reading
+-- half. The JPEG is tests/smoke_test.c's 8 x 8 red one, as base64.
+constant kRedJpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD50ooor8MP9Uz/2Q=="
+
+command testWriting
+   local tDoc, tPage, tFont, tRest, tPath, tBack, tPixels, tDoc2, tFields, tData, tSrc, tWidth
+   put pdfNew() into tDoc
+   check "a new document", tDoc > 0 and pdfPageCount(tDoc) is 0, pdfLastError()
+   put pdfPageAdd(tDoc, 0, 300, 200) into tPage
+   check "a page added", tPage is 1 and pdfPageSize(tDoc, 1) is "300,200", pdfPageSize(tDoc, 1)
+   put pdfFontStandard(tDoc, "Helvetica") into tFont
+   check "a standard font", tFont is 1, pdfLastError()
+   put pdfTextWidth(tDoc, tFont, 10, "ab") into tWidth
+   check "a width crosses as a number (a and b are 556 each of 1000)", abs(tWidth - 11.12) < 0.01, tWidth
+   check "metrics cross as text", item 1 of pdfFontMetrics(tDoc, tFont, 10) > 6, pdfFontMetrics(tDoc, tFont, 10)
+   check "text written (a Boolean back)", pdfAddText(tDoc, 1, tFont, 20, 20, 50, "Total: 42.00 " & numToCodepoint(8364), empty, 0) is true, pdfLastError()
+   check "and read back", pdfPageText(tDoc, 1) contains "Total: 42.00", oneLine(pdfPageText(tDoc, 1))
+   put pdfAddTextBox(tDoc, 1, tFont, 10, 20, 70, 80, 24, "one two three four five six seven eight nine ten", "0,0,128", 0, 0) into tRest
+   check "a text box hands back what did not fit", tRest is not empty and "one two three four five six seven eight nine ten" ends with tRest, tRest
+   check "a text box's height", pdfTextBoxHeight(tDoc, tFont, 10, 80, "one two three four five six seven eight nine ten", 0) > 30, pdfLastError()
+   check "a rectangle", pdfAddRect(tDoc, 1, 150, 100, 200, 150, "255,0,0", empty, 0) is true, pdfLastError()
+   check "a bad colour is refused", pdfAddRect(tDoc, 1, 0, 0, 1, 1, "red", empty, 0) is false and pdfLastError() contains "colour", pdfLastError()
+   check "a line", pdfAddLine(tDoc, 1, 20, 190, 280, 190, "0,0,0", 1) is true, pdfLastError()
+   -- a picture made by the engine, passed as imageData
+   create stack "pdfxtSelftestWriting"
+   set the defaultStack to "pdfxtSelftestWriting"
+   create image "green"
+   set the width of image "green" to 4
+   set the height of image "green" to 4
+   repeat 16 times
+      put numToByte(0) & numToByte(0) & numToByte(255) & numToByte(0) after tPixels
+   end repeat
+   set the imageData of image "green" to tPixels
+   check "a picture from an image's imageData", pdfAddImage(tDoc, 1, the imageData of image "green", 4, 4, 210, 100, 250, 140) is true, pdfLastError()
+   check "and with its alphaData after it", pdfAddImage(tDoc, 1, the imageData of image "green" & the alphaData of image "green", 4, 4, 250, 100, 290, 140) is true, pdfLastError()
+   delete stack "pdfxtSelftestWriting"
+   check "a JPEG", pdfAddJPEG(tDoc, 1, base64Decode(kRedJpeg), 20, 120, 60, 160) is true, pdfLastError()
+   check "bytes that are not a JPEG are refused", pdfAddJPEG(tDoc, 1, textEncode("not a jpeg", "UTF-8"), 20, 120, 60, 160) is false, pdfLastError()
+   put pdfRenderPage(tDoc, 1, 300, 200, 0) into tBack
+   check "what was written is drawn", pixelOf(tBack, 300, 175, 125) is "255,0,0" and pixelOf(tBack, 300, 230, 120) is "0,255,0" \
+         and pixelOf(tBack, 300, 270, 120) is "0,255,0", pixelOf(tBack, 300, 175, 125) && pixelOf(tBack, 300, 230, 120)
+   check "an attachment", pdfAttachmentAdd(tDoc, "data.csv", textEncode("a,b" & return & "1,2", "UTF-8")) is true, pdfLastError()
+   check "is listed", pdfAttachments(tDoc) is "data.csv", pdfAttachments(tDoc)
+   check "and its bytes come back", textDecode(pdfAttachmentData(tDoc, 1), "UTF-8") is "a,b" & return & "1,2", pdfLastError()
+   put specialFolderPath("temporary") & "/pdfxt-selftest-written.pdf" into tPath
+   check "saved to a file", pdfSave(tDoc, tPath, 0) is true, pdfLastError()
+   put pdfSaveData(tDoc, 0) into tData
+   check "saved to bytes", byte 1 to 5 of tData is textEncode("%PDF-", "UTF-8") and the number of bytes in tData > 1000, the number of bytes in tData
+   pdfClose tDoc
+   put pdfOpen(tPath, empty) into tDoc
+   check "the saved file opens, its text and attachment there", pdfPageText(tDoc, 1) contains "Total: 42.00" and pdfAttachments(tDoc) is "data.csv", pdfLastError()
+   put pdfOpenData(tData, empty) into tDoc2
+   check "and so do the saved bytes", pixelOf(pdfRenderPage(tDoc2, 1, 300, 200, 0), 300, 175, 125) is "255,0,0", pdfLastError()
+   -- merging
+   put pdfOpen(sFixtures & "/basic.pdf", empty) into tSrc
+   check "pages copied from another document", pdfPageImport(tDoc2, tSrc, "2-3", 0) is 2 and pdfPageCount(tDoc2) is 3, pdfLastError()
+   check "a page deleted", pdfPageDelete(tDoc2, 1) is true and pdfPageCount(tDoc2) is 2 and pdfPageRotation(tDoc2, 1) is 90, pdfLastError()
+   check "a page turned", pdfPageSetRotation(tDoc2, 2, 180) is true and pdfPageRotation(tDoc2, 2) is 180, pdfLastError()
+   pdfClose tSrc
+   pdfClose tDoc2
+   pdfClose tDoc
+   delete file tPath
+   -- a form filled in
+   put pdfOpen(sFixtures & "/fillable.pdf", empty) into tDoc
+   put pdfFormFields(tDoc) into tFields
+   set the itemDelimiter to tab
+   check "a form's fields, tab separated", the number of lines in tFields is 5 and item 1 of line 1 of tFields is "customer" and item 2 of line 2 of tFields is "checkbox", oneLine(tFields)
+   check "a combo box's choices", pdfFormFieldOptions(tDoc, "terms") is "Net 30" & return & "Net 60" & return & "Due on receipt", oneLine(pdfFormFieldOptions(tDoc, "terms"))
+   check "a text field filled in", pdfFormSet(tDoc, "customer", "Acme " & numToCodepoint(201) & "tudes") is true, pdfLastError()
+   check "a check box ticked with a Boolean's text", pdfFormSet(tDoc, "paid", true) is true, pdfLastError()
+   check "a radio button chosen", pdfFormSet(tDoc, "ship", "ground") is true, pdfLastError()
+   check "a choice made", pdfFormSet(tDoc, "terms", "Due on receipt") is true, pdfLastError()
+   check "a value that does not fit is refused", pdfFormSet(tDoc, "terms", "Never") is false, pdfLastError()
+   put pdfFormFields(tDoc) into tFields
+   check "every value read back", item 3 of line 1 of tFields is ("Acme " & numToCodepoint(201) & "tudes") and item 3 of line 2 of tFields is "true" \
+         and item 3 of line 3 of tFields is "true" and item 3 of line 5 of tFields is "Due on receipt", oneLine(tFields)
+   set the itemDelimiter to comma
+   check "flattened", pdfPageFlatten(tDoc, 1) is true and pdfFormFields(tDoc) is empty, pdfLastError()
+   check "and the typed text is now the page's", pdfPageText(tDoc, 1) contains "Acme", oneLine(pdfPageText(tDoc, 1))
+   pdfClose tDoc
+end testWriting
 
 -- >>> BEGIN SWEEP (generated: tools/check-lcb-signatures.py --write) >>>
 -- Every public handler of src/pdfxt.lcb, in file order, called once with
@@ -344,11 +429,63 @@ command sweepEveryHandler
       get pdfOutline(0)
       put "pdfPageLinks" into tName
       get pdfPageLinks(0, 0)
+      put "pdfNew" into tName
+      get pdfNew()
+      put "pdfPageAdd" into tName
+      get pdfPageAdd(0, 0, 0, 0)
+      put "pdfPageDelete" into tName
+      get pdfPageDelete(0, 0)
+      put "pdfPageSetRotation" into tName
+      get pdfPageSetRotation(0, 0, 0)
+      put "pdfPageImport" into tName
+      get pdfPageImport(0, 0, empty, 0)
+      put "pdfPageFlatten" into tName
+      get pdfPageFlatten(0, 0)
+      put "pdfSave" into tName
+      get pdfSave(0, empty, 0)
+      put "pdfSaveData" into tName
+      get pdfSaveData(0, 0)
+      put "pdfFontStandard" into tName
+      get pdfFontStandard(0, empty)
+      put "pdfFontLoad" into tName
+      get pdfFontLoad(0, empty)
+      put "pdfFontLoadData" into tName
+      get pdfFontLoadData(0, empty)
+      put "pdfFontMetrics" into tName
+      get pdfFontMetrics(0, 0, 0)
+      put "pdfTextWidth" into tName
+      get pdfTextWidth(0, 0, 0, empty)
+      put "pdfAddText" into tName
+      get pdfAddText(0, 0, 0, 0, 0, 0, empty, empty, 0)
+      put "pdfAddTextBox" into tName
+      get pdfAddTextBox(0, 0, 0, 0, 0, 0, 0, 0, empty, empty, 0, 0)
+      put "pdfTextBoxHeight" into tName
+      get pdfTextBoxHeight(0, 0, 0, 0, empty, 0)
+      put "pdfAddRect" into tName
+      get pdfAddRect(0, 0, 0, 0, 0, 0, empty, empty, 0)
+      put "pdfAddLine" into tName
+      get pdfAddLine(0, 0, 0, 0, 0, 0, empty, 0)
+      put "pdfAddImage" into tName
+      get pdfAddImage(0, 0, empty, 0, 0, 0, 0, 0, 0)
+      put "pdfAddJPEG" into tName
+      get pdfAddJPEG(0, 0, empty, 0, 0, 0, 0)
+      put "pdfFormFields" into tName
+      get pdfFormFields(0)
+      put "pdfFormFieldOptions" into tName
+      get pdfFormFieldOptions(0, empty)
+      put "pdfFormSet" into tName
+      get pdfFormSet(0, empty, empty)
+      put "pdfAttachmentAdd" into tName
+      get pdfAttachmentAdd(0, empty, empty)
+      put "pdfAttachments" into tName
+      get pdfAttachments(0)
+      put "pdfAttachmentData" into tName
+      get pdfAttachmentData(0, 0)
    catch tError
       check "sweep: " & tName, false, oneLine(tError)
       exit sweepEveryHandler
    end try
-   check "sweep: all 34 public handlers called with zeros and empties, none threw", true
+   check "sweep: all 60 public handlers called with zeros and empties, none threw", true
 end sweepEveryHandler
 -- <<< END SWEEP <<<
 
@@ -372,6 +509,7 @@ try
       testOutlineAndLinks
       testOnImages
       testTypedBoundary
+      testWriting
       sweepEveryHandler
       testShutdown
    end if

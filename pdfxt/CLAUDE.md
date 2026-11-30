@@ -5,11 +5,12 @@ anything disagrees, the code and this file win.
 
 ## What this is
 
-**pdfxt** binds PDFium (Chromium's PDF engine; BSD 3-clause and Apache 2.0) for OXT, read-only:
-open, draw, text, search, outline, links. PDFium is NOT built here and NOT linked: a PREBUILT
-shared library, one release of bblanchon/pdfium-binaries pinned by SHA-256 in `src/pdfium.pin`,
+**pdfxt** binds PDFium (Chromium's PDF engine; BSD 3-clause and Apache 2.0) for OXT: open,
+draw, text, search, outline, links, and since ABI 2 writing (new documents and pages, text,
+text boxes, shapes, pictures, form filling and flattening, page import, attachments, saving).
+PDFium is NOT built here and NOT linked: a PREBUILT shared library, one release of bblanchon/pdfium-binaries pinned by SHA-256 in `src/pdfium.pin`,
 ships as a SECOND file beside the shim (`pdfium.{so,dll,dylib}`) -> the C shim
-`src/pdfium_shim.c` (exports `pdx_*`, **ABI 1**: `PDX_ABI_VERSION` there equals the literal in
+`src/pdfium_shim.c` (exports `pdx_*`, **ABI 2**: `PDX_ABI_VERSION` there equals the literal in
 `checkABI()` of the binding) loads it at run time from its own folder -> `pdfxt.{so,dll,dylib}`
 (bare token) -> the LCB binding `src/pdfxt.lcb` (`org.openxtalk.library.pdfxt`, public `pdf*`).
 box3dxt is the member this one was shaped on.
@@ -83,9 +84,30 @@ box3dxt is the member this one was shaped on.
   opens (`FPDFDOC_InitFormFillEnvironment`, version 1, the eight callbacks `fpdf_formfill.h`
   marks required, each doing nothing: no timer, no action, no page handed out); the cached
   page is told to it on its first such drawing and before it closes; then `FPDF_FFLDraw`. No
-  click or key ever reaches a form. The module ignores gray, so flag 8 with flag 1 is made
+  person's click or key ever reaches a form (the shim's own, filling one in, below). The module ignores gray, so flag 8 with flag 1 is made
   gray afterwards by PDFium's own formula (`to_gray`; a gray pixel stays as it is).
   `tests/fixtures/form.pdf` holds one filled field, and the sample's cover another.
+- **Writing (ABI 2) goes through PDFium's own editing calls**, in script's terms: positions
+  from the top left as displayed (`frame_of` asks PDFium where three points of the display fall
+  in page space, so a turned page is written upright, rule 7), colours "r,g,b[,a]", fonts
+  numbered per document (closed with it). Objects added to the cached page live in memory
+  until `commit_page` writes its content (before the page closes, a save, an import, a
+  flatten): PDFium draws and reads text from memory, so nothing a script sees depends on when.
+  A text box measures by glyph ADVANCE (`FPDFFont_GetGlyphWidth`, which takes the letter's
+  Unicode value), never by a text object's bounds: those are the ink's, so a space measured 0
+  and "ab" more than "a" plus "b" (the first smoke run, 2026-11-30).
+- **Form filling is the one place a click reaches a form**, and it is the shim's own, never a
+  person's: `pdx_form_set` focuses a field, selects its text and replaces it (or clicks a
+  check box or radio button at its centre) through the form module, then takes the focus
+  away, so PDFium writes the value AND its look. The eight callbacks still do nothing, and
+  this build has no JavaScript, so a field's own scripts never run.
+- **A save writes `<path>.pdfxt-saving` and moves it into place.** On Windows that move fails
+  for the file a document was opened from (`pdx_open` keeps it open); the error says to save
+  under another name. Elsewhere it replaces the file and the open document keeps reading the
+  old one.
+- **A Data INTO a Boolean wrapper is turned away with `return false`**: the signature gate
+  takes the empty value of the wrapper's own return type (`EMPTY_OF`), since `return 0`
+  from a Boolean handler does not compile.
 - **`pdx_open` keeps the file open** and PDFium reads it through a callback; `pdx_open_data`
   keeps its own copy of the bytes. Both live until `pdx_close`.
 - **Linux loads PDFium with `RTLD_DEEPBIND`** (it exports its own FreeType and calls it

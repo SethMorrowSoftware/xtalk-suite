@@ -21,10 +21,10 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   beside the engine's own `play`; joined 2026-11-20, its libraries committed 2026-11-21),
   render3dxt (this suite's own software 3D renderer, textured and lit, into an image's
   imageData, with stb_image and fast_obj compiled in; joined 2026-11-20 beside box3dxt, whose
-  transform, move and camera texts it reads, its libraries committed 2026-11-21), pdfxt (PDFium,
-  read-only: draw, text, search, outline; joined 2026-11-20, its libraries committed 2026-11-22; the
-  one member that ships a SECOND library, a pinned prebuilt PDFium its shim loads from beside
-  itself, see Building), xlsxt (libxlsxwriter + zlib + Expat: Excel .xlsx files written and read; joined
+  transform, move and camera texts it reads, its libraries committed 2026-11-21), pdfxt (PDFium:
+  draw, text, search, outline, and since 2026-11-30 (ABI 2) making and filling PDFs; joined
+  2026-11-20, its libraries committed 2026-11-22; the one member that ships a SECOND library, a
+  pinned prebuilt PDFium its shim loads from beside itself, see Building), xlsxt (libxlsxwriter + zlib + Expat: Excel .xlsx files written and read; joined
   2026-11-20, its libraries committed 2026-11-21), gamepadxt (SDL 3's gamepad subsystem: game
   controllers; joined 2026-11-20, its desktop libraries and web archive committed 2026-11-21;
   desktop and web only), webpxt (libwebp) and barcodext (zxing-cpp), which joined 2026-11-20 too,

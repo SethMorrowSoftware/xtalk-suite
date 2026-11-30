@@ -34,8 +34,9 @@ calls return 0 or empty and pdfLastError() says where it was looked for.
 */
 
 /**
-Open PDF files: draw their pages, read their text, find words, and follow
-their outline and links. Uses PDFium, the PDF engine of Chromium.
+Open and make PDF files: draw their pages, read their text, find words,
+follow their outline and links, and write new pages, fill in forms, merge
+files and attach files. Uses PDFium, the PDF engine of Chromium.
 
 Open a file with <pdfOpen> (or bytes with <pdfOpenData>) to get a document
 handle, ask <pdfPageCount> how long it is, and draw a page with
@@ -43,6 +44,14 @@ handle, ask <pdfPageCount> how long it is, and draw a page with
 <pdfPageSearch> finds words in it, and <pdfOutline> and <pdfPageLinks> give
 what a viewer needs to navigate. Close each document with <pdfClose>, and
 call <pdfShutdown> when your stack closes.
+
+To make a PDF, start one with <pdfNew>, add a page with <pdfPageAdd>, pick a
+font with <pdfFontStandard> or <pdfFontLoad>, and write on the page with
+<pdfAddText>, <pdfAddTextBox>, <pdfAddRect>, <pdfAddLine> and <pdfAddImage>.
+<pdfSave> writes the file. The same calls write on a document you opened, so
+you can stamp or fill in an existing PDF: <pdfFormFields> lists its form's
+fields and <pdfFormSet> fills one in. <pdfPageImport> merges pages from
+another document, and <pdfAttachmentAdd> attaches a file.
 
 Pages are numbered from 1. Sizes and positions are in points (1/72 inch)
 measured from the top left of the page, the way a rect is: a page drawn at
@@ -72,8 +81,8 @@ foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<bu
 
 metadata title is "PDFium for OpenXTalk"
 metadata author is "Seth Morrow Software"
-metadata version is "0.1.0"
-metadata summary is "Open PDF files: draw pages, read and search text, outline and links, via PDFium."
+metadata version is "0.2.0"
+metadata summary is "Read and write PDF files: draw and search pages, make new ones, fill in forms, merge and attach, via PDFium."
 
 -- =====================================================================
 -- Foreign bindings to the shim (private). One per export of
@@ -128,6 +137,44 @@ private foreign handler _pdx_page_text_rects(in pDocument as CInt, in pPage as C
 private foreign handler _pdx_outline(in pDocument as CInt) returns Pointer binds to "c:pdfxt>pdx_outline!cdecl"
 private foreign handler _pdx_page_links(in pDocument as CInt, in pPage as CInt) returns Pointer binds to "c:pdfxt>pdx_page_links!cdecl"
 
+-- ---- writing (ABI 2): new documents and pages
+private foreign handler _pdx_new() returns CInt binds to "c:pdfxt>pdx_new!cdecl"
+private foreign handler _pdx_page_add(in pDocument as CInt, in pAt as CInt, in pWidth as CDouble, in pHeight as CDouble) returns CInt binds to "c:pdfxt>pdx_page_add!cdecl"
+private foreign handler _pdx_page_delete(in pDocument as CInt, in pPage as CInt) returns CInt binds to "c:pdfxt>pdx_page_delete!cdecl"
+private foreign handler _pdx_page_set_rotation(in pDocument as CInt, in pPage as CInt, in pDegrees as CInt) returns CInt binds to "c:pdfxt>pdx_page_set_rotation!cdecl"
+private foreign handler _pdx_page_import(in pDocument as CInt, in pSource as CInt, in pPages as ZStringUTF8, in pAt as CInt) returns CInt binds to "c:pdfxt>pdx_page_import!cdecl"
+private foreign handler _pdx_page_flatten(in pDocument as CInt, in pPage as CInt) returns CInt binds to "c:pdfxt>pdx_page_flatten!cdecl"
+
+-- ---- writing: saving
+private foreign handler _pdx_save(in pDocument as CInt, in pPath as ZStringUTF8, in pFlags as CInt) returns CInt binds to "c:pdfxt>pdx_save!cdecl"
+private foreign handler _pdx_save_data(in pDocument as CInt, in pFlags as CInt) returns Pointer binds to "c:pdfxt>pdx_save_data!cdecl"
+
+-- ---- writing: fonts
+private foreign handler _pdx_font_standard(in pDocument as CInt, in pName as ZStringUTF8) returns CInt binds to "c:pdfxt>pdx_font_standard!cdecl"
+private foreign handler _pdx_font_load(in pDocument as CInt, in pPath as ZStringUTF8) returns CInt binds to "c:pdfxt>pdx_font_load!cdecl"
+private foreign handler _pdx_font_load_data(in pDocument as CInt, in pBytes as Pointer, in pLength as CInt) returns CInt binds to "c:pdfxt>pdx_font_load_data!cdecl"
+private foreign handler _pdx_font_metrics(in pDocument as CInt, in pFont as CInt, in pSize as CDouble) returns Pointer binds to "c:pdfxt>pdx_font_metrics!cdecl"
+private foreign handler _pdx_text_width(in pDocument as CInt, in pFont as CInt, in pSize as CDouble, in pText as ZStringUTF8) returns CDouble binds to "c:pdfxt>pdx_text_width!cdecl"
+
+-- ---- writing: text, shapes and pictures
+private foreign handler _pdx_add_text(in pDocument as CInt, in pPage as CInt, in pFont as CInt, in pSize as CDouble, in pX as CDouble, in pY as CDouble, in pText as ZStringUTF8, in pColor as ZStringUTF8, in pAngle as CDouble) returns CInt binds to "c:pdfxt>pdx_add_text!cdecl"
+private foreign handler _pdx_add_text_box(in pDocument as CInt, in pPage as CInt, in pFont as CInt, in pSize as CDouble, in pLeft as CDouble, in pTop as CDouble, in pWidth as CDouble, in pHeight as CDouble, in pText as ZStringUTF8, in pColor as ZStringUTF8, in pAlign as CInt, in pLeading as CDouble) returns Pointer binds to "c:pdfxt>pdx_add_text_box!cdecl"
+private foreign handler _pdx_text_box_height(in pDocument as CInt, in pFont as CInt, in pSize as CDouble, in pWidth as CDouble, in pText as ZStringUTF8, in pLeading as CDouble) returns CDouble binds to "c:pdfxt>pdx_text_box_height!cdecl"
+private foreign handler _pdx_add_rect(in pDocument as CInt, in pPage as CInt, in pLeft as CDouble, in pTop as CDouble, in pRight as CDouble, in pBottom as CDouble, in pFill as ZStringUTF8, in pStroke as ZStringUTF8, in pLineWidth as CDouble) returns CInt binds to "c:pdfxt>pdx_add_rect!cdecl"
+private foreign handler _pdx_add_line(in pDocument as CInt, in pPage as CInt, in pX1 as CDouble, in pY1 as CDouble, in pX2 as CDouble, in pY2 as CDouble, in pColor as ZStringUTF8, in pLineWidth as CDouble) returns CInt binds to "c:pdfxt>pdx_add_line!cdecl"
+private foreign handler _pdx_add_image(in pDocument as CInt, in pPage as CInt, in pBytes as Pointer, in pLength as CInt, in pPixelWidth as CInt, in pPixelHeight as CInt, in pLeft as CDouble, in pTop as CDouble, in pRight as CDouble, in pBottom as CDouble) returns CInt binds to "c:pdfxt>pdx_add_image!cdecl"
+private foreign handler _pdx_add_jpeg(in pDocument as CInt, in pPage as CInt, in pBytes as Pointer, in pLength as CInt, in pLeft as CDouble, in pTop as CDouble, in pRight as CDouble, in pBottom as CDouble) returns CInt binds to "c:pdfxt>pdx_add_jpeg!cdecl"
+
+-- ---- writing: forms
+private foreign handler _pdx_form_fields(in pDocument as CInt) returns Pointer binds to "c:pdfxt>pdx_form_fields!cdecl"
+private foreign handler _pdx_form_field_options(in pDocument as CInt, in pName as ZStringUTF8) returns Pointer binds to "c:pdfxt>pdx_form_field_options!cdecl"
+private foreign handler _pdx_form_set(in pDocument as CInt, in pName as ZStringUTF8, in pValue as ZStringUTF8) returns CInt binds to "c:pdfxt>pdx_form_set!cdecl"
+
+-- ---- writing: attachments
+private foreign handler _pdx_attachment_add(in pDocument as CInt, in pName as ZStringUTF8, in pBytes as Pointer, in pLength as CInt) returns CInt binds to "c:pdfxt>pdx_attachment_add!cdecl"
+private foreign handler _pdx_attachments(in pDocument as CInt) returns Pointer binds to "c:pdfxt>pdx_attachments!cdecl"
+private foreign handler _pdx_attachment_data(in pDocument as CInt, in pIndex as CInt) returns Pointer binds to "c:pdfxt>pdx_attachment_data!cdecl"
+
 -- ---- results: the measure of a text, the measure and release of bytes
 private foreign handler _pdx_text_length(in pText as Pointer) returns CInt binds to "c:pdfxt>pdx_text_length!cdecl"
 private foreign handler _pdx_data_length() returns CInt binds to "c:pdfxt>pdx_data_length!cdecl"
@@ -148,15 +195,16 @@ end handler
 -- changed export list read through an old binding is a marshalling fault in
 -- a call that looks right in both files. The number is PDX_ABI_VERSION in
 -- src/pdfium_shim.c (the suite's check-binary-freshness.py compares the
--- two). Called where a script first reaches the library: the two opens,
--- which everything else needs a handle from, pdfLoad and pdfLibraryVersion.
+-- two). Called where a script first reaches the library: the two opens and
+-- pdfNew, which everything else needs a handle from, pdfLoad and
+-- pdfLibraryVersion.
 private handler checkABI()
    variable tV as Integer
    unsafe
       put _pdx_abi_version() into tV
    end unsafe
-   if tV is not 1 then
-      throw "pdfxt: incompatible native library (this binding needs ABI 1) - update the pdfxt library beside the engine"
+   if tV is not 2 then
+      throw "pdfxt: incompatible native library (this binding needs ABI 2) - update the pdfxt library beside the engine"
    end if
 end handler
 
@@ -216,7 +264,7 @@ end handler
 /**
 Summary: Returns the ABI number of the native library that is loaded.
 
-Returns: The ABI number; this binding needs 1.
+Returns: The ABI number; this binding needs 2.
 */
 public handler pdfABIVersion() returns Integer
    variable tR as Integer
@@ -230,7 +278,7 @@ end handler
 Summary: Returns the versions of the native library and of the PDFium it was
 built for.
 
-Returns: Text such as "pdfxt ABI 1; PDFium chromium/8165".
+Returns: Text such as "pdfxt ABI 2; PDFium chromium/8165".
 
 Example:
 put pdfLibraryVersion() into field "status"
@@ -1008,6 +1056,797 @@ public handler pdfPageLinks(in pDocument as Integer, in pPage as Integer) return
       put _pdx_page_links(pDocument, pPage) into tP
    end unsafe
    return textOf(tP)
+end handler
+
+-- =====================================================================
+-- Writing (ABI 2): new documents, pages, text, shapes, pictures, forms,
+-- attachments, saving
+-- =====================================================================
+
+/**
+Summary: Makes a new, empty PDF document.
+
+Returns: A document handle, or 0 if PDFium could not be started
+(<pdfLastError> says why).
+
+Example:
+put pdfNew() into tDoc
+put pdfPageAdd(tDoc, 0, 612, 792) into tPage -- US Letter
+put pdfFontStandard(tDoc, "Helvetica") into tFont
+get pdfAddText(tDoc, tPage, tFont, 24, 72, 100, "Invoice 1042", empty, 0)
+get pdfSave(tDoc, specialFolderPath("documents") & "/invoice-1042.pdf", 0)
+pdfClose tDoc
+
+Description: The document has no pages until you add one with
+<pdfPageAdd> or copy some in with <pdfPageImport>. Everything the other
+calls can do to an opened document they can do to a new one. Close it with
+<pdfClose> when you are done; nothing is written to disk until <pdfSave>.
+It throws only if the native library has a different ABI from this
+binding.
+*/
+public handler pdfNew() returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _pdx_new() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Adds a blank page to a document.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pAt: The number of the page to put the new one before, or 0 to add it at
+the end.
+
+pWidth: The page's width in points (1/72 inch), from 1 to 14400.
+
+pHeight: The page's height in points, from 1 to 14400.
+
+Returns: The new page's number, or 0 if it was refused.
+
+Example:
+put pdfPageAdd(tDoc, 0, 595, 842) into tPage -- A4
+
+Description: US Letter is 612 by 792 points and A4 595 by 842; turn a page
+to landscape by swapping the two. The pages after the new one move up by
+one.
+*/
+public handler pdfPageAdd(in pDocument as Integer, in pAt as Integer, in pWidth as Number, in pHeight as Number) returns Integer
+   variable tR as Integer
+   unsafe
+      put _pdx_page_add(pDocument, pAt, pWidth, pHeight) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Deletes a page from a document.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+Returns: True if the page was deleted.
+
+Description: The pages after it move down by one. The file on disk is not
+changed until you save the document with <pdfSave>.
+*/
+public handler pdfPageDelete(in pDocument as Integer, in pPage as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_page_delete(pDocument, pPage) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Turns a page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pDegrees: 0, 90, 180 or 270: how far the page is turned clockwise when it
+is shown.
+
+Returns: True if the page was turned.
+
+Description: This sets the page's own turn, which <pdfPageRotation>
+reads; it is not added to the turn the page had. Text and shapes added to
+a turned page afterwards are placed as the page is shown, so they read
+upright.
+*/
+public handler pdfPageSetRotation(in pDocument as Integer, in pPage as Integer, in pDegrees as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_page_set_rotation(pDocument, pPage, pDegrees) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Copies pages from one document into another.
+
+pDocument: The document to copy the pages into.
+
+pSource: The document to copy them from: another handle, not pDocument.
+
+pPages: Which pages, such as "1-3,5", or empty for every page.
+
+pAt: The number of the page to put them before, or 0 to add them at the
+end.
+
+Returns: How many pages were added, or 0 if it was refused.
+
+Example:
+-- merge two files into a third
+put pdfNew() into tAll
+repeat for each item tPath in tFiles
+   put pdfOpen(tPath, empty) into tPart
+   get pdfPageImport(tAll, tPart, empty, 0)
+   pdfClose tPart
+end repeat
+get pdfSave(tAll, tMergedPath, 0)
+
+Description: This is how documents are merged and split: copy every page
+of several documents into a new one, or some pages of one document into a
+new one. Each page keeps its size, its turn, its text and its pictures.
+The source document is not changed.
+*/
+public handler pdfPageImport(in pDocument as Integer, in pSource as Integer, in pPages as String, in pAt as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _pdx_page_import(pDocument, pSource, pPages, pAt) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Makes a page's form fields and notes part of the page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+Returns: True if the page was flattened, or had nothing to flatten.
+
+Description: Fill in a form with <pdfFormSet>, then flatten its pages
+before you send it on: every field is then drawn into the page as it
+looks, and nobody can change it. A flattened page has no form fields left.
+*/
+public handler pdfPageFlatten(in pDocument as Integer, in pPage as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_page_flatten(pDocument, pPage) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Saves a document to a file.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPath: Where to write the file.
+
+pFlags: 0 to write the whole file, or 1 to add your changes to the end of
+the original file (the way a signed PDF keeps its signature).
+
+Returns: True if the file was written; false if not, and <pdfLastError>
+says why.
+
+Example:
+if not pdfSave(tDoc, tPath, 0) then answer pdfLastError()
+
+Description: The file is written next to its name first and then moved
+into place, so if anything goes wrong a file that was already there is left
+as it was. Save under a new name, not over the file the document was
+opened from, since Windows refuses to replace a file that is still open.
+*/
+public handler pdfSave(in pDocument as Integer, in pPath as String, in pFlags as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_save(pDocument, pPath, pFlags) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns a document as the bytes of a PDF file.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pFlags: 0 to write the whole file, or 1 to add your changes to the end of
+the original.
+
+Returns: The bytes of the PDF, or empty if it was refused.
+
+Example:
+put pdfSaveData(tDoc, 0) into url ("binfile:" & tPath)
+
+Description: For a PDF that goes somewhere other than a file: an email
+attachment, an upload, a database.
+*/
+public handler pdfSaveData(in pDocument as Integer, in pFlags as Integer) returns Data
+   variable tP as Pointer
+   unsafe
+      put _pdx_save_data(pDocument, pFlags) into tP
+   end unsafe
+   return dataOf(tP)
+end handler
+
+/**
+Summary: Gives a document one of the 14 fonts every PDF reader has.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pName: Helvetica, Helvetica-Bold, Helvetica-Oblique,
+Helvetica-BoldOblique, Times-Roman, Times-Bold, Times-Italic,
+Times-BoldItalic, Courier, Courier-Bold, Courier-Oblique,
+Courier-BoldOblique, Symbol or ZapfDingbats.
+
+Returns: The font's number in this document, for <pdfAddText> and the
+other text calls, or 0 if the name is not one of them.
+
+Example:
+put pdfFontStandard(tDoc, "Helvetica-Bold") into tBold
+
+Description: These fonts are not stored in the file, so they add nothing
+to its size, and they cover the letters of Western European languages. For
+any other letters (Greek, Cyrillic, Chinese, ...) load a TrueType font with
+<pdfFontLoad>. A font belongs to one document: ask again for each document.
+*/
+public handler pdfFontStandard(in pDocument as Integer, in pName as String) returns Integer
+   variable tR as Integer
+   unsafe
+      put _pdx_font_standard(pDocument, pName) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Gives a document a TrueType font from a file.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPath: A TrueType font file (.ttf), up to 32 MB.
+
+Returns: The font's number in this document, or 0 if the file could not be
+read as a font.
+
+Example:
+put pdfFontLoad(tDoc, tFolder & "/NotoSans-Regular.ttf") into tFont
+
+Description: The whole font is stored in the PDF, so every letter it has
+can be written and every reader shows the text as you meant it, on any
+computer. That makes the file bigger by about the size of the font file.
+Check that the font's licence lets you embed it.
+*/
+public handler pdfFontLoad(in pDocument as Integer, in pPath as String) returns Integer
+   variable tR as Integer
+   unsafe
+      put _pdx_font_load(pDocument, pPath) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Gives a document a TrueType font from its bytes.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pData: The bytes of a TrueType font file.
+
+Returns: The font's number in this document, or 0 if the bytes could not be
+read as a font.
+
+Description: The same as <pdfFontLoad>, for a font kept in a custom
+property or downloaded rather than in a file.
+*/
+public handler pdfFontLoadData(in pDocument as Integer, in pData as Data) returns Integer
+   variable tR as Integer
+   variable tBytes as Pointer
+   variable tLength as Integer
+   put the number of bytes in pData into tLength
+   if tLength is 0 then
+      return 0
+   end if
+   unsafe
+      put MCDataGetBytePtr(pData) into tBytes
+      put _pdx_font_load_data(pDocument, tBytes, tLength) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how far a font's letters reach above and below the line.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pFont: A font number from <pdfFontStandard> or <pdfFontLoad>.
+
+pSize: The size of the text in points.
+
+Returns: "ascent,descent" in points, both positive, or empty if refused.
+
+Example:
+put item 1 of pdfFontMetrics(tDoc, tFont, 12) into tAscent
+-- text whose top is at tTop has its baseline at tTop + tAscent
+
+Description: <pdfAddText> places text by its baseline, the line the letters
+sit on. Add the ascent to the top of where you want a line of text to find
+its baseline.
+*/
+public handler pdfFontMetrics(in pDocument as Integer, in pFont as Integer, in pSize as Number) returns String
+   variable tP as Pointer
+   unsafe
+      put _pdx_font_metrics(pDocument, pFont, pSize) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns how wide a line of text is in a font.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pFont: A font number from <pdfFontStandard> or <pdfFontLoad>.
+
+pSize: The size of the text in points.
+
+pText: One line of text.
+
+Returns: Its width in points, or 0 if refused.
+
+Example:
+-- a price right-aligned at x 540
+put pdfTextWidth(tDoc, tFont, 10, tPrice) into tWidth
+get pdfAddText(tDoc, tPage, tFont, 10, 540 - tWidth, tY, tPrice, empty, 0)
+
+Description: Use it to right-align or centre a line, or to size a column.
+*/
+public handler pdfTextWidth(in pDocument as Integer, in pFont as Integer, in pSize as Number, in pText as String) returns Number
+   variable tR as Number
+   unsafe
+      put _pdx_text_width(pDocument, pFont, pSize, pText) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Writes text on a page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pFont: A font number from <pdfFontStandard> or <pdfFontLoad>.
+
+pSize: The size of the text in points, from 0.1 to 10000.
+
+pX: Where the line starts, in points from the left of the page.
+
+pY: Where the line's baseline is, in points from the top of the page.
+
+pText: The text. A line break starts a new line, 1.2 sizes lower.
+
+pColor: "red,green,blue" or "red,green,blue,alpha", each from 0 to 255,
+or empty for black.
+
+pAngle: How far to turn the text counter-clockwise, in degrees; 0 for
+level text.
+
+Returns: True if the text was written.
+
+Example:
+get pdfAddText(tDoc, tPage, tFont, 48, 150, 500, "PAID", "200,0,0,96", 30)
+
+Description: The baseline is the line letters sit on; use
+<pdfFontMetrics> to place text by its top instead, <pdfTextWidth> to align
+it, and <pdfAddTextBox> for text that should wrap.
+*/
+public handler pdfAddText(in pDocument as Integer, in pPage as Integer, in pFont as Integer, in pSize as Number, in pX as Number, in pY as Number, in pText as String, in pColor as String, in pAngle as Number) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_add_text(pDocument, pPage, pFont, pSize, pX, pY, pText, pColor, pAngle) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Writes text in a box, wrapped to its width.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pFont: A font number from <pdfFontStandard> or <pdfFontLoad>.
+
+pSize: The size of the text in points.
+
+pLeft: The box's left edge, in points from the left of the page.
+
+pTop: The box's top edge, in points from the top of the page.
+
+pWidth: The box's width in points.
+
+pHeight: The box's height in points, or 0 for no limit.
+
+pText: The text. Each line break starts a new paragraph.
+
+pColor: "red,green,blue" or "red,green,blue,alpha", or empty for black.
+
+pAlign: 0 to align left, 1 to centre, 2 to align right.
+
+pLeading: The space from one line to the next, in sizes; 0 for 1.2.
+
+Returns: The text that did NOT fit in the box, or empty when all of it
+did.
+
+Example:
+put pdfAddTextBox(tDoc, tPage, tFont, 11, 72, 72, 468, 648, tLetter, empty, 0, 0) into tRest
+repeat while tRest is not empty
+   put pdfPageAdd(tDoc, 0, 612, 792) into tPage
+   put pdfAddTextBox(tDoc, tPage, tFont, 11, 72, 72, 468, 648, tRest, empty, 0, 0) into tRest
+end repeat
+
+Description: Lines break at spaces; a word wider than the box is broken
+between letters. Spaces between words are written as one. What does not
+fit is handed back, so a long text can run on to the next page. Use
+<pdfTextBoxHeight> to know how tall the box must be beforehand. If the call
+is refused it also returns empty: check <pdfLastError>.
+*/
+public handler pdfAddTextBox(in pDocument as Integer, in pPage as Integer, in pFont as Integer, in pSize as Number, in pLeft as Number, in pTop as Number, in pWidth as Number, in pHeight as Number, in pText as String, in pColor as String, in pAlign as Integer, in pLeading as Number) returns String
+   variable tP as Pointer
+   unsafe
+      put _pdx_add_text_box(pDocument, pPage, pFont, pSize, pLeft, pTop, pWidth, pHeight, pText, pColor, pAlign, pLeading) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns how tall a box must be to hold some text.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pFont: A font number from <pdfFontStandard> or <pdfFontLoad>.
+
+pSize: The size of the text in points.
+
+pWidth: The box's width in points.
+
+pText: The text, wrapped the way <pdfAddTextBox> wraps it.
+
+pLeading: The space from one line to the next, in sizes; 0 for 1.2.
+
+Returns: The height in points from the box's top to the bottom of its
+last line, or 0 for no text or a refusal.
+
+Example:
+-- a table row as tall as its tallest cell
+put max(pdfTextBoxHeight(tDoc, tFont, 10, 250, tDescription, 0), 14) into tRowHeight
+
+Description: Use it to lay out a table whose cells wrap, or to start a new
+page before a paragraph that would not fit.
+*/
+public handler pdfTextBoxHeight(in pDocument as Integer, in pFont as Integer, in pSize as Number, in pWidth as Number, in pText as String, in pLeading as Number) returns Number
+   variable tR as Number
+   unsafe
+      put _pdx_text_box_height(pDocument, pFont, pSize, pWidth, pText, pLeading) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Draws a rectangle on a page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pLeft: The left edge, in points from the left of the page.
+
+pTop: The top edge, in points from the top of the page.
+
+pRight: The right edge.
+
+pBottom: The bottom edge.
+
+pFill: The colour inside, "red,green,blue" or "red,green,blue,alpha", or
+empty for none.
+
+pStroke: The colour of its outline, or empty for none.
+
+pLineWidth: The outline's width in points.
+
+Returns: True if it was drawn.
+
+Example:
+-- a light grey band behind a table's header
+get pdfAddRect(tDoc, tPage, 72, 200, 540, 220, "230,230,230", empty, 0)
+
+Description: Give a fill, an outline or both. An alpha below 255 lets what
+is under the rectangle show through.
+*/
+public handler pdfAddRect(in pDocument as Integer, in pPage as Integer, in pLeft as Number, in pTop as Number, in pRight as Number, in pBottom as Number, in pFill as String, in pStroke as String, in pLineWidth as Number) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_add_rect(pDocument, pPage, pLeft, pTop, pRight, pBottom, pFill, pStroke, pLineWidth) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Draws a straight line on a page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pX1: Where the line starts, in points from the left of the page.
+
+pY1: Where it starts, in points from the top of the page.
+
+pX2: Where it ends, from the left.
+
+pY2: Where it ends, from the top.
+
+pColor: "red,green,blue" or "red,green,blue,alpha", or empty for black.
+
+pLineWidth: Its width in points.
+
+Returns: True if it was drawn.
+*/
+public handler pdfAddLine(in pDocument as Integer, in pPage as Integer, in pX1 as Number, in pY1 as Number, in pX2 as Number, in pY2 as Number, in pColor as String, in pLineWidth as Number) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_add_line(pDocument, pPage, pX1, pY1, pX2, pY2, pColor, pLineWidth) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Puts a picture from an image on a page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pData: The image's imageData, or its imageData followed by its alphaData
+to keep its see-through parts.
+
+pPixelWidth: The image's width in pixels.
+
+pPixelHeight: The image's height in pixels.
+
+pLeft: The left edge of where it goes, in points from the left of the page.
+
+pTop: The top edge, in points from the top of the page.
+
+pRight: The right edge.
+
+pBottom: The bottom edge.
+
+Returns: True if it was placed.
+
+Example:
+-- a logo, 1 inch wide, with its transparency
+put the imageData of image "logo" & the alphaData of image "logo" into tPixels
+get pdfAddImage(tDoc, tPage, tPixels, the width of image "logo", \
+      the height of image "logo", 72, 50, 144, 50 + 72 * the height of image "logo" / the width of image "logo")
+
+Description: Any picture the engine can show can go into a PDF this way:
+show it in an image, then pass its imageData. The picture is stretched to
+the rectangle you give. For photos, <pdfAddJPEG> keeps the file smaller.
+*/
+public handler pdfAddImage(in pDocument as Integer, in pPage as Integer, in pData as Data, in pPixelWidth as Integer, in pPixelHeight as Integer, in pLeft as Number, in pTop as Number, in pRight as Number, in pBottom as Number) returns Boolean
+   variable tR as Integer
+   variable tBytes as Pointer
+   variable tLength as Integer
+   put the number of bytes in pData into tLength
+   if tLength is 0 then
+      return false
+   end if
+   unsafe
+      put MCDataGetBytePtr(pData) into tBytes
+      put _pdx_add_image(pDocument, pPage, tBytes, tLength, pPixelWidth, pPixelHeight, pLeft, pTop, pRight, pBottom) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Puts a JPEG photo on a page.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pPage: The page number; 1 is the first page.
+
+pData: The bytes of a JPEG file.
+
+pLeft: The left edge of where it goes, in points from the left of the page.
+
+pTop: The top edge, in points from the top of the page.
+
+pRight: The right edge.
+
+pBottom: The bottom edge.
+
+Returns: True if it was placed.
+
+Example:
+get pdfAddJPEG(tDoc, tPage, url ("binfile:" & tPhotoPath), 72, 300, 540, 650)
+
+Description: The JPEG is stored as it is, so a photo adds only its own
+size to the PDF. It is stretched to the rectangle you give.
+*/
+public handler pdfAddJPEG(in pDocument as Integer, in pPage as Integer, in pData as Data, in pLeft as Number, in pTop as Number, in pRight as Number, in pBottom as Number) returns Boolean
+   variable tR as Integer
+   variable tBytes as Pointer
+   variable tLength as Integer
+   put the number of bytes in pData into tLength
+   if tLength is 0 then
+      return false
+   end if
+   unsafe
+      put MCDataGetBytePtr(pData) into tBytes
+      put _pdx_add_jpeg(pDocument, pPage, tBytes, tLength, pLeft, pTop, pRight, pBottom) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns a document's form fields.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+Returns: One line for each field (one for each button of a radio group):
+its name, its type, its value, its page, its rectangle
+"left,top,right,bottom" and its on-value, separated by tabs. Empty if the
+document has no form.
+
+Example:
+set the itemDelimiter to tab
+repeat for each line tField in pdfFormFields(tDoc)
+   put item 1 of tField && "(" & item 2 of tField & ")" && item 3 of tField & return after tList
+end repeat
+
+Description: The type is text, checkbox, radio, combobox, listbox, button
+or signature. A check box's or radio button's value is true or false, and
+its on-value is what <pdfFormSet> takes to choose that radio button.
+*/
+public handler pdfFormFields(in pDocument as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _pdx_form_fields(pDocument) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the choices of a combo box or list box.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pName: The field's name, as <pdfFormFields> gives it.
+
+Returns: One choice a line, in order.
+*/
+public handler pdfFormFieldOptions(in pDocument as Integer, in pName as String) returns String
+   variable tP as Pointer
+   unsafe
+      put _pdx_form_field_options(pDocument, pName) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Fills in a form field.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pName: The field's name, as <pdfFormFields> gives it.
+
+pValue: Text for a text field; true or false for a check box; the on-value
+of the button to choose for a radio group; one of the choices for a combo
+box or list box.
+
+Returns: True if the field was filled in; false if not, and <pdfLastError>
+says why.
+
+Example:
+put pdfOpen(tFormPath, empty) into tDoc
+get pdfFormSet(tDoc, "customer", field "Customer")
+get pdfFormSet(tDoc, "paid", the hilite of button "Paid")
+get pdfSave(tDoc, tFilledPath, 0)
+
+Description: The field is filled in the way a person typing would fill it
+in, so it looks right in every PDF reader. Flatten the pages with
+<pdfPageFlatten> to stop anyone changing the values afterwards. A field's
+own scripts do not run.
+*/
+public handler pdfFormSet(in pDocument as Integer, in pName as String, in pValue as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _pdx_form_set(pDocument, pName, pValue) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Attaches a file to a document.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pName: The attachment's file name, as a reader will show it.
+
+pData: The file's bytes.
+
+Returns: True if it was attached; false if the document already has an
+attachment of that name.
+
+Example:
+get pdfAttachmentAdd(tDoc, "factur-x.xml", textEncode(tInvoiceXml, "UTF-8"))
+
+Description: A PDF can carry other files inside it, as an email
+carries attachments. A report can carry a spreadsheet of its figures, or
+an electronic invoice its XML.
+*/
+public handler pdfAttachmentAdd(in pDocument as Integer, in pName as String, in pData as Data) returns Boolean
+   variable tR as Integer
+   variable tBytes as Pointer
+   variable tLength as Integer
+   put the number of bytes in pData into tLength
+   if tLength is 0 then
+      return false
+   end if
+   unsafe
+      put MCDataGetBytePtr(pData) into tBytes
+      put _pdx_attachment_add(pDocument, pName, tBytes, tLength) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the names of the files attached to a document.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+Returns: One name a line, in order, or empty when it has none.
+
+Description: Read one with <pdfAttachmentData>, by its line number.
+*/
+public handler pdfAttachments(in pDocument as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _pdx_attachments(pDocument) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the bytes of a file attached to a document.
+
+pDocument: A document handle from <pdfNew>, <pdfOpen> or <pdfOpenData>.
+
+pIndex: Its number, 1 for the first: its line in <pdfAttachments>.
+
+Returns: The file's bytes, or empty if there is no such attachment.
+
+Example:
+put pdfAttachmentData(tDoc, 1) into url ("binfile:" & tFolder & "/" & line 1 of pdfAttachments(tDoc))
+
+Description: An attachment was put there by whoever made the PDF: treat
+its bytes as you would any file a stranger sends.
+*/
+public handler pdfAttachmentData(in pDocument as Integer, in pIndex as Integer) returns Data
+   variable tP as Pointer
+   unsafe
+      put _pdx_attachment_data(pDocument, pIndex) into tP
+   end unsafe
+   return dataOf(tP)
 end handler
 
 end library

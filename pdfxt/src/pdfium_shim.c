@@ -69,9 +69,14 @@
 #endif
 
 #include "fpdfview.h"
+#include "fpdf_annot.h"
+#include "fpdf_attachment.h"
 #include "fpdf_doc.h"
 #include "fpdf_edit.h"
+#include "fpdf_flatten.h"
 #include "fpdf_formfill.h"
+#include "fpdf_ppo.h"
+#include "fpdf_save.h"
 #include "fpdf_text.h"
 
 #include <math.h>
@@ -91,7 +96,7 @@
 
 /* Bump when the exported ABI changes; src/pdfxt.lcb's checkABI() names the
  * same number and refuses a library that answers another. */
-#define PDX_ABI_VERSION 1
+#define PDX_ABI_VERSION 2
 
 /* The PDFium this was compiled against, as bblanchon/pdfium-binaries names
  * its release. CMakeLists.txt passes the pin it fetched. */
@@ -110,6 +115,15 @@
  *   a text result                   64 MB
  *   an outline                      100 000 entries, 64 levels deep
  *   open documents                  4095
+ *
+ * and for writing (ABI 2):
+ *   a new page                      1 .. 14400 points a side (200 inches,
+ *                                   the PDF specification's own limit)
+ *   a font file                     32 MB; 256 fonts a document
+ *   a size of text                  0.1 .. 10000 points
+ *   a line's width                  0 .. 1000 points
+ *   a text to place                 1 MB
+ *   an attachment's name            1024 bytes
  */
 #define PDX_MAX_SIDE      16384
 #define PDX_MAX_PIXELS    40000000
@@ -119,6 +133,11 @@
 #define PDX_MAX_OUTLINE   100000
 #define PDX_MAX_DEPTH     64
 #define PDX_MAX_DOCS      4095   /* slot + 1 must fit PDX_H_SLOT_BITS */
+#define PDX_MAX_PAGE_SIDE 14400.0
+#define PDX_MAX_FONT_FILE (32L * 1024L * 1024L)
+#define PDX_MAX_FONTS     256
+#define PDX_MAX_PLACE     (1024u * 1024u)
+#define PDX_MAX_NAME      1024
 
 /* ------------------------------------------------------------------ */
 /* The last refusal, for pdfLastError(). A short text, or "".          */
@@ -189,7 +208,63 @@ static void ok_clear(void) { s_error[0] = 0; }
     X(FPDFLink_Enumerate)             \
     X(FPDFLink_GetAnnotRect)          \
     X(FPDFLink_GetDest)               \
-    X(FPDFLink_GetAction)
+    X(FPDFLink_GetAction)             \
+    /* writing (ABI 2): see "Writing" at the end of this file */ \
+    X(FPDF_CreateNewDocument)         \
+    X(FPDFPage_New)                   \
+    X(FPDFPage_Delete)                \
+    X(FPDFPage_SetRotation)           \
+    X(FPDFPage_GenerateContent)       \
+    X(FPDFPage_InsertObject)          \
+    X(FPDFPage_Flatten)               \
+    X(FPDF_ImportPages)               \
+    X(FPDF_SaveAsCopy)                \
+    X(FPDFText_LoadStandardFont)      \
+    X(FPDFText_LoadFont)              \
+    X(FPDFFont_Close)                 \
+    X(FPDFFont_GetAscent)             \
+    X(FPDFFont_GetDescent)            \
+    X(FPDFFont_GetGlyphWidth)         \
+    X(FPDFPageObj_CreateTextObj)      \
+    X(FPDFText_SetText)               \
+    X(FPDFPageObj_Transform)          \
+    X(FPDFPageObj_Destroy)            \
+    X(FPDFPageObj_SetFillColor)       \
+    X(FPDFPageObj_SetStrokeColor)     \
+    X(FPDFPageObj_SetStrokeWidth)     \
+    X(FPDFPageObj_CreateNewPath)      \
+    X(FPDFPath_LineTo)                \
+    X(FPDFPath_Close)                 \
+    X(FPDFPath_SetDrawMode)           \
+    X(FPDFPageObj_NewImageObj)        \
+    X(FPDFImageObj_SetBitmap)         \
+    X(FPDFImageObj_LoadJpegFileInline) \
+    X(FPDFImageObj_SetMatrix)         \
+    X(FPDFPage_GetAnnotCount)         \
+    X(FPDFPage_GetAnnot)              \
+    X(FPDFPage_CloseAnnot)            \
+    X(FPDFAnnot_GetSubtype)           \
+    X(FPDFAnnot_GetRect)              \
+    X(FPDFAnnot_GetFormFieldName)     \
+    X(FPDFAnnot_GetFormFieldType)     \
+    X(FPDFAnnot_GetFormFieldValue)    \
+    X(FPDFAnnot_GetFormFieldExportValue) \
+    X(FPDFAnnot_IsChecked)            \
+    X(FPDFAnnot_GetOptionCount)       \
+    X(FPDFAnnot_GetOptionLabel)       \
+    X(FORM_SetFocusedAnnot)           \
+    X(FORM_SelectAllText)             \
+    X(FORM_ReplaceSelection)          \
+    X(FORM_SetIndexSelected)          \
+    X(FORM_ForceToKillFocus)          \
+    X(FORM_OnLButtonDown)             \
+    X(FORM_OnLButtonUp)               \
+    X(FPDFDoc_AddAttachment)          \
+    X(FPDFAttachment_SetFile)         \
+    X(FPDFDoc_GetAttachmentCount)     \
+    X(FPDFDoc_GetAttachment)          \
+    X(FPDFAttachment_GetName)         \
+    X(FPDFAttachment_GetFile)
 
 /* One pointer per function, typed by the pinned header's own declaration. */
 #define PDX_DECLARE(name) static __typeof__(name) *p_##name = NULL;
@@ -402,6 +477,13 @@ typedef struct pdx_doc {
     FPDF_FORMFILLINFO forms;
     FPDF_FORMHANDLE form;        /* NULL if PDFium would not start it    */
     int formPage;
+    /* Writing (ABI 2). dirty: objects were added to the loaded page and
+     * its content stream is not yet written (commit_page writes it before
+     * the page closes, before a save, an import or a flatten). The fonts
+     * a script loaded, numbered from 1, closed with the document. */
+    int dirty;
+    int fontCount;
+    FPDF_FONT fonts[PDX_MAX_FONTS];
 } pdx_doc;
 
 static pdx_doc *s_docs[PDX_MAX_DOCS];
@@ -435,8 +517,18 @@ static int doc_add(pdx_doc *d)
     return (int)(((unsigned)s_gen[idx] << PDX_H_SLOT_BITS) | (unsigned)(idx + 1));
 }
 
+/* Write what was added to the loaded page into its content stream. PDFium
+ * draws and reads page objects from memory, so only what leaves memory (a
+ * save, an import, a flatten, the page closing) needs this. */
+static void commit_page(pdx_doc *d)
+{
+    if (d->dirty && d->page) p_FPDFPage_GenerateContent(d->page);
+    d->dirty = 0;
+}
+
 static void drop_page(pdx_doc *d)
 {
+    commit_page(d);
     if (d->text) { p_FPDFText_ClosePage(d->text); d->text = NULL; }
     if (d->formPage) {
         /* before the page closes, as fpdf_formfill.h asks */
@@ -450,7 +542,12 @@ static void drop_page(pdx_doc *d)
 static void doc_destroy(pdx_doc *d)
 {
     drop_page(d);
-    /* the pages first, then the form module, then the document */
+    /* the pages first, then the fonts and the form module, then the document */
+    for (int i = 0; i < d->fontCount; i++) {
+        if (d->fonts[i]) p_FPDFFont_Close(d->fonts[i]);
+        d->fonts[i] = NULL;
+    }
+    d->fontCount = 0;
     if (d->form) { p_FPDFDOC_ExitFormFillEnvironment(d->form); d->form = NULL; }
     if (d->doc) p_FPDF_CloseDocument(d->doc);
     if (d->fp) fclose(d->fp);
@@ -727,7 +824,7 @@ static void tb_rect(pdx_doc *d, pdx_view v, double x1, double y1, double x2, dou
 /* ------------------------------------------------------------------ */
 LC_API int pdx_abi_version(void) { return PDX_ABI_VERSION; }
 
-/* "pdfxt ABI 1; PDFium chromium/NNNN". Says what this was BUILT for; whether
+/* "pdfxt ABI 2; PDFium chromium/NNNN". Says what this was BUILT for; whether
  * PDFium is loaded is pdx_is_loaded. */
 LC_API const char *pdx_library_version(void)
 {
@@ -1504,4 +1601,1370 @@ LC_API const char *pdx_page_links(int doc, int pageNo)
         target_page(d, NULL, action, 1);
     }
     return tb_result();
+}
+
+/* ================================================================== */
+/* Writing (ABI 2)                                                     */
+/*                                                                    */
+/* A script makes a new document (pdx_new) or opens one, adds pages,  */
+/* text, boxes, lines and pictures to them, fills in form fields,     */
+/* takes pages from other documents, attaches files, and saves the    */
+/* result to a file or to bytes. Everything is PDFium's own editing   */
+/* code; this file only turns script's terms into its terms:          */
+/*                                                                    */
+/*   - a position is in points from the TOP LEFT of the page as it is */
+/*     displayed, like every other position here. A page that is      */
+/*     turned (/Rotate) is written so that what a script places reads */
+/*     upright on the screen: frame_of() asks PDFium where three      */
+/*     points of the display fall in the page's own space and builds  */
+/*     the matrix from them, so the turn and the crop box are handled */
+/*     by PDFium, once (rule 7);                                      */
+/*   - text is UTF-8 in, a colour is "red,green,blue" or              */
+/*     "red,green,blue,alpha", each 0 to 255, like the engine's own   */
+/*     colours; empty means black for ink and nothing for a fill;     */
+/*   - a font is a NUMBER, 1 for the first a document was given: a    */
+/*     standard font (pdx_font_standard) or a TrueType file           */
+/*     (pdx_font_load), closed with the document;                     */
+/*   - what is added to a page lives in memory until the page's       */
+/*     content is written (commit_page), which happens before the     */
+/*     page closes, a save, an import or a flatten. Nothing a script  */
+/*     sees depends on when.                                          */
+/*                                                                    */
+/* Filling in a form goes through PDFium's form module, as a person   */
+/* typing would: the field is focused, its text replaced, and the     */
+/* focus taken away, so PDFium writes the field's value AND redraws   */
+/* its look. A check box or a radio button is clicked at its centre.  */
+/* The callbacks stay the eight that do nothing; this build has no    */
+/* JavaScript, so a field's own scripts never run.                    */
+/* ================================================================== */
+
+/* UTF-8 of `n` bytes to NUL-terminated UTF-16 (malloc'd), a malformed
+ * byte becoming U+FFFD, as utf8_to_utf16 does for a whole string. */
+static unsigned short *utf8n_to_utf16(const char *s, size_t n, size_t *count)
+{
+    char *copy = (char *)malloc(n + 1);
+    if (!copy) return NULL;
+    memcpy(copy, s, n);
+    copy[n] = 0;
+    /* A NUL inside the bytes would end the string early; script text has
+     * none, and if it had, what follows it is simply not placed. */
+    unsigned short *w = utf8_to_utf16(copy, count);
+    free(copy);
+    return w;
+}
+
+/* UTF-16LE bytes (what PDFium's name and value calls fill) to a malloc'd
+ * UTF-8 string, for comparing; NULL when out of memory. */
+static char *utf16le_to_utf8(const unsigned char *p, unsigned long bytes)
+{
+    size_t n = bytes / 2;
+    while (n > 0 && p[2 * n - 2] == 0 && p[2 * n - 1] == 0) n--;
+    char *out = (char *)malloc(n * 3 + 1);
+    if (!out) return NULL;
+    size_t o = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned cp = (unsigned)(p[2 * i] | (p[2 * i + 1] << 8));
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < n) {
+            unsigned lo = (unsigned)(p[2 * i + 2] | (p[2 * i + 3] << 8));
+            if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                i++;
+            } else {
+                cp = 0xFFFD;
+            }
+        } else if (cp >= 0xD800 && cp <= 0xDFFF) {
+            cp = 0xFFFD;
+        }
+        /* at most 3 bytes for a BMP letter; a pair (2 units) makes 4 */
+        if (cp < 0x80) out[o++] = (char)cp;
+        else if (cp < 0x800) { out[o++] = (char)(0xC0 | (cp >> 6)); out[o++] = (char)(0x80 | (cp & 0x3F)); }
+        else if (cp < 0x10000) {
+            out[o++] = (char)(0xE0 | (cp >> 12)); out[o++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[o++] = (char)(0x80 | (cp & 0x3F));
+        } else {
+            out[o++] = (char)(0xF0 | (cp >> 18)); out[o++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            out[o++] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[o++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    out[o] = 0;
+    return out;
+}
+
+/* A colour as script writes one: "", "r,g,b" or "r,g,b,a", each a whole
+ * number 0..255, spaces allowed around each. 1 parsed (given says whether
+ * anything was), 0 malformed. */
+static int parse_color(const char *s, unsigned rgba[4], int *given)
+{
+    rgba[0] = rgba[1] = rgba[2] = 0;
+    rgba[3] = 255;
+    *given = 0;
+    if (!s) return 1;
+    while (*s == ' ') s++;
+    if (!*s) return 1;
+    int parts = 0;
+    while (parts < 4) {
+        while (*s == ' ') s++;
+        if (*s < '0' || *s > '9') return 0;
+        unsigned v = 0;
+        int digits = 0;
+        while (*s >= '0' && *s <= '9') {
+            v = v * 10u + (unsigned)(*s - '0');
+            if (++digits > 3) return 0;
+            s++;
+        }
+        if (v > 255) return 0;
+        rgba[parts++] = v;
+        while (*s == ' ') s++;
+        if (*s == ',') { s++; continue; }
+        if (*s == 0) break;
+        return 0;
+    }
+    if (*s != 0 || parts < 3) return 0;
+    *given = 1;
+    return 1;
+}
+
+static int color_or_fail(const char *s, unsigned rgba[4], int *given)
+{
+    if (!parse_color(s, rgba, given)) {
+        fail("a colour is three or four whole numbers from 0 to 255: red,green,blue or red,green,blue,alpha");
+        return 0;
+    }
+    return 1;
+}
+
+static int finite_in(double v, double lo, double hi)
+{
+    return isfinite(v) && v >= lo && v <= hi;
+}
+
+/* Where the display's axes fall in the page's own space, at one point of
+ * the display: the point itself (ox, oy), one point to the right (ex) and
+ * one point UP (ey), each a unit vector in page space. */
+typedef struct { double ox, oy, ex_x, ex_y, ey_x, ey_y; } pdx_frame;
+
+static int frame_of(pdx_doc *d, double x, double y, pdx_frame *f)
+{
+    pdx_view v = view_of(d);
+    double ax, ay, bx, by, cx, cy;
+    /* 100 points apart: to_page answers in hundredths of a point */
+    if (!to_page(d, v, x, y, &ax, &ay) || !to_page(d, v, x + 100.0, y, &bx, &by)
+        || !to_page(d, v, x, y - 100.0, &cx, &cy)) {
+        fail("a position is not numbers a page can hold");
+        return 0;
+    }
+    f->ox = ax; f->oy = ay;
+    f->ex_x = (bx - ax) / 100.0; f->ex_y = (by - ay) / 100.0;
+    f->ey_x = (cx - ax) / 100.0; f->ey_y = (cy - ay) / 100.0;
+    return 1;
+}
+
+static int page_point(pdx_doc *d, double x, double y, double *px, double *py)
+{
+    if (!to_page(d, view_of(d), x, y, px, py)) {
+        fail("a position is not numbers a page can hold");
+        return 0;
+    }
+    return 1;
+}
+
+/* The page as written on: its text page (if read before) is now stale. */
+static void page_changed(pdx_doc *d)
+{
+    d->dirty = 1;
+    if (d->text) { p_FPDFText_ClosePage(d->text); d->text = NULL; }
+}
+
+static FPDF_FONT font_of(pdx_doc *d, int font)
+{
+    if (font < 1 || font > d->fontCount || !d->fonts[font - 1]) {
+        fail("no such font in this document: load one with pdfFontStandard or pdfFontLoad");
+        return NULL;
+    }
+    return d->fonts[font - 1];
+}
+
+static int size_ok(double size)
+{
+    if (!finite_in(size, 0.1, 10000.0)) return fail("a size of text is from 0.1 to 10000 points");
+    return 1;
+}
+
+/* The width in points of one run of UTF-16 text in a font and size: the
+ * sum of its letters' advances, which is how far PDFium moves along the
+ * line for each (it does not kern what it places), so a space counts and
+ * the widths of two runs add up to the width of both. NOT a text object's
+ * bounds: those are the ink's, which a space has none of. */
+static double measure(pdx_doc *d, FPDF_FONT font, double size, const unsigned short *w)
+{
+    (void)d;
+    double width = 0.0;
+    for (size_t i = 0; w[i]; i++) {
+        unsigned cp = w[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF && w[i + 1] >= 0xDC00 && w[i + 1] <= 0xDFFF) {
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (w[i + 1] - 0xDC00u);
+            i++;
+        }
+        float g = 0.0f;
+        /* PDFium takes the letter's Unicode value and finds its glyph */
+        if (p_FPDFFont_GetGlyphWidth(font, cp, (float)size, &g) && isfinite(g) && g > 0.0f) width += (double)g;
+    }
+    return width;
+}
+
+static double measure_utf8(pdx_doc *d, FPDF_FONT font, double size, const char *s, size_t n)
+{
+    if (n == 0) return 0.0;
+    size_t count = 0;
+    unsigned short *w = utf8n_to_utf16(s, n, &count);
+    if (!w) return 0.0;
+    double width = measure(d, font, size, w);
+    free(w);
+    return width;
+}
+
+/* One line of text, placed with its baseline's left end at page point
+ * (ox, oy), along the frame's axes turned by `angle` degrees. */
+static int place_line(pdx_doc *d, FPDF_FONT font, double size, const pdx_frame *f, double angle,
+                      double ox, double oy, const char *s, size_t n, const unsigned rgba[4])
+{
+    if (n == 0) return 1;
+    size_t count = 0;
+    unsigned short *w = utf8n_to_utf16(s, n, &count);
+    if (!w) return fail("out of memory");
+    FPDF_PAGEOBJECT t = p_FPDFPageObj_CreateTextObj(d->doc, font, (float)size);
+    if (!t) { free(w); return fail("the text could not be made"); }
+    if (!p_FPDFText_SetText(t, (FPDF_WIDESTRING)w)) {
+        free(w);
+        p_FPDFPageObj_Destroy(t);
+        return fail("the text could not be set in that font");
+    }
+    free(w);
+    double rad = angle * 3.14159265358979323846 / 180.0;
+    double cs = cos(rad), sn = sin(rad);
+    /* the text's own x axis (u) and y axis (v), in page space */
+    double ux = cs * f->ex_x + sn * f->ey_x, uy = cs * f->ex_y + sn * f->ey_y;
+    double vx = -sn * f->ex_x + cs * f->ey_x, vy = -sn * f->ex_y + cs * f->ey_y;
+    p_FPDFPageObj_SetFillColor(t, rgba[0], rgba[1], rgba[2], rgba[3]);
+    p_FPDFPageObj_Transform(t, ux, uy, vx, vy, ox, oy);
+    if (!p_FPDFPage_InsertObject(d->page, t)) {
+        p_FPDFPageObj_Destroy(t);
+        return fail("the text could not be added to the page");
+    }
+    page_changed(d);
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* New documents and pages                                             */
+/* ------------------------------------------------------------------ */
+
+/* A new, empty document (no pages). Returns its handle, or 0. */
+LC_API int pdx_new(void)
+{
+    ok_clear();
+    if (!ready()) return 0;
+    pdx_doc *d = (pdx_doc *)calloc(1, sizeof *d);
+    if (!d) return fail("out of memory");
+    d->doc = p_FPDF_CreateNewDocument();
+    if (!d->doc) { free(d); return fail("PDFium could not make a new document"); }
+    return open_finish(d);
+}
+
+/* A blank page of width x height points, put before page `at` (0, or a
+ * number past the last page, puts it at the end). Returns the new page's
+ * number, or 0. */
+LC_API int pdx_page_add(int doc, int at, double width, double height)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!finite_in(width, 1.0, PDX_MAX_PAGE_SIDE) || !finite_in(height, 1.0, PDX_MAX_PAGE_SIDE))
+        return fail("a page is from 1 to 14400 points a side");
+    if (at < 0) return fail("no such page to put it before");
+    int index = (at == 0 || at > d->pages) ? d->pages : at - 1;
+    drop_page(d);                 /* the numbers of the pages after it move */
+    FPDF_PAGE page = p_FPDFPage_New(d->doc, index, width, height);
+    if (!page) return fail("PDFium could not add the page");
+    d->pages = p_FPDF_GetPageCount(d->doc);
+    /* the new page is the loaded one: a script writes on it next */
+    d->page = page;
+    d->pageNo = index + 1;
+    d->dirty = 1;                 /* an empty content stream is written too */
+    return index + 1;
+}
+
+/* Delete a page. 1 done, 0 refused. */
+LC_API int pdx_page_delete(int doc, int pageNo)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (pageNo < 1 || pageNo > d->pages) return fail("no such page");
+    drop_page(d);
+    p_FPDFPage_Delete(d->doc, pageNo - 1);
+    d->pages = p_FPDF_GetPageCount(d->doc);
+    if (d->pages < 0) d->pages = 0;
+    return 1;
+}
+
+/* Turn a page: 0, 90, 180 or 270 degrees clockwise, as PDF's /Rotate. */
+LC_API int pdx_page_set_rotation(int doc, int pageNo, int degrees)
+{
+    ok_clear();
+    if (degrees != 0 && degrees != 90 && degrees != 180 && degrees != 270)
+        return fail("a page turns by 0, 90, 180 or 270 degrees");
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    p_FPDFPage_SetRotation(d->page, degrees / 90);
+    page_changed(d);
+    return 1;
+}
+
+/* Copy pages of document `source` into document `doc`, before page `at`
+ * (0: at the end). `pages` is "1-3,5" (numbers from 1) or "" for every
+ * page. Returns how many pages were added, or 0. */
+LC_API int pdx_page_import(int doc, int source, const char *pages, int at)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    pdx_doc *src = doc_of(source);
+    if (!d || !src) return fail("not an open document");
+    if (d == src) return fail("pages are copied from another document: open the file a second time to copy within it");
+    if (at < 0) return fail("no such page to put them before");
+    if (!pages) pages = "";
+    size_t n = strlen(pages);
+    if (n > 4096) return fail("the list of pages is longer than 4096 characters");
+    for (size_t i = 0; i < n; i++) {
+        char c = pages[i];
+        if (!((c >= '0' && c <= '9') || c == ',' || c == '-' || c == ' '))
+            return fail("a list of pages is numbers, commas and dashes, such as 1-3,5");
+    }
+    int index = (at == 0 || at > d->pages) ? d->pages : at - 1;
+    commit_page(src);
+    drop_page(d);
+    int before = d->pages;
+    if (!p_FPDF_ImportPages(d->doc, src->doc, n ? pages : NULL, index))
+        return fail("the pages could not be copied (is every page number in the list a page of that document?)");
+    d->pages = p_FPDF_GetPageCount(d->doc);
+    if (d->pages < 0) d->pages = 0;
+    return d->pages - before;
+}
+
+/* Flatten a page: its form fields and other annotations become part of
+ * the page, drawn as they look, and can no longer be changed. 1 done. */
+LC_API int pdx_page_flatten(int doc, int pageNo)
+{
+    ok_clear();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    commit_page(d);
+    if (d->form) p_FORM_ForceToKillFocus(d->form);
+    int r = p_FPDFPage_Flatten(d->page, FLAT_PRINT);
+    if (r != FLATTEN_SUCCESS && r != FLATTEN_NOTHINGTODO) return fail("the page could not be flattened");
+    /* PDFium wrote the page's content itself: load it again from that */
+    d->dirty = 0;
+    drop_page(d);
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Saving                                                              */
+/* ------------------------------------------------------------------ */
+typedef struct {
+    FPDF_FILEWRITE base;          /* first: PDFium hands this pointer back */
+    FILE *fp;                     /* to a file, or                         */
+    int toData;                   /* to s_data                             */
+    int failed;
+} pdx_writer;
+
+static int write_block(FPDF_FILEWRITE *self, const void *data, unsigned long size)
+{
+    pdx_writer *w = (pdx_writer *)self;
+    if (w->failed) return 0;
+    if (size == 0) return 1;
+    if (w->fp) {
+        if (fwrite(data, 1, (size_t)size, w->fp) != (size_t)size) { w->failed = 1; return 0; }
+        return 1;
+    }
+    if (w->toData) {
+        if ((unsigned long long)s_dataLen + size > (unsigned long long)PDX_MAX_FILE) { w->failed = 1; return 0; }
+        if (s_dataLen + size > s_dataCap) {
+            size_t nc = s_dataCap ? s_dataCap : 65536;
+            while (nc < s_dataLen + size) nc *= 2;
+            unsigned char *nd = (unsigned char *)realloc(s_data, nc);
+            if (!nd) { w->failed = 1; return 0; }
+            s_data = nd;
+            s_dataCap = nc;
+        }
+        memcpy(s_data + s_dataLen, data, (size_t)size);
+        s_dataLen += size;
+        return 1;
+    }
+    w->failed = 1;
+    return 0;
+}
+
+static int save_flags(int flags, FPDF_DWORD *out)
+{
+    if (flags == 0) { *out = FPDF_NO_INCREMENTAL; return 1; }
+    if (flags == 1) { *out = FPDF_INCREMENTAL; return 1; }
+    return fail("save flags are 0 (write the whole file) or 1 (add the changes to the end)");
+}
+
+static int save_prepare(pdx_doc *d)
+{
+    commit_page(d);
+    if (d->form) p_FORM_ForceToKillFocus(d->form);
+    return 1;
+}
+
+#if defined(_WIN32)
+static FILE *open_for_write(const char *path)
+{
+    wchar_t *w = widen(path);
+    if (!w) return NULL;
+    FILE *fp = _wfopen(w, L"wb");
+    free(w);
+    return fp;
+}
+static int replace_file(const char *from, const char *to)
+{
+    wchar_t *wf = widen(from), *wt = widen(to);
+    int ok = wf && wt && MoveFileExW(wf, wt, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    free(wf); free(wt);
+    return ok;
+}
+static void remove_file(const char *path)
+{
+    wchar_t *w = widen(path);
+    if (w) { _wremove(w); free(w); }
+}
+#else
+static FILE *open_for_write(const char *path) { return fopen(path, "wb"); }
+static int replace_file(const char *from, const char *to) { return rename(from, to) == 0; }
+static void remove_file(const char *path) { remove(path); }
+#endif
+
+/* Save a document to a file (UTF-8 path). flags: 0 writes the whole file
+ * anew, 1 adds the changes to the end of the original (what keeps a
+ * signed PDF's signature intact). The file is written beside its final
+ * name first and moved into place, so a failed save leaves any file that
+ * was there as it was. 1 saved, 0 refused. */
+LC_API int pdx_save(int doc, const char *path, int flags)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!path || !path[0]) return fail("no file path");
+    if (strlen(path) > PDX_PATH_MAX) return fail("the file path is too long");
+    FPDF_DWORD how;
+    if (!save_flags(flags, &how)) return 0;
+    char temp[PDX_PATH_MAX + 32];
+    snprintf(temp, sizeof temp, "%s.pdfxt-saving", path);
+    FILE *fp = open_for_write(temp);
+    if (!fp) return fail("the file could not be written there (does the folder exist, and may it be written to?)");
+    save_prepare(d);
+    pdx_writer w;
+    memset(&w, 0, sizeof w);
+    w.base.version = 1;
+    w.base.WriteBlock = write_block;
+    w.fp = fp;
+    int ok = p_FPDF_SaveAsCopy(d->doc, &w.base, how) && !w.failed;
+    if (fclose(fp) != 0) ok = 0;
+    if (!ok) {
+        remove_file(temp);
+        return fail("the document could not be written (is the disk full?)");
+    }
+    if (!replace_file(temp, path)) {
+        remove_file(temp);
+        return fail("the file could not be replaced (is it open in another program, or is this the file the document was opened from? Save under another name)");
+    }
+    return 1;
+}
+
+/* The saved document as bytes (pdx_data_length long), for a script to
+ * send, store or attach without a file. Empty when refused. */
+LC_API const unsigned char *pdx_save_data(int doc, int flags)
+{
+    ok_clear();
+    s_dataLen = 0;
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return s_noData; }
+    FPDF_DWORD how;
+    if (!save_flags(flags, &how)) return s_noData;
+    save_prepare(d);
+    pdx_writer w;
+    memset(&w, 0, sizeof w);
+    w.base.version = 1;
+    w.base.WriteBlock = write_block;
+    w.toData = 1;
+    if (!p_FPDF_SaveAsCopy(d->doc, &w.base, how) || w.failed || s_dataLen == 0) {
+        s_dataLen = 0;
+        fail("the document could not be written (it may be larger than 2 GB)");
+        return s_noData;
+    }
+    return s_data;
+}
+
+/* ------------------------------------------------------------------ */
+/* Fonts                                                               */
+/* ------------------------------------------------------------------ */
+static int font_add(pdx_doc *d, FPDF_FONT f)
+{
+    if (d->fontCount >= PDX_MAX_FONTS) {
+        p_FPDFFont_Close(f);
+        return fail("a document holds at most 256 fonts");
+    }
+    d->fonts[d->fontCount++] = f;
+    return d->fontCount;
+}
+
+/* One of the 14 fonts every PDF reader has (Helvetica, Helvetica-Bold,
+ * Times-Roman, Courier, ...). Not stored in the file, so it adds nothing
+ * to its size; it covers Western European letters. Returns the font's
+ * number in this document, or 0. */
+LC_API int pdx_font_standard(int doc, const char *name)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!name || !name[0] || strlen(name) > 64) return fail("no font name");
+    FPDF_FONT f = p_FPDFText_LoadStandardFont(d->doc, name);
+    if (!f) return fail("not one of the 14 standard PDF fonts (Helvetica, Times-Roman, Courier, Symbol, ZapfDingbats and their bold and italic faces)");
+    return font_add(d, f);
+}
+
+static int font_from_bytes(pdx_doc *d, const unsigned char *bytes, size_t length)
+{
+    if (length < 12) return fail("not a font file");
+    FPDF_FONT f = p_FPDFText_LoadFont(d->doc, bytes, (uint32_t)length, FPDF_FONT_TRUETYPE, 1);
+    if (!f) return fail("PDFium could not read the font (a TrueType .ttf file is needed)");
+    return font_add(d, f);
+}
+
+/* A TrueType font file, stored in the document whole, so every letter it
+ * has can be written and every reader shows it. Returns its number. */
+LC_API int pdx_font_load(int doc, const char *path)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!path || !path[0]) return fail("no file path");
+    FILE *fp;
+#if defined(_WIN32)
+    wchar_t *w = widen(path);
+    if (!w) return fail("the file path is not valid text");
+    fp = _wfopen(w, L"rb");
+    free(w);
+#else
+    fp = fopen(path, "rb");
+#endif
+    if (!fp) return fail("the font file could not be opened");
+    if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return fail("the font file could not be read"); }
+    long size = ftell(fp);
+    if (size <= 0 || size > PDX_MAX_FONT_FILE) { fclose(fp); return fail("a font file is from 1 byte to 32 MB"); }
+    rewind(fp);
+    unsigned char *buf = (unsigned char *)malloc((size_t)size);
+    if (!buf) { fclose(fp); return fail("out of memory"); }
+    size_t got = fread(buf, 1, (size_t)size, fp);
+    fclose(fp);
+    if (got != (size_t)size) { free(buf); return fail("the font file could not be read"); }
+    int r = font_from_bytes(d, buf, (size_t)size);
+    free(buf);                    /* PDFium keeps its own copy */
+    return r;
+}
+
+/* The same, from the bytes of a font file. */
+LC_API int pdx_font_load_data(int doc, const unsigned char *bytes, int length)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!bytes || length <= 0 || length > PDX_MAX_FONT_FILE) return fail("a font file is from 1 byte to 32 MB");
+    return font_from_bytes(d, bytes, (size_t)length);
+}
+
+/* "ascent,descent" of a font at a size, in points: how far its letters
+ * reach above the baseline and below it (both positive). A line of text
+ * whose top is at y has its baseline at y + ascent. */
+LC_API const char *pdx_font_metrics(int doc, int font, double size)
+{
+    ok_clear();
+    tb_reset();
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return tb_result(); }
+    FPDF_FONT f = font_of(d, font);
+    if (!f || !size_ok(size)) return tb_result();
+    float a = 0, de = 0;
+    if (!p_FPDFFont_GetAscent(f, (float)size, &a) || !p_FPDFFont_GetDescent(f, (float)size, &de)) {
+        fail("PDFium could not measure the font");
+        return tb_result();
+    }
+    tb_num((double)a); tb_char(','); tb_num(fabs((double)de));
+    return tb_result();
+}
+
+/* The width in points of one line of text in a font and size. */
+LC_API double pdx_text_width(int doc, int font, double size, const char *text)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return 0.0; }
+    FPDF_FONT f = font_of(d, font);
+    if (!f || !size_ok(size) || !text) return 0.0;
+    size_t n = strlen(text);
+    if (n > PDX_MAX_PLACE) { fail("the text is longer than 1 MB"); return 0.0; }
+    return measure_utf8(d, f, size, text, n);
+}
+
+/* ------------------------------------------------------------------ */
+/* Text                                                                */
+/* ------------------------------------------------------------------ */
+
+/* Text on a page: the LEFT END OF THE BASELINE of its first line is at
+ * x, y (points from the top left as displayed), turned `angle` degrees
+ * counter-clockwise about that point. A line break starts a new line
+ * 1.2 sizes further down. 1 placed, 0 refused. */
+LC_API int pdx_add_text(int doc, int pageNo, int font, double size, double x, double y,
+                        const char *text, const char *color, double angle)
+{
+    ok_clear();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    FPDF_FONT f = font_of(d, font);
+    if (!f || !size_ok(size)) return 0;
+    if (!finite_in(angle, -36000.0, 36000.0)) return fail("an angle is a number of degrees");
+    if (!text) text = "";
+    size_t n = strlen(text);
+    if (n > PDX_MAX_PLACE) return fail("the text is longer than 1 MB");
+    unsigned rgba[4];
+    int given;
+    if (!color_or_fail(color, rgba, &given)) return 0;
+    pdx_frame fr;
+    if (!frame_of(d, x, y, &fr)) return 0;
+    double rad = angle * 3.14159265358979323846 / 180.0;
+    /* "down" for the next line: minus the text's own y axis */
+    double vx = -sin(rad) * fr.ex_x + cos(rad) * fr.ey_x;
+    double vy = -sin(rad) * fr.ex_y + cos(rad) * fr.ey_y;
+    double lead = size * 1.2;
+    size_t start = 0;
+    int line = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i < n && text[i] != '\n' && text[i] != '\r') continue;
+        size_t len = i - start;
+        if (!place_line(d, f, size, &fr, angle, fr.ox - line * lead * vx, fr.oy - line * lead * vy,
+                        text + start, len, rgba))
+            return 0;
+        line++;
+        if (i < n && text[i] == '\r' && i + 1 < n && text[i + 1] == '\n') i++;
+        start = i + 1;
+    }
+    return 1;
+}
+
+/* The layout of a text box, shared by placing and measuring. Words are
+ * runs of anything but a space, a tab or a line break; a line break ends
+ * a paragraph; a word wider than the box is cut between letters. */
+typedef struct {
+    pdx_doc *d;
+    FPDF_FONT font;
+    double size, left, top, width, height, lead, ascent, descent;
+    int align;                    /* 0 left, 1 centre, 2 right             */
+    int place;                    /* 1 place the lines, 0 only measure     */
+    unsigned rgba[4];
+    pdx_frame frame;              /* place: the display's axes             */
+    int lines;                    /* lines laid out                        */
+    size_t rest;                  /* place: the byte the unplaced text starts at */
+    int full;                     /* the box ran out of room               */
+} pdx_box;
+
+/* The byte length of the UTF-8 letter starting at s[i]. */
+static size_t letter_len(const char *s, size_t i, size_t n)
+{
+    unsigned char c = (unsigned char)s[i];
+    size_t len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 1;
+    if (i + len > n) len = n - i;
+    return len ? len : 1;
+}
+
+/* Lay out (and place) one line made of the bytes s[a..b), words joined by
+ * one space. 0 when the box is full (nothing placed), -1 refused. */
+static int box_line(pdx_box *bx, const char *line, size_t len)
+{
+    double baseline = bx->ascent + bx->lines * bx->lead;
+    if (bx->height > 0.0 && baseline + bx->descent > bx->height + 0.001) {
+        bx->full = 1;
+        return 0;
+    }
+    if (bx->place && len > 0) {
+        double x = bx->left;
+        if (bx->align) {
+            double w = measure_utf8(bx->d, bx->font, bx->size, line, len);
+            x += bx->align == 1 ? (bx->width - w) / 2.0 : (bx->width - w);
+        }
+        pdx_frame fr;
+        if (!frame_of(bx->d, x, bx->top + baseline, &fr)) return -1;
+        if (!place_line(bx->d, bx->font, bx->size, &fr, 0.0, fr.ox, fr.oy, line, len, bx->rgba)) return -1;
+    }
+    bx->lines++;
+    return 1;
+}
+
+static int box_layout(pdx_box *bx, const char *text, size_t n)
+{
+    double space = measure_utf8(bx->d, bx->font, bx->size, "a a", 3)
+                 - measure_utf8(bx->d, bx->font, bx->size, "aa", 2);
+    if (space < 0.0) space = 0.0;
+    char *line = (char *)malloc(n + 1);
+    if (!line) return fail("out of memory");
+    size_t i = 0;
+    while (i < n) {
+        /* one paragraph: up to a line break */
+        size_t para = i;
+        size_t end = i;
+        while (end < n && text[end] != '\n' && text[end] != '\r') end++;
+        size_t lineLen = 0;
+        double lineWidth = 0.0;
+        size_t lineStart = para;       /* where the current line's text began */
+        size_t k = i;
+        int placedAny = 0;
+        while (k < end) {
+            while (k < end && (text[k] == ' ' || text[k] == '\t')) k++;
+            if (k >= end) break;
+            size_t ws = k;
+            while (k < end && text[k] != ' ' && text[k] != '\t') k++;
+            size_t wl = k - ws;
+            double ww = measure_utf8(bx->d, bx->font, bx->size, text + ws, wl);
+            double need = lineLen ? lineWidth + space + ww : ww;
+            if (lineLen && need > bx->width + 0.001) {
+                int r = box_line(bx, line, lineLen);
+                if (r <= 0) { free(line); bx->rest = lineStart; return r < 0 ? 0 : 1; }
+                placedAny = 1;
+                lineLen = 0;
+                lineWidth = 0.0;
+                lineStart = ws;
+                need = ww;
+            }
+            if (!lineLen) lineStart = ws;
+            if (ww > bx->width + 0.001) {
+                /* a word wider than the box: cut it between letters */
+                size_t p = ws;
+                while (p < ws + wl) {
+                    size_t q = p, best = p;
+                    while (q < ws + wl) {
+                        size_t nq = q + letter_len(text, q, ws + wl);
+                        if (measure_utf8(bx->d, bx->font, bx->size, text + p, nq - p) > bx->width + 0.001 && best > p)
+                            break;
+                        best = q = nq;
+                    }
+                    if (q >= ws + wl) {
+                        /* the last piece starts a line the next words may join */
+                        memcpy(line, text + p, ws + wl - p);
+                        lineLen = ws + wl - p;
+                        lineWidth = measure_utf8(bx->d, bx->font, bx->size, text + p, lineLen);
+                        lineStart = p;
+                        break;
+                    }
+                    int r = box_line(bx, text + p, best - p);
+                    if (r <= 0) { free(line); bx->rest = p; return r < 0 ? 0 : 1; }
+                    placedAny = 1;
+                    p = best;
+                }
+                continue;
+            }
+            if (lineLen) line[lineLen++] = ' ';
+            memcpy(line + lineLen, text + ws, wl);
+            lineLen += wl;
+            lineWidth = need;
+        }
+        if (lineLen || !placedAny) {
+            /* the paragraph's last line, or an empty paragraph's one line */
+            int r = box_line(bx, line, lineLen);
+            if (r <= 0) { free(line); bx->rest = lineLen ? lineStart : para; return r < 0 ? 0 : 1; }
+        }
+        i = end;
+        if (i < n && text[i] == '\r' && i + 1 < n && text[i + 1] == '\n') i++;
+        if (i < n) i++;
+    }
+    free(line);
+    bx->rest = n;
+    return 1;
+}
+
+static int box_start(pdx_box *bx, pdx_doc *d, int font, double size, double width, double leading)
+{
+    memset(bx, 0, sizeof *bx);
+    bx->d = d;
+    bx->font = font_of(d, font);
+    if (!bx->font || !size_ok(size)) return 0;
+    if (!finite_in(width, 1.0, 1.0e6)) return fail("a box is at least 1 point wide");
+    if (!isfinite(leading) || leading < 0.0 || leading > 100.0) return fail("line spacing is from 0 (1.2, the default) to 100 sizes");
+    bx->size = size;
+    bx->width = width;
+    bx->lead = size * (leading > 0.0 ? leading : 1.2);
+    float a = 0, de = 0;
+    if (!p_FPDFFont_GetAscent(bx->font, (float)size, &a) || !p_FPDFFont_GetDescent(bx->font, (float)size, &de))
+        return fail("PDFium could not measure the font");
+    bx->ascent = (double)a;
+    bx->descent = fabs((double)de);
+    return 1;
+}
+
+/* Text set in a box: wrapped at spaces to `width` points, from the box's
+ * top down, `leading` sizes apart (0 for 1.2), aligned 0 left, 1 centred
+ * or 2 right. `height` 0 means no limit. Returns the text that did NOT
+ * fit (empty when all of it did), so a script can carry it to the next
+ * page; on a refusal it returns empty and pdx_last_error says why. */
+LC_API const char *pdx_add_text_box(int doc, int pageNo, int font, double size, double left, double top,
+                                    double width, double height, const char *text, const char *color,
+                                    int align, double leading)
+{
+    ok_clear();
+    tb_reset();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return tb_result();
+    pdx_box bx;
+    if (!box_start(&bx, d, font, size, width, leading)) return tb_result();
+    if (!finite_in(left, -1.0e6, 1.0e6) || !finite_in(top, -1.0e6, 1.0e6)) {
+        fail("a position is not numbers a page can hold");
+        return tb_result();
+    }
+    if (!isfinite(height) || height < 0.0 || height > 1.0e6) { fail("a box's height is 0 (no limit) or more"); return tb_result(); }
+    if (align < 0 || align > 2) { fail("align is 0 (left), 1 (centre) or 2 (right)"); return tb_result(); }
+    int given;
+    if (!color_or_fail(color, bx.rgba, &given)) return tb_result();
+    if (!text) text = "";
+    size_t n = strlen(text);
+    if (n > PDX_MAX_PLACE) { fail("the text is longer than 1 MB"); return tb_result(); }
+    bx.left = left;
+    bx.top = top;
+    bx.height = height;
+    bx.align = align;
+    bx.place = 1;
+    if (!box_layout(&bx, text, n)) return tb_result();
+    if (bx.rest < n) tb_bytes(text + bx.rest, n - bx.rest);
+    return tb_result();
+}
+
+/* The height in points that pdx_add_text_box would fill with all of the
+ * text in a box `width` wide: from the box's top to the lowest letter's
+ * bottom. 0 for no text, or refused. */
+LC_API double pdx_text_box_height(int doc, int font, double size, double width, const char *text, double leading)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return 0.0; }
+    pdx_box bx;
+    if (!box_start(&bx, d, font, size, width, leading)) return 0.0;
+    if (!text || !text[0]) return 0.0;
+    size_t n = strlen(text);
+    if (n > PDX_MAX_PLACE) { fail("the text is longer than 1 MB"); return 0.0; }
+    if (!box_layout(&bx, text, n) || bx.lines == 0) return 0.0;
+    return bx.ascent + (bx.lines - 1) * bx.lead + bx.descent;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shapes and pictures                                                 */
+/* ------------------------------------------------------------------ */
+static int width_ok(double w)
+{
+    if (!finite_in(w, 0.0, 1000.0)) return fail("a line's width is from 0 to 1000 points");
+    return 1;
+}
+
+static int insert_path(pdx_doc *d, FPDF_PAGEOBJECT path)
+{
+    if (!p_FPDFPage_InsertObject(d->page, path)) {
+        p_FPDFPageObj_Destroy(path);
+        return fail("the shape could not be added to the page");
+    }
+    page_changed(d);
+    return 1;
+}
+
+/* A rectangle (left, top, right, bottom as displayed), filled with `fill`
+ * and outlined in `stroke` `lineWidth` points wide; an empty colour is not
+ * drawn, and one of the two must be given. 1 drawn. */
+LC_API int pdx_add_rect(int doc, int pageNo, double left, double top, double right, double bottom,
+                        const char *fill, const char *stroke, double lineWidth)
+{
+    ok_clear();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    unsigned f[4], s[4];
+    int hasFill, hasStroke;
+    if (!color_or_fail(fill, f, &hasFill) || !color_or_fail(stroke, s, &hasStroke) || !width_ok(lineWidth)) return 0;
+    if (!hasFill && !hasStroke) return fail("a rectangle needs a fill colour, an outline colour or both");
+    double x[4] = { left, right, right, left }, y[4] = { top, top, bottom, bottom };
+    double px[4], py[4];
+    for (int i = 0; i < 4; i++)
+        if (!page_point(d, x[i], y[i], &px[i], &py[i])) return 0;
+    FPDF_PAGEOBJECT path = p_FPDFPageObj_CreateNewPath((float)px[0], (float)py[0]);
+    if (!path) return fail("the shape could not be made");
+    for (int i = 1; i < 4; i++) p_FPDFPath_LineTo(path, (float)px[i], (float)py[i]);
+    p_FPDFPath_Close(path);
+    if (hasFill) p_FPDFPageObj_SetFillColor(path, f[0], f[1], f[2], f[3]);
+    if (hasStroke) {
+        p_FPDFPageObj_SetStrokeColor(path, s[0], s[1], s[2], s[3]);
+        p_FPDFPageObj_SetStrokeWidth(path, (float)lineWidth);
+    }
+    p_FPDFPath_SetDrawMode(path, hasFill ? FPDF_FILLMODE_WINDING : FPDF_FILLMODE_NONE, hasStroke ? 1 : 0);
+    return insert_path(d, path);
+}
+
+/* A straight line from x1, y1 to x2, y2 (as displayed), `color` (empty:
+ * black), `lineWidth` points wide. 1 drawn. */
+LC_API int pdx_add_line(int doc, int pageNo, double x1, double y1, double x2, double y2,
+                        const char *color, double lineWidth)
+{
+    ok_clear();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    unsigned c[4];
+    int given;
+    if (!color_or_fail(color, c, &given) || !width_ok(lineWidth)) return 0;
+    double ax, ay, bx, by;
+    if (!page_point(d, x1, y1, &ax, &ay) || !page_point(d, x2, y2, &bx, &by)) return 0;
+    FPDF_PAGEOBJECT path = p_FPDFPageObj_CreateNewPath((float)ax, (float)ay);
+    if (!path) return fail("the shape could not be made");
+    p_FPDFPath_LineTo(path, (float)bx, (float)by);
+    p_FPDFPageObj_SetStrokeColor(path, c[0], c[1], c[2], c[3]);
+    p_FPDFPageObj_SetStrokeWidth(path, (float)lineWidth);
+    p_FPDFPath_SetDrawMode(path, FPDF_FILLMODE_NONE, 1);
+    return insert_path(d, path);
+}
+
+/* An image object stretched over a rectangle of the display: PDF maps an
+ * image's unit square, its bottom left corner to (e, f). */
+static int place_image(pdx_doc *d, FPDF_PAGEOBJECT img, double left, double top, double right, double bottom)
+{
+    double blx, bly, brx, bry, tlx, tly;
+    if (!page_point(d, left, bottom, &blx, &bly) || !page_point(d, right, bottom, &brx, &bry)
+        || !page_point(d, left, top, &tlx, &tly)) {
+        p_FPDFPageObj_Destroy(img);
+        return 0;
+    }
+    p_FPDFImageObj_SetMatrix(img, brx - blx, bry - bly, tlx - blx, tly - bly, blx, bly);
+    if (!p_FPDFPage_InsertObject(d->page, img)) {
+        p_FPDFPageObj_Destroy(img);
+        return fail("the picture could not be added to the page");
+    }
+    page_changed(d);
+    return 1;
+}
+
+static int rect_ok(double left, double top, double right, double bottom)
+{
+    if (!finite_in(left, -1.0e6, 1.0e6) || !finite_in(top, -1.0e6, 1.0e6)
+        || !finite_in(right, -1.0e6, 1.0e6) || !finite_in(bottom, -1.0e6, 1.0e6)
+        || right - left < 0.01 || bottom - top < 0.01)
+        return fail("a picture needs a rectangle with its right of its left and its bottom below its top");
+    return 1;
+}
+
+/* A picture from the engine's imageData (pixelWidth x pixelHeight, 4
+ * bytes a pixel: 0, red, green, blue), optionally followed by its
+ * alphaData (1 byte a pixel), stretched over left, top, right, bottom.
+ * 1 placed. */
+LC_API int pdx_add_image(int doc, int pageNo, const unsigned char *bytes, int length, int pixelWidth,
+                         int pixelHeight, double left, double top, double right, double bottom)
+{
+    ok_clear();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    if (pixelWidth < 1 || pixelHeight < 1 || pixelWidth > PDX_MAX_SIDE || pixelHeight > PDX_MAX_SIDE
+        || (long long)pixelWidth * pixelHeight > PDX_MAX_PIXELS)
+        return fail("a picture is from 1 to 16384 pixels a side, 40 million in all");
+    size_t pixels = (size_t)pixelWidth * (size_t)pixelHeight;
+    int alpha;
+    if (bytes && length > 0 && (size_t)length == pixels * 4u) alpha = 0;
+    else if (bytes && length > 0 && (size_t)length == pixels * 5u) alpha = 1;
+    else return fail("the picture's bytes are not its imageData (4 bytes a pixel), or that followed by its alphaData (1 more)");
+    if (!rect_ok(left, top, right, bottom)) return 0;
+    unsigned char *buf = (unsigned char *)malloc(pixels * 4u);
+    if (!buf) return fail("out of memory");
+    const unsigned char *a = bytes + pixels * 4u;
+    for (size_t i = 0; i < pixels; i++) {
+        const unsigned char *p = bytes + i * 4u;
+        buf[i * 4u] = p[3]; buf[i * 4u + 1] = p[2]; buf[i * 4u + 2] = p[1];
+        buf[i * 4u + 3] = alpha ? a[i] : 255;
+    }
+    FPDF_BITMAP bmp = p_FPDFBitmap_CreateEx(pixelWidth, pixelHeight, alpha ? FPDFBitmap_BGRA : FPDFBitmap_BGRx,
+                                            buf, pixelWidth * 4);
+    FPDF_PAGEOBJECT img = bmp ? p_FPDFPageObj_NewImageObj(d->doc) : NULL;
+    int ok = img && p_FPDFImageObj_SetBitmap(&d->page, 1, img, bmp);
+    if (bmp) p_FPDFBitmap_Destroy(bmp);
+    free(buf);                    /* the image object holds its own copy */
+    if (!ok) {
+        if (img) p_FPDFPageObj_Destroy(img);
+        return fail("the picture could not be made");
+    }
+    return place_image(d, img, left, top, right, bottom);
+}
+
+typedef struct { const unsigned char *p; unsigned long n; } pdx_mem;
+
+static int read_mem(void *param, unsigned long position, unsigned char *buf, unsigned long size)
+{
+    pdx_mem *m = (pdx_mem *)param;
+    if (position > m->n || size > m->n - position) return 0;
+    memcpy(buf, m->p + position, size);
+    return 1;
+}
+
+/* A JPEG file's bytes, stored as they are (a photo stays its own size),
+ * stretched over left, top, right, bottom. 1 placed. */
+LC_API int pdx_add_jpeg(int doc, int pageNo, const unsigned char *bytes, int length,
+                        double left, double top, double right, double bottom)
+{
+    ok_clear();
+    pdx_doc *d = page_of(doc, pageNo);
+    if (!d) return 0;
+    if (!bytes || length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF)
+        return fail("not the bytes of a JPEG file");
+    if (!rect_ok(left, top, right, bottom)) return 0;
+    pdx_mem m = { bytes, (unsigned long)length };
+    FPDF_FILEACCESS access;
+    memset(&access, 0, sizeof access);
+    access.m_FileLen = (unsigned long)length;
+    access.m_GetBlock = read_mem;
+    access.m_Param = &m;
+    FPDF_PAGEOBJECT img = p_FPDFPageObj_NewImageObj(d->doc);
+    /* "Inline": the bytes are read now, so they need not outlive the call */
+    if (!img || !p_FPDFImageObj_LoadJpegFileInline(&d->page, 1, img, &access)) {
+        if (img) p_FPDFPageObj_Destroy(img);
+        return fail("PDFium could not read the JPEG");
+    }
+    return place_image(d, img, left, top, right, bottom);
+}
+
+/* ------------------------------------------------------------------ */
+/* Forms                                                               */
+/* ------------------------------------------------------------------ */
+static const char *field_type_name(int t)
+{
+    switch (t) {
+        case FPDF_FORMFIELD_PUSHBUTTON:  return "button";
+        case FPDF_FORMFIELD_CHECKBOX:    return "checkbox";
+        case FPDF_FORMFIELD_RADIOBUTTON: return "radio";
+        case FPDF_FORMFIELD_COMBOBOX:    return "combobox";
+        case FPDF_FORMFIELD_LISTBOX:     return "listbox";
+        case FPDF_FORMFIELD_TEXTFIELD:   return "text";
+        case FPDF_FORMFIELD_SIGNATURE:   return "signature";
+        default:                         return "unknown";
+    }
+}
+
+/* The loaded page, told to the form module (it must know a page before
+ * a field on it can be read by value or changed). */
+static int form_page(pdx_doc *d)
+{
+    if (!d->form) return fail("PDFium could not start the form module for this document");
+    if (!d->formPage) {
+        p_FORM_OnAfterLoadPage(d->page, d->form);
+        d->formPage = 1;
+    }
+    return 1;
+}
+
+typedef unsigned long (FPDF_CALLCONV *pdx_annot_text_fn)(FPDF_FORMHANDLE, FPDF_ANNOTATION, FPDF_WCHAR *, unsigned long);
+
+/* A name, value or export value of a widget, as malloc'd UTF-8 ("" when
+ * it has none); NULL only when out of memory. */
+static char *annot_text(pdx_doc *d, FPDF_ANNOTATION a, pdx_annot_text_fn get)
+{
+    unsigned long need = get(d->form, a, NULL, 0);
+    if (need < 2 || need > 1u << 20) { char *e = (char *)malloc(1); if (e) e[0] = 0; return e; }
+    unsigned char *buf = (unsigned char *)malloc(need);
+    if (!buf) return NULL;
+    unsigned long got = get(d->form, a, (FPDF_WCHAR *)buf, need);
+    char *s = (got >= 2 && got <= need) ? utf16le_to_utf8(buf, got) : NULL;
+    free(buf);
+    if (!s) { s = (char *)malloc(1); if (s) s[0] = 0; }
+    return s;
+}
+
+static void tb_field(const char *s)
+{
+    /* one field of a tab-separated line: no tab or line break inside */
+    for (; *s; s++) tb_char((*s == '\t' || *s == '\n' || *s == '\r') ? ' ' : *s);
+}
+
+/* Every form field's widget, one line each, in page order:
+ * name TAB type TAB value TAB page TAB left,top,right,bottom TAB on-value.
+ * type is text, checkbox, radio, combobox, listbox, button or signature;
+ * a check box's or radio button's value is true or false, and its on-value
+ * is the value it gives the field when chosen. */
+LC_API const char *pdx_form_fields(int doc)
+{
+    ok_clear();
+    tb_reset();
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return tb_result(); }
+    if (!d->form) return tb_result();
+    int out = 0;
+    for (int pg = 1; pg <= d->pages && out < 100000; pg++) {
+        if (!page_of(doc, pg) || !form_page(d)) continue;
+        pdx_view v = view_of(d);
+        int count = p_FPDFPage_GetAnnotCount(d->page);
+        for (int i = 0; i < count && out < 100000; i++) {
+            FPDF_ANNOTATION a = p_FPDFPage_GetAnnot(d->page, i);
+            if (!a) continue;
+            if (p_FPDFAnnot_GetSubtype(a) == FPDF_ANNOT_WIDGET) {
+                int type = p_FPDFAnnot_GetFormFieldType(d->form, a);
+                char *name = annot_text(d, a, p_FPDFAnnot_GetFormFieldName);
+                char *value = NULL, *on = NULL;
+                int choice = type == FPDF_FORMFIELD_CHECKBOX || type == FPDF_FORMFIELD_RADIOBUTTON;
+                if (!choice) value = annot_text(d, a, p_FPDFAnnot_GetFormFieldValue);
+                else on = annot_text(d, a, p_FPDFAnnot_GetFormFieldExportValue);
+                FS_RECTF r;
+                if (name && (choice || value) && p_FPDFAnnot_GetRect(a, &r)) {
+                    if (out++) tb_char('\n');
+                    tb_field(name); tb_char('\t');
+                    tb_str(field_type_name(type)); tb_char('\t');
+                    if (choice) tb_str(p_FPDFAnnot_IsChecked(d->form, a) ? "true" : "false");
+                    else tb_field(value);
+                    tb_char('\t');
+                    tb_int(pg); tb_char('\t');
+                    tb_rect(d, v, r.left, r.top, r.right, r.bottom);
+                    tb_char('\t');
+                    if (on) tb_field(on);
+                }
+                free(name); free(value); free(on);
+            }
+            p_FPDFPage_CloseAnnot(a);
+        }
+    }
+    return tb_result();
+}
+
+/* Find the first widget (from page 1) of the field `name`: loads its page
+ * and returns the widget, which the caller closes; NULL if there is none. */
+static FPDF_ANNOTATION find_field(int doc, pdx_doc *d, const char *name, int fromPage, int *pageOut, int *indexOut,
+                                  int fromIndex)
+{
+    for (int pg = fromPage; pg <= d->pages; pg++) {
+        if (!page_of(doc, pg) || !form_page(d)) continue;
+        int count = p_FPDFPage_GetAnnotCount(d->page);
+        for (int i = (pg == fromPage ? fromIndex : 0); i < count; i++) {
+            FPDF_ANNOTATION a = p_FPDFPage_GetAnnot(d->page, i);
+            if (!a) continue;
+            if (p_FPDFAnnot_GetSubtype(a) == FPDF_ANNOT_WIDGET) {
+                char *n = annot_text(d, a, p_FPDFAnnot_GetFormFieldName);
+                int same = n && strcmp(n, name) == 0;
+                free(n);
+                if (same) { *pageOut = pg; *indexOut = i; return a; }
+            }
+            p_FPDFPage_CloseAnnot(a);
+        }
+    }
+    return NULL;
+}
+
+/* The choices of a combo box or list box, one a line. */
+LC_API const char *pdx_form_field_options(int doc, const char *name)
+{
+    ok_clear();
+    tb_reset();
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return tb_result(); }
+    if (!name || !name[0] || !d->form) { fail("no such form field"); return tb_result(); }
+    int pg, idx;
+    FPDF_ANNOTATION a = find_field(doc, d, name, 1, &pg, &idx, 0);
+    if (!a) { fail("no such form field"); return tb_result(); }
+    int n = p_FPDFAnnot_GetOptionCount(d->form, a);
+    for (int i = 0; i < n && i < 100000; i++) {
+        unsigned long need = p_FPDFAnnot_GetOptionLabel(d->form, a, i, NULL, 0);
+        if (i) tb_char('\n');
+        if (need >= 2 && need <= 1u << 20) {
+            unsigned char *buf = (unsigned char *)malloc(need);
+            if (buf) {
+                unsigned long got = p_FPDFAnnot_GetOptionLabel(d->form, a, i, (FPDF_WCHAR *)buf, need);
+                if (got >= 2 && got <= need) tb_utf16le_bytes(buf, got, 1);
+                free(buf);
+            }
+        }
+    }
+    p_FPDFPage_CloseAnnot(a);
+    return tb_result();
+}
+
+static int truthy(const char *v, int *out)
+{
+    static const char *const yes[] = { "true", "yes", "on", "1", "x", NULL };
+    static const char *const no[] = { "false", "no", "off", "0", "", NULL };
+    char low[8];
+    size_t n = strlen(v);
+    if (n >= sizeof low) return 0;
+    for (size_t i = 0; i <= n; i++) low[i] = (char)((v[i] >= 'A' && v[i] <= 'Z') ? v[i] + 32 : v[i]);
+    for (int i = 0; yes[i]; i++) if (!strcmp(low, yes[i])) { *out = 1; return 1; }
+    for (int i = 0; no[i]; i++) if (!strcmp(low, no[i])) { *out = 0; return 1; }
+    return 0;
+}
+
+/* A click at the centre of a widget, as a person would make one. */
+static void click(pdx_doc *d, FPDF_ANNOTATION a)
+{
+    FS_RECTF r;
+    if (!p_FPDFAnnot_GetRect(a, &r)) return;
+    double x = (r.left + r.right) / 2.0, y = (r.top + r.bottom) / 2.0;
+    p_FORM_OnLButtonDown(d->form, d->page, 0, x, y);
+    p_FORM_OnLButtonUp(d->form, d->page, 0, x, y);
+}
+
+/* Fill in a form field by its name. A text field takes any text; a check
+ * box true or false (also yes/no, on/off, 1/0); a radio button group the
+ * on-value of the button to choose; a combo box or list box the text of
+ * one of its choices. 1 set, 0 refused. */
+LC_API int pdx_form_set(int doc, const char *name, const char *value)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!name || !name[0]) return fail("no field name");
+    if (!value) value = "";
+    if (strlen(value) > PDX_MAX_PLACE) return fail("the value is longer than 1 MB");
+    if (!d->form) return fail("PDFium could not start the form module for this document");
+    int pg, idx;
+    FPDF_ANNOTATION a = find_field(doc, d, name, 1, &pg, &idx, 0);
+    if (!a) return fail("no such form field");
+    int type = p_FPDFAnnot_GetFormFieldType(d->form, a);
+    int ok = 0;
+    if (type == FPDF_FORMFIELD_TEXTFIELD) {
+        size_t n = 0;
+        unsigned short *w = utf8_to_utf16(value, &n);
+        if (!w) { p_FPDFPage_CloseAnnot(a); return fail("out of memory"); }
+        if (p_FORM_SetFocusedAnnot(d->form, a)) {
+            p_FORM_SelectAllText(d->form, d->page);
+            p_FORM_ReplaceSelection(d->form, d->page, (FPDF_WIDESTRING)w);
+            ok = 1;
+        }
+        free(w);
+        p_FORM_ForceToKillFocus(d->form);
+        p_FPDFPage_CloseAnnot(a);
+        if (!ok) return fail("the field could not be changed (is it read-only?)");
+    } else if (type == FPDF_FORMFIELD_CHECKBOX) {
+        int want;
+        if (!truthy(value, &want)) { p_FPDFPage_CloseAnnot(a); return fail("a check box takes true or false"); }
+        if ((p_FPDFAnnot_IsChecked(d->form, a) ? 1 : 0) != want) click(d, a);
+        p_FORM_ForceToKillFocus(d->form);
+        ok = (p_FPDFAnnot_IsChecked(d->form, a) ? 1 : 0) == want;
+        p_FPDFPage_CloseAnnot(a);
+        if (!ok) return fail("the check box could not be changed (is it read-only?)");
+    } else if (type == FPDF_FORMFIELD_RADIOBUTTON) {
+        /* every button of the group, on every page, until one's on-value matches */
+        for (;;) {
+            char *on = annot_text(d, a, p_FPDFAnnot_GetFormFieldExportValue);
+            int match = on && strcmp(on, value) == 0;
+            free(on);
+            if (match) {
+                if (!p_FPDFAnnot_IsChecked(d->form, a)) click(d, a);
+                p_FORM_ForceToKillFocus(d->form);
+                ok = p_FPDFAnnot_IsChecked(d->form, a) ? 1 : 0;
+                p_FPDFPage_CloseAnnot(a);
+                if (!ok) return fail("the radio button could not be chosen (is it read-only?)");
+                break;
+            }
+            p_FPDFPage_CloseAnnot(a);
+            a = find_field(doc, d, name, pg, &pg, &idx, idx + 1);
+            if (!a) return fail("no button of that radio group has that value (pdfFormFields lists each one's)");
+        }
+    } else if (type == FPDF_FORMFIELD_COMBOBOX || type == FPDF_FORMFIELD_LISTBOX) {
+        int n = p_FPDFAnnot_GetOptionCount(d->form, a), found = -1;
+        for (int i = 0; i < n && found < 0; i++) {
+            unsigned long need = p_FPDFAnnot_GetOptionLabel(d->form, a, i, NULL, 0);
+            if (need < 2 || need > 1u << 20) continue;
+            unsigned char *buf = (unsigned char *)malloc(need);
+            if (!buf) break;
+            unsigned long got = p_FPDFAnnot_GetOptionLabel(d->form, a, i, (FPDF_WCHAR *)buf, need);
+            char *label = (got >= 2 && got <= need) ? utf16le_to_utf8(buf, got) : NULL;
+            free(buf);
+            if (label && strcmp(label, value) == 0) found = i;
+            free(label);
+        }
+        if (found < 0) { p_FPDFPage_CloseAnnot(a); return fail("that is not one of the field's choices (pdfFormFieldOptions lists them)"); }
+        if (p_FORM_SetFocusedAnnot(d->form, a)) ok = p_FORM_SetIndexSelected(d->form, d->page, found, 1) ? 1 : 0;
+        p_FORM_ForceToKillFocus(d->form);
+        p_FPDFPage_CloseAnnot(a);
+        if (!ok) return fail("the choice could not be made (is the field read-only?)");
+    } else {
+        p_FPDFPage_CloseAnnot(a);
+        return fail("a button or a signature field cannot be filled in");
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Attachments                                                         */
+/* ------------------------------------------------------------------ */
+
+/* Attach a file's bytes to the document under `name` (what a reader shows;
+ * an e-invoice's XML travels this way). 1 attached. */
+LC_API int pdx_attachment_add(int doc, const char *name, const unsigned char *bytes, int length)
+{
+    ok_clear();
+    pdx_doc *d = doc_of(doc);
+    if (!d) return fail("not an open document");
+    if (!name || !name[0] || strlen(name) > PDX_MAX_NAME) return fail("an attachment's name is from 1 to 1024 bytes");
+    if (!bytes || length <= 0) return fail("no data");
+    size_t n = 0;
+    unsigned short *w = utf8_to_utf16(name, &n);
+    if (!w) return fail("out of memory");
+    FPDF_ATTACHMENT at = p_FPDFDoc_AddAttachment(d->doc, (FPDF_WIDESTRING)w);
+    free(w);
+    if (!at) return fail("the document already has an attachment of that name");
+    if (!p_FPDFAttachment_SetFile(at, d->doc, bytes, (unsigned long)length))
+        return fail("the attachment could not be stored");
+    return 1;
+}
+
+/* The names of the document's attachments, one a line, in order. */
+LC_API const char *pdx_attachments(int doc)
+{
+    ok_clear();
+    tb_reset();
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return tb_result(); }
+    int n = p_FPDFDoc_GetAttachmentCount(d->doc);
+    for (int i = 0; i < n && i < 100000; i++) {
+        FPDF_ATTACHMENT at = p_FPDFDoc_GetAttachment(d->doc, i);
+        if (i) tb_char('\n');
+        if (!at) continue;
+        unsigned long need = p_FPDFAttachment_GetName(at, NULL, 0);
+        if (need < 2 || need > 65536) continue;
+        unsigned char *buf = (unsigned char *)malloc(need);
+        if (!buf) continue;
+        unsigned long got = p_FPDFAttachment_GetName(at, (FPDF_WCHAR *)buf, need);
+        if (got >= 2 && got <= need) tb_utf16le_bytes(buf, got, 1);
+        free(buf);
+    }
+    return tb_result();
+}
+
+/* The bytes of attachment number `index` (1 for the first). */
+LC_API const unsigned char *pdx_attachment_data(int doc, int index)
+{
+    ok_clear();
+    s_dataLen = 0;
+    pdx_doc *d = doc_of(doc);
+    if (!d) { fail("not an open document"); return s_noData; }
+    int n = p_FPDFDoc_GetAttachmentCount(d->doc);
+    if (index < 1 || index > n) { fail("no such attachment"); return s_noData; }
+    FPDF_ATTACHMENT at = p_FPDFDoc_GetAttachment(d->doc, index - 1);
+    unsigned long len = 0;
+    if (!at || !p_FPDFAttachment_GetFile(at, NULL, 0, &len) || len == 0) {
+        fail("the attachment holds no file");
+        return s_noData;
+    }
+    if (len > (unsigned long)PDX_MAX_FILE) { fail("the attachment is larger than 2 GB"); return s_noData; }
+    unsigned char *buf = data_take((size_t)len);
+    if (!buf) { fail("out of memory"); return s_noData; }
+    unsigned long got = 0;
+    if (!p_FPDFAttachment_GetFile(at, buf, len, &got) || got != len) {
+        fail("the attachment could not be read");
+        return s_noData;
+    }
+    s_dataLen = (size_t)len;
+    return buf;
 }
