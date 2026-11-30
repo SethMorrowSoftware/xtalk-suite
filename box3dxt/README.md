@@ -156,7 +156,7 @@ Joined the suite on 2026-11-20. What has run, and where:
   (`kOiAllOpen`). Quitting OXT-Beyond with the game open crashed in audioxt's unloaded library
   29 times of 30 (9.7.1-BeyondEngine on 64-bit Windows, `-ui`); the game now frees its sound as
   the program quits, whichever stack is in front, and 20 quits of 20 were clean. Quitting the
-  IDE itself that way: needs an OXT pass; audioxt's own half is still owed. On OXT-Beyond's Windows server engine
+  IDE itself that way: needs an OXT pass; audioxt's own half came with its 0.1.2. On OXT-Beyond's Windows server engine
   (9.7.1-BeyondEngine, 64-bit) with the committed libraries: `tests/engine-worlds.lc` won all
   ten worlds and reached all 247 orbs with a player made of script that holds the game's keys
   and nothing else (it knows the way and where every foe is, and answers within a frame: it
