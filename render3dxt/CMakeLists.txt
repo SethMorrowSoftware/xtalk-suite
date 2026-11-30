@@ -208,12 +208,15 @@ add_library(render3dxt SHARED ${R3X_SOURCES})
 target_include_directories(render3dxt PRIVATE ${R3X_INCLUDES})
 
 # The parallel drawing uses threads; at glibc 2.28 (the release lanes) they
-# live in libpthread (box3dxt's lesson, 2026-11-20).
+# live in libpthread (box3dxt's lesson, 2026-11-20). The GPU renderer opens
+# the system's EGL and GL libraries at run time, and at glibc 2.28 dlopen
+# lives in libdl (on Android too; macOS and Windows name nothing here), as
+# audioxt and pdfxt link it.
 if(NOT MSVC)
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
     target_link_libraries(render3dxt PRIVATE Threads::Threads)
-    target_link_libraries(render3dxt PRIVATE m)
+    target_link_libraries(render3dxt PRIVATE m ${CMAKE_DL_LIBS})
 endif()
 
 set_target_properties(render3dxt PROPERTIES
