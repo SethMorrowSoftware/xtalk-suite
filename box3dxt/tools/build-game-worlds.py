@@ -1096,6 +1096,12 @@ class World:
         """The last piece becomes a boss's arena."""
         x, z = self.at(-self.cd / 2)
         self.line('boss', style, model, x, self.y, z, float(min(self.cw, self.cd) / 2 - 0.8), hp, float(tall), float(scale), name)
+        # something to throw, always: these come back when they are lost
+        r = min(self.cw, self.cd) / 2
+        for f, s in ((-self.cd / 2 - 0.45 * r, 0.6 * r), (-self.cd / 2 - 0.45 * r, -0.6 * r), (-self.cd / 2 + 0.55 * r, 0.5 * r)):
+            kx, kz = self.at(f, s)
+            self.clear(kx, kz, 1.6)
+            self.line('k', kx, self.y, kz, 'arena crate')
         self.mark(-self.cd / 2 - 1.5, 0, 'q')
         return self
 

@@ -132,6 +132,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prToysThrown
    prBossFight
    prBossThrown
+   prBossJump
    prIslandSouth
    oiGoWorld 1
    b3kPause
@@ -171,6 +172,7 @@ command prBuild pR3
    oiSetAllOpen true
    oiMapShow
    dispatch "mouseUp" to button "oiMapPlay" of card 1 of stack "OrbIsland" with 1
+   prCheck "no card lies over the map", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, empty
    prCheck "Play puts the map away and plays", (not oiMapOn()) and b3kIsRunning() and \
          the visible of group "oiMap" of card 1 of stack "OrbIsland" is false, oiMapOn() && b3kIsRunning()
    oiNewGame
@@ -185,9 +187,10 @@ command prBuild pR3
    prCheck "the view is the Kit's image, 768 by 456 at 16,58", \
          the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514", \
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
-   prCheck "the win banner waits hidden", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, \
+   prCheck "a world begins with its title card", the visible of field "oiBanner" of card 1 of stack "OrbIsland" and \
+         line 1 of field "oiBanner" of card 1 of stack "OrbIsland" is "Orb Island", \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 8, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 9, the uOiUIVersion of stack "OrbIsland"
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -247,8 +250,8 @@ command prBuild pR3
       prCheck "the island has its orb " & tName, b3kThingNamed("orb " & tName) is not empty, tName
    end repeat
    put b3kThingCount() into tCount
-   prCheck "the island is 260 things with the player (16 of them creatures)", tCount is 260, tCount
-   prCheck "C may drop sixty more", oiMaxThings() is 318, oiMaxThings()
+   prCheck "the island is 263 things with the player (16 of them creatures)", tCount is 263, tCount
+   prCheck "C may drop sixty more", oiMaxThings() is 321, oiMaxThings()
    prCheck "the player stands at the start", b3kPlayer() is not empty and \
          prNear(b3kX(b3kPlayer()), 0, 0.01) and prNear(b3kZ(b3kPlayer()), 22, 0.01), b3kPosition(b3kPlayer())
    prCheck "the player walks faster than the Kit's default", b3kPlayerGet("moveSpeed") is 6.5, b3kPlayerGet("moveSpeed")
@@ -492,13 +495,13 @@ command prButtonsAndKeys
    prCheck "and ticks again", the hilite of button "oiLook" of card 1 of stack "OrbIsland" is true, \
          the hilite of button "oiLook" of card 1 of stack "OrbIsland"
    dispatch "keyDown" to stack "OrbIsland" with "r"
-   prCheck "R starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 260 and b3kIsRunning() is true, \
+   prCheck "R starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 263 and b3kIsRunning() is true, \
          prField("oiScore") && b3kThingCount() && b3kIsRunning()
    prCheck "with the clock and falls at zero", prField("oiTime") is "Time  0.0 s      Falls  0", prField("oiTime")
    b3kPause
    prSteps 30
    dispatch "mouseUp" to button "oiRestart" of card 1 of stack "OrbIsland" with 1
-   prCheck "the Restart button starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 260, \
+   prCheck "the Restart button starts a new run", prField("oiScore") is "Orbs  0 / 26" and b3kThingCount() is 263, \
          prField("oiScore") && b3kThingCount()
    b3kPause
    dispatch "keyDown" to stack "OrbIsland" with "a"
@@ -1289,6 +1292,50 @@ command prBossThrown
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prBossThrown
 
+-- a boss that is dizzy can be beaten from the ground, by a jump a person
+-- makes: from two and a half metres off, forward and Space. Walked into, it
+-- neither hurts nor is hurt. (seth, 2026-11-29: they stand taller than a
+-- jump reaches.)
+command prBossJump
+   local tTall, tN, tHP, tHearts
+   repeat for each item tTall in "2.6,3.0,3.4"
+      prFloor
+      oiBossMake "boss,charge,g-skeleton,0,60,0,12,3," & tTall & ",1.8,The tall"
+      prAt 8, 0
+      put 0 into tN
+      repeat until oiState("bossstate") is "dizzy" or tN > 1500
+         add 1 to tN
+         b3kPlayerRespawn 9, 66, 0
+         prSteps 1
+      end repeat
+      put oiState("bosshp") into tHP
+      put oiState("hearts") into tHearts
+      b3kPlayerRespawn item 1 of oiState("bossat"), 60.9, item 3 of oiState("bossat") + 4.6
+      prSteps 4
+      b3kCamOrbit 0, 17, 10
+      -- into its side, on foot
+      b3kInputInject "w"
+      put 0 into tN
+      repeat until b3kZ(b3kPlayer()) < item 3 of oiState("bossat") + 1.2 or tN > 60
+         add 1 to tN
+         prSteps 1
+      end repeat
+      b3kInputInject empty
+      prCheck "walked into while dizzy, a boss " & tTall & " m tall neither hurts nor is hurt", oiState("bosshp") is tHP and oiState("hearts") is tHearts, \
+            oiState("bosshp") && oiState("hearts") && tHearts
+      b3kPlayerRespawn item 1 of oiState("bossat"), 60.9, item 3 of oiState("bossat") + 2.6
+      prSteps 6
+      b3kInputInject "w,space"
+      put 0 into tN
+      repeat until oiState("bosshp") < tHP or tN > 70
+         add 1 to tN
+         prSteps 1
+      end repeat
+      b3kInputInject empty
+      prCheck "a jump from the ground lands on it", oiState("bosshp") is tHP - 1, oiState("bosshp") && oiState("bossstate") && b3kPosition(b3kPlayer())
+   end repeat
+end prBossJump
+
 -- the island's own: a crate on the plate raises the bridge, and its boss
 -- keeps the gate home shut
 command prIslandSouth
@@ -1296,6 +1343,9 @@ command prIslandSouth
    oiGoWorld 1
    b3kPause
    prSteps 30
+   prCheck "a level begun from the map has its card", the visible of field "oiBanner" of card 1 of stack "OrbIsland", empty
+   prSteps 170
+   prCheck "and the card goes by itself", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, empty
    prCheck "the island's bridge is down and its boss stands", not oiChannel(1) and oiState("boss") is false and oiState("bossstate") is "sleep", \
          oiChannel(1) && oiState("boss") && oiState("bossstate")
    put b3kThingNamed("door 1") into tDoor
