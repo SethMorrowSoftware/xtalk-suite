@@ -819,6 +819,15 @@ class World:
         self.flush()
         if not self.goal_put:
             self.errors.append('%s: no gate home' % self.name)
+        # nothing loose stands where it holds a plate or a button down
+        for n, kind, _, sx, sz in self.openers:
+            if kind not in ('plate', 'button'):
+                continue
+            for l in self.lines:
+                v = l.split(',')
+                at = {'toy': 2, 'break': 1, 'k': 1}.get(v[0])
+                if at and abs(float(v[at + 1]) - self.opener_y[n]) < 2 and math.hypot(float(v[at]) - sx, float(v[at + 2]) - sz) < 2.6:
+                    self.errors.append('%s: a %s that something loose holds down from the start' % (self.name, kind))
         # every door has what opens it: near, on its own land, in the open
         for ch, x, y, z in self.doors:
             mine = [o for o in self.openers if o[2] == ch]
@@ -1448,7 +1457,7 @@ def toys():
     w.pave = 't-brickr'
     w.begin(16, 14, pr, 12, so)
     w.prop('t-loop', -6, 12, -2, 90).prop('t-castle', -10, -11, -2, 20, 1.3).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
-    w.land(28, 26, 1.8, 0.2, PLANS['toys']).place(-19, 8).place(-11.5, -9).foe('walk', 'f-nut', 2.0, 2, -15, -6, -15, 6).timed(7, -11, -5)
+    w.land(28, 26, 1.8, 0.2, PLANS['toys']).place(-19, 8).place(-11.5, -9).foe('walk', 'f-nut', 2.0, 2, -15, -6, -15, 6).timed(7, -11, 5)
     for c in cols:
         w.stairs(1, 0.8, 3.2, 2.2, 0.3, c)
     w.orb_mid()

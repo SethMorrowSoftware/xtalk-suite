@@ -47,6 +47,12 @@ def cases():
     w.prop('rocks', -5, 4.5, box=(1, 2, 1))
     w.gate(ch)
     yield 'a lever walled in', w.goal(-1), 'standing in the way'
+    w = small().land(26, 24, 1.6, 0.2, plan)
+    ch = w.channel()
+    w.source('button', ch, -5, 4, 7)
+    w.crack(-5, 5.5)
+    w.gate(ch)
+    yield 'a button a crate holds down', w.goal(-1), 'holds down from the start'
     yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5

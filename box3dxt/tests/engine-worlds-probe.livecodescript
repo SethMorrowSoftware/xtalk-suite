@@ -165,7 +165,33 @@ command prBuild pWorld
    b3kPause
    b3kUseRenderer "none"
    b3kInputInject empty
+   prShut tName
+   -- from the start again
+   oiGoWorld pWorld
+   b3kPause
+   b3kUseRenderer "none"
+   b3kInputInject empty
 end prBuild
+
+-- every door of the world is shut until something is done about it. The
+-- switches are only looked at near the player, so it is held high over each
+-- gate in turn, where it touches nothing.
+command prShut pName
+   local tLine, tOpen, tN
+   put empty into tOpen
+   put 0 into tN
+   set the itemDelimiter to comma
+   repeat for each line tLine in oiState("gates")
+      add 1 to tN
+      repeat 30 times
+         b3kPlayerRespawn item 2 of tLine, item 3 of tLine + 12, item 4 of tLine
+         b3kStepOnce
+      end repeat
+      if oiChannel(item 5 of tLine) then put tLine & "; " after tOpen
+   end repeat
+   prCheck pName & ": every door is shut at the start", tOpen is empty, tOpen
+   prInfo pName & ": " & tN & " doors"
+end prShut
 
 -- ---------------------------------------------------------------------
 -- The player
