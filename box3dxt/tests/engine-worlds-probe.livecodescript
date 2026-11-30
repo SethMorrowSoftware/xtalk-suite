@@ -165,7 +165,33 @@ command prBuild pWorld
    b3kPause
    b3kUseRenderer "none"
    b3kInputInject empty
+   prShut tName
+   -- from the start again
+   oiGoWorld pWorld
+   b3kPause
+   b3kUseRenderer "none"
+   b3kInputInject empty
 end prBuild
+
+-- every door of the world is shut until something is done about it. The
+-- switches are only looked at near the player, so it is held high over each
+-- gate in turn, where it touches nothing.
+command prShut pName
+   local tLine, tOpen, tN
+   put empty into tOpen
+   put 0 into tN
+   set the itemDelimiter to comma
+   repeat for each line tLine in oiState("gates")
+      add 1 to tN
+      repeat 30 times
+         b3kPlayerRespawn item 2 of tLine, item 3 of tLine + 12, item 4 of tLine
+         b3kStepOnce
+      end repeat
+      if oiChannel(item 5 of tLine) then put tLine & "; " after tOpen
+   end repeat
+   prCheck pName & ": every door is shut at the start", tOpen is empty, tOpen
+   prInfo pName & ": " & tN & " doors"
+end prShut
 
 -- ---------------------------------------------------------------------
 -- The player
@@ -367,11 +393,31 @@ function prTo pLine, pNext
             break
          case "q"
             if oiState("boss") is true then return "ok"
-            prBoss
+            prBoss word 2 of pLine, word 4 of pLine
+            next repeat
+         case "v"
+            if oiSourceOn(word 5 of pLine) then return "ok"
+            if tD < 0.5 then
+               prPressF
+               prFrames 20
+            end if
+            break
+         case "a"
+            put prArena(word 5 of pLine, tX, tZ) into tFoe
+            if tFoe is empty then return "ok"
+            prStomp tFoe
+            if oiFoeAt(tFoe) is not empty then prSteer item 1 of oiFoeAt(tFoe), tY, item 3 of oiFoeAt(tFoe), "nojump"
             next repeat
          case "g"
             -- after a fall the crate may stand on the plate already
-            if oiPlateIsDown() then return "ok"
+            if prPlateOn(word 5 of pLine) then return "ok"
+            -- where it is now, if something has pushed it
+            put prCrateNear(tX, tZ) into tFoe
+            if tFoe is not empty then
+               put item 1 of tFoe into tX
+               put item 3 of tFoe into tZ
+               put sqrt((tX - item 1 of tP) ^ 2 + (tZ - item 3 of tP) ^ 2) into tD
+            end if
             -- walk at the crate until it is in reach, and pick it up
             if tD < 1.35 then
                b3kInputInject empty
@@ -382,7 +428,7 @@ function prTo pLine, pNext
             prSteer tX, tY, tZ, "nojump"
             next repeat
          case "d"
-            if oiHeld() is empty and oiPlateIsDown() then return "ok"
+            if oiHeld() is empty and prPlateOn(word 5 of pLine) then return "ok"
             if tD < 0.3 then
                b3kInputInject empty
                prFrames 12
@@ -394,7 +440,7 @@ function prTo pLine, pNext
             next repeat
          case "o"
             if tD < 0.6 then
-               if oiPlateIsDown() then
+               if prGateOpen(word 5 of pLine) then
                   b3kInputInject empty
                   prFrames 90
                   return "ok"
@@ -701,16 +747,107 @@ command prAtFoe pF
    end if
 end prAtFoe
 
-command prBoss
-   local tI, tF
-   repeat for each line tI in oiFoes()
-      put oiFoeAt(tI) into tF
-      if item 5 of tF is "boss" then
-         prAtFoe tF
-         exit prBoss
+-- where the heavy crate nearest a place is, within eight metres of it
+function prCrateNear pX, pZ
+   local tThing, tP, tD, tNear, tBest
+   put 64 into tNear
+   repeat for each line tThing in b3kThings()
+      if b3kNameOf(tThing) is not "heavy crate" then next repeat
+      put b3kPosition(tThing) into tP
+      put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
+      if tD < tNear then
+         put tD into tNear
+         put tP into tBest
       end if
    end repeat
-   prStand
+   return tBest
+end prCrateNear
+
+-- a plate of the island (no number) or a numbered source
+function prPlateOn pN
+   if pN is empty then return oiPlateIsDown()
+   return oiSourceOn(pN)
+end prPlateOn
+
+function prGateOpen pChan
+   if pChan is empty then return oiPlateIsDown()
+   return oiChannel(pChan)
+end prGateOpen
+
+-- the nearest foe of an arena, "first-last"
+function prArena pRange
+   local tI, tF, tD, tNear, tBest
+   put 1e9 into tNear
+   put empty into tBest
+   set the itemDelimiter to "-"
+   put item 2 of pRange into tF
+   put item 1 of pRange into tI
+   set the itemDelimiter to comma
+   repeat with tI = tI to tF
+      if oiFoeAt(tI) is empty then next repeat
+      put (item 1 of oiFoeAt(tI) - b3kX(b3kPlayer())) ^ 2 + (item 3 of oiFoeAt(tI) - b3kZ(b3kPlayer())) ^ 2 into tD
+      if tD < tNear then
+         put tD into tNear
+         put tI into tBest
+      end if
+   end repeat
+   return tBest
+end prArena
+
+-- a frame of the fight: dizzy, it is jumped on; else the player keeps off,
+-- goes aside of a charge and from under a leap and the bombs' marks, and
+-- jumps the ring
+command prBoss pX, pZ
+   local tB, tH, tR, tDx, tDz, tD, tFx, tFz, tSx, tSz, tOut, tS
+   set the itemDelimiter to comma
+   put oiState("bossat") into tB
+   put oiState("bosshome") into tH
+   put oiState("bossstate") into tS
+   if tB is empty or tS is "sleep" then
+      prSteer item 1 of tH, item 2 of tH, item 3 of tH, "nojump"
+      exit prBoss
+   end if
+   if tS is "dizzy" and sHold is 0 or tS is "dizzy" and not b3kPlayerOnGround() then
+      prAtFoe tB
+      exit prBoss
+   end if
+   put b3kX(b3kPlayer()) - item 1 of tB into tDx
+   put b3kZ(b3kPlayer()) - item 3 of tB into tDz
+   put max(0.01, sqrt(tDx * tDx + tDz * tDz)) into tD
+   -- the ring: jump as it comes
+   put oiState("ring") into tR
+   if item 1 of tR is a number then
+      put sqrt((b3kX(b3kPlayer()) - item 2 of tR) ^ 2 + (b3kZ(b3kPlayer()) - item 3 of tR) ^ 2) - item 1 of tR into tOut
+      if tOut > 0 and tOut < 1.7 and b3kPlayerOnGround() then put 26 into sHold
+   end if
+   -- away from it and round it, and in from the edge
+   put tDx / tD into tFx
+   put tDz / tD into tFz
+   put 0 - tFz into tSx
+   put tFx into tSz
+   if tS is "charge" or tS is "tell" or tS is "storm" then
+      put tSx into tFx
+      put tSz into tFz
+   else if tD > 6 then
+      put 0.8 * tSx into tFx
+      put 0.8 * tSz into tFz
+   end if
+   put b3kX(b3kPlayer()) - item 1 of tH into tDx
+   put b3kZ(b3kPlayer()) - item 3 of tH into tDz
+   put sqrt(tDx * tDx + tDz * tDz) into tOut
+   if tOut > item 4 of tH - 3 then
+      subtract 1.6 * tDx / tOut from tFx
+      subtract 1.6 * tDz / tOut from tFz
+   end if
+   put max(0.01, sqrt(tFx * tFx + tFz * tFz)) into tOut
+   divide tFx by tOut
+   divide tFz by tOut
+   if sHold > 0 then
+      subtract 1 from sHold
+      prHold "w", tFx, tFz, true
+   else
+      prHold "w", tFx, tFz, false
+   end if
 end prBoss
 
 -- a saw, a ball or a car crossing a little ahead: wait for it to go by

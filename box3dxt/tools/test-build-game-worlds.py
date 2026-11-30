@@ -30,6 +30,30 @@ def cases():
         w.island(8, 8, 2, 0)
     yield 'a path that comes back on itself', w.island(8, 8, 2, 0).goal(-2), 'in the way of'
     yield 'no gate home', small().island(8, 8, 2, 0), 'no gate home'
+    plan = list(NS['PLANS'].values())[0]
+    w = small().land(26, 24, 1.6, 0.2, plan).lever(-8, 8)
+    yield 'a gate with its lever', w.goal(-1), None
+    w = small().land(26, 24, 1.6, 0.2, plan)
+    w.gate(w.channel())
+    yield 'a gate nothing opens', w.goal(-1), 'a door nothing opens'
+    w = small().land(26, 24, 1.6, 0.2, plan)
+    ch = w.channel()
+    w.source('lever', ch, -22, 0)
+    w.gate(ch)
+    yield 'a lever too far off', w.goal(-1), 'is too far off'
+    w = small().land(26, 24, 1.6, 0.2, plan)
+    ch = w.channel()
+    w.source('lever', ch, -5, 4)
+    w.prop('rocks', -5, 4.5, box=(1, 2, 1))
+    w.gate(ch)
+    yield 'a lever walled in', w.goal(-1), 'standing in the way'
+    w = small().land(26, 24, 1.6, 0.2, plan)
+    ch = w.channel()
+    w.source('button', ch, -5, 4, 7)
+    w.crack(-5, 5.5)
+    w.gate(ch)
+    yield 'a button a crate holds down', w.goal(-1), 'holds down from the start'
+    yield 'a locked gate with no key', small().locked().goal(-1), 'no key before it'
     w = small()
     w.need = 5
     yield 'too few orbs', w.island(8, 8, 2, 0).goal(-2), 'needed'

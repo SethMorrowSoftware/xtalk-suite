@@ -128,6 +128,11 @@ command prRunAll pR3, pB3, pGp, pAu
    prCarry
    prKeys
    prQuit pAu
+   prSwitches
+   prToysThrown
+   prBossFight
+   oiGoWorld 1
+   b3kPause
    prLand
    prMotion
    prTiming pR3
@@ -180,7 +185,7 @@ command prBuild pR3
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "the win banner waits hidden", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is false, \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 6, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 8, the uOiUIVersion of stack "OrbIsland"
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -1072,6 +1077,212 @@ end prCarry
 
 -- play with the keys alone is easier since 2.0: a jump goes higher, can be
 -- steered, forgives a late press, and an edge just missed is climbed
+-- a floor of its own at y 60 in world 2, with one of each switch on it
+command prFloor
+   oiGoWorld 2
+   b3kPause
+   oiSourceMake "plate,91,-6,60,0"
+   b3kAddStaticBox 0, 59.5, 0, 60, 1, 60, "90,120,90"
+   b3kPlayerRespawn 0, 61, 0
+   prSteps 30
+end prFloor
+
+command prAt pX, pZ
+   b3kPlayerRespawn pX, 60.9, pZ
+   prSteps 30
+end prAt
+
+command prPress pKey
+   b3kResume
+   dispatch "keyDown" to stack "OrbIsland" with pKey
+   b3kPause
+end prPress
+
+command prSwitches
+   local tDoor, tBreaks, tCoins, tWas, tN, tCrate
+   prFloor
+   put oiState("sources") into tN
+   -- two plates to one gate
+   oiSourceMake "plate,92,-6,60,10"
+   oiSourceMake "plate,92,6,60,10"
+   oiDoorMake "door,92,gate,5,3.2,0.6,0,0,61.6,20,0,58,20,0.5"
+   put b3kThingNamed("door 92") into tDoor
+   oiWorldBuild "mouth,92,0,60.8,18"
+   prAt 0, 16
+   prSteps 20
+   prCheck "by a shut gate a hint says what opens it", oiHint() contains "crate on each yellow plate" and oiHint() contains "0 of 2", oiHint()
+   prAt -6, 10
+   prSteps 12
+   prCheck "one plate of two pressed does not open the gate", oiSourceOn(tN + 1) and not oiChannel(92), oiSourceOn(tN + 1) && oiChannel(92)
+   oiCarryCrate 6, 60, 10
+   put the result into tCrate
+   prSteps 40
+   prCheck "both pressed open it", oiChannel(92), oiChannel(92)
+   prSteps 60
+   prCheck "and it sinks", b3kY(tDoor) < 58.2, b3kPosition(tDoor)
+   prAt 0, 0
+   prSteps 60
+   prCheck "stepped off, it shuts again", not oiChannel(92) and b3kY(tDoor) > 61.4, b3kPosition(tDoor)
+   -- a button holds for its seconds
+   oiSourceMake "button,93,-12,60,0,2"
+   prAt -12, 0
+   prSteps 12
+   prCheck "a button is on when stepped on", oiChannel(93), oiChannel(93)
+   prAt 0, 0
+   prSteps 30
+   prCheck "and stays on a while", oiChannel(93), oiChannel(93)
+   prSteps 130
+   prCheck "and goes off after its time", not oiChannel(93), oiChannel(93)
+   -- a lever, by F, once
+   oiSourceMake "lever,94,0,60,-12,0"
+   prAt 0, -6
+   prPress "f"
+   prCheck "F out of reach of a lever does nothing", not oiChannel(94), empty
+   prAt 0, -10.8
+   prSteps 20
+   prCheck "by a lever a hint says F", oiHint() contains "Press F", oiHint()
+   prPress "f"
+   prCheck "F by a lever pulls it", oiChannel(94), empty
+   prPress "f"
+   prCheck "for good", oiChannel(94), empty
+   -- an arena
+   put the number of lines of oiFoes() into tWas
+   oiFoeMake "e,walk,g-skeleton,0,1.6,12,60,0,13,60,0,1"
+   oiSourceMake "arena,95,12,60,0," & prLastFoe() & comma & prLastFoe()
+   prSteps 12
+   prCheck "an arena is shut while its foe lives", not oiChannel(95), empty
+   b3kPlayerRespawn 12, 63, 0
+   prSteps 60
+   prCheck "and opens once it is beaten", oiChannel(95) and the number of lines of oiFoes() is tWas, oiFoes()
+   -- a cracked crate
+   put oiState("breaks") into tBreaks
+   oiBreakMake 0, 60, 9, 1.2, 3, 0
+   prSteps 20
+   prCheck "a cracked crate stands", oiState("breaks") is tBreaks + 1, oiState("breaks")
+   prAt 0, 7.2
+   b3kCamOrbit 180, 17, 10
+   b3kInputInject "w"
+   prSteps 4
+   b3kInputInject empty
+   put oiState("coins") into tCoins
+   prPress "x"
+   prCheck "X breaks it, for its coins", oiState("breaks") is tBreaks and oiState("coins") is tCoins + 3, oiState("breaks") && oiState("coins") - tCoins
+   prSteps 200
+end prSwitches
+
+-- loose things: lifted, thrown at a foe, a cracked crate and a lever, and
+-- set on a plate
+command prToysThrown
+   local tToy, tN, tFoe, tBreaks, tLever
+   prFloor
+   oiToyMake "g-pumpkin", 0, 60, 4, 0, 1, 1
+   put the result into tToy
+   prSteps 30
+   prAt 0, 2.8
+   prFace 180
+   prPress "f"
+   prCheck "F lifts a pumpkin", oiHeld() is tToy, oiHeld() && b3kPosition(tToy)
+   prSteps 20
+   prCheck "with a hint that X throws", oiHint() contains "X throws", oiHint()
+   oiFoeMake "e,walk,g-skeleton,0,1.6,0,60,7,0.1,60,7,1"
+   put prLastFoe() into tFoe
+   prPress "x"
+   prCheck "X throws it", oiHeld() is empty and b3kSpeed(tToy) > 8, b3kSpeed(tToy)
+   prSteps 60
+   prCheck "and it beats the foe it hits", oiFoeAt(tFoe) is empty, oiFoeAt(tFoe)
+   prCheck "nothing was blasted by that", b3kFrameError() is empty, b3kFrameError()
+   b3kMoveTo tToy, 12, 60.6, 4
+   prSteps 20
+   prAt 12, 2.8
+   prFace 180
+   prPress "f"
+   oiBreakMake 12, 60, 8, 1.2, 2, 0
+   put oiState("breaks") into tBreaks
+   prPress "x"
+   prSteps 60
+   prCheck "it breaks a cracked crate", oiState("breaks") is tBreaks - 1, oiState("breaks")
+   b3kMoveTo tToy, -12, 60.6, 4
+   prSteps 20
+   oiSourceMake "lever,97,-12,60,8,0"
+   prAt -12, 2.8
+   prFace 180
+   prPress "f"
+   prCheck "lifted again", oiHeld() is tToy, oiHeld()
+   prPress "x"
+   prSteps 60
+   prCheck "it pulls a lever", oiChannel(97), b3kPosition(tToy)
+   oiSourceMake "plate,98,10,60,-10"
+   b3kMoveTo tToy, 10, 60.6, -10
+   prSteps 30
+   prCheck "it holds a plate", oiChannel(98), b3kPosition(tToy)
+   b3kMoveTo tToy, 80, 0, 80
+   prSteps 120
+   prCheck "lost over the edge it is forgotten", tToy is not among the lines of oiToys() and b3kFrameError() is empty, oiToys()
+end prToysThrown
+
+-- walk a step the way the camera looks, so the player faces it
+command prFace pYaw
+   b3kCamOrbit pYaw, 17, 10
+   b3kInputInject "w"
+   prSteps 6
+   b3kInputInject empty
+   prSteps 10
+end prFace
+
+function prLastFoe
+   local tI, tMax
+   put 0 into tMax
+   repeat for each line tI in oiFoes()
+      put max(tMax, tI) into tMax
+   end repeat
+   return tMax
+end prLastFoe
+
+-- a boss: asleep, awake, warned, dizzy, hurt only while dizzy, beaten
+command prBossFight
+   local tStyle, tSeen, tS, tHP, tN, tTook
+   repeat for each item tStyle in "charge,slam,storm"
+      prFloor
+      oiWorldLook "w,Test,#a8dcf0,#2f8fc4,#cfc3a4,#66788e,34,92,0.4,-0.7,-0.5,-9,-10,0,none"
+      oiBossMake "boss," & tStyle & ",g-skeleton,0,60,0,12,2,2.9,1.8,The " & tStyle
+      prCheck "the gate home is shut while a boss stands (" & tStyle & ")", not oiGoalOpen(), oiState("boss")
+      prAt 20, 0
+      prCheck "a boss sleeps until the player comes (" & tStyle & ")", oiState("bossstate") is "sleep", oiState("bossstate")
+      prAt 8, 0
+      prCheck "and wakes (" & tStyle & ")", oiState("bossstate") is "wake", oiState("bossstate")
+      prCheck "with its strength over the view (" & tStyle & ")", the visible of field "oiBossBar" of card 1 of stack "OrbIsland", empty
+      put empty into tSeen
+      put false into tTook
+      put 0 into tN
+      repeat until oiState("boss") is true or tN > 2400
+         add 1 to tN
+         put oiState("bossstate") into tS
+         if tS is not the last line of tSeen then put return & tS after tSeen
+         put oiState("bosshp") into tHP
+         -- knocked out, the player comes back and it wakes again
+         if tS is "sleep" then prAt 8, 0
+         if tS is "dizzy" then
+            b3kPlayerRespawn item 1 of oiState("bossat"), 64.4, item 3 of oiState("bossat")
+            prSteps 2
+            repeat 40 times
+               prSteps 1
+               if oiState("bosshp") < tHP then exit repeat
+            end repeat
+         else
+            -- kept off it, out of the fight but in the arena
+            b3kPlayerRespawn 9, 66, 0
+            prSteps 1
+            if oiState("bosshp") < tHP then put true into tTook
+         end if
+      end repeat
+      prCheck "it stalks, warns, attacks and tires (" & tStyle & ")", tSeen contains "stalk" and tSeen contains "tell" and tSeen contains tStyle and tSeen contains "dizzy", tSeen
+      prCheck "it is hurt only while dizzy (" & tStyle & ")", not tTook, empty
+      prCheck "and is beaten by jumps on it (" & tStyle & ")", oiState("boss") is true, oiState("bossstate") && oiState("bosshp")
+      prCheck "which frees the gate home (" & tStyle & ")", oiGoalOpen(), empty
+      prCheck "and no frame threw (" & tStyle & ")", b3kFrameError() is empty, b3kFrameError()
+   end repeat
+end prBossFight
+
 command prKeys
    local tTop, tX, tKey, tBox
    b3kPlayerRespawn 10, 0.9, 5
@@ -1271,6 +1482,9 @@ command prSoundsHeard pAu
    prCheck "each sound is asked for: orb, jump, pad, splash, blast, kick, drop, win", tMissing is empty, tMissing
    if pAu is not true then exit prSoundsHeard
    oiSound "blast"
+   prCheck "Kenney's recorded sounds are all made", oiSampleCount() is the number of items of oiSoundNames() and oiSampleCount() > 20, oiSampleCount()
+   prCheck "one of them plays", oiSample("coin"), empty
+   prCheck "a name that is none of them does not", not oiSample("nosuch"), empty
    prCheck "a sound is a voice waiting to be freed", oiSoundVoices() > 0, oiSoundVoices()
    prSteps 150
    prCheck "and every voice is freed once it is done", oiSoundVoices() is 0, oiSoundVoices()

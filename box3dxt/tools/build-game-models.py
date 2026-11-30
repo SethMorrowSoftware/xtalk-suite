@@ -402,6 +402,53 @@ x-ufo towerdefense enemy-ufo-a w 2.2
 x-ufo2 towerdefense enemy-ufo-c w 2
 x-ufoboss towerdefense enemy-ufo-d w 2.2
 x-pad space platform_small b 3,0.4,3
+# --- version 2.1: fifteen more kits
+y-camp survival campfire-pit w 1.6
+y-fish survival fish-large w 2
+y-sign survival signpost h 1.7
+y-logs survival resource-wood w 1.6
+y-rock survival rock-b w 3
+y-open survival barrel-open h 1.2
+y-trophy arena trophy h 1.8
+y-statue arena statue h 3.4
+y-rack arena weapon-rack w 2
+y-column arena column h 4
+y-banner arena banner h 3
+y-soldier arena character-soldier h 1.7
+y-house suburb building-type-a w 6
+y-house2 suburb building-type-k w 6
+y-tower city building-skyscraper-e h 13
+y-shop city building-a h 7
+y-plant industry building-h w 6
+y-water industry water-tower h 7
+y-turbine industry windmill h 9
+y-chimney industry chimney-large h 8
+y-tank industry detail-tank h 3
+y-container industry shipping-container-a w 3
+y-tractor cars tractor w 2.6
+y-fire cars firetruck w 3.6
+y-kart cars kart-oobi w 2.2
+y-helix marble helix-large-half-right w 6
+y-bend marble bend-large w 4
+y-orc minidungeon character-orc h 1.7
+y-gacha shop gacha-machine h 2
+y-fruit shop display-fruit w 2.2
+y-bread shop display-bread w 2.2
+y-cart shop shopping-cart w 1.8
+y-pipe skate half-pipe w 4
+y-box skate obstacle-box w 2.4
+y-board skate skateboard w 1.8
+y-rockgate cave gate-rock w 5
+y-cavegate cave gate-metal-bars w 5
+y-crypt moddungeon gate-door w 5
+y-lasers modspace gate-lasers w 5
+y-tunnel modspace corridor w 6
+y-checker racing flagCheckers h 4
+y-stand racing grandStandAwning w 6
+y-racer racing raceCarRed w 3
+y-arch racing overheadLights w 6
+y-fan people character-female-a h 1.7
+y-fan2 people character-male-a h 1.7
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
