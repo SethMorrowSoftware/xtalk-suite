@@ -1655,8 +1655,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   desktop only by design (`aixt/CLAUDE.md`, "As built"): `x86_64-linux`, `arm64-linux`,
   `x86_64-win32` and `universal-mac`, the Mac's two slices built one at a time and joined by
   the release workflow's mac-lipo job.
-- Publishing: `SethMorrowSoftware/aixt` was created empty on 2026-11-30, for a
-  publish-members run to adopt (row 6).
+- Publishing: `SethMorrowSoftware/aixt` was created empty on 2026-11-30 and adopted on
+  2026-12-01 (publish-members run 46712636238 from 24c2cfd: one commit, `37dcf5c`); later
+  changes reach it when the suite gates go green on main.
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
@@ -1665,7 +1666,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 3 | The first IDE pass: install the package from the site, `aiLibraryVersion()`, then a real model (Qwen2.5 1.5B Instruct) answering the getting-started questions, a job followed into a field, and a recording transcribed, on Windows, Linux and a Mac | S1, after #2 | - | each answers as `aixt/docs/getting-started.md` says, and the window stays alive while a job writes |
 | 4 | Speed where AVX2 exists: the x86_64 libraries are built for SSE4.2 (`GGML_NATIVE` off), about half of what AVX2 gives. Measure a model's tokens a second both ways on one machine and decide whether a second x86_64 build, chosen at run time by the binding, is worth its size | coding + S1 | - | the measured numbers are in `aixt/docs/building.md` and the decision in `docs/OPEN-DECISIONS.md` |
 | 5 | Android: whether a phone can hold a useful model beside an app, and ggml's arm64 Android paths tested on the emulator; until then `tools/build-android.sh` names aixt desktop-only | coding | - | an Android row of its own, or the reason it stays desktop-only written there for good |
-| 6 | Adopt and publish `SethMorrowSoftware/aixt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 6 | DONE 2026-12-01: adopted and published `SethMorrowSoftware/aixt` (publish-members run 46712636238) | - | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 7 | A showcase demo: a chat window over a model the person picks, its answer shown as it is written with a Stop button, and a search by meaning over a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
 | 8 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (the test model is 172 KB, small enough to carry) | coding | - | the board's aixt row has a pill and a Run |
 
