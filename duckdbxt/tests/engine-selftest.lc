@@ -1,0 +1,353 @@
+<?lc
+-- engine-selftest.lc - duckdbxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY FOLDER
+--      MODULE    duckdbxt.lcm, compiled from src/duckdbxt.lcb by lc-compile
+--      LIBRARY   the built native library WITHOUT its extension
+--                (.../duckdbxt for .../duckdbxt.so)
+--      FOLDER    a folder this test may write its files into (it removes
+--                what it wrote)
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that every argument and result marshals (a Boolean as an int,
+-- UTF-8 text both ways, a count as a double, bytes going in), and that SQL
+-- run from SCRIPT reads files the script wrote. Two halves:
+--
+--   the SCENES, written by hand;
+--   the SWEEP, generated (tools/check-lcb-signatures.py --write, and the
+--     gate holds it): every public handler called once with zeros and
+--     empties. Those are safe by the binding's contract (a 0 handle is a
+--     no-op), so a call that throws or kills the engine here is a binding
+--     that does not match its C definition.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE or on Windows, macOS or Android. It
+-- runs the Linux x86-64 library on the Linux x86-64 server engine.
+
+local sPassed, sFailed, sFolder
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=duckdbxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- ---------------------------------------------------------------------
+-- The scenes
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", duckABIVersion() is 1, duckABIVersion()
+   check "the DuckDB inside", duckLibraryVersion() is "v1.5.6", duckLibraryVersion()
+   check "no database open", duckOpenCount() is 0, duckOpenCount()
+end testLibrary
+
+command testDatabase
+   local tDB, tPath, tRO
+   check "a refused option is 0, with a reason", duckOpen(empty, "no_such_setting=1") is 0 and duckLastError() contains "no_such_setting", duckLastError()
+   put sFolder & "/duckdbxt-selftest.duckdb" into tPath
+   delete file tPath
+   put duckOpen(tPath, "threads=2" & return & "memory_limit=256MB") into tDB
+   check "a database file opens with options", tDB > 0 and duckIsOpen(tDB) is true, duckLastError()
+   check "two statements, the last one's count", duckExecute(tDB, "CREATE TABLE t (id INTEGER, name VARCHAR); INSERT INTO t VALUES (1, 'one'), (2, 'two')") is 2, duckLastError()
+   duckClose tDB
+   check "closed", duckIsOpen(tDB) is false and duckOpenCount() is 0, duckOpenCount()
+   check "a closed handle is refused, not thrown", duckExecute(tDB, "SELECT 1") is -1, duckLastError()
+   put duckOpen(tPath, "access_mode=READ_ONLY") into tRO
+   check "opened again read-only, the rows are there", duckQueryText(tRO, "SELECT name FROM t ORDER BY id", 0) is "one" & return & "two", duckLastError()
+   check "a write is refused", duckExecute(tRO, "INSERT INTO t VALUES (3, 'x')") is -1 and duckLastError() is not empty, duckLastError()
+   duckClose tRO
+   delete file tPath
+end testDatabase
+
+command testText pDB
+   local tT
+   put duckQueryText(pDB, "SELECT 1 AS a, 'x' AS b UNION ALL SELECT 2, NULL ORDER BY a", 1) into tT
+   check "a table with a header, as script reads one", the number of lines of tT is 3 and item 2 of line 2 of tT is empty, oneLine(tT)
+   set the itemDelimiter to tab
+   check "split by tab", item 1 of line 1 of tT is "a" and item 2 of line 2 of tT is "x" and item 1 of line 3 of tT is 2, oneLine(tT)
+   set the itemDelimiter to comma
+   check "NULL as NULL", duckQueryText(pDB, "SELECT NULL", 2) is "NULL", duckQueryText(pDB, "SELECT NULL", 2)
+   check "text outside ASCII goes in and comes out", duckQueryText(pDB, "SELECT upper('caf" & numToCodepoint(233) & " " & numToCodepoint(937) & "')", 0) is "CAF" & numToCodepoint(201) & " " & numToCodepoint(937), \
+         duckQueryText(pDB, "SELECT upper('caf" & numToCodepoint(233) & "')", 0)
+   check "a syntax error is empty and a reason", duckQueryText(pDB, "SELEC 1", 0) is empty and duckLastError() contains "syntax", duckLastError()
+   check "quote text", duckQuoteText("it's") is "'it''s'", duckQuoteText("it's")
+   check "quote name", duckQuoteName("a" & quote & "b") is quote & "a" & quote & quote & "b" & quote, duckQuoteName("a" & quote & "b")
+end testText
+
+command testFiles pDB
+   local tCSV, tParquet, tJSON
+   put sFolder & "/duckdbxt-selftest.csv" into tCSV
+   put sFolder & "/duckdbxt-selftest.parquet" into tParquet
+   put sFolder & "/duckdbxt-selftest.json" into tJSON
+   put "name,age,city" & return & "Ada,36,London" & return & "Grace,45,New York" & return & "Linus,28,Helsinki" & return into url ("binfile:" & tCSV)
+   put "[{" & quote & "sku" & quote & ": " & quote & "A1" & quote & ", " & quote & "qty" & quote & ": 3}, {" & quote & "sku" & quote & ": " & quote & "B2" & quote & ", " & quote & "qty" & quote & ": 5}]" into url ("binfile:" & tJSON)
+   check "a CSV file the script wrote, read by SQL", duckQueryText(pDB, "SELECT name FROM read_csv(" & duckQuoteText(tCSV) & ") WHERE age > 30 ORDER BY name", 0) is "Ada" & return & "Grace", duckLastError()
+   check "a JSON file", duckQueryText(pDB, "SELECT sum(qty) FROM read_json(" & duckQuoteText(tJSON) & ")", 0) is 8, duckLastError()
+   delete file tParquet
+   check "COPY to Parquet", duckExecute(pDB, "COPY (SELECT * FROM read_csv(" & duckQuoteText(tCSV) & ")) TO " & duckQuoteText(tParquet) & " (FORMAT parquet)") is 3, duckLastError()
+   check "and read back", duckQueryText(pDB, "SELECT city FROM read_parquet(" & duckQuoteText(tParquet) & ") ORDER BY age DESC LIMIT 1", 0) is "New York", duckLastError()
+   check "INSTALL is refused", duckExecute(pDB, "INSTALL httpfs") is -1, duckLastError()
+   delete file tCSV
+   delete file tParquet
+   delete file tJSON
+end testFiles
+
+command testResults pDB
+   local tR
+   put duckQuery(pDB, "SELECT 42::INTEGER AS i, 2.5 AS d, 'tab' || chr(9) || 'in' AS s, NULL::VARCHAR AS n, DATE '2024-03-01' AS day, [1, 2] AS list, 9007199254740993::BIGINT AS big FROM range(3)") into tR
+   check "a result handle", tR > 0, duckLastError()
+   check "counts", duckResultRowCount(tR) is 3 and duckResultColumnCount(tR) is 7, duckResultRowCount(tR) && duckResultColumnCount(tR)
+   check "names and types", duckResultColumnName(tR, 1) is "i" and duckResultColumnType(tR, 1) is "INTEGER" and duckResultColumnType(tR, 6) is "INTEGER[]", duckResultColumnType(tR, 6)
+   check "a number is a number", duckResultNumber(tR, 1, 2) + 1 is 3.5, duckResultNumber(tR, 1, 2)
+   check "a value exactly, its tab kept", duckResultValue(tR, 1, 3) is "tab" & tab & "in", duckResultValue(tR, 1, 3)
+   check "NULL is empty and is NULL, as a Boolean", duckResultValue(tR, 1, 4) is empty and duckResultIsNull(tR, 1, 4) is true and duckResultIsNull(tR, 1, 3) is false, duckResultIsNull(tR, 1, 4)
+   check "a date and a list as text", duckResultValue(tR, 2, 5) is "2024-03-01" and duckResultValue(tR, 2, 6) is "[1, 2]", duckResultValue(tR, 2, 6)
+   check "a BIGINT past 2^53 kept as text", duckResultValue(tR, 3, 7) is "9007199254740993", duckResultValue(tR, 3, 7)
+   check "a page of rows", the number of lines of duckResultText(tR, 2, 5, 1) is 3, oneLine(duckResultText(tR, 2, 5, 1))
+   check "a row that is not there", duckResultValue(tR, 9, 1) is empty and duckLastError() contains "row", duckLastError()
+   duckResultFree tR
+   check "freed", duckResultRowCount(tR) is 0, duckResultRowCount(tR)
+   get duckExecute(pDB, "CREATE TABLE rc (x INTEGER)")
+   put duckQuery(pDB, "INSERT INTO rc SELECT * FROM range(5)") into tR
+   check "rows changed", duckResultRowsChanged(tR) is 5, duckResultRowsChanged(tR)
+   duckResultFree tR
+end testResults
+
+command testStatements pDB
+   local tS, tR, tBytes
+   get duckExecute(pDB, "CREATE TABLE p (id INTEGER, label VARCHAR, price DOUBLE, ok BOOLEAN, raw BLOB)")
+   put duckPrepare(pDB, "INSERT INTO p VALUES (?, ?, ?, ?, ?)") into tS
+   check "prepared", tS > 0 and duckStmtParamCount(tS) is 5, duckLastError()
+   put numToByte(0) & numToByte(1) & numToByte(255) into tBytes
+   check "every bind answers true", duckBindNumber(tS, 1, 1) and duckBindText(tS, 2, "Robert'); DROP TABLE p;--") \
+         and duckBindNumber(tS, 3, 9.75) and duckBindBoolean(tS, 4, true) and duckBindBlob(tS, 5, tBytes), duckLastError()
+   check "empty bytes are refused without a call", duckBindBlob(tS, 5, empty) is false, duckLastError()
+   check "a parameter that is not there is false", duckBindNull(tS, 9) is false, duckLastError()
+   check "executed", duckStmtExecute(tS) is 1, duckLastError()
+   check "run again with NULL and false", duckBindNumber(tS, 1, 2) and duckBindNull(tS, 2) and duckBindBoolean(tS, 4, false) and duckStmtExecute(tS) is 1, duckLastError()
+   check "clear bindings", duckClearBindings(tS) is true, duckLastError()
+   duckStmtFree tS
+   check "the text was a value, never SQL", duckQueryText(pDB, "SELECT label, octet_length(raw), ok FROM p ORDER BY id", 2) is \
+         "Robert'); DROP TABLE p;--" & tab & "3" & tab & "true" & return & "NULL" & tab & "3" & tab & "false", oneLine(duckQueryText(pDB, "SELECT label FROM p", 2))
+   put duckPrepare(pDB, "SELECT count(*) FROM p WHERE price > $min") into tS
+   check "a named parameter", duckStmtParamIndex(tS, "min") is 1, duckStmtParamIndex(tS, "min")
+   get duckBindNumber(tS, duckStmtParamIndex(tS, "min"), 5)
+   put duckStmtQuery(tS) into tR
+   check "a prepared query's result", duckResultNumber(tR, 1, 1) is 2, duckLastError()
+   duckResultFree tR
+   duckStmtFree tS
+end testStatements
+
+command testSteps pDB
+   local tRun, tState, tCount, tR, tProgress
+   put duckQueryStart(pDB, "SELECT count(*) FROM range(20000000) t(a) WHERE a % 7 = 3") into tRun
+   check "a query started", tRun > 0, duckLastError()
+   put 0 into tCount
+   put 0 into tState
+   repeat until tState is not 0 or tCount > 20000
+      put duckQueryStep(tRun, 20) into tState
+      put duckProgress(pDB) into tProgress
+      add 1 to tCount
+      if tState is 0 then wait 2 milliseconds
+   end repeat
+   check "it became ready", tState is 1, tState && duckLastError()
+   check "progress is a number", tProgress is a number, tProgress
+   put duckQueryFinish(tRun) into tR
+   check "its result", duckResultNumber(tR, 1, 1) is 2857143, duckResultValue(tR, 1, 1)
+   duckResultFree tR
+   put duckQueryStart(pDB, "SELECT count(*) FROM range(2000000000) t(a), range(10) u(b) WHERE a + b = -1") into tRun
+   get duckQueryStep(tRun, 5)
+   duckInterrupt pDB
+   put 0 into tCount
+   repeat until duckQueryStep(tRun, 20) is not 0 or tCount > 5000
+      add 1 to tCount
+      wait 2 milliseconds
+   end repeat
+   check "an interrupt stops it", duckQueryStep(tRun, 0) is -1, duckQueryStep(tRun, 0)
+   duckQueryCancel tRun
+   check "the database still works", duckExecute(pDB, "SELECT 1") is not -1, duckLastError()
+end testSteps
+
+command testInsert pDB
+   local tText
+   get duckExecute(pDB, "CREATE TABLE ins (region VARCHAR, month DATE, amount DOUBLE)")
+   put "Region" & tab & "Month" & tab & "Amount" & return & "North" & tab & "2024-01-01" & tab & "10.5" & return & "South" & tab & "2024-02-01" & tab & empty & return into tText
+   check "a tab-delimited table in, its header skipped", duckInsertText(pDB, "ins", tText, 1) is 2, duckLastError()
+   check "typed by its columns, an empty field NULL", duckQueryText(pDB, "SELECT amount IS NULL FROM ins ORDER BY region", 0) is "false" & return & "true", duckLastError()
+   check "a bad line refuses all and names it", duckInsertText(pDB, "ins", "East" & tab & "not a date" & tab & "1", 0) is -1 and duckLastError() contains "line 1", duckLastError()
+   check "so nothing was added", duckQueryText(pDB, "SELECT count(*) FROM ins", 0) is 2, duckLastError()
+end testInsert
+
+-- The boundary is TYPED: an empty or a word where a number belongs is an
+-- error script can catch, never a crash, and a later call works.
+command testTypedBoundary pDB
+   local tThrew
+   put false into tThrew
+   try
+      get duckResultValue("not a number", 1, 1)
+   catch tError
+      put true into tThrew
+   end try
+   check "a word for an Integer is an error script can catch", tThrew, "no error"
+   check "and the next call works", duckQueryText(pDB, "SELECT 7", 0) is 7, duckLastError()
+end testTypedBoundary
+
+command testCloseAll
+   local tA, tB, tR
+   put duckOpen(empty, empty) into tA
+   put duckOpen(empty, empty) into tB
+   put duckQuery(tA, "SELECT 1") into tR
+   duckClose tA
+   check "closing a database frees its results", duckResultRowCount(tR) is 0, duckResultRowCount(tR)
+   put duckOpenCount() into tR
+   check "close all", duckCloseAll() is tR and tR >= 1 and duckOpenCount() is 0, tR && duckOpenCount()
+end testCloseAll
+
+-- >>> BEGIN SWEEP (generated: tools/check-lcb-signatures.py --write) >>>
+-- Every public handler of src/duckdbxt.lcb, in file order, called once with
+-- zeros (false for a Boolean, empty for text and bytes). One try for the
+-- lot: tName is the call that was being made when anything threw.
+command sweepEveryHandler
+   local tName
+   try
+      put "duckABIVersion" into tName
+      get duckABIVersion()
+      put "duckLibraryVersion" into tName
+      get duckLibraryVersion()
+      put "duckLastError" into tName
+      get duckLastError()
+      put "duckOpen" into tName
+      get duckOpen(empty, empty)
+      put "duckClose" into tName
+      duckClose 0
+      put "duckCloseAll" into tName
+      get duckCloseAll()
+      put "duckOpenCount" into tName
+      get duckOpenCount()
+      put "duckIsOpen" into tName
+      get duckIsOpen(0)
+      put "duckInterrupt" into tName
+      duckInterrupt 0
+      put "duckProgress" into tName
+      get duckProgress(0)
+      put "duckExecute" into tName
+      get duckExecute(0, empty)
+      put "duckQuery" into tName
+      get duckQuery(0, empty)
+      put "duckQueryText" into tName
+      get duckQueryText(0, empty, 0)
+      put "duckQuoteText" into tName
+      get duckQuoteText(empty)
+      put "duckQuoteName" into tName
+      get duckQuoteName(empty)
+      put "duckResultRowCount" into tName
+      get duckResultRowCount(0)
+      put "duckResultColumnCount" into tName
+      get duckResultColumnCount(0)
+      put "duckResultRowsChanged" into tName
+      get duckResultRowsChanged(0)
+      put "duckResultColumnName" into tName
+      get duckResultColumnName(0, 0)
+      put "duckResultColumnType" into tName
+      get duckResultColumnType(0, 0)
+      put "duckResultValue" into tName
+      get duckResultValue(0, 0, 0)
+      put "duckResultIsNull" into tName
+      get duckResultIsNull(0, 0, 0)
+      put "duckResultNumber" into tName
+      get duckResultNumber(0, 0, 0)
+      put "duckResultText" into tName
+      get duckResultText(0, 0, 0, 0)
+      put "duckResultFree" into tName
+      duckResultFree 0
+      put "duckPrepare" into tName
+      get duckPrepare(0, empty)
+      put "duckStmtParamCount" into tName
+      get duckStmtParamCount(0)
+      put "duckStmtParamIndex" into tName
+      get duckStmtParamIndex(0, empty)
+      put "duckBindText" into tName
+      get duckBindText(0, 0, empty)
+      put "duckBindNumber" into tName
+      get duckBindNumber(0, 0, 0)
+      put "duckBindBoolean" into tName
+      get duckBindBoolean(0, 0, false)
+      put "duckBindNull" into tName
+      get duckBindNull(0, 0)
+      put "duckBindBlob" into tName
+      get duckBindBlob(0, 0, empty)
+      put "duckClearBindings" into tName
+      get duckClearBindings(0)
+      put "duckStmtQuery" into tName
+      get duckStmtQuery(0)
+      put "duckStmtExecute" into tName
+      get duckStmtExecute(0)
+      put "duckStmtFree" into tName
+      duckStmtFree 0
+      put "duckQueryStart" into tName
+      get duckQueryStart(0, empty)
+      put "duckQueryStep" into tName
+      get duckQueryStep(0, 0)
+      put "duckQueryFinish" into tName
+      get duckQueryFinish(0)
+      put "duckQueryCancel" into tName
+      duckQueryCancel 0
+      put "duckInsertText" into tName
+      get duckInsertText(0, empty, empty, 0)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: all 42 public handlers called with zeros and empties, none threw", true
+end sweepEveryHandler
+-- <<< END SWEEP <<<
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put $2 into sFolder
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["duckdbxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.duckdbxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      local tDB
+      testLibrary
+      testDatabase
+      put duckOpen(empty, empty) into tDB
+      check "an in-memory database", tDB > 0, duckLastError()
+      testText tDB
+      testFiles tDB
+      testResults tDB
+      testStatements tDB
+      testSteps tDB
+      testInsert tDB
+      testTypedBoundary tDB
+      duckClose tDB
+      sweepEveryHandler
+      testCloseAll
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

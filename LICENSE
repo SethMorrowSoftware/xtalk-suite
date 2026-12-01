@@ -63,6 +63,11 @@ licenses, reproduced with their sources:
                   system's ALSA library, which
                   is not bundled)
   artnetxt        (no bundled code — pure LiveCode Builder)
+  duckdbxt        DuckDB 1.5.6, with the        MIT
+                  libraries it carries inside   (each its own;
+                  it (fmt, re2, utf8proc,       see the member's
+                  zstd, brotli, snappy and      THIRD-PARTY-
+                  others)                       LICENSES.md)
   onionxt         (no bundled code — connects to a Tor daemon you run)
   nostrxt         (no bundled code — pure script over sibling extensions
                   and relays you choose; published test vectors are
@@ -126,7 +131,7 @@ coinxt/THIRD-PARTY-LICENSES.md.
 
 The full license text for each is reproduced inside the member that bundles it:
 in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext), in a THIRD-PARTY-LICENSES.md next to
-the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt), or
+the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
 each member that links it (torrentxt, datachannelxt, curlxt).

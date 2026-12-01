@@ -255,6 +255,10 @@ NO_HARNESS = {
              "its native smoke and fuzz tests (ASan/UBSan) and its own engine "
              "self-test on the headless server engine run in its native lane "
              "(xlsxt/tests/engine-selftest.lc)",
+    "duckdbxt": "joined 2026-11-30 with no in-engine harness in the paste "
+                "yet; its native smoke test (ASan/UBSan) and its own engine "
+                "self-test on the headless server engine run in its native "
+                "lane (duckdbxt/tests/engine-selftest.lc)",
     "curlxt": "joined 2026-11-14 with no in-engine harness in the paste yet; "
               "its native smoke test (ASan/UBSan), a headless run of both "
               "script layers over the built library against loopback HTTP, "
