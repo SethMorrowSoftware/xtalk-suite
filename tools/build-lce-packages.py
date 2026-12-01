@@ -242,6 +242,7 @@ VERSION_FROM = {
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
+    'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
@@ -301,6 +302,8 @@ LICENCES = {
     # which FreeTDS's library links in
     'mssqlxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None),
                 (OPENSSL, 'OpenSSL-LICENSE.txt', None)],
+    # Tesseract's, Leptonica's and the image libraries' notices, each in full
+    'ocrxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
@@ -467,6 +470,13 @@ PACKAGES = [
     # version, which proves the pair, and connects to nothing.
     P('lcb', 'mssqlxt', 'org.openxtalk.library.mssqlxt', 'src/mssqlxt.lcb', 'mssqlxt',
       'mssqlLibraryVersion()', '^mssqlxt ABI [0-9]+; freetds v[0-9]+\\.[0-9]+'),
+    # ocrxt (2026-11-30): text recognition through Tesseract and Leptonica,
+    # linked in. No language data is in a package (a stack downloads it). It
+    # joined with no library committed, so this row WAITS for its first
+    # release-binaries dispatch. ocrLibraryVersion() checks the ABI and asks
+    # the two libraries their versions; it opens no engine.
+    P('lcb', 'ocrxt', 'org.openxtalk.library.ocrxt', 'src/ocrxt.lcb', 'ocrxt',
+      'ocrLibraryVersion()', '^ocrxt ABI [0-9]+; tesseract [0-9]+\\.[0-9]+'),
     P('lcs', 'onionxt', 'onionxt', 'src/onionxt.livecodescript', 'onionxt',
       'oxVersion()', r'^[0-9]+\.[0-9]+', stack='onionxt', title='OnionXT', author='Seth Morrow Software',
       requires=[]),

@@ -1663,8 +1663,43 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | `strict` on Windows, macOS and Android, where OpenSSL's default trust store is not the system's: read the system store (as curlxt does) or document the CA file to pass | coding | - | `strict` connects to a server with a publicly trusted certificate on each platform |
 | 6 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform with both files, and `mssqlLibraryVersion()` answers |
 | 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs a server, so its live half skips without one) | coding | - | the board's mssqlxt row has a pill and a Run |
-| 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | the boot self-check fits sixteen names and more |
-| 9 | The suite board on an engine with mssqlxt's name in the band (2.13 #9 has the band) | S1 | 48 | mssqlxt's name shows whole in the band, and the band ends above the members caption |
+| 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | DONE 2026-11-30 with ocrxt's change: the pitch 27 and the band's step 14, six lines, room for eighteen (2.23) |
+| 9 | The suite board on an engine with mssqlxt's name in the band (2.13 #9 has the band) | S1 | 48 | DONE 2026-11-30 on OXT-Beyond's Linux desktop engine under a virtual display (runbook section 8): mssqlxt's name whole in the band, the band above the members caption; a desktop IDE's fonts still need an OXT pass |
+
+### 2.23 ocrxt
+
+- Joined 2026-11-30: text recognition through Tesseract 5.5.5 and Leptonica 1.87.0, with libpng,
+  libjpeg-turbo and zlib, each built from source at the commit its release tag names by its own
+  CMake as an ExternalProject and linked statically into ONE library under the `ocx_*` C++ shim
+  (ABI 1, every export behind `guard()`); the `ocr*` binding's names are mechanical. Language data
+  is never bundled (the owner's rule): `ocrLanguageURL` names `tessdata_fast` or `tessdata_best`
+  at a pinned commit and the stack downloads it. Pictures from files, bytes and an image's
+  pixels; text, words with confidence and boxes, hOCR, TSV and ALTO; rectangles and page modes;
+  a background reading polled from a script timer; searchable PDFs. Records: the smoke test
+  over every export with English data, 229 checks, clean under ASan/UBSan, and
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT) over a
+  locally built library, 73 checks, none failed, both on x86_64 Linux, 2026-11-30; its native
+  lane repeats both on every change with the pinned English file (its SHA-256 checked). For
+  everything beyond those runs it is verified statically; needs an OXT pass.
+- The suite board's band took its sixteenth name: the rows' pitch 28 to 27 and the band's step
+  16 to 14, six lines (2.22 #8). Drawn on OXT-Beyond's Linux desktop engine under a virtual
+  display the same day (runbook section 8).
+- Not in it: a web build (judged not practical now: the web engine links a member's archive
+  into its own module, and Tesseract plus a language download would weigh on every web stack;
+  the browser route is tesseract.js, Tesseract compiled to WebAssembly, behind the same `ocr*`
+  handlers, as its own piece of work, #6); TIFF, GIF and WebP input; handwriting; Tesseract's
+  legacy engine.
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: ocrxt`, then the `ships` row | the native lane green on every row | - | `ocrxt/src/code/` holds the library for every platform and the freshness gate demands it |
+| 2 | Android: the first build of the four ABIs (with the pinned cpu_features stage), which no machine has run yet | the native lane's `android` job | - | all four built, the x86 two tested on the emulator (in part: no language data on the device) |
+| 3 | The member's repository, `SethMorrowSoftware/ocrxt` (created empty by the owner, 2026-11-30), adopted (`publish-members.yml` dispatch, `adopt: ocrxt`) | after #1's change merges | - | the repository holds the member's history |
+| 4 | The first IDE pass: install the extension, download English with `ocrLanguageURL`, read a receipt photo into a field, `ocrItems`, a background reading with a progress bar, a searchable PDF opened in a viewer, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `ocrxt/docs/api-reference.md` says |
+| 5 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform and `ocrLibraryVersion()` answers |
+| 6 | A web build over tesseract.js (WebAssembly), behind the same `ocr*` handlers | a design decision on size and download | - | a web stack reads the receipt fixture |
+| 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs language data, so its reading half skips without it) | coding | - | the board's ocrxt row has a pill and a Run |
+| 8 | pdfxt plus ocrxt: a scanned PDF's pages drawn by pdfxt, read by ocrxt, written back as a searchable PDF, in a demo or the docs | coding | - | a demo or a documented script does it end to end |
 
 ---
 

@@ -160,7 +160,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # (below): two files per platform, both from its own build.
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

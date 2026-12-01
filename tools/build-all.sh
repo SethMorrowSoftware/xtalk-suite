@@ -67,8 +67,11 @@ done
 # mssqlxt (2026-11-30) builds FreeTDS's DB-Library from source as a second
 # library beside its shim (LGPL, never linked into it) and needs OpenSSL's
 # headers; its tests also run against a SQL Server when MSSQLXT_TEST_SERVER
-# names one, and skip those parts when not.
-CMAKE_MEMBERS=(sodiumxt torrentxt enetxt datachannelxt box2dxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt duckdbxt mssqlxt)
+# names one, and skip those parts when not. ocrxt (2026-11-30) builds
+# zlib, libpng, libjpeg-turbo, Leptonica and Tesseract from source before its
+# shim; its tests read text only when OCRXT_TEST_TESSDATA names a folder with
+# eng.traineddata, and run their offline half when not.
+CMAKE_MEMBERS=(sodiumxt torrentxt enetxt datachannelxt box2dxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt duckdbxt mssqlxt ocrxt)
 
 # HOW MANY COMPILER PROCESSES, and why this is not left to CMake.
 # `cmake --build --parallel` with NO NUMBER passes a BARE `-j` to GNU make,
@@ -479,7 +482,7 @@ fi
 # riptide, nocloud, and holde-em are not extensions but carry the same gate
 # shape (script checker, golden glob, vector gate, docs style), so they ride
 # the same loop.
-for m in sodiumxt torrentxt enetxt datachannelxt onionxt coinxt riptide nocloud box2dxt holde-em nostrxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt artnetxt duckdbxt docxt mailxt mssqlxt; do
+for m in sodiumxt torrentxt enetxt datachannelxt onionxt coinxt riptide nocloud box2dxt holde-em nostrxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt artnetxt duckdbxt docxt mailxt mssqlxt ocrxt; do
   [ -d "$m" ] || continue
   # the same skip the native loop applies - see SUITE_ONLY_MEMBERS above for
   # why the gate walk has to honour it too

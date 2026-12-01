@@ -265,6 +265,11 @@ NO_HARNESS = {
                "smoke test (ASan/UBSan) and its own engine self-test on the "
                "headless server engine run against one in its native lane "
                "(mssqlxt/tests/engine-selftest.lc)",
+    "ocrxt": "joined 2026-11-30 with no in-engine harness in the paste yet, "
+             "and every scene that reads text needs downloaded language data; "
+             "its native smoke test (ASan/UBSan) and its own engine self-test "
+             "on the headless server engine run with English data in its "
+             "native lane (ocrxt/tests/engine-selftest.lc)",
     "duckdbxt": "joined 2026-11-30 with no in-engine harness in the paste "
                 "yet; its native smoke test (ASan/UBSan) and its own engine "
                 "self-test on the headless server engine run in its native "
