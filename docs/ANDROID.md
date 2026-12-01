@@ -97,6 +97,14 @@ placed and held by `--android-check` (a BUILT companion, unlike pdfxt's pinned P
 lane (`native-mssqlxt.yml`) builds the four and runs the smoke test's offline half on the
 emulator for the two x86 ones on every change; no library of it is committed yet, and none has
 met an Android engine or a server from Android: verified statically; needs an OXT pass.
+**ocrxt joined on 2026-11-30** the same way: the member's CMake hands the NDK's toolchain file,
+ABI and platform on to each pinned library's own CMake, with one stage only Android has: Tesseract's
+build REQUIRES Google's cpu_features there (its `ndk_compat` library, pinned at v0.11.0's
+commit). Its own lane (`native-ocrxt.yml`) builds the four and runs the smoke test's offline half
+on the emulator for the two x86 ones on every change (no language data is pushed, so the line
+says IN PART); no library of it is committed yet, none has met an Android engine, and no picture
+has been read on Android: verified statically; needs an OXT pass. The Android build has not run
+anywhere yet: the cloud session that wrote it could not reach the NDK's download.
 **torrentxt alone is built for API 24 (Android 7.0) since 2026-11-21.** Its API 21 libraries did
 not work inside an app on Android 11 or later (found that day; the record is below, "The torrent
 stall"): built for API 21, libtorrent reads the network over a socket those Androids refuse an
@@ -418,6 +426,7 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | docxt (script) | Pure script over the engine's own compress and decompress, with nothing to build. | not examined on Android |
 | duckdbxt | None in the library. DuckDB writes to disk only when a query does not fit in memory, to its `temp_directory`, which an app should set to a folder of its own (the engine's cache folder) in `duckOpen`'s settings. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run |
 | mssqlxt | Two files, `mssqlxt.so` and `freetds.so`, both built here at API 21. An app needs the Internet permission, which the binding declares. `encrypt=require` (the default) encrypts without checking the server's certificate; `strict` checks it against OpenSSL's default trust store, which an Android app has not got, so `strict` should refuse every server there (inferred, not run) until the shim reads Android's own store as curlxt does. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run; never run against a server from Android |
+| ocrxt | None in the library. The language data is NOT in the app unless the app puts it there: download it into a folder of the app's own (the engine's documents or cache folder) and pass that folder to `ocrOpen`; the download needs the Internet permission, which the binding does not declare (an app that ships its data needs none). | joined 2026-11-30; no library committed yet. Built and tested (offline half) by its own lane, not by a release run; nothing recognized on Android yet |
 | artnetxt (pure LCB) | No library. Art-Net rides the engine's own UDP sockets, broadcast included, so an app ticks Internet in the IDE's standalone settings, as for the script members below. | not examined on Android |
 | riptide, nocloud, holde-em | Their windows are laid out for a 1200 x 640 desktop card. | no phone layout |
 

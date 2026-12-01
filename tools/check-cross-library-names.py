@@ -154,6 +154,9 @@ LCB_LIBS = {
     # mssqlxt joined 2026-11-30. No other prefix begins with "mssql" or
     # begins it.
     "mssqlxt/src/mssqlxt.lcb": ("mssql",),
+    # ocrxt joined 2026-11-30. No other prefix begins with "ocr" or begins
+    # it (onionxt's is "ox").
+    "ocrxt/src/ocrxt.lcb": ("ocr",),
     # aixt joined 2026-11-30. No other prefix begins with "ai", and "ai"
     # begins none ("artnet" and "au" share only the "a").
     "aixt/src/aixt.lcb": ("ai",),

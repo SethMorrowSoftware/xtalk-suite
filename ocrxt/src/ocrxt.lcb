@@ -1,0 +1,979 @@
+/*
+ocrxt.lcb - xTalk Builder (LCB) binding library for Tesseract OCR, via the
+            ocr_shim C++ shim. Part of ocrxt for OpenXTalk (OXT).
+
+Once this extension is loaded, every public handler below is callable
+directly from xTalk script, e.g.
+    put ocrOpen(tDataFolder, "eng", empty) into sEngine
+
+Conventions (the shim, src/ocr_shim.cpp, is where each is enforced):
+  * An engine is an integer handle (0 = invalid). Every handler tolerates a
+    closed or 0 handle: getters return 0 or empty, actions do nothing.
+  * NAMES ARE MECHANICAL: the handler for the shim's ocx_set_page_mode is
+    ocrSetPageMode; nothing is renamed by hand.
+    tools/check-lcb-signatures.py holds the bijection.
+  * Text crosses as a Pointer to UTF-8 that textOf() copies, never as
+    ZStringNative (the engine frees a returned C string, and the shim's
+    texts are its own buffer). Text INTO the shim is ZStringUTF8.
+  * A picture's bytes cross as a Pointer and a length (MCDataGetBytePtr):
+    the shim copies them before it returns.
+  * Recognition that runs in the background (ocrRecognizeStart) is polled
+    with ocrRecognizeStep from a timer: no callback ever runs script.
+  * Nothing here throws, bar the ABI check: a refused call returns 0, -1,
+    false or empty and ocrLastError() says why.
+
+The foreign handlers bind to the shared library "ocrxt" (built by
+CMakeLists.txt), which carries Tesseract, Leptonica and the image libraries
+inside it. It carries no language data: a script downloads the
+.traineddata files it needs (ocrLanguageURL names them) into a folder of
+its own. Bindings resolve on first use.
+*/
+
+/**
+Read the text in a picture: a scanned page, a photo of a receipt, a
+screenshot. ocrxt is Tesseract, the open-source OCR engine, inside your
+stack, with no service to call.
+
+Download the language data you need once (<ocrLanguageURL> names each
+file), then open an engine with <ocrOpen>, give it a picture with
+<ocrSetImageFile>, <ocrSetImageBytes> or <ocrSetImage> (an image's
+imageData), and read the result: <ocrText> for plain text, <ocrItems> for
+each word or line with its confidence and position, or hOCR, TSV and ALTO
+for other programs. <ocrRecognizeStart> reads a big page in the background
+while your stack stays responsive. <ocrPDFBegin> writes a searchable PDF
+of the pages you read.
+
+A handle of 0, -1 or empty means a call was refused; <ocrLastError> says
+why, and nothing here stops your script with an error. Close what you
+open, and call <ocrCloseAll> when your stack closes. There is no web
+version yet.
+
+Tags: OCR, Text, Images, PDF, Library
+*/
+library org.openxtalk.library.ocrxt
+
+use com.livecode.foreign
+
+-- The engine's own builders, resolved by NAME (so no leading underscore):
+-- see textOf() below, and ocrSetImage for the second.
+foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
+foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
+
+metadata title is "OCR for OpenXTalk"
+metadata author is "OpenXTalk"
+metadata version is "0.1.0"
+metadata summary is "Read the text in pictures and scanned pages, via Tesseract OCR."
+
+-- =====================================================================
+-- Foreign bindings to the shim (private). One per export of
+-- src/ocr_shim.cpp; tools/check-lcb-signatures.py holds every line to the
+-- C definition it binds (name, return type, each parameter type).
+-- =====================================================================
+
+private foreign handler _ocx_abi_version() returns CInt binds to "c:ocrxt>ocx_abi_version!cdecl"
+private foreign handler _ocx_library_version() returns Pointer binds to "c:ocrxt>ocx_library_version!cdecl"
+private foreign handler _ocx_last_error() returns Pointer binds to "c:ocrxt>ocx_last_error!cdecl"
+private foreign handler _ocx_text_length(in pText as Pointer) returns CInt binds to "c:ocrxt>ocx_text_length!cdecl"
+private foreign handler _ocx_available_languages(in pFolder as ZStringUTF8) returns Pointer binds to "c:ocrxt>ocx_available_languages!cdecl"
+private foreign handler _ocx_language_url(in pLanguage as ZStringUTF8, in pKind as CInt) returns Pointer binds to "c:ocrxt>ocx_language_url!cdecl"
+private foreign handler _ocx_open(in pFolder as ZStringUTF8, in pLanguages as ZStringUTF8, in pOptions as ZStringUTF8) returns CInt binds to "c:ocrxt>ocx_open!cdecl"
+private foreign handler _ocx_close(in pEngine as CInt) returns nothing binds to "c:ocrxt>ocx_close!cdecl"
+private foreign handler _ocx_close_all() returns CInt binds to "c:ocrxt>ocx_close_all!cdecl"
+private foreign handler _ocx_open_count() returns CInt binds to "c:ocrxt>ocx_open_count!cdecl"
+private foreign handler _ocx_is_open(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_is_open!cdecl"
+private foreign handler _ocx_languages(in pEngine as CInt) returns Pointer binds to "c:ocrxt>ocx_languages!cdecl"
+private foreign handler _ocx_set_variable(in pEngine as CInt, in pName as ZStringUTF8, in pValue as ZStringUTF8) returns CInt binds to "c:ocrxt>ocx_set_variable!cdecl"
+private foreign handler _ocx_get_variable(in pEngine as CInt, in pName as ZStringUTF8) returns Pointer binds to "c:ocrxt>ocx_get_variable!cdecl"
+private foreign handler _ocx_set_page_mode(in pEngine as CInt, in pMode as CInt) returns CInt binds to "c:ocrxt>ocx_set_page_mode!cdecl"
+private foreign handler _ocx_page_mode(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_page_mode!cdecl"
+private foreign handler _ocx_set_image(in pEngine as CInt, in pBytes as Pointer, in pLength as CInt, in pWidth as CInt, in pHeight as CInt, in pFormat as CInt) returns CInt binds to "c:ocrxt>ocx_set_image!cdecl"
+private foreign handler _ocx_set_image_file(in pEngine as CInt, in pPath as ZStringUTF8) returns CInt binds to "c:ocrxt>ocx_set_image_file!cdecl"
+private foreign handler _ocx_set_image_bytes(in pEngine as CInt, in pBytes as Pointer, in pLength as CInt) returns CInt binds to "c:ocrxt>ocx_set_image_bytes!cdecl"
+private foreign handler _ocx_image_width(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_image_width!cdecl"
+private foreign handler _ocx_image_height(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_image_height!cdecl"
+private foreign handler _ocx_set_resolution(in pEngine as CInt, in pPPI as CInt) returns CInt binds to "c:ocrxt>ocx_set_resolution!cdecl"
+private foreign handler _ocx_set_rectangle(in pEngine as CInt, in pLeft as CInt, in pTop as CInt, in pWidth as CInt, in pHeight as CInt) returns CInt binds to "c:ocrxt>ocx_set_rectangle!cdecl"
+private foreign handler _ocx_recognize(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_recognize!cdecl"
+private foreign handler _ocx_recognize_start(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_recognize_start!cdecl"
+private foreign handler _ocx_recognize_step(in pEngine as CInt, in pMilliseconds as CInt) returns CInt binds to "c:ocrxt>ocx_recognize_step!cdecl"
+private foreign handler _ocx_recognize_progress(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_recognize_progress!cdecl"
+private foreign handler _ocx_recognize_cancel(in pEngine as CInt) returns nothing binds to "c:ocrxt>ocx_recognize_cancel!cdecl"
+private foreign handler _ocx_text(in pEngine as CInt) returns Pointer binds to "c:ocrxt>ocx_text!cdecl"
+private foreign handler _ocx_hocr(in pEngine as CInt, in pPage as CInt) returns Pointer binds to "c:ocrxt>ocx_hocr!cdecl"
+private foreign handler _ocx_tsv(in pEngine as CInt, in pPage as CInt) returns Pointer binds to "c:ocrxt>ocx_tsv!cdecl"
+private foreign handler _ocx_alto(in pEngine as CInt, in pPage as CInt) returns Pointer binds to "c:ocrxt>ocx_alto!cdecl"
+private foreign handler _ocx_mean_confidence(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_mean_confidence!cdecl"
+private foreign handler _ocx_items(in pEngine as CInt, in pLevel as CInt) returns Pointer binds to "c:ocrxt>ocx_items!cdecl"
+private foreign handler _ocx_pdf_begin(in pEngine as CInt, in pPath as ZStringUTF8, in pTitle as ZStringUTF8, in pTextonly as CInt) returns CInt binds to "c:ocrxt>ocx_pdf_begin!cdecl"
+private foreign handler _ocx_pdf_add_page(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_pdf_add_page!cdecl"
+private foreign handler _ocx_pdf_end(in pEngine as CInt) returns CInt binds to "c:ocrxt>ocx_pdf_end!cdecl"
+
+
+-- =====================================================================
+-- Helpers (private)
+-- =====================================================================
+-- A Boolean for the C side, which takes an int.
+private handler asInt(in pFlag as Boolean) returns Integer
+   if pFlag then
+      return 1
+   end if
+   return 0
+end handler
+
+-- The binding and the native library must come from the same release: a
+-- changed export list read through an old binding is a marshalling fault in
+-- a call that looks right in both files. The number is OCX_ABI_VERSION in
+-- src/ocr_shim.cpp (the suite's check-binary-freshness.py compares the
+-- two). Called where a script first reaches the library: ocrOpen, which
+-- everything else needs a handle from, and ocrLibraryVersion.
+private handler checkABI()
+   variable tV as Integer
+   unsafe
+      put _ocx_abi_version() into tV
+   end unsafe
+   if tV is not 1 then
+      throw "ocrxt: incompatible native library (this binding needs ABI 1) - update the ocrxt library beside the engine"
+   end if
+end handler
+
+-- A text result of the shim, copied into a String. The shim hands back a
+-- pointer to a buffer IT owns, so the foreign handlers return Pointer and
+-- never ZStringNative: the engine frees a returned C string, and freeing
+-- the shim's buffer kills the host (box3dxt's first engine run,
+-- 2026-11-20). The bytes are UTF-8; 4 is the engine's MCStringEncoding
+-- value for UTF-8, sodiumxt's proven way to build a String from bytes.
+private handler textOf(in pText as Pointer) returns String
+   variable tLength as Integer
+   variable tResult as String
+   variable tOk as CBool
+   unsafe
+      put _ocx_text_length(pText) into tLength
+   end unsafe
+   if tLength is 0 then
+      return ""
+   end if
+   unsafe
+      put MCStringCreateWithBytes(pText, tLength, 4, false, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return ""
+   end if
+   return tResult
+end handler
+
+-- =====================================================================
+-- The library
+-- =====================================================================
+
+/**
+Summary: Returns the ABI number of the native library that is loaded.
+
+Returns: The ABI number; this binding needs 1.
+*/
+public handler ocrABIVersion() returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_abi_version() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the versions of ocrxt, Tesseract and Leptonica inside the
+library.
+
+Returns: Such as "ocrxt ABI 1; tesseract 5.5.5; leptonica 1.87.0".
+
+Example:
+put ocrLibraryVersion() into field "status"
+
+Description: It throws if the library on disk has a different ABI from this
+binding, which means the two come from different releases.
+*/
+public handler ocrLibraryVersion() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _ocx_library_version() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns why the last refused call was refused.
+
+Returns: The reason (a missing language file, a picture that could not be
+read, a busy engine), or empty if the last call that could fail did not.
+
+Description: A call that cannot do what it was asked returns 0, -1, false or
+empty; it never throws. This says what was wrong.
+*/
+public handler ocrLastError() returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_last_error() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Lists the languages a folder holds.
+
+pFolder: A folder of language data.
+
+Returns: Each NAME.traineddata file in the folder as NAME, one a line,
+sorted; empty if it holds none.
+
+Example:
+if "eng" is not among the lines of ocrAvailableLanguages(tFolder) then
+   -- download it first (ocrLanguageURL)
+end if
+*/
+public handler ocrAvailableLanguages(in pFolder as String) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_available_languages(pFolder) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+
+-- =====================================================================
+-- Language data
+-- =====================================================================
+
+/**
+Summary: Returns the address to download a language's data from.
+
+pLanguage: Tesseract's code for the language, such as eng, deu, fra, spa,
+chi_sim or jpn (the code is the file's name without .traineddata).
+
+pKind: 0 for the "fast" data (smaller and quicker; what most stacks want) or
+1 for the "best" (larger and slower, a little more accurate).
+
+Returns: An https address, or empty for a code that cannot be one.
+
+Example:
+put specialFolderPath("support") & "/MyApp/tessdata" into tFolder
+put URL ocrLanguageURL("eng", 0) into tData
+put tData into URL ("binfile:" & tFolder & "/eng.traineddata")
+
+Description: Language data is not inside the library: a stack downloads the
+languages it needs, once, into a folder of its own, saving each as its code
+and .traineddata, and names that folder to <ocrOpen>. The address names a
+fixed commit of Tesseract's tessdata_fast or tessdata_best repository, so
+the file it gives never changes. English (fast) is about 4 MB. This only
+builds the address; nothing is downloaded.
+*/
+public handler ocrLanguageURL(in pLanguage as String, in pKind as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_language_url(pLanguage, pKind) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+
+-- =====================================================================
+-- Engines
+-- =====================================================================
+
+/**
+Summary: Opens a recognition engine for one or more languages.
+
+pFolder: The folder that holds the languages' .traineddata files.
+
+pLanguages: The languages, by code, joined with a plus sign: "eng", or
+"eng+deu" for text in either. Empty means eng.
+
+pOptions: Tesseract parameters, one "name=value" a line, or empty. This is
+where a parameter goes that only opening reads, such as load_system_dawg=0;
+others can also be set later with <ocrSetVariable>.
+
+Returns: An engine handle, or 0 if it could not be opened (<ocrLastError>
+says why, and which languages the folder does hold).
+
+Example:
+put ocrOpen(tFolder, "eng", empty) into sOCR
+get ocrSetImageFile(sOCR, tReceiptPhoto)
+put ocrText(sOCR) into field "text"
+
+Description: An engine keeps one picture at a time and the text read from
+it. Opening one takes a moment (the language data is loaded), so open it
+once and use it for many pictures. Close it with <ocrClose>. Two engines are
+independent of each other, and both can recognize at once in the background.
+*/
+public handler ocrOpen(in pFolder as String, in pLanguages as String, in pOptions as String) returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _ocx_open(pFolder, pLanguages, pOptions) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Closes an engine.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Description: A recognition still running on it is cancelled first, and a PDF
+it began is finished, so the file is whole. Closing a handle that is not
+open does nothing. Call <ocrCloseAll> when your stack closes.
+*/
+public handler ocrClose(in pEngine as Integer) returns nothing
+   unsafe
+      _ocx_close(pEngine)
+   end unsafe
+end handler
+
+/**
+Summary: Closes every open engine.
+
+Returns: How many engines were open.
+
+Example:
+on closeStack
+   get ocrCloseAll()
+end closeStack
+*/
+public handler ocrCloseAll() returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_close_all() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how many engines are open.
+
+Returns: The number of open engine handles.
+*/
+public handler ocrOpenCount() returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_open_count() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Says whether an engine handle is open.
+
+pEngine: An engine handle.
+
+Returns: True if it is open.
+*/
+public handler ocrIsOpen(in pEngine as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_is_open(pEngine) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the languages an engine loaded.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: The language codes, one a line.
+*/
+public handler ocrLanguages(in pEngine as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_languages(pEngine) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Sets one of Tesseract's parameters on an engine.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pName: The parameter, such as tessedit_char_whitelist.
+
+pValue: Its value, as text.
+
+Returns: True if it was set; false for a name Tesseract does not have, or
+one only opening reads (give that to <ocrOpen>).
+
+Example:
+-- read only digits, a point and a comma
+get ocrSetVariable(sOCR, "tessedit_char_whitelist", "0123456789.,")
+
+Description: It applies to the next recognition. Tesseract has hundreds of
+parameters; its documentation lists them.
+*/
+public handler ocrSetVariable(in pEngine as Integer, in pName as String, in pValue as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_set_variable(pEngine, pName, pValue) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns one of Tesseract's parameters on an engine.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pName: The parameter's name.
+
+Returns: Its value as text, or empty for a name Tesseract does not have.
+*/
+public handler ocrGetVariable(in pEngine as Integer, in pName as String) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_get_variable(pEngine, pName) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Sets how the engine finds text on the page.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pMode: Tesseract's page segmentation mode: 3 finds the blocks of a page by
+itself (the default), 4 reads one column of lines, 6 one block, 7 one line,
+8 one word, 10 one character, 11 scattered text in no order, 12 the same
+with the page's orientation guessed, 13 a raw line. 1, 5 and 9 are the same
+as 3, 6 and 8 with orientation; 0 and 2 need Tesseract's legacy engine,
+which is not built in.
+
+Returns: True if it was set.
+
+Description: A receipt or a page reads well in 3; one line of text cut out
+of a picture (a total, a serial number) reads better in 7.
+*/
+public handler ocrSetPageMode(in pEngine as Integer, in pMode as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_set_page_mode(pEngine, pMode) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the engine's page segmentation mode.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: The mode (see <ocrSetPageMode>), or -1 for a handle that is not
+open.
+*/
+public handler ocrPageMode(in pEngine as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_page_mode(pEngine) into tR
+   end unsafe
+   return tR
+end handler
+
+
+-- =====================================================================
+-- The picture
+-- =====================================================================
+
+/**
+Summary: Gives the engine a picture's pixels to read.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPixels: The pixels, row by row, with nothing between rows. The imageData of
+an image is format 0 as it is.
+
+pWidth: The picture's width in pixels.
+
+pHeight: Its height in pixels.
+
+pFormat: 0 for an image's imageData (4 bytes a pixel: one unused, then red,
+green, blue), 1 for gray (1 byte), 2 for RGB (3 bytes), 3 for RGBA (4 bytes;
+the alpha is ignored).
+
+Returns: True if the engine took it; false if the number of bytes does not
+match the size and format.
+
+Example:
+get ocrSetImage(sOCR, the imageData of image "scan", the width of image "scan", the height of image "scan", 0)
+put ocrText(sOCR) into field "text"
+
+Description: This is how a picture already in your stack is read: an image
+control, a photo the camera took, or a PDF page pdfxt drew. The engine
+copies the pixels. A picture with no resolution is taken as 300 pixels an
+inch; say otherwise with <ocrSetResolution>.
+*/
+public handler ocrSetImage(in pEngine as Integer, in pPixels as Data, in pWidth as Integer, in pHeight as Integer, in pFormat as Integer) returns Boolean
+   variable tR as Integer
+   variable tBytes as Pointer
+   variable tLength as Integer
+   put the number of bytes in pPixels into tLength
+   if tLength is 0 then
+      return false
+   end if
+   unsafe
+      put MCDataGetBytePtr(pPixels) into tBytes
+      put _ocx_set_image(pEngine, tBytes, tLength, pWidth, pHeight, pFormat) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Gives the engine a picture file to read.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPath: A PNG, JPEG, BMP or PNM file.
+
+Returns: True if the file was read; false (and the reason) otherwise.
+
+Example:
+answer file "Choose a scan"
+if it is not empty then
+   get ocrSetImageFile(sOCR, it)
+   put ocrText(sOCR) into field "text"
+end if
+
+Description: The file's own resolution is used when it records one. TIFF,
+GIF and WebP files are not read: open them in an image control and use
+<ocrSetImage>, or convert them.
+*/
+public handler ocrSetImageFile(in pEngine as Integer, in pPath as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_set_image_file(pEngine, pPath) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Gives the engine a picture file's bytes to read.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pData: The whole file, as binary data: a PNG, JPEG, BMP or PNM.
+
+Returns: True if the bytes were read as a picture.
+
+Example:
+get ocrSetImageBytes(sOCR, URL ("binfile:" & tPath))
+
+Description: The same as <ocrSetImageFile>, for a picture you have in memory
+(downloaded, or read from a database).
+*/
+public handler ocrSetImageBytes(in pEngine as Integer, in pData as Data) returns Boolean
+   variable tR as Integer
+   variable tBytes as Pointer
+   variable tLength as Integer
+   put the number of bytes in pData into tLength
+   if tLength is 0 then
+      return false
+   end if
+   unsafe
+      put MCDataGetBytePtr(pData) into tBytes
+      put _ocx_set_image_bytes(pEngine, tBytes, tLength) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the width of the engine's picture.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: The width in pixels, or 0 with no picture.
+*/
+public handler ocrImageWidth(in pEngine as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_image_width(pEngine) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the height of the engine's picture.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: The height in pixels, or 0 with no picture.
+*/
+public handler ocrImageHeight(in pEngine as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_image_height(pEngine) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Tells the engine the picture's resolution.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPPI: Pixels an inch, 30 to 2400.
+
+Returns: True if it was set.
+
+Description: Tesseract judges the size of text by it, and a PDF made with
+<ocrPDFAddPage> takes its page size from it. A file's own is used when it
+has one; otherwise 300 is assumed. Set it after the picture.
+*/
+public handler ocrSetResolution(in pEngine as Integer, in pPPI as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_set_resolution(pEngine, pPPI) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Reads only a part of the picture.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pLeft: The part's left edge, in pixels from the picture's left.
+
+pTop: Its top edge, in pixels from the picture's top.
+
+pWidth: Its width in pixels (0 with a height of 0: the whole picture again).
+
+pHeight: Its height in pixels.
+
+Returns: True if it was set; false for a part outside the picture.
+
+Example:
+-- the total, at the bottom of the receipt
+get ocrSetRectangle(sOCR, 0, ocrImageHeight(sOCR) - 120, ocrImageWidth(sOCR), 120)
+put ocrText(sOCR) into tTotal
+
+Description: Useful when you know where a value is, as on a form. Giving the
+engine a new picture forgets it.
+*/
+public handler ocrSetRectangle(in pEngine as Integer, in pLeft as Integer, in pTop as Integer, in pWidth as Integer, in pHeight as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_set_rectangle(pEngine, pLeft, pTop, pWidth, pHeight) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+
+-- =====================================================================
+-- Recognition
+-- =====================================================================
+
+/**
+Summary: Reads the picture now.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: True if it was read.
+
+Description: Your stack waits while it runs: about a second for a receipt,
+several for a dense page. <ocrRecognizeStart> reads in the background
+instead. You need not call either: <ocrText> and the other results read the
+picture on first ask.
+*/
+public handler ocrRecognize(in pEngine as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_recognize(pEngine) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Starts reading the picture in the background.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: True if it started.
+
+Example:
+get ocrRecognizeStart(sOCR)
+send "pollOCR" to me in 50 milliseconds
+
+on pollOCR
+   get ocrRecognizeStep(sOCR, 10)
+   if it is 0 then
+      set the thumbPosition of scrollbar "progress" to ocrRecognizeProgress(sOCR)
+      send "pollOCR" to me in 50 milliseconds
+   else if it is 1 then
+      put ocrText(sOCR) into field "text"
+   else
+      answer ocrLastError()
+   end if
+end pollOCR
+
+Description: Your stack stays responsive. Step it from a timer with
+<ocrRecognizeStep> until it answers 1 or -1; meanwhile every other call on
+this engine is refused as busy (a second engine is free). Nothing is ever
+sent to your stack: you ask.
+*/
+public handler ocrRecognizeStart(in pEngine as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_recognize_start(pEngine) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Waits a little for a background recognition and says how it stands.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pMilliseconds: How long to wait for it to finish, 0 to 1000.
+
+Returns: 0 while it runs, 1 once it has finished (the text is ready), or -1
+if it failed or was cancelled (<ocrLastError> says which) or none was
+started.
+*/
+public handler ocrRecognizeStep(in pEngine as Integer, in pMilliseconds as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_recognize_step(pEngine, pMilliseconds) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how far a background recognition has come.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: 0 to 100 (Tesseract counts in steps, so it jumps), 100 once the
+picture has been read, or -1 if none is running and the picture has not been
+read.
+*/
+public handler ocrRecognizeProgress(in pEngine as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_recognize_progress(pEngine) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Stops a background recognition.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Description: It stops at Tesseract's next check, between words; the next
+<ocrRecognizeStep> answers -1.
+*/
+public handler ocrRecognizeCancel(in pEngine as Integer) returns nothing
+   unsafe
+      _ocx_recognize_cancel(pEngine)
+   end unsafe
+end handler
+
+
+-- =====================================================================
+-- The results
+-- =====================================================================
+
+/**
+Summary: Returns the text read from the picture.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: The text, as lines; a blank line between blocks. Empty if there is
+no picture or it could not be read.
+
+Example:
+get ocrSetImageFile(sOCR, tPath)
+put ocrText(sOCR) into field "text"
+*/
+public handler ocrText(in pEngine as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_text(pEngine) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the text read from the picture as hOCR.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPage: The page number written into it (1 for the first).
+
+Returns: hOCR: HTML with every block, line and word in its own element, with
+its box and confidence in the title attribute.
+*/
+public handler ocrHOCR(in pEngine as Integer, in pPage as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_hocr(pEngine, pPage) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the text read from the picture as Tesseract's TSV table.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPage: The page number written into it (1 for the first).
+
+Returns: One line an item (page, block, paragraph, line, word),
+tab-delimited: level, page, block, paragraph, line and word numbers, left,
+top, width, height, confidence and text.
+*/
+public handler ocrTSV(in pEngine as Integer, in pPage as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_tsv(pEngine, pPage) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the text read from the picture as ALTO XML.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPage: The page number written into it (1 for the first).
+
+Returns: ALTO XML, the format libraries and archives keep scanned text in.
+*/
+public handler ocrALTO(in pEngine as Integer, in pPage as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_alto(pEngine, pPage) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns how sure the engine is of the text, on average.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: 0 to 100, the mean of the words' confidences, or -1 with no
+picture.
+
+Description: Below about 60 the text is likely to be wrong: a blurred or
+skewed photo, a picture too small (text should be 20 pixels high or more),
+or the wrong language.
+*/
+public handler ocrMeanConfidence(in pEngine as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_mean_confidence(pEngine) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the words (or lines, characters...) read, each with its
+confidence and place.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pLevel: 1 for blocks, 2 for paragraphs, 3 for lines, 4 for words, 5 for
+characters.
+
+Returns: One line an item, tab-delimited: its text, its confidence (0 to
+100), and its box as left, top, right and bottom in the picture's pixels. A
+tab or return inside the text is a space.
+
+Example:
+set the itemDelimiter to tab
+repeat for each line tLine in ocrItems(sOCR, 4)
+   if item 2 of tLine < 60 then put item 1 of tLine & return after tUnsure
+end repeat
+
+Description: With the boxes you can draw over the picture where each word
+is, or pick the value to the right of a label (the number beside TOTAL).
+*/
+public handler ocrItems(in pEngine as Integer, in pLevel as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _ocx_items(pEngine, pLevel) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+
+-- =====================================================================
+-- Searchable PDF
+-- =====================================================================
+
+/**
+Summary: Begins a searchable PDF.
+
+pEngine: An engine handle from <ocrOpen>.
+
+pPath: The PDF file to write; it must end in .pdf.
+
+pTitle: The document's title, or empty.
+
+pTextOnly: False for pages that show the picture with its text laid
+invisibly over it; true for pages that hold the text layer alone (to lay
+over the pages of another copy of the document).
+
+Returns: True if the file was begun.
+
+Example:
+get ocrPDFBegin(sOCR, tFolder & "/scan.pdf", "Scanned letter", false)
+repeat for each line tPage in tPageFiles
+   get ocrSetImageFile(sOCR, tPage)
+   get ocrPDFAddPage(sOCR)
+end repeat
+get ocrPDFEnd(sOCR)
+
+Description: Each <ocrPDFAddPage> adds the engine's picture as a page, its
+text recognized and laid over it, so the PDF can be searched and its text
+copied, as from a scanner's "searchable PDF". A page's size comes from the
+picture's resolution. Finish with <ocrPDFEnd>.
+*/
+public handler ocrPDFBegin(in pEngine as Integer, in pPath as String, in pTitle as String, in pTextOnly as Boolean) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_pdf_begin(pEngine, pPath, pTitle, asInt(pTextOnly)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Adds the engine's picture, with its text, as the PDF's next page.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: The page's number (1 for the first), or 0 if it could not be added.
+
+Description: The picture is read first if it has not been. A JPEG file given
+by <ocrSetImageFile> goes in as it is; other pictures are compressed as JPEG
+(colour or gray) or losslessly (a few colours).
+*/
+public handler ocrPDFAddPage(in pEngine as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ocx_pdf_add_page(pEngine) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Finishes the PDF and closes its file.
+
+pEngine: An engine handle from <ocrOpen>.
+
+Returns: True if the file was finished.
+*/
+public handler ocrPDFEnd(in pEngine as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ocx_pdf_end(pEngine) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+end library

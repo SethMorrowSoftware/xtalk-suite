@@ -842,6 +842,40 @@ jobs:
             os: macos-15
             cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
+          # ---- ocrxt: added 2026-11-30. zlib, libpng, libjpeg-turbo,
+          # Leptonica and Tesseract are fetched as source (each pinned by
+          # commit) and built by their OWN CMakes as ExternalProjects inside
+          # the member's build, static, always Release; the shim is C++ and
+          # links all of them, the C++ runtime included. The member's CMake
+          # hands the row's compilers, flags and Visual Studio platform on to
+          # each stage. Its mac library rides the mac-lipo job: Tesseract
+          # chooses its vector code by the build's processor, so one pass
+          # for both architectures would compile ARM code for the x86 slice.
+          # native-ocrxt.yml builds and tests the same on every change.
+          - member: ocrxt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: ocrxt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: ocrxt
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib g++-multilib cmake ninja-build
+            cmake_args: -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32
+          - member: ocrxt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
+          - member: ocrxt
+            platform_id: x86-win32
+            os: windows-2025
+            cmake_args: -A Win32
+
           # ---- datachannelxt: OpenSSL, including the i386 one for the 32-bit lane
           #
           # The 64-bit Linux rows take torrentxt's container and its pinned,
@@ -1640,6 +1674,12 @@ jobs:
           - member: mssqlxt
             companion: freetds
             build_jobs: 3
+          # ocrxt (2026-11-30): no OpenSSL; two slices because Tesseract
+          # picks its vector code (NEON or AVX) by the build's processor,
+          # which a single-architecture slice sets right.
+          - member: ocrxt
+            no_openssl: "1"
+            build_jobs: 3
           # aixt (2026-11-30): no OpenSSL at all, so the step that builds it
           # is skipped and the build is passed none. Here because its CMake
           # builds one Mac architecture at a time (ggml chooses its SIMD code
@@ -1667,7 +1707,7 @@ jobs:
       # x86_64). OpenSSL's own darwin64-*-cc targets carry the -arch flag, so
       # each build is a clean thin static tree under its own prefix.
       - name: Build the pinned OpenSSL, once per architecture
-        if: ${{ !matrix.no_openssl }}
+        if: '!matrix.no_openssl'
         shell: bash
         working-directory: ${{ runner.temp }}
         run: |

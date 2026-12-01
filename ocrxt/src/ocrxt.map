@@ -1,0 +1,16 @@
+/* ocrxt.map - the linker version script for the shipped shared library.
+ *
+ * Tesseract, Leptonica, libpng, libjpeg-turbo and zlib are linked in
+ * statically: thousands of C++ and C symbols (png_*, jpeg_*, inflate, ...)
+ * and, on Linux, the C++ runtime. None of them may be visible to
+ * the engine that loads this library or to another extension's copy of the
+ * same names (the enetxt lesson, release run 10, 2026-08-26). This script
+ * keeps only ocx_*, which is all the .lcb binds by name; src/CMakeLists.txt
+ * gives ld64 the same pattern.
+ */
+{
+    global:
+        ocx_*;
+    local:
+        *;
+};

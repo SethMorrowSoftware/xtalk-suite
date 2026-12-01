@@ -1,0 +1,354 @@
+<?lc
+-- engine-selftest.lc - ocrxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY FOLDER TESTS
+--      MODULE    ocrxt.lcm, compiled from src/ocrxt.lcb by lc-compile
+--      LIBRARY   the built native library WITHOUT its extension
+--                (.../ocrxt for .../ocrxt.so)
+--      FOLDER    a folder this test may write its files into (it removes
+--                what it wrote)
+--      TESTS     this folder (tests/), for fixtures/receipt.png and
+--                fixture_bits.h
+--
+-- With OCRXT_TEST_TESSDATA in the environment (a folder holding
+-- eng.traineddata, the tessdata_fast file ocrLanguageURL names) the scenes
+-- that read text run; without it they are skipped with a SKIP line, unless
+-- OCRXT_REQUIRE_TESSDATA is 1, when that is a failure (the native lane sets
+-- both).
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that every argument and result marshals (a Boolean as an int,
+-- UTF-8 text both ways, pixels a script built going in as bytes), and that
+-- a file the script names is read and written. Two halves:
+--
+--   the SCENES, written by hand;
+--   the SWEEP, generated (tools/check-lcb-signatures.py --write, and the
+--     gate holds it): every public handler called once with zeros and
+--     empties. Those are safe by the binding's contract (a 0 handle is a
+--     no-op), so a call that throws or kills the engine here is a binding
+--     that does not match its C definition.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE or on Windows, macOS or Android. It
+-- runs the Linux x86-64 library on the Linux x86-64 server engine.
+
+local sPassed, sFailed, sFolder, sTests
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=ocrxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- The 1-bit picture of "TOTAL 5.75" in fixture_bits.h, turned into the
+-- engine's imageData layout (4 bytes a pixel: unused, red, green, blue), the
+-- way a script hands ocrSetImage an image's imageData.
+function fixtureImageData
+   local tHeader, tBytes, tPixels, tByte, tBit, tValue
+   put url ("file:" & sTests & "/fixture_bits.h") into tHeader
+   if tHeader is empty then
+      return empty
+   end if
+   delete char 1 to offset("{", tHeader) of tHeader
+   delete char offset("}", tHeader) to -1 of tHeader
+   replace return with empty in tHeader
+   replace space with empty in tHeader
+   repeat for each item tByte in tHeader
+      if tByte is not empty then
+         put baseConvert(char 3 to -1 of tByte, 16, 10) & comma after tBytes
+      end if
+   end repeat
+   delete the last char of tBytes
+   if the number of items of tBytes is not 2560 then
+      return empty
+   end if
+   repeat for each item tByte in tBytes
+      repeat with tBit = 7 down to 0
+         if (tByte bitAnd (2 ^ tBit)) is not 0 then
+            put 0 into tValue
+         else
+            put 255 into tValue
+         end if
+         put numToByte(0) & numToByte(tValue) & numToByte(tValue) & numToByte(tValue) after tPixels
+      end repeat
+   end repeat
+   return tPixels
+end fixtureImageData
+
+-- ---------------------------------------------------------------------
+-- The scenes
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", ocrABIVersion() is 1, ocrABIVersion()
+   check "the Tesseract and Leptonica inside", ocrLibraryVersion() is "ocrxt ABI 1; tesseract 5.5.5; leptonica 1.87.0", ocrLibraryVersion()
+   check "no engine open", ocrOpenCount() is 0, ocrOpenCount()
+   check "a fast language's address, pinned", ocrLanguageURL("eng", 0) is "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata", ocrLanguageURL("eng", 0)
+   check "a best language's address, pinned", ocrLanguageURL("chi_sim", 1) is "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/chi_sim.traineddata", ocrLanguageURL("chi_sim", 1)
+   check "a code that climbs out is refused", ocrLanguageURL("../eng", 0) is empty and ocrLastError() contains "letters", ocrLastError()
+   check "a kind that is neither is refused", ocrLanguageURL("eng", 2) is empty and ocrLastError() contains "kind", ocrLastError()
+end testLibrary
+
+command testRefusals
+   check "no folder", ocrOpen(empty, "eng", empty) is 0 and ocrLastError() contains "no language folder", ocrLastError()
+   check "a folder with no data", ocrOpen(sFolder & "/no-such-folder", "eng", empty) is 0 and ocrLastError() is not empty, ocrLastError()
+   check "an option that is not name=value", ocrOpen(sFolder, "eng", "oops") is 0 and ocrLastError() is not empty, ocrLastError()
+   check "an empty listing", ocrAvailableLanguages(sFolder & "/no-such-folder") is empty, ocrLastError()
+   check "a closed handle is refused, not thrown", ocrSetImageFile(12345, sTests & "/fixtures/receipt.png") is false and ocrText(12345) is empty and ocrMeanConfidence(12345) is -1, ocrLastError()
+end testRefusals
+
+command testTypedBoundary
+   local tThrew
+   put false into tThrew
+   try
+      get ocrText("not a number")
+   catch tError
+      put true into tThrew
+   end try
+   check "a word for an Integer is an error script can catch", tThrew, "no error"
+   check "and the next call works", ocrABIVersion() is 1, ocrLastError()
+end testTypedBoundary
+
+command testEngine pData
+   local tE, tReceipt, tT, tBytes, tLine, tPixels, tR, tSteps, tPDF, tHead
+   check "the folder lists eng", "eng" is among the lines of ocrAvailableLanguages(pData), ocrAvailableLanguages(pData)
+   put ocrOpen(pData, "eng", empty) into tE
+   check "an engine over English", tE > 0 and ocrIsOpen(tE) is true and ocrOpenCount() is 1, ocrLastError()
+   check "its languages", ocrLanguages(tE) is "eng", ocrLanguages(tE)
+   check "a parameter set and read", ocrSetVariable(tE, "user_defined_dpi", "0") is true and ocrGetVariable(tE, "user_defined_dpi") is "0", ocrLastError()
+   check "an unknown parameter refused", ocrSetVariable(tE, "no_such_parameter", "1") is false and ocrLastError() is not empty, ocrLastError()
+   check "the default page mode", ocrPageMode(tE) is 3, ocrPageMode(tE)
+   check "page mode 0 refused", ocrSetPageMode(tE, 0) is false, ocrLastError()
+   check "no picture yet", ocrText(tE) is empty and ocrLastError() contains "no picture", ocrLastError()
+
+   put sTests & "/fixtures/receipt.png" into tReceipt
+   check "a PNG file", ocrSetImageFile(tE, tReceipt) is true, ocrLastError()
+   check "its size", ocrImageWidth(tE) is 640 and ocrImageHeight(tE) is 330, ocrImageWidth(tE) && ocrImageHeight(tE)
+   check "recognized", ocrRecognize(tE) is true, ocrLastError()
+   put ocrText(tE) into tT
+   check "the receipt's text", tT contains "CORNER CAFE" and tT contains "TOTAL" and tT contains "5.75", oneLine(tT)
+   check "the mean confidence", ocrMeanConfidence(tE) > 80 and ocrMeanConfidence(tE) <= 100, ocrMeanConfidence(tE)
+
+   put ocrItems(tE, 4) into tT
+   set the itemDelimiter to tab
+   repeat for each line tLine in tT
+      if item 1 of tLine is "TOTAL" then
+         exit repeat
+      end if
+   end repeat
+   check "a word with its confidence and box", item 1 of tLine is "TOTAL" and the number of items of tLine is 6 and item 2 of tLine > 50 and item 4 of tLine > 180 and item 4 of tLine < 240, tLine
+   set the itemDelimiter to comma
+   check "five lines", the number of lines of ocrItems(tE, 3) is 5, oneLine(ocrItems(tE, 3))
+   check "level 6 refused", ocrItems(tE, 6) is empty and ocrLastError() contains "level", ocrLastError()
+   check "hOCR", ocrHOCR(tE, 1) contains "ocrx_word" and ocrHOCR(tE, 2) contains "page_2", ""
+   check "TSV", ocrTSV(tE, 1) contains tab & "TOTAL", ""
+   check "ALTO", ocrALTO(tE, 1) contains "<String" and ocrALTO(tE, 1) contains "CAFE", ""
+
+   check "a rectangle", ocrSetRectangle(tE, 20, 200, 600, 45) is true, ocrLastError()
+   put ocrText(tE) into tT
+   check "only its line", tT contains "TOTAL" and not (tT contains "CAFE"), oneLine(tT)
+   check "the whole picture again", ocrSetRectangle(tE, 0, 0, 0, 0) is true and ocrText(tE) contains "CAFE", ocrLastError()
+   check "a resolution", ocrSetResolution(tE, 300) is true and ocrSetResolution(tE, 5) is false, ocrLastError()
+
+   -- The picture's bytes, read by the script, through a Data parameter.
+   put url ("binfile:" & sTests & "/fixtures/receipt.jpg") into tBytes
+   check "a JPEG's bytes", ocrSetImageBytes(tE, tBytes) is true and ocrText(tE) contains "TOTAL", ocrLastError()
+   check "bytes that are no picture", ocrSetImageBytes(tE, "hello there") is false and ocrLastError() is not empty, ocrLastError()
+   check "no bytes", ocrSetImageBytes(tE, empty) is false, ocrLastError()
+
+   -- Pixels a script built, the imageData layout.
+   put fixtureImageData() into tPixels
+   check "the fixture's pixels built", the length of tPixels is 320 * 64 * 4, the length of tPixels
+   check "pixels as imageData", ocrSetImage(tE, tPixels, 320, 64, 0) is true, ocrLastError()
+   check "a one-line picture", ocrSetPageMode(tE, 7) is true, ocrLastError()
+   put ocrText(tE) into tT
+   check "pixels read", tT contains "TOTAL" and tT contains "5.75", oneLine(tT)
+   check "a byte short refused", ocrSetImage(tE, byte 1 to -2 of tPixels, 320, 64, 0) is false and ocrLastError() contains "bytes", ocrLastError()
+   check "format 4 refused", ocrSetImage(tE, tPixels, 320, 64, 4) is false, ocrLastError()
+   check "page mode back to 3", ocrSetPageMode(tE, 3) is true, ocrLastError()
+
+   -- In the background, polled the way a timer would.
+   check "a picture to read in the background", ocrSetImageFile(tE, tReceipt) is true, ocrLastError()
+   check "started", ocrRecognizeStart(tE) is true, ocrLastError()
+   check "busy: text", ocrText(tE) is empty and ocrLastError() contains "busy", ocrLastError()
+   put 0 into tSteps
+   repeat
+      put ocrRecognizeStep(tE, 50) into tR
+      add 1 to tSteps
+      if tR is not 0 or tSteps > 1200 then
+         exit repeat
+      end if
+   end repeat
+   check "it finished", tR is 1, tR && ocrLastError()
+   check "its progress", ocrRecognizeProgress(tE) is 100, ocrRecognizeProgress(tE)
+   check "and its text", ocrText(tE) contains "TOTAL", ocrLastError()
+   check "started again", ocrRecognizeStart(tE) is true, ocrLastError()
+   ocrRecognizeCancel tE
+   repeat with tSteps = 1 to 1200
+      put ocrRecognizeStep(tE, 50) into tR
+      if tR is not 0 then
+         exit repeat
+      end if
+   end repeat
+   check "cancelled or finished", tR is -1 or tR is 1, tR
+   check "free again", ocrSetImageFile(tE, tReceipt) is true, ocrLastError()
+
+   -- A searchable PDF.
+   put sFolder & "/ocrxt-selftest.pdf" into tPDF
+   delete file tPDF
+   check "a path that is not .pdf", ocrPDFBegin(tE, sFolder & "/out.txt", empty, false) is false, ocrLastError()
+   check "a PDF begun", ocrPDFBegin(tE, tPDF, "A receipt", false) is true, ocrLastError()
+   check "page 1", ocrPDFAddPage(tE) is 1, ocrLastError()
+   check "page 2's picture", ocrSetImageBytes(tE, tBytes) is true, ocrLastError()
+   check "page 2", ocrPDFAddPage(tE) is 2, ocrLastError()
+   check "ended", ocrPDFEnd(tE) is true, ocrLastError()
+   put url ("binfile:" & tPDF) into tHead
+   check "it is a PDF of two pages", byte 1 to 5 of tHead is "%PDF-" and tHead contains "/Count 2", the length of tHead
+   delete file tPDF
+   check "a text-only PDF", ocrPDFBegin(tE, tPDF, empty, true) is true and ocrPDFAddPage(tE) is 1 and ocrPDFEnd(tE) is true, ocrLastError()
+   put url ("binfile:" & tPDF) into tHead
+   check "with no picture in it", byte 1 to 5 of tHead is "%PDF-" and not (tHead contains "/DCTDecode"), the length of tHead
+   delete file tPDF
+
+   check "an unknown language", ocrOpen(pData, "zzz", empty) is 0 and ocrLastError() contains "eng", ocrLastError()
+   ocrClose tE
+   check "closed", ocrIsOpen(tE) is false and ocrOpenCount() is 0 and ocrText(tE) is empty, ocrOpenCount()
+   put ocrOpen(pData, "eng", "load_system_dawg=0" & return & "load_freq_dawg=0") into tE
+   check "init-only options", tE > 0, ocrLastError()
+   check "close all", ocrCloseAll() is 1 and ocrOpenCount() is 0, ocrOpenCount()
+end testEngine
+
+-- >>> BEGIN SWEEP (generated: tools/check-lcb-signatures.py --write) >>>
+-- Every public handler of src/ocrxt.lcb, in file order, called once with
+-- zeros (false for a Boolean, empty for text and bytes). One try for the
+-- lot: tName is the call that was being made when anything threw.
+command sweepEveryHandler
+   local tName
+   try
+      put "ocrABIVersion" into tName
+      get ocrABIVersion()
+      put "ocrLibraryVersion" into tName
+      get ocrLibraryVersion()
+      put "ocrLastError" into tName
+      get ocrLastError()
+      put "ocrAvailableLanguages" into tName
+      get ocrAvailableLanguages(empty)
+      put "ocrLanguageURL" into tName
+      get ocrLanguageURL(empty, 0)
+      put "ocrOpen" into tName
+      get ocrOpen(empty, empty, empty)
+      put "ocrClose" into tName
+      ocrClose 0
+      put "ocrCloseAll" into tName
+      get ocrCloseAll()
+      put "ocrOpenCount" into tName
+      get ocrOpenCount()
+      put "ocrIsOpen" into tName
+      get ocrIsOpen(0)
+      put "ocrLanguages" into tName
+      get ocrLanguages(0)
+      put "ocrSetVariable" into tName
+      get ocrSetVariable(0, empty, empty)
+      put "ocrGetVariable" into tName
+      get ocrGetVariable(0, empty)
+      put "ocrSetPageMode" into tName
+      get ocrSetPageMode(0, 0)
+      put "ocrPageMode" into tName
+      get ocrPageMode(0)
+      put "ocrSetImage" into tName
+      get ocrSetImage(0, empty, 0, 0, 0)
+      put "ocrSetImageFile" into tName
+      get ocrSetImageFile(0, empty)
+      put "ocrSetImageBytes" into tName
+      get ocrSetImageBytes(0, empty)
+      put "ocrImageWidth" into tName
+      get ocrImageWidth(0)
+      put "ocrImageHeight" into tName
+      get ocrImageHeight(0)
+      put "ocrSetResolution" into tName
+      get ocrSetResolution(0, 0)
+      put "ocrSetRectangle" into tName
+      get ocrSetRectangle(0, 0, 0, 0, 0)
+      put "ocrRecognize" into tName
+      get ocrRecognize(0)
+      put "ocrRecognizeStart" into tName
+      get ocrRecognizeStart(0)
+      put "ocrRecognizeStep" into tName
+      get ocrRecognizeStep(0, 0)
+      put "ocrRecognizeProgress" into tName
+      get ocrRecognizeProgress(0)
+      put "ocrRecognizeCancel" into tName
+      ocrRecognizeCancel 0
+      put "ocrText" into tName
+      get ocrText(0)
+      put "ocrHOCR" into tName
+      get ocrHOCR(0, 0)
+      put "ocrTSV" into tName
+      get ocrTSV(0, 0)
+      put "ocrALTO" into tName
+      get ocrALTO(0, 0)
+      put "ocrMeanConfidence" into tName
+      get ocrMeanConfidence(0)
+      put "ocrItems" into tName
+      get ocrItems(0, 0)
+      put "ocrPDFBegin" into tName
+      get ocrPDFBegin(0, empty, empty, false)
+      put "ocrPDFAddPage" into tName
+      get ocrPDFAddPage(0)
+      put "ocrPDFEnd" into tName
+      get ocrPDFEnd(0)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: all 36 public handlers called with zeros and empties, none threw", true
+end sweepEveryHandler
+-- <<< END SWEEP <<<
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put $2 into sFolder
+put $3 into sTests
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["ocrxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.ocrxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   check "the tests folder", there is a file (sTests & "/fixtures/receipt.png"), sTests
+   if sFailed is 0 then
+      testLibrary
+      testRefusals
+      testTypedBoundary
+      if $OCRXT_TEST_TESSDATA is not empty then
+         testEngine $OCRXT_TEST_TESSDATA
+      else if $OCRXT_REQUIRE_TESSDATA is 1 then
+         check "language data to test with", false, "OCRXT_REQUIRE_TESSDATA is 1 but OCRXT_TEST_TESSDATA is not set"
+      else
+         put "SKIP the scenes that read text: set OCRXT_TEST_TESSDATA to a folder holding eng.traineddata" & return
+      end if
+      sweepEveryHandler
+      check "close all", ocrCloseAll() is 0 and ocrOpenCount() is 0, ocrOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>
