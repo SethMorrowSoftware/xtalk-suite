@@ -246,6 +246,11 @@ NO_HARNESS = {
                 "engine (real UDP and an independent Art-Net node) on Linux, "
                 "Windows and macOS in its native lane "
                 "(artnetxt/tools/run-lcb-tests.py, run-lcs-tests.py)",
+    "docxt": "joined 2026-11-30 with no harness in the paste yet; its own "
+             "engine self-test fills its templates in the standalone engine "
+             "on Linux, Windows and macOS in its native lane, and Python's "
+             "zip and XML readers and LibreOffice then check every document "
+             "it wrote (docxt/tools/run-engine-selftest.py)",
     "mailxt": "joined 2026-11-30 with no harness in the paste yet; its own "
               "engine run drives the library in the standalone engine against "
               "local SMTP, IMAP, OAuth2 and HTTPS servers, and Python's email "

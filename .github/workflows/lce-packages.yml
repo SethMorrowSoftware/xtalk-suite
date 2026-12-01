@@ -89,6 +89,7 @@ on:
       - 'duckdbxt/src/**'
       - 'onionxt/src/**'
       - 'nostrxt/src/**'
+      - 'docxt/src/**'
       - 'mailxt/src/**'
       - '*/examples/*-helpers.livecodescript'
       - '*/LICENSE'

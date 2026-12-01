@@ -226,7 +226,7 @@ on startup
       set the defaultStack to kStack
       send "preOpenStack" to stack kStack
       drCheck the width of stack kStack is 1180 and the height of stack kStack is 630, "the window is 1180 x 630", the rect of stack kStack
-      drCheck field "ui:status" begins with "Ready (pdfxt ABI 1; PDFium chromium/", "the status line names the library and its PDFium", field "ui:status"
+      drCheck field "ui:status" begins with "Ready (pdfxt ABI 2; PDFium chromium/", "the status line names the library and its PDFium", field "ui:status"
       drCheck field "ui:kicker" contains "OXT-BEYOND" and field "ui:title" is "PDF Viewer" and field "ui:credit" is "by Seth Morrow", \
             "the header: OXT-Beyond, the demo's name, and who made it", field "ui:kicker" && field "ui:title" && field "ui:credit"
       drCheck the backgroundColor of stack kStack is "18,21,31" and the foregroundColor of stack kStack is "238,241,247", \

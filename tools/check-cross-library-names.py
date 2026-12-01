@@ -110,6 +110,9 @@ SCRIPT_LIBS = {
     "midixt/examples/midi-helpers.livecodescript": ("scMidi",),
     "artnetxt/examples/artnet-helpers.livecodescript": (
         "scArtnet", "artnetSendDmx", "scLooksLikeArtnet"),
+    # docxt joined 2026-11-30: public docx*, private dx*. No other prefix
+    # begins with "do" or "dx" ("dc" is datachannelxt's).
+    "docxt/src/docxt.livecodescript": ("docx", "dx"),
     # mailxt joined 2026-11-30: public mail*, private __mail*. No other
     # prefix begins with "mail".
     "mailxt/src/mailxt.livecodescript": ("mail",),

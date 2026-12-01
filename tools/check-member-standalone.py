@@ -87,6 +87,10 @@ EXEMPT = {
     "coinxt/tools/verify-independent-decoder.py":
         "a one-off verifier run by hand when the independent decoder is "
         "re-derived; its docstring says it is not a build gate",
+    "docxt/tools/test-verify-output.py":
+        "breaks the documents the engine self-test wrote, so it needs an "
+        "engine run first: tools/run-engine-selftest.py runs it after the "
+        "self-test in the native-docxt.yml lane, on every platform",
 }
 
 GATE_TOOL_RE = re.compile(r"^(check-.*|test-.*|.*-kat|.*-fuzz|sync-.*|export-.*|audit-.*)\.py$")

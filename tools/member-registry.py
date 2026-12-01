@@ -202,6 +202,13 @@ MEMBERS = [
            mirror_note="born in the suite from ShowControl's artnet extension "
                        "(2026-11-21); its repository was created empty "
                        "for the suite to publish into"),
+    # docxt (2026-11-30) is pure LiveCode Script, with no library, but like
+    # artnetxt it has a native-<name>.yml lane: its self-test runs on an
+    # engine. Its gates read its own files only.
+    Member("docxt", "docxt", "extension", OWNER + "/docxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository is "
+                       "created empty for the suite to publish into"),
     # mailxt is one pure-LiveCodeScript library, but it has a
     # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
     # against local mail servers. Its gates read its own files only.

@@ -37,7 +37,7 @@ MEMBERS = ["sodiumxt", "torrentxt", "enetxt", "datachannelxt",
            "onionxt", "coinxt", "riptide", "nocloud", "box2dxt",
            "holde-em", "nostrxt", "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt",
            "gamepadxt", "barcodext", "webpxt", "oscxt", "midixt", "artnetxt",
-           "duckdbxt", "mailxt"]
+           "duckdbxt", "docxt", "mailxt"]
 
 # (name, filename, source, must_contain) - must_contain None means the file
 # must pass CLEAN; otherwise the checker must fail AND its output must contain
