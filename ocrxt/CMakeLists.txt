@@ -211,6 +211,20 @@ if(NOT OCRXT_DEPS)
         -DZLIB_ROOT=${_ocx_prefix})
     set(_ocx_tess_deps leptonica_build)
     set(_ocx_tess_args "")
+    # Tesseract chooses its SIMD code (NEON, or SSE and AVX) by
+    # CMAKE_SYSTEM_PROCESSOR, and reads CMAKE_OSX_ARCHITECTURES only when no
+    # processor is set, which a native build always has: the x86_64 slice
+    # built on an arm64 Mac compiled NEON code, and its link failed
+    # (IntSimdMatrix::intSimdMatrixNEON undefined for x86_64, native-ocrxt's
+    # first macOS run). A slice for another processor than the host's is
+    # therefore built as the cross build it is, for that processor; its
+    # try_run is answered by LEPT_TIFF_RESULT below.
+    list(LENGTH CMAKE_OSX_ARCHITECTURES _ocx_nslices)
+    if(APPLE AND _ocx_nslices EQUAL 1
+       AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL CMAKE_HOST_SYSTEM_PROCESSOR)
+        list(APPEND _ocx_tess_args -DCMAKE_SYSTEM_NAME=Darwin
+            -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_OSX_ARCHITECTURES})
+    endif()
     if(ANDROID)
         ocx_stage(cpu_features ARGS
             -DBUILD_TESTING=OFF -DBUILD_EXECUTABLE=OFF -DENABLE_INSTALL=ON)
