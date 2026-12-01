@@ -7024,7 +7024,6 @@ function oiGpuName
       delete char 1 to 7 of tName
       set the itemDelimiter to comma
       if the number of items of tName >= 2 then put word 1 to -1 of item 2 of tName into tName
-      set the itemDelimiter to comma
    end if
    put offset(" (0x", tName) into tAt
    if tAt > 0 then delete char tAt to -1 of tName
