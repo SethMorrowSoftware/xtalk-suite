@@ -1608,6 +1608,39 @@ static int parity_scene(int *meshes, int *mats, int *tex)
     return s;
 }
 
+/* When a GPU picture is wrong on a machine this test cannot be run on by
+ * hand (a CI runner's): the picture's middle column, its renderer, stats
+ * and last error, the same picture with fog off, and on the processor,
+ * each as every sixth row's red, green, blue */
+static void gpu_column_print(int s, int w, int h, const char *what)
+{
+    /* one at a time: the library's text answers share one buffer */
+    char rn[16], st[160], er[256];
+    snprintf(rn, sizeof rn, "%s", r3x_scene_renderer(s));
+    snprintf(st, sizeof st, "%s", r3x_scene_stats(s));
+    snprintf(er, sizeof er, "%s", r3x_last_error());
+    printf("  %s (%s; stats %s; %s):", what, rn, st, er[0] ? er : "no error");
+    for (int y = 0; y < h; y += 6) {
+        RGB c = px(s, w, w / 2, y);
+        printf(" %d:%d,%d,%d", y, c.r, c.g, c.b);
+    }
+    printf("\n");
+}
+
+static void gpu_column_report(int s, int w, int h, const char *what)
+{
+    char was[16];
+    snprintf(was, sizeof was, "%s", r3x_scene_renderer(s));
+    printf("%s, column %d from the top, every sixth row:\n", what, w / 2);
+    gpu_column_print(s, w, h, "as drawn");
+    r3x_scene_render(s, w, h);
+    gpu_column_print(s, w, h, "drawn again");
+    r3x_scene_set_renderer(s, "cpu");
+    r3x_scene_render(s, w, h);
+    gpu_column_print(s, w, h, "on the processor");
+    r3x_scene_set_renderer(s, was);
+}
+
 static void test_gpu_pictures(void)
 {
     if (!r3x_gpu_is_available()) {
@@ -1699,6 +1732,12 @@ static void test_gpu_pictures(void)
     RGB nearC = px(s2, 80, 40, 78), farC = px(s2, 80, 40, 30);
     CHECK(farC.g < nearC.g - 30, "fog: the far floor is nearer the fog colour (near %d,%d,%d far %d,%d,%d)",
           nearC.r, nearC.g, nearC.b, farC.r, farC.g, farC.b);
+    if (!(farC.g < nearC.g - 30)) {
+        gpu_column_report(s2, 80, 80, "fog");
+        r3x_scene_set_fog(s2, 0, 0, 0, 0, 0);
+        r3x_scene_render(s2, 80, 80);
+        gpu_column_print(s2, 80, 80, "fog off");
+    }
     r3x_scene_set_fog(s2, 0, 0, 0, 0, 0);
     r3x_scene_set_ambient(s2, 30, 30, 30);
 
