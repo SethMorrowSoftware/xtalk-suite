@@ -90,10 +90,15 @@ Joined the suite on 2026-11-30. What has run, and where:
   failed. It loaded the module, followed jobs from script the way a stack does, carried
   options and conversations as script arrays and text beyond ASCII both ways, embedded and
   compared, transcribed and cancelled, and called every public handler once.
-- **Not yet:** what a REAL model writes, hears and finds alike is checked by the smoke test's
-  REAL section, which the native lane runs over downloaded models; it has not run here. No
-  IDE, no engine on Windows or macOS, and no committed library (there is none yet) has run it:
-  verified statically; needs an OXT pass.
+- **Real models**, 2026-12-01: the smoke test's REAL section ran in the native lane on
+  x86_64 Linux (run 46569035259), over the files it now pins. Karpathy's stories15M wrote an
+  English story at about 650 tokens a second; bge-small-en put "The cat sat on the mat."
+  nearer "A kitten was lying on a rug." (0.73) than "Quarterly revenue rose five percent."
+  (0.39); and whisper's tiny.en model heard whisper.cpp's sample as "And so my fellow
+  Americans ask not what your country can do for you / ask what you can do for your
+  country", each line with its times. The smoke test: 199 checks, none failed.
+- **Not yet:** no IDE, no engine on Windows or macOS, and no committed library (there is none
+  yet) has run it: verified statically; needs an OXT pass.
 
 ## Building and testing
 

@@ -1623,7 +1623,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   with a check that fails without the fix. And `tests/engine-selftest.lc` on OXT-Beyond's
   headless Linux server engine over a locally built library, the same day: 70 checks, none
   failed. Its native lane repeats both on every change. What a REAL model writes, hears and
-  finds alike is the smoke test's REAL section, over pinned downloads in the native lane.
+  finds alike is the smoke test's REAL section, over pinned downloads in the native lane:
+  green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux).
   No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an OXT
   pass.
 - Binaries: none yet (row 2). 64-bit desktop only by design (`aixt/CLAUDE.md`, "As built"):
@@ -1634,7 +1635,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | Pin the REAL models in `native-aixt.yml` (the language and embedding models' SHA-256 read from the lane's first run, which fails until they are written) and see the REAL section pass | coding | - | the lane's real-models job is green with every model pinned |
+| 1 | DONE 2026-12-01 (run 46569035259 printed the hashes; its REAL section passed, 199 checks): pin the REAL models in `native-aixt.yml` (the language and embedding models' SHA-256 read from the lane's first run, which fails until they are written) and see the REAL section pass | coding | - | the lane's real-models job is green with every model pinned |
 | 2 | The first release-binaries dispatch with `members: aixt` and `build: named`, then the `ships` row | dispatch | - | `aixt/src/code/` holds the four platforms and the freshness gate demands them |
 | 3 | The first IDE pass: install the package from the site, `aiLibraryVersion()`, then a real model (Qwen2.5 1.5B Instruct) answering the getting-started questions, a job followed into a field, and a recording transcribed, on Windows, Linux and a Mac | S1, after #2 | - | each answers as `aixt/docs/getting-started.md` says, and the window stays alive while a job writes |
 | 4 | Speed where AVX2 exists: the x86_64 libraries are built for SSE4.2 (`GGML_NATIVE` off), about half of what AVX2 gives. Measure a model's tokens a second both ways on one machine and decide whether a second x86_64 build, chosen at run time by the binding, is worth its size | coding + S1 | - | the measured numbers are in `aixt/docs/building.md` and the decision in `docs/OPEN-DECISIONS.md` |

@@ -47,11 +47,13 @@ env:
   # model (MIT) as llama.cpp's own server tests fetch it; ggml-tiny.en.bin is
   # whisper.cpp's, whose SHA-1 is the one its models/README.md lists at the
   # pinned tag (v1.9.6). A pin is the hash of the file that was tested:
-  # a changed file is a failed run, never a quietly different test.
+  # a changed file is a failed run, never a quietly different test. The two
+  # SHA-256 pins are the files the lane's first run fetched and tested
+  # (2026-12-01, run 46569035259: 19,077,344 and 67,308,128 bytes).
   AIXT_REAL_MODEL_URL: https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q4_0.gguf
-  AIXT_REAL_MODEL_SHA256: unpinned
+  AIXT_REAL_MODEL_SHA256: 66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739
   AIXT_REAL_EMBED_URL: https://huggingface.co/ggml-org-dev/bert-bge-small-GGUF/resolve/main/ggml-model-f16.gguf
-  AIXT_REAL_EMBED_SHA256: unpinned
+  AIXT_REAL_EMBED_SHA256: f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999
   AIXT_REAL_SPEECH_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
   AIXT_REAL_SPEECH_SHA1: c78c86eb1a8faa21b369bcd33207cc90d64ae9df
 
