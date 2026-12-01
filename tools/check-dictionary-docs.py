@@ -144,6 +144,8 @@ CORPUS = [
     "docxt/src/docxt.livecodescript",
     # ocrxt (2026-11-30), not shipped by Beyond yet either.
     "ocrxt/src/ocrxt.lcb",
+    # aixt (2026-11-30), not shipped by Beyond either, on the same reasoning.
+    "aixt/src/aixt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

@@ -77,8 +77,11 @@ Android through its own Java activity, which an OXT app does not have.
 **oscxt and midixt joined on 2026-11-21 with no Android build either.** midixt cannot have one:
 RtMidi's Android backend needs API 29 (AMidi) and JNI, above this page's floor of API 21. oscxt
 could (C over two vendored files); its first Android build waits on the work plan. Their third,
-artnetxt, is pure LCB with no library to build. `tools/build-android.sh` names gamepadxt, oscxt
-and midixt apart (`DESKTOP_ONLY`, each with its reason, which `--list` prints and a request to
+artnetxt, is pure LCB with no library to build. **Nor aixt (2026-11-30)**: llama.cpp and
+whisper.cpp would build, but a useful language model is a gigabyte held in memory beside the
+app, and ggml's Android paths would need their own tests first. `tools/build-android.sh` names
+gamepadxt, oscxt, midixt and aixt apart (`DESKTOP_ONLY`, each with its reason, which `--list`
+prints and a request to
 build one refuses by pointing at), so `tools/test-build-android.py` still holds every native
 member to one list or the other, and holds a desktop-only member's packager and `ships` row to
 no Android id: the all-four-or-none rule has nothing to hold.
@@ -419,6 +422,7 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | onionxt (script) | It drives a Tor daemon it can reach. Android apps cannot start one of their own this way; a Tor app that offers a SOCKS port (Orbot) could serve the client paths, and the control-port paths (onion services) need a control port such an app may not offer. | not examined on Android |
 | nostrxt (script) | Pure script over coinxt and sodiumxt (both built for Android) and the engine's sockets. Its relay layer opens secure sockets, so an app needs the engine's SSL library in the package (the builder's `android,include revsecurity` setting) and the Internet permission ticked. Neither library file calls anything a desktop alone has (read 2026-11-18: no `shell`, no `open process`, no fixed path). | read, not run: verified statically; needs an OXT pass on Android |
 | oscxt, midixt | No Android library (above), so an Android app cannot use either yet. | not built for Android |
+| aixt | No Android library (above). A language model of useful size is a gigabyte in memory, which a phone may grant an app or not; the question is in the work plan. | not built for Android |
 | docxt (script) | Pure script over the engine's own compress and decompress, with nothing to build. | not examined on Android |
 | duckdbxt | None in the library. DuckDB writes to disk only when a query does not fit in memory, to its `temp_directory`, which an app should set to a folder of its own (the engine's cache folder) in `duckOpen`'s settings. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run |
 | mssqlxt | Two files, `mssqlxt.so` and `freetds.so`, both built here at API 21. An app needs the Internet permission, which the binding declares. `encrypt=require` (the default) encrypts without checking the server's certificate; `strict` checks it against OpenSSL's default trust store, which an Android app has not got, so `strict` should refuse every server there (inferred, not run) until the shim reads Android's own store as curlxt does. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run; never run against a server from Android |

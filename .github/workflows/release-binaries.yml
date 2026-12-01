@@ -147,7 +147,7 @@ on:
         default: all
         required: false
       mac_lipo:
-        description: "Run the two-slice-lipo mac lanes (torrentxt, datachannelxt) - the heaviest, newest lanes. 'false' skips them DELIBERATELY (the skip is visible in the run), for a first dispatch that proves the rest before betting on these."
+        description: "Run the two-slice-lipo mac lanes (torrentxt, datachannelxt, curlxt, mssqlxt, aixt) - the heaviest, newest lanes. 'false' skips them DELIBERATELY (the skip is visible in the run), for a first dispatch that proves the rest before betting on these."
         type: choice
         options: ["true", "false"]
         default: "true"
@@ -1006,6 +1006,28 @@ jobs:
             vcpkg_port: openssl
             triplet: x86-windows-static
             cmake_args: -A Win32
+
+          # ---- aixt: added 2026-11-30. llama.cpp and whisper.cpp are fetched
+          # by tag and held to their pinned commits by the member's CMake, so
+          # nothing is acquired here. 64-bit only: three rows, and the mac
+          # dylib in the mac-lipo job, because ggml picks its SIMD code by one
+          # architecture and the member's CMake refuses a two-slice configure.
+          # libstdc++ is linked in on Linux, so the floor assertion's refusal
+          # of a dynamic one holds. Ported from native-aixt.yml.
+          - member: aixt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: aixt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: aixt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
     runs-on: ${{ matrix.os }}
     # Empty for every row that does not set one, which Actions treats as "no
     # container" - only the manylinux lane runs containerized.
@@ -1658,6 +1680,13 @@ jobs:
           - member: ocrxt
             no_openssl: "1"
             build_jobs: 3
+          # aixt (2026-11-30): no OpenSSL at all, so the step that builds it
+          # is skipped and the build is passed none. Here because its CMake
+          # builds one Mac architecture at a time (ggml chooses its SIMD code
+          # by one), which is what this job does for every member in it.
+          - member: aixt
+            no_openssl: "1"
+            build_jobs: 3
     runs-on: macos-15
     defaults:
       run:
@@ -1721,10 +1750,13 @@ jobs:
             extra="-DBOOST_ROOT=$RUNNER_TEMP/boost-1.86.0"
           fi
           for arch in arm64 x86_64; do
+            ssl=""
+            if [ -z "${{ matrix.no_openssl }}" ]; then
+              ssl="-DOPENSSL_ROOT_DIR=$RUNNER_TEMP/ossl-$arch -DOPENSSL_USE_STATIC_LIBS=ON"
+            fi
             cmake -S . -B "build-$arch" -DCMAKE_BUILD_TYPE=Release "-D${flag}=ON" \
               -DCMAKE_OSX_ARCHITECTURES="$arch" \
-              -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/ossl-$arch" \
-              -DOPENSSL_USE_STATIC_LIBS=ON $extra
+              $ssl $extra
             cmake --build "build-$arch" --parallel ${{ matrix.build_jobs }}
             if [ "$arch" = arm64 ]; then
               ctest --test-dir "build-$arch" --output-on-failure --no-tests=error

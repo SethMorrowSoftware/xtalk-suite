@@ -300,8 +300,23 @@ def crossed():
     ]
 
 
+def splitbraces():
+    """Tags Word cut BETWEEN their opening braces, and nowhere a "{{" in one
+    run: before 0.1.1 the fast path of dxNormalize looked for "{{" in the
+    raw XML, found none, and left both tags unread (review of PR 238)."""
+    body = "".join([
+        para(run("Dear "), run("{", bold=True), run("{name}}"), run(",")),
+        para(run("From "), run("{"), run("{city}"), run("}", bold=True), run(".")),
+    ])
+    return [
+        ("[Content_Types].xml", content_types(CT_MAIN, []), "deflate"),
+        ("_rels/.rels", ROOT_RELS, "deflate"),
+        ("word/document.xml", document(body), "deflate"),
+    ]
+
+
 FILES = [("invoice.docx", invoice), ("mergefields.docx", mergefields), ("letter.dotx", letter),
-         ("unclosed.docx", unclosed), ("crossed.docx", crossed)]
+         ("unclosed.docx", unclosed), ("crossed.docx", crossed), ("splitbraces.docx", splitbraces)]
 
 
 def build(entries):

@@ -240,6 +240,7 @@ VERSION_FROM = {
     'oscxt': ('src/osc.lcb', LCB_VERSION),
     'midixt': ('src/midi.lcb', LCB_VERSION),
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
+    'aixt': ('src/aixt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
@@ -295,6 +296,9 @@ LICENCES = {
     # library compiles in
     'oscxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'midixt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
+    # llama.cpp's, ggml's and whisper.cpp's MIT texts, and miniaudio's MIT
+    # No Attribution, are in the member's LICENSE, below its own
+    'aixt': [('LICENSE', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -501,6 +505,16 @@ PACKAGES = [
     P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
       'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
       requires=[]),
+    # aixt (2026-11-30): local language models and speech recognition
+    # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
+    # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,
+    # "As built"), so desktop= names the four platforms it owes, and it has
+    # no Android libraries. Its libraries were committed by its first
+    # release-binaries dispatch (run 46571526482, 2026-12-01).
+    # aiLibraryVersion() checks the ABI first and loads no model.
+    P('lcb', 'aixt', 'org.openxtalk.library.aixt', 'src/aixt.lcb', 'aixt',
+      'aiLibraryVersion()', '^aixt [0-9.]+ \\(llama\\.cpp b[0-9]+, whisper\\.cpp [0-9.]+\\)$',
+      desktop=('x86_64-win32', 'x86_64-linux', 'arm64-linux', 'universal-mac')),
 ]
 
 # An extension member of tools/member-registry.py that has NO package, and
@@ -766,8 +780,14 @@ def check_table():
                         raise Problem('%s: %s has no row in tools/check-binary-freshness.py MEMBERS, so '
                                       'nothing says which libraries it owes (a module that binds no '
                                       'library of its own says native=False)' % (where, row['member']))
+                    desktop = row.get('desktop', PLATFORMS)
+                    if not (isinstance(desktop, tuple) and desktop
+                            and all(p in PLATFORMS for p in desktop)
+                            and len(set(desktop)) == len(desktop)):
+                        raise Problem('%s: desktop=%r must be a tuple of the desktop PLATFORMS, each once'
+                                      % (where, desktop))
                     if row['id'] not in wait:   # a row that waits owes nothing yet
-                        check_libraries(where, libraries(row))
+                        check_libraries(where, libraries(row), desktop)
             elif row['kind'] == 'lcs':
                 if 'native' in row:
                     raise Problem('%s: native= is for an lcb row' % where)
@@ -796,13 +816,26 @@ def check_table():
     return problems + check_registry() + check_workflow_paths()
 
 
-def check_libraries(where, libs):
-    """An active LCB row's committed libraries: every desktop platform,
-    Android all or none, and no Windows import nobody bundles."""
+def check_libraries(where, libs, desktop=PLATFORMS):
+    """An active LCB row's committed libraries: every desktop platform the
+    row owes (all of them unless its desktop= names fewer), none it does not,
+    Android all or none, and no Windows import nobody bundles.
+
+    desktop= (aixt, 2026-11-30) is for a member that is 64-bit only BY
+    DESIGN, with the reason in its own CLAUDE.md: its package then carries
+    those platforms and the IDE installs it on no other. It is not a way to
+    publish a package with a platform missing by accident: the row names
+    what it owes, and a library committed for a platform it does not name is
+    refused too, so the two cannot drift apart."""
     have = {p for p, _ in libs}
-    missing = [p for p in PLATFORMS if p not in have]
+    missing = [p for p in desktop if p not in have]
     if missing:
         raise Problem('%s: no committed library for %s' % (where, ', '.join(missing)))
+    extra = sorted(p for p in have if p in PLATFORMS and p not in desktop)
+    if extra:
+        raise Problem('%s: a library is committed for %s, which the row\'s desktop= does not name: '
+                      'name it there, or drop desktop= once every platform is built'
+                      % (where, ', '.join(extra)))
     missing = [p for p in ANDROID if p not in have]
     if missing and len(missing) != len(ANDROID):
         raise Problem('%s: Android libraries for some ABIs only, none for %s (all four, or none)'

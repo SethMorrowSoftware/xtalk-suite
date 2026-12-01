@@ -125,12 +125,33 @@ echo no | "$avdmanager" create avd -n "$AVD" -k "$IMAGE" -d pixel_5 --force > /d
 nohup "$SDK/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect -camera-back none -camera-front none > "$LOG" 2>&1 &
 
+# Stopped is a miss that HOLDS: four looks over nine seconds that find no
+# emulator. One look can miss a live one. Twice on 2026-12-01 native-pdfxt's
+# x86-android job said "stopped while booting" over an empty log, and the
+# runner's cleanup then killed the qemu-system-x86_64-headless this loop had
+# just failed to find (runs 46571520021 and 46617687189). The launcher starts
+# qemu as a process of its own and exits, so INFERRED: the look fell between
+# the two, or inside qemu's exec, when its command line reads empty. A real
+# stop costs nine seconds more; a false one cost the whole job.
+emulator_gone() {
+  local look
+  for look in 1 2 3 4; do
+    if pgrep -f "emulator.*-avd $AVD|qemu-system" > /dev/null; then
+      return 1
+    fi
+    if [ "$look" != 4 ]; then
+      sleep 3
+    fi
+  done
+  return 0
+}
+
 # Booted is `sys.boot_completed` = 1, asked of the device itself: adb lists
 # an emulator as "device" well before its system can start a program.
 deadline=$(( $(date +%s) + BOOT_MINUTES * 60 ))
 booted=""
 while [ "$(date +%s)" -lt "$deadline" ]; do
-  if ! pgrep -f "emulator.*-avd $AVD|qemu-system" > /dev/null; then
+  if emulator_gone; then
     echo "android-emulator: the emulator stopped while booting; the end of its log:" >&2
     tail -n 40 "$LOG" >&2
     exit 1

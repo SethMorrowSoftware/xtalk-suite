@@ -1588,15 +1588,16 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   Mac. No IDE and no copy of Microsoft Word has opened its documents: verified statically;
   needs an OXT pass.
 - Binaries: none, ever; there is no `src/code/`. Its lce package carries the library alone.
-- Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30, for a
-  publish-members run to adopt (row 4).
+- Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30 and adopted on
+  2026-12-01 (publish-members run 46583870589 from 611cfb6: one commit, `9b123e8`); later
+  changes reach it when the suite gates go green on main.
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
 | 1 | The first IDE pass: install the package from the site, `docxVersion()`, then the self-test (`tests/engine-selftest.livecodescript`, saved into `tests/` and reopened) on Windows, Linux and a Mac | S1 | - | the self-test's SUMMARY shows no failure on each |
 | 2 | Microsoft Word opens every document the self-test writes, on Windows and a Mac, with no "unreadable content" message and no data source prompt, and the merge prints a page per letter | S1 + Word | - | each opens cleanly and reads as `tools/verify-output.py` expects |
 | 3 | A template made by a person in Word (not generated): an invoice with a table of items, filled and opened again in Word | S1 + Word | - | the result keeps the template's look and holds every value |
-| 4 | Adopt and publish `SethMorrowSoftware/docxt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 4 | DONE 2026-12-01: adopted and published `SethMorrowSoftware/docxt` (publish-members run 46583870589) | - | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 5 | A showcase demo: a form built from a template's fields (`docxFields`), filled and saved, and a merge from a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
 | 6 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's docxt row has a pill and a Run |
 | 7 | Pictures from data: a tag whose value is an image put where the tag was | coding | - | a filled template shows the picture in Word and LibreOffice |
@@ -1631,7 +1632,44 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | A demo stack: a CSV or Parquet file opened, queried and charted, with a long query stepped and stopped | coding | - | the demo's drive passes on the Linux desktop engine |
 | 7 | The suite board on an engine with duckdbxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | duckdbxt's name shows whole in the band, and the band ends above the members caption |
 
-### 2.22 mssqlxt
+### 2.23 aixt
+
+- Joined 2026-11-30: llama.cpp b12868 (with its ggml) and whisper.cpp 1.9.6, each pinned to
+  the commit of its tag and compiled into one library against ONE ggml, behind the `aix_*`
+  C++ shim (ABI 1) and the `ai*` binding: GGUF language models answer and hold a
+  conversation on a job a stack follows from a timer, embeddings compare texts by meaning,
+  and whisper models transcribe WAV, MP3 and FLAC recordings. Records: the shim's smoke test
+  (every export over a two-layer test model the repository makes from nothing, and
+  whisper.cpp's own test model and recording) and its random-call test (jobs left running,
+  models freed under them, damaged model files and noise as recordings), both clean under
+  ASan/UBSan, the random-call test over 150 seeds; three faults it found are fixed, each
+  with a check that fails without the fix. And `tests/engine-selftest.lc` on OXT-Beyond's
+  headless Linux server engine over a locally built library, the same day: 70 checks, none
+  failed. Its native lane repeats both on every change. What a REAL model writes, hears and
+  finds alike is the smoke test's REAL section, over pinned downloads in the native lane:
+  green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux).
+  No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an OXT
+  pass.
+- Binaries: committed 2026-12-01 (release run 46571526482, commit 4370097; row 2), and the
+  engine self-test passed over the committed `x86_64-linux` one that day (70 checks). 64-bit
+  desktop only by design (`aixt/CLAUDE.md`, "As built"): `x86_64-linux`, `arm64-linux`,
+  `x86_64-win32` and `universal-mac`, the Mac's two slices built one at a time and joined by
+  the release workflow's mac-lipo job.
+- Publishing: `SethMorrowSoftware/aixt` was created empty on 2026-11-30, for a
+  publish-members run to adopt (row 6).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | DONE 2026-12-01 (run 46569035259 printed the hashes; its REAL section passed, 199 checks): pin the REAL models in `native-aixt.yml` (the language and embedding models' SHA-256 read from the lane's first run, which fails until they are written) and see the REAL section pass | coding | - | the lane's real-models job is green with every model pinned |
+| 2 | DONE 2026-12-01 (run 46571526482, commit 4370097; its commit stage first refused the libraries over a gate that read a prototype as a definition, fixed the same day): the first release-binaries dispatch with `members: aixt` and `build: named`, then the `ships` row | dispatch | - | `aixt/src/code/` holds the four platforms and the freshness gate demands them |
+| 3 | The first IDE pass: install the package from the site, `aiLibraryVersion()`, then a real model (Qwen2.5 1.5B Instruct) answering the getting-started questions, a job followed into a field, and a recording transcribed, on Windows, Linux and a Mac | S1, after #2 | - | each answers as `aixt/docs/getting-started.md` says, and the window stays alive while a job writes |
+| 4 | Speed where AVX2 exists: the x86_64 libraries are built for SSE4.2 (`GGML_NATIVE` off), about half of what AVX2 gives. Measure a model's tokens a second both ways on one machine and decide whether a second x86_64 build, chosen at run time by the binding, is worth its size | coding + S1 | - | the measured numbers are in `aixt/docs/building.md` and the decision in `docs/OPEN-DECISIONS.md` |
+| 5 | Android: whether a phone can hold a useful model beside an app, and ggml's arm64 Android paths tested on the emulator; until then `tools/build-android.sh` names aixt desktop-only | coding | - | an Android row of its own, or the reason it stays desktop-only written there for good |
+| 6 | Adopt and publish `SethMorrowSoftware/aixt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 7 | A showcase demo: a chat window over a model the person picks, its answer shown as it is written with a Stop button, and a search by meaning over a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
+| 8 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (the test model is 172 KB, small enough to carry) | coding | - | the board's aixt row has a pill and a Run |
+
+### 2.24 mssqlxt
 
 - Joined 2026-11-30: Microsoft SQL Server and Azure SQL through FreeTDS 1.5.9's DB-Library
   (LGPL 2.0 or later, at the commit its tag names, built from source by its own CMake as an
@@ -1663,10 +1701,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | `strict` on Windows, macOS and Android, where OpenSSL's default trust store is not the system's: read the system store (as curlxt does) or document the CA file to pass | coding | - | `strict` connects to a server with a publicly trusted certificate on each platform |
 | 6 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform with both files, and `mssqlLibraryVersion()` answers |
 | 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs a server, so its live half skips without one) | coding | - | the board's mssqlxt row has a pill and a Run |
-| 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | DONE 2026-11-30 with ocrxt's change: the pitch 27 and the band's step 14, six lines, room for eighteen (2.23) |
+| 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | DONE 2026-12-01: the rows' pitch 26 and the band's step 14, seven lines, room for twenty-one (drawn on an engine that day; nineteen names since aixt's) |
 | 9 | The suite board on an engine with mssqlxt's name in the band (2.13 #9 has the band) | S1 | 48 | DONE 2026-11-30 on OXT-Beyond's Linux desktop engine under a virtual display (runbook section 8): mssqlxt's name whole in the band, the band above the members caption; a desktop IDE's fonts still need an OXT pass |
 
-### 2.23 ocrxt
+### 2.25 ocrxt
 
 - Joined 2026-11-30: text recognition through Tesseract 5.5.5 and Leptonica 1.87.0, with libpng,
   libjpeg-turbo and zlib, each built from source at the commit its release tag names by its own
@@ -1703,7 +1741,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 ---
 
-### 2.21 mailxt
+### 2.26 mailxt
 
 - Joined 2026-11-30: email in one pure-LiveCodeScript library over the engine's own sockets
   (asked for over curlxt and Beyond's MIME and OAuth2 libraries; why neither is used is in

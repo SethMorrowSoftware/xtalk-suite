@@ -54,7 +54,7 @@ script "docxt"
 -- Conventions: public handlers docxPascalCase, private ones dx...; locals
 -- t..., parameters p..., script locals s..., constants k...
 
-constant kDxVersion = "0.1.0"
+constant kDxVersion = "0.1.1"
 -- Where a merge renumbers the drawings of its records from (a drawing's
 -- wp:docPr id must be unique in the document, and a header's are small).
 constant kDxDocPrBase = 1000000
@@ -810,7 +810,10 @@ private function dxNormalize pXml
    local tCum, tK, tFrom, tAt, tClose, tInner, tMatches, tM, tA, tB, tI, tJ, tNode
    local tChanged, tOut, tPos, tList
    replace "<w:t>" with "<w:t" & dxPreserve() & ">" in pXml
-   if "{{" is not in pXml then return pXml
+   -- One "{", not "{{": Word can cut a tag between its two opening braces,
+   -- and then no "{{" is in the XML at all (review of PR 238, 2026-12-01:
+   -- a template whose only tag was cut so filled nothing and said so).
+   if "{" is not in pXml then return pXml
    put 0 into tParaCount
    put 0 into tDepth
    put 0 into tN
@@ -1499,12 +1502,16 @@ end dxRepair
 private command dxFillDocument pDocument, pData
    local tPart, tPlan
    put empty into sDxMissing
+   put empty into sDxDocs[pDocument]["missing"]
    repeat for each line tPart in sDxDocs[pDocument]["parts"]
       put dxPartPlan(pDocument, tPart) into tPlan
       dxBegin tPlan, pData
       put dxFinish(dxRenderNode(0, 0, infinity)) into sDxDocs[pDocument]["out"][tPart]
    end repeat
    dxAfterFill pDocument
+   -- Kept with the document, so filling another one does not change what
+   -- docxMissingFields says about this one (review of PR 238).
+   put sDxMissing into sDxDocs[pDocument]["missing"]
 end dxFillDocument
 
 -- A filled document is a document: a template's content type becomes a
@@ -1652,6 +1659,8 @@ function docxFillAll pDocument, pRecords
       dxBegin tPlan, pRecords[1]
       put dxRenderNode(0, tPlan["sectS"], infinity) after tOut
       put dxFinish(dxRenumberDrawings(tOut)) into sDxDocs[pDocument]["out"][tMain]
+      -- every record's missing tags, not only the first record's
+      put sDxMissing into sDxDocs[pDocument]["missing"]
       return true
    catch tError
       dxFailed tError
@@ -1738,7 +1747,7 @@ function docxFields pDocument
 end docxFields
 
 /**
-Summary: Lists the tags the last fill found no value for.
+Summary: Lists the tags the last fill of a document found no value for.
 
 pDocument: A document handle from <docxOpen> or <docxOpenData>.
 
@@ -1753,11 +1762,16 @@ Description:
 A tag with no value is left empty in the document. A section with no
 value is left out, and an inverted section {{^name}} with no value is
 shown; neither of those is listed here unless it is a {{#name}}.
+
+Each document keeps its own list, so filling another document leaves
+it as it was. After <docxFillAll> it holds the tags any record lacked.
 */
 function docxMissingFields pDocument
+   local tMissing
    if not dxIsOpen(pDocument) then return empty
-   if last char of sDxMissing is return then return char 1 to -2 of sDxMissing
-   return sDxMissing
+   put sDxDocs[pDocument]["missing"] into tMissing
+   if last char of tMissing is return then return char 1 to -2 of tMissing
+   return tMissing
 end docxMissingFields
 
 /**

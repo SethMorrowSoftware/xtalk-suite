@@ -184,6 +184,9 @@ demo drive (84, the demo's own 50) and the extensions site's package, installed 
 passed over the committed `x86_64-linux` pair on OXT-Beyond 0.2.7-rc.6, none failing; no other
 committed library has met an engine. The ten were rebuilt at ABI 2 on 2026-12-01 (release run
 46509520396, commit 460827a, each PDFium unchanged; the smoke test ran on every desktop row,
-the mac x86_64 slice under Rosetta, and IN PART on the Android 5.0 emulator); those runs over
-the committed pair were of the ABI 1 files, and no engine has loaded an ABI 2 one. Open work
-is in the suite's `docs/WORK-PLAN.md`.
+the mac x86_64 slice under Rosetta, and IN PART on the Android 5.0 emulator), and again for
+0.2.1 the same day (release run 46571526482, commit 4370097). Those 2026-11-22 runs over the
+committed pair were of the ABI 1 files; on 2026-12-01 the engine self-test passed over the
+committed 0.2.1 `x86_64-linux` pair on the headless Linux server engine (107 checks, writing
+included, none failed), and no other ABI 2 library has met an engine. Open work is in the
+suite's `docs/WORK-PLAN.md`.

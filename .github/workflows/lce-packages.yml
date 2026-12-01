@@ -91,6 +91,7 @@ on:
       - 'ocrxt/src/**'
       - 'onionxt/src/**'
       - 'nostrxt/src/**'
+      - 'aixt/src/**'
       - 'docxt/src/**'
       - 'mailxt/src/**'
       - '*/examples/*-helpers.livecodescript'

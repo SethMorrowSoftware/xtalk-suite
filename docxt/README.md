@@ -76,7 +76,7 @@ end mouseUp
 Joined the suite on 2026-11-30. What has run, and where:
 
 - **On an engine**, OXT-Beyond 0.2.7-rc.6's standalone engine on Linux (x86_64), with
-  `-ui`: `tests/engine-selftest.livecodescript` fills five templates made to be hard (tags
+  `-ui`: `tests/engine-selftest.livecodescript` fills six templates made to be hard (tags
   cut across runs, rows and paragraphs that repeat, a section inside a table, a merge of a
   letter that holds a picture and a bookmark, Word's merge fields, a `.dotx`, a hundred-letter
   merge, broken templates that must be refused) and checks what docxt says about each.
@@ -85,9 +85,17 @@ Joined the suite on 2026-11-30. What has run, and where:
   needs to open it; `tools/test-verify-output.py` breaks a copy fifteen ways and requires
   the verifier to refuse each, so the verifier is known to be able to fail. LibreOffice then
   reads every document and must see the expected words, line for line.
-- **Not yet:** no desktop IDE, no Windows or macOS engine and no copy of Microsoft Word has
-  opened its documents; on those it is verified statically; needs an OXT pass. The engine
-  lane in the suite runs the same test on Windows and macOS engines too.
+- **On Windows and macOS engines**, 2026-12-01: the suite's engine lane ran 0.1.0's self-test
+  on OXT-Beyond's standalone engines for 64-bit Windows and for macOS (pull request 238's CI):
+  59 checks on each, none failed, and every document it wrote passed the verifier.
+- **0.1.1 (2026-12-01)** fixes two faults a review of 0.1.0 found, each with checks that
+  0.1.0 fails (68 passed, 3 failed) and 0.1.1 passes (71, none failed, LibreOffice reading
+  every document): a tag Word cut between its two opening braces was left unread when no run
+  in the whole document held a "{{" (`tests/fixtures/splitbraces.docx`); and with two
+  documents open, `docxMissingFields` answered for whichever was filled last. Each document
+  now keeps its own list.
+- **Not yet:** no desktop IDE and no copy of Microsoft Word has opened its documents; there it
+  is verified statically; needs an OXT pass.
 
 ## Building and testing
 

@@ -93,6 +93,12 @@ licenses, reproduced with their sources:
   docxt           (no bundled code — pure script; it reads and writes
                   the Office Open XML format with the engine's own
                   compress and decompress)
+  aixt            llama.cpp b12868 (with ggml)  MIT
+                  whisper.cpp 1.9.6             MIT
+                  miniaudio (the copy llama.cpp MIT No Attribution
+                  vendors; its decoders only)
+                  (a MODEL is not bundled: each
+                  carries its own licence)
   box3dxt         Box3D (pinned commit)         MIT
                   Kenney's Starter Kit 3D       CC0 1.0 (public domain)
                   Platformer, City Builder and

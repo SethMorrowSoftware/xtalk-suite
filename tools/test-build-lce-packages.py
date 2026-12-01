@@ -318,6 +318,45 @@ def test_waiting():
         restore(state)
 
 
+def test_desktop():
+    """desktop= (aixt, 2026-11-30): a row that is 64-bit only by design owes
+    the desktop platforms it names, no others, and may commit none outside
+    them; a row without it owes all six, as before."""
+    state = saved_state()
+    real = lce.libraries
+    try:
+        row = next(r for r in lce.PACKAGES if r['member'] == 'sodiumxt' and r['kind'] == 'lcb')
+        sixty_four = ('x86_64-win32', 'x86_64-linux', 'arm64-linux', 'universal-mac')
+        no_32 = lambda r: [e for e in real(r) if e[0] not in ('x86-win32', 'x86-linux')] \
+            if r['member'] == 'sodiumxt' else real(r)
+        lce.libraries = no_32
+        expect('desktop: a row with no desktop= still owes all six',
+               any('no committed library for x86-win32, x86-linux' in p for p in lce.check_table()))
+        row['desktop'] = sixty_four
+        problems = lce.check_table()
+        expect('desktop: ...and with desktop= naming the four it has, holds', problems == [], repr(problems))
+        lce.libraries = lambda r: [e for e in no_32(r) if e[0] != 'arm64-linux'] \
+            if r['member'] == 'sodiumxt' else real(r)
+        expect('desktop: a platform desktop= names and nothing was committed for is refused',
+               any('no committed library for arm64-linux' in p for p in lce.check_table()))
+        lce.libraries = real
+        expect('desktop: a library committed for a platform desktop= leaves out is refused',
+               any("desktop= does not name: " in p and 'x86-linux' in p for p in lce.check_table()))
+        lce.libraries = no_32
+        for bad in [(), ['x86_64-linux'], ('x86_64-linux', 'x86_64-linux'), ('wasm32-emscripten',),
+                    ('arm64-android',)]:
+            row['desktop'] = bad
+            expect('desktop: desktop=%r is refused' % (bad,),
+                   any('must be a tuple of the desktop PLATFORMS' in p for p in lce.check_table()))
+        row['desktop'] = sixty_four
+        lce._TABLES['ships']['sodiumxt'] = []
+        lce.libraries = lambda r: [] if r['member'] == 'sodiumxt' else real(r)
+        expect('desktop: a desktop= row with nothing committed waits, like any other',
+               row['id'] in lce.waiting() and lce.check_table() == [])
+    finally:
+        restore(state)
+
+
 def test_workflow_paths():
     with open(lce.WORKFLOW, encoding='utf-8') as f:
         text = f.read()
@@ -802,6 +841,7 @@ def main():
     test_wrap()
     test_registry()
     test_waiting()
+    test_desktop()
     test_workflow_paths()
     with tempfile.TemporaryDirectory() as tmp:
         test_pure(tmp)

@@ -54,6 +54,7 @@ EXPECT = {
         "Dear Grace,", " ", "Signed for G. Hopper", "- one", "- two",
         "Name", "Role", "Ann", "Chair", "Bob", "Clerk", "Before the empty table.",
         "", "kept", "Best wishes \u263a", "Yours,"],
+    "splitbraces-filled.docx": ["Dear Ada,", "From Leeds."],
 }
 HEADERS = {"invoice-filled.docx": {"word/header1.xml": ["Morrow Supplies"],
                                    "word/footer1.xml": ["Invoice INV-1042"]}}
@@ -61,7 +62,8 @@ TEMPLATE_OF = {"invoice-filled.docx": "invoice.docx", "invoice-unpaid.docx": "in
                "invoice-unchanged.docx": "invoice.docx",
                "mergefields-filled.docx": "mergefields.docx",
                "letter-filled.docx": "letter.dotx", "letters-merged.docx": "letter.dotx",
-               "letters-100.docx": "letter.dotx"}
+               "letters-100.docx": "letter.dotx",
+               "splitbraces-filled.docx": "splitbraces.docx"}
 # The parts a fill writes; every other entry must come out as it went in.
 FILLED_PARTS = {"word/document.xml", "word/header1.xml", "word/footer1.xml",
                 "word/settings.xml", "[Content_Types].xml"}

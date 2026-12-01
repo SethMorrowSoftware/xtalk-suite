@@ -32,6 +32,7 @@
  * on any other system a PDFium that does not load is a failure.
  */
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1067,6 +1068,46 @@ static void test_shared_glyphs(void)
     pdx_close(d);
 }
 
+/* A font whose cmap encoding records point past the end of the table, by
+ * offsets that wrap in 32 bits (0xFFFFFFF9 + 8 is 1) and by one that is just
+ * too near the end. The shim read the first 4 GB past the font until the
+ * bounds checks subtracted instead of adding (review of PR 238, 2026-12-01):
+ * this test ended the process then. Now the records are passed over, the
+ * shim gives PDFium the font as it came, and whatever PDFium makes of it is
+ * an answer, not a crash. */
+static void test_cmap_offsets_that_wrap(void)
+{
+    static const uint32_t offs[] = { 0xFFFFFFF9u, 0xFFFFFFFFu, 0x80000000u, 0 /* cmapLen - 4 */ };
+    for (size_t k = 0; k < sizeof offs / sizeof offs[0]; k++) {
+        unsigned char f[sizeof k_twins_ttf];
+        memcpy(f, k_twins_ttf, sizeof f);
+        unsigned numTables = (unsigned)f[4] << 8 | f[5];
+        size_t cmapAt = 0, cmapLen = 0;
+        for (unsigned i = 0; i < numTables; i++) {
+            const unsigned char *r = f + 12 + (size_t)i * 16;
+            if (!memcmp(r, "cmap", 4)) {
+                cmapAt = (size_t)r[8] << 24 | (size_t)r[9] << 16 | (size_t)r[10] << 8 | r[11];
+                cmapLen = (size_t)r[12] << 24 | (size_t)r[13] << 16 | (size_t)r[14] << 8 | r[15];
+            }
+        }
+        CHECK(cmapAt > 0 && cmapLen >= 12, "the test font has a cmap table to damage");
+        if (cmapAt == 0 || cmapLen < 12) return;
+        unsigned nt = (unsigned)f[cmapAt + 2] << 8 | f[cmapAt + 3];
+        uint32_t off = offs[k] ? offs[k] : (uint32_t)(cmapLen - 4);
+        for (unsigned i = 0; i < nt && 4 + (size_t)i * 8 + 8 <= cmapLen; i++) {
+            unsigned char *o = f + cmapAt + 4 + (size_t)i * 8 + 4;
+            o[0] = (unsigned char)(off >> 24); o[1] = (unsigned char)(off >> 16);
+            o[2] = (unsigned char)(off >> 8);  o[3] = (unsigned char)off;
+        }
+        int d = pdx_new();
+        int h = pdx_font_load_data(d, f, (int)sizeof f);
+        char what[96];
+        snprintf(what, sizeof what, "a cmap record at offset 0x%08X is passed over, not followed", (unsigned)off);
+        CHECK(h >= 0, what);
+        pdx_close(d);
+    }
+}
+
 static void test_writing_refusals(void)
 {
     static const int bad[] = { 0, -1, 1, 4095, 4096, 0x7FFFFFFF, (int)0x80000000u };
@@ -1154,6 +1195,7 @@ int main(void)
     test_filling_forms();
     test_truetype();
     test_shared_glyphs();
+    test_cmap_offsets_that_wrap();
     test_writing_refusals();
     test_handles();
 

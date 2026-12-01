@@ -1,0 +1,1061 @@
+/*
+aixt.lcb - xTalk Builder (LCB) binding library for llama.cpp and
+           whisper.cpp, via the aix_shim C++ shim. Part of aixt for
+           OpenXTalk (OXT).
+
+Once this extension is loaded, every public handler below is callable
+directly from xTalk script, e.g.
+    put aiModelLoad(tFolder & "/model.gguf", 0, 0) into tModel
+    put aiAnswer(tModel, "Write a one-line summary of: " & field "notes", tOptions) into field "summary"
+
+Conventions (the shim, src/aix_shim.cpp, is where each is enforced):
+  * A MODEL or a SPEECH MODEL is a handle: a whole number above 0, from
+    aiModelLoad or aiSpeechLoad, valid until it is freed. A JOB is a handle
+    too: writing an answer or transcribing a recording runs on a thread of
+    the shim's own, and script asks how far it got (aiJobTake, aiJobState).
+    Nothing ever calls script from that thread (the suite's rule 1); a stack
+    polls, from a `send ... in` timer.
+  * Nothing here throws, bar the ABI check: a refused call returns 0, false
+    or empty, and aiLastError() says why.
+  * Options are a script array: its keys are the option names, its values
+    numbers or text. They cross the C boundary as one text of records,
+    "name" US "value" RS (the characters 31 and 30), and so do a chat's
+    messages, "role" US "content" RS, in order.
+  * Text the shim RETURNS crosses as a Pointer that textOf() copies, with
+    the length aix_text_length reports, never as ZStringNative (the engine
+    frees a returned C string). Text and paths INTO the shim cross as
+    ZStringUTF8, which the engine builds and frees itself.
+
+The foreign handlers bind to the shared library "aixt" (built by
+CMakeLists.txt). Bindings resolve on first use, so the library only needs to
+be present at run time.
+*/
+
+/**
+Runs language models and speech recognition on this computer, with
+llama.cpp and whisper.cpp: no service, no account, and nothing leaves the
+machine.
+
+A language model is a GGUF file (most models on Hugging Face have one:
+Llama, Qwen, Phi, Gemma, Mistral and many more). Load it with
+<aiModelLoad>. Then <aiAnswer> asks it one question and returns the answer,
+and <aiChat> starts writing an answer to a whole conversation as a job that
+a stack follows with <aiJobTake> while the words come, so the window stays
+alive. <aiEmbed> and <aiSimilarity> find text that means the same thing,
+for searching by meaning.
+
+A speech model is a whisper.cpp file (ggml-base.en.bin and the like). Load
+it with <aiSpeechLoad>; <aiTranscribe> turns a WAV, MP3 or FLAC recording
+into text with the time of each part.
+
+Models are large, so none ships with this library: point it at the file.
+Everything runs on the processor; a model of 1 to 4 billion parameters
+answers at reading speed on a recent computer.
+
+No call here throws on a bad file or a bad argument. A refused call
+returns 0, false or empty, and <aiLastError> says why.
+
+Tags: AI, Language models, Speech, Library
+*/
+library org.openxtalk.library.aixt
+
+use com.livecode.foreign
+
+-- The engine's own builder, resolved by NAME (so no leading underscore).
+foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
+
+metadata title is "Local AI for OpenXTalk"
+metadata author is "Seth Morrow Software"
+metadata version is "0.1.0"
+metadata summary is "Language models and speech recognition on this computer, via llama.cpp and whisper.cpp."
+
+-- =====================================================================
+-- Foreign bindings to the shim (private). One per export of
+-- src/aix_shim.cpp; the suite's tools/check-lcb-signatures.py holds every
+-- line to the C definition it binds (return type, each parameter type).
+-- =====================================================================
+
+-- ---- the library
+private foreign handler _aix_abi_version() returns CInt binds to "c:aixt>aix_abi_version!cdecl"
+private foreign handler _aix_library_version() returns Pointer binds to "c:aixt>aix_library_version!cdecl"
+private foreign handler _aix_last_error() returns Pointer binds to "c:aixt>aix_last_error!cdecl"
+private foreign handler _aix_text_length(in pText as Pointer) returns CInt binds to "c:aixt>aix_text_length!cdecl"
+private foreign handler _aix_system_info() returns Pointer binds to "c:aixt>aix_system_info!cdecl"
+private foreign handler _aix_free_all() returns CInt binds to "c:aixt>aix_free_all!cdecl"
+
+-- ---- language models
+private foreign handler _aix_model_load(in pPath as ZStringUTF8, in pContext as CInt, in pThreads as CInt) returns CInt binds to "c:aixt>aix_model_load!cdecl"
+private foreign handler _aix_model_free(in pModel as CInt) returns CInt binds to "c:aixt>aix_model_free!cdecl"
+private foreign handler _aix_model_info(in pModel as CInt) returns Pointer binds to "c:aixt>aix_model_info!cdecl"
+private foreign handler _aix_token_count(in pModel as CInt, in pText as ZStringUTF8) returns CInt binds to "c:aixt>aix_token_count!cdecl"
+private foreign handler _aix_chat_prompt(in pModel as CInt, in pMessages as ZStringUTF8, in pTemplate as ZStringUTF8, in pAddAssistant as CInt) returns Pointer binds to "c:aixt>aix_chat_prompt!cdecl"
+private foreign handler _aix_chat_templates() returns Pointer binds to "c:aixt>aix_chat_templates!cdecl"
+private foreign handler _aix_generate(in pModel as CInt, in pPrompt as ZStringUTF8, in pOptions as ZStringUTF8) returns CInt binds to "c:aixt>aix_generate!cdecl"
+private foreign handler _aix_embed(in pModel as CInt, in pText as ZStringUTF8) returns Pointer binds to "c:aixt>aix_embed!cdecl"
+private foreign handler _aix_similarity(in pA as ZStringUTF8, in pB as ZStringUTF8) returns CDouble binds to "c:aixt>aix_similarity!cdecl"
+
+-- ---- jobs
+private foreign handler _aix_job_take(in pJob as CInt) returns Pointer binds to "c:aixt>aix_job_take!cdecl"
+private foreign handler _aix_job_text(in pJob as CInt) returns Pointer binds to "c:aixt>aix_job_text!cdecl"
+private foreign handler _aix_job_state(in pJob as CInt) returns CInt binds to "c:aixt>aix_job_state!cdecl"
+private foreign handler _aix_job_info(in pJob as CInt) returns Pointer binds to "c:aixt>aix_job_info!cdecl"
+private foreign handler _aix_job_cancel(in pJob as CInt) returns CInt binds to "c:aixt>aix_job_cancel!cdecl"
+private foreign handler _aix_job_wait(in pJob as CInt, in pMilliseconds as CInt) returns CInt binds to "c:aixt>aix_job_wait!cdecl"
+private foreign handler _aix_job_free(in pJob as CInt) returns CInt binds to "c:aixt>aix_job_free!cdecl"
+
+-- ---- speech
+private foreign handler _aix_speech_load(in pPath as ZStringUTF8, in pThreads as CInt) returns CInt binds to "c:aixt>aix_speech_load!cdecl"
+private foreign handler _aix_speech_free(in pSpeech as CInt) returns CInt binds to "c:aixt>aix_speech_free!cdecl"
+private foreign handler _aix_speech_info(in pSpeech as CInt) returns Pointer binds to "c:aixt>aix_speech_info!cdecl"
+private foreign handler _aix_transcribe(in pSpeech as CInt, in pAudioPath as ZStringUTF8, in pOptions as ZStringUTF8) returns CInt binds to "c:aixt>aix_transcribe!cdecl"
+private foreign handler _aix_speech_languages() returns Pointer binds to "c:aixt>aix_speech_languages!cdecl"
+
+-- =====================================================================
+-- Helpers (private)
+-- =====================================================================
+
+-- The reason the binding itself gave for its last refusal (an argument the
+-- shim never saw, or a job that failed inside aiAnswer), or empty. Cleared
+-- by checkABI(), which every handler that reaches the library calls first,
+-- so it never outlives the call that set it.
+variable sBindingError as String
+
+-- The binding and the native library must come from the same release: a
+-- changed export list read through an old binding is a marshalling fault in
+-- a call that looks right in both files. The number is AIX_ABI_VERSION in
+-- src/aix_shim.cpp (the suite's check-binary-freshness.py compares the
+-- two).
+private handler checkABI()
+   variable tV as Integer
+   put "" into sBindingError
+   unsafe
+      put _aix_abi_version() into tV
+   end unsafe
+   if tV is not 1 then
+      throw "aixt: incompatible native library (this binding needs ABI 1) - update the aixt library beside the engine"
+   end if
+end handler
+
+-- A text result of the shim, copied into a String. The shim hands back a
+-- pointer to a buffer IT owns, so the foreign handlers return Pointer and
+-- never ZStringNative: the engine frees a returned C string, and freeing a
+-- static buffer killed box3dxt's first engine run (2026-11-20). Encoding 4
+-- is UTF-8.
+private handler textOf(in pText as Pointer) returns String
+   variable tLength as Integer
+   variable tResult as String
+   variable tOk as CBool
+   unsafe
+      put _aix_text_length(pText) into tLength
+      put MCStringCreateWithBytes(pText, tLength, 4, false, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return ""
+   end if
+   return tResult
+end handler
+
+-- The two separators of the shim's records: US between a name and its
+-- value, RS after each record.
+private handler unitSep() returns String
+   return the char with code 31
+end handler
+
+private handler recordSep() returns String
+   return the char with code 30
+end handler
+
+-- One value of a script array as the text the shim reads: a number as
+-- digits, true or false as those words, text as it is. Anything else (an
+-- array inside the array) is empty, which the shim refuses by name.
+private handler valueText(in pValue as optional any) returns String
+   variable tNumber as Number
+   if pValue is nothing then
+      return ""
+   end if
+   if pValue is a string then
+      return pValue
+   end if
+   if pValue is a number then
+      put pValue into tNumber
+      return tNumber formatted as string
+   end if
+   if pValue is a boolean then
+      if pValue then
+         return "true"
+      end if
+      return "false"
+   end if
+   return ""
+end handler
+
+-- A script array of options as the shim's records. The order of the keys
+-- does not matter to the shim.
+private handler optionsText(in pOptions as Array) returns String
+   variable tText as String
+   variable tKey as String
+   put "" into tText
+   repeat for each key tKey in pOptions
+      put tKey & unitSep() & valueText(pOptions[tKey]) & recordSep() after tText
+   end repeat
+   return tText
+end handler
+
+-- A conversation as the shim's records, in order: element 1, 2, 3 ... of
+-- pMessages, each an array with "role" and "content". False, with
+-- sBindingError saying why, for a conversation that is not that shape.
+private handler messagesText(in pMessages as Array, out rText as String) returns Boolean
+   variable tCount as Integer
+   variable tIndex as Integer
+   variable tKey as String
+   variable tMessage as optional any
+   variable tOne as Array
+   put "" into rText
+   put the number of elements in pMessages into tCount
+   if tCount is 0 then
+      put "there are no messages" into sBindingError
+      return false
+   end if
+   repeat with tIndex from 1 up to tCount
+      put tIndex formatted as string into tKey
+      if tKey is not among the keys of pMessages then
+         put "the messages are numbered from 1 with none missing: there is no message " & tKey into sBindingError
+         return false
+      end if
+      put pMessages[tKey] into tMessage
+      if not (tMessage is an array) then
+         put "message " & tKey & " is not an array with a role and a content" into sBindingError
+         return false
+      end if
+      put tMessage into tOne
+      if not ("role" is among the keys of tOne) then
+         put "message " & tKey & " has no role (system, user or assistant)" into sBindingError
+         return false
+      end if
+      put valueText(tOne["role"]) & unitSep() into tKey
+      if "content" is among the keys of tOne then
+         put valueText(tOne["content"]) after tKey
+      end if
+      put tKey & recordSep() after rText
+   end repeat
+   return true
+end handler
+
+-- The text after character pAt of pText: empty when pAt is its last (a
+-- range past the end is a runtime error in LCB, not an empty text).
+private handler textAfter(in pText as String, in pAt as Integer) returns String
+   if pAt >= the number of chars in pText then
+      return ""
+   end if
+   return char (pAt + 1) to (the number of chars in pText) of pText
+end handler
+
+-- An info text of the shim ("name TAB value", a line each) as an array.
+private handler infoOf(in pText as String) returns Array
+   variable tInfo as Array
+   variable tLines as List
+   variable tLine as String
+   variable tTab as Integer
+   put {} into tInfo
+   if pText is "" then
+      return tInfo
+   end if
+   split pText by "\n" into tLines
+   repeat for each element tLine in tLines
+      put the offset of "\t" in tLine into tTab
+      if tTab > 1 then
+         put textAfter(tLine, tTab) into tInfo[char 1 to (tTab - 1) of tLine]
+      end if
+   end repeat
+   return tInfo
+end handler
+
+-- A job followed to its end, its text returned and the job freed: what
+-- aiAnswer and aiTranscribeText do. Empty, with sBindingError saying why,
+-- when the job failed or was refused.
+private handler finishJob(in pJob as Integer) returns String
+   variable tDone as Integer
+   variable tState as Integer
+   variable tText as String
+   variable tInfo as Array
+   variable tFreed as Integer
+   variable tP as Pointer
+   if pJob <= 0 then
+      return ""
+   end if
+   put 0 into tDone
+   repeat while tDone is 0
+      unsafe
+         put _aix_job_wait(pJob, 250) into tDone
+      end unsafe
+      if tDone < 0 then
+         return ""
+      end if
+   end repeat
+   unsafe
+      put _aix_job_state(pJob) into tState
+      put _aix_job_text(pJob) into tP
+   end unsafe
+   put textOf(tP) into tText
+   unsafe
+      put _aix_job_info(pJob) into tP
+   end unsafe
+   put infoOf(textOf(tP)) into tInfo
+   unsafe
+      put _aix_job_free(pJob) into tFreed
+   end unsafe
+   if tState is 2 then
+      put tInfo["error"] into sBindingError
+      return ""
+   end if
+   return tText
+end handler
+
+-- =====================================================================
+-- The library
+-- =====================================================================
+
+/**
+Summary: Returns the versions of aixt and of the llama.cpp and whisper.cpp it
+was built with.
+
+Returns: Text such as "aixt 0.1.0 (llama.cpp b12868, whisper.cpp 1.9.6)".
+
+Example:
+put aiLibraryVersion() into field "about"
+
+Description: The first call that reaches the native library checks that it
+is the one this binding was written for, and throws if it is not.
+*/
+public handler aiLibraryVersion() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_library_version() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns why the last call was refused.
+
+Returns: A sentence, or empty when the last call worked.
+
+Example:
+put aiModelLoad(tPath, 0, 0) into tModel
+if tModel is 0 then answer aiLastError()
+
+Description: Every call that reaches the library clears it, so ask right
+after the call that returned 0, false or empty.
+*/
+public handler aiLastError() returns String
+   variable tP as Pointer
+   if sBindingError is not "" then
+      return sBindingError
+   end if
+   unsafe
+      put _aix_last_error() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns what this computer's processor offers llama.cpp.
+
+Returns: llama.cpp's own line of features, such as "CPU : SSE3 = 1 |
+SSSE3 = 1 | AVX = 0 | ...".
+
+Description: Useful in a bug report. The library is built to run on any
+64-bit processor of the last ten years, so it does not use the newest
+features even where they are there.
+*/
+public handler aiSystemInfo() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_system_info() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Frees every model, speech model and job.
+
+Returns: How many there were.
+
+Example:
+on closeStack
+   get aiFreeAll()
+end closeStack
+
+Description: Jobs still running are cancelled first. Handles kept in
+script are no longer valid afterwards: a call with one is refused.
+*/
+public handler aiFreeAll() returns Integer
+   variable tN as Integer
+   checkABI()
+   unsafe
+      put _aix_free_all() into tN
+   end unsafe
+   return tN
+end handler
+
+-- =====================================================================
+-- Language models
+-- =====================================================================
+
+/**
+Summary: Loads a language model from a GGUF file.
+
+pPath: The model file (.gguf).
+
+pContext: How many tokens of conversation the model can hold at once, or 0
+for 4096 (or the model's own limit, if smaller). More takes more memory.
+
+pThreads: How many processor threads to use, or 0 for as many as the
+computer has cores, up to 8.
+
+Returns: A model handle, or 0 if the file could not be loaded (then
+<aiLastError> says why).
+
+Example:
+put aiModelLoad(specialFolderPath("documents") & "/qwen2.5-1.5b-instruct-q4_k_m.gguf", 0, 0) into tModel
+
+Description: A model takes about as much memory as its file, plus its
+context. Loading reads the file, which takes a moment for a large one: load
+once, keep the handle and use it for every question. Free it with
+<aiModelFree>. Quantised models (Q4_K_M and the like) are smaller and
+faster than full ones and answer nearly as well.
+*/
+public handler aiModelLoad(in pPath as String, in pContext as Integer, in pThreads as Integer) returns Integer
+   variable tH as Integer
+   checkABI()
+   unsafe
+      put _aix_model_load(pPath, pContext, pThreads) into tH
+   end unsafe
+   return tH
+end handler
+
+/**
+Summary: Frees a language model.
+
+pModel: A model handle from <aiModelLoad>.
+
+Returns: True, or false if there was no such model.
+
+Description: A job still writing with the model is cancelled and ends
+first.
+*/
+public handler aiModelFree(in pModel as Integer) returns Boolean
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _aix_model_free(pModel) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns what is known about a loaded model.
+
+pModel: A model handle from <aiModelLoad>.
+
+Returns: An array with the keys "name", "description" (llama.cpp's: the
+architecture, size and kind of quantisation), "parameters", "bytes",
+"context" (the tokens it was loaded with room for), "trainedContext",
+"embeddingSize", "vocabulary", "threads", "chatTemplate" (true when the
+file carries its own) and "busy" (true while a job of its own runs), or an
+empty array if refused.
+
+Example:
+put aiModelInfo(tModel) into tInfo
+put tInfo["name"] && "(" & tInfo["parameters"] && "parameters)" into field "model"
+*/
+public handler aiModelInfo(in pModel as Integer) returns Array
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_model_info(pModel) into tP
+   end unsafe
+   return infoOf(textOf(tP))
+end handler
+
+/**
+Summary: Returns how many tokens a text is for a model.
+
+pModel: A model handle from <aiModelLoad>.
+
+pText: Any text.
+
+Returns: The number of tokens, or -1 if refused.
+
+Description: A model reads text as tokens, a few letters each. Its context
+(<aiModelLoad>) is counted in tokens, and so is the length of an answer.
+*/
+public handler aiTokenCount(in pModel as Integer, in pText as String) returns Integer
+   variable tN as Integer
+   checkABI()
+   unsafe
+      put _aix_token_count(pModel, pText) into tN
+   end unsafe
+   return tN
+end handler
+
+/**
+Summary: Returns the prompt a chat model expects for a conversation.
+
+pModel: A model handle from <aiModelLoad>.
+
+pMessages: The conversation: an array numbered from 1, each element an
+array with "role" ("system", "user" or "assistant") and "content".
+
+pTemplate: The name of one of llama.cpp's chat templates
+(<aiChatTemplates>), or empty for the model's own.
+
+Returns: The prompt, ending where the assistant's answer begins, or empty
+if refused.
+
+Example:
+put "You answer in one sentence." into tMessages[1]["content"]
+put "system" into tMessages[1]["role"]
+put "What is a GGUF file?" into tMessages[2]["content"]
+put "user" into tMessages[2]["role"]
+put aiChatPrompt(tModel, tMessages, "") into tPrompt
+
+Description: <aiChat> does this and <aiGenerate> in one call. Use this
+handler to see or change the prompt first.
+*/
+public handler aiChatPrompt(in pModel as Integer, in pMessages as Array, in pTemplate as String) returns String
+   variable tRecords as String
+   variable tP as Pointer
+   checkABI()
+   if not messagesText(pMessages, tRecords) then
+      return ""
+   end if
+   unsafe
+      put _aix_chat_prompt(pModel, tRecords, pTemplate, 1) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the names of the chat templates llama.cpp knows.
+
+Returns: The names, a line each ("chatml", "llama3", "phi3", "gemma" ...).
+
+Description: A model file normally carries its own template, and an empty
+template name uses it. Name one for a model that has none.
+*/
+public handler aiChatTemplates() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_chat_templates() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Starts a model writing text that follows a prompt.
+
+pModel: A model handle from <aiModelLoad>.
+
+pPrompt: The text to continue.
+
+pOptions: An array of options, or an empty array for the defaults:
+"maxTokens" (the longest answer, 512), "temperature" (0 always picks the
+likeliest word; 0.8 by default), "topK" (40), "topP" (0.95), "minP"
+(0.05), "repeatPenalty" (1.1), "repeatLastN" (64), "seed" (the same seed,
+prompt and options write the same words), "stop" (texts that end the
+answer, a line each; the stop text is left out) and "grammar" (a GBNF
+grammar the answer must follow, such as root ::= "yes" | "no").
+
+Returns: A job handle, or 0 if refused.
+
+Example:
+put 200 into tOptions["maxTokens"]
+put aiGenerate(tModel, "A haiku about rain:" & return, tOptions) into tJob
+
+Description: The model writes on a thread of its own. Follow the job with
+<aiJobTake> from a timer, and free it with <aiJobFree>. A model writes one
+answer at a time: a second job for it is refused until the first ends.
+A chat model answers best through <aiChat>, which writes the prompt in the
+form it was trained on.
+*/
+public handler aiGenerate(in pModel as Integer, in pPrompt as String, in pOptions as Array) returns Integer
+   variable tJob as Integer
+   checkABI()
+   unsafe
+      put _aix_generate(pModel, pPrompt, optionsText(pOptions)) into tJob
+   end unsafe
+   return tJob
+end handler
+
+/**
+Summary: Starts a chat model writing its answer to a conversation.
+
+pModel: A model handle from <aiModelLoad>.
+
+pMessages: The conversation: an array numbered from 1, each element an
+array with "role" ("system", "user" or "assistant") and "content".
+
+pOptions: An array of options, as for <aiGenerate>, or an empty array.
+
+Returns: A job handle, or 0 if refused.
+
+Example:
+put "user" into tMessages[1]["role"]
+put field "question" into tMessages[1]["content"]
+put aiChat(tModel, tMessages, tOptions) into sJob
+send "showAnswer" to me in 50 milliseconds
+
+Description: The prompt is written with the model's own chat template
+(<aiChatPrompt>). To go on with the conversation, add the answer as an
+"assistant" message and the next question as a "user" one, and call this
+handler again, because the model remembers nothing between jobs.
+*/
+public handler aiChat(in pModel as Integer, in pMessages as Array, in pOptions as Array) returns Integer
+   variable tRecords as String
+   variable tP as Pointer
+   variable tPrompt as String
+   variable tJob as Integer
+   checkABI()
+   if not messagesText(pMessages, tRecords) then
+      return 0
+   end if
+   unsafe
+      put _aix_chat_prompt(pModel, tRecords, "", 1) into tP
+   end unsafe
+   put textOf(tP) into tPrompt
+   if tPrompt is "" then
+      return 0
+   end if
+   unsafe
+      put _aix_generate(pModel, tPrompt, optionsText(pOptions)) into tJob
+   end unsafe
+   return tJob
+end handler
+
+/**
+Summary: Asks a chat model one question and returns its answer.
+
+pModel: A model handle from <aiModelLoad>.
+
+pQuestion: The question, or the instruction and the text it is about.
+
+pOptions: An array of options, as for <aiGenerate>, or an empty array.
+
+Returns: The answer, or empty if refused (then <aiLastError> says why).
+
+Example:
+put aiAnswer(tModel, "Summarise in one sentence:" & return & field "notes", tOptions) into field "summary"
+
+Description: The simplest call, and it WAITS: the stack does nothing else
+until the answer is written, a few seconds for a short one. For a long
+answer, or to show the words as they come, use <aiChat>.
+*/
+public handler aiAnswer(in pModel as Integer, in pQuestion as String, in pOptions as Array) returns String
+   variable tMessages as Array
+   variable tOne as Array
+   variable tJob as Integer
+   variable tText as String
+   put {} into tOne
+   put "user" into tOne["role"]
+   put pQuestion into tOne["content"]
+   put {} into tMessages
+   put tOne into tMessages["1"]
+   put aiChat(pModel, tMessages, pOptions) into tJob
+   if tJob is 0 then
+      return ""
+   end if
+   put finishJob(tJob) into tText
+   return tText
+end handler
+
+/**
+Summary: Returns the meaning of a text as a list of numbers.
+
+pModel: A model handle from <aiModelLoad>, best an embedding model.
+
+pText: The text, up to the model's context.
+
+Returns: The numbers, separated by commas, or empty if refused.
+
+Example:
+repeat for each line tLine in field "documents"
+   put aiEmbed(tModel, tLine) & return after tVectors
+end repeat
+
+Description: Two texts that mean the same thing have numbers that point
+the same way, which <aiSimilarity> measures: the way to search by meaning
+rather than by word. Embedding models (nomic-embed-text, bge, e5,
+all-MiniLM) are small and made for this; a chat model works too, less
+well. Compare only numbers from the same model. A model writing an answer
+cannot embed until its job ends.
+*/
+public handler aiEmbed(in pModel as Integer, in pText as String) returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_embed(pModel, pText) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns how alike in meaning two texts are, from their
+embeddings.
+
+pVectorA: Numbers from <aiEmbed>.
+
+pVectorB: Numbers from <aiEmbed>, from the same model.
+
+Returns: From -1 to 1: 1 means the same, 0 unrelated. 0 if refused.
+
+Example:
+put aiSimilarity(aiEmbed(tModel, "a cat sat on the mat"), aiEmbed(tModel, "a kitten on a rug")) into tScore
+
+Description: The cosine similarity. Any two lists of numbers of one length
+can be compared; lists of different lengths are refused.
+*/
+public handler aiSimilarity(in pVectorA as String, in pVectorB as String) returns Number
+   variable tR as Number
+   checkABI()
+   unsafe
+      put _aix_similarity(pVectorA, pVectorB) into tR
+   end unsafe
+   return tR
+end handler
+
+-- =====================================================================
+-- Jobs
+-- =====================================================================
+
+/**
+Summary: Returns what a job has written since it was last asked.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+Returns: The new text, or empty if there is none yet (or no such job).
+
+Example:
+on showAnswer
+   put aiJobTake(sJob) after field "answer"
+   if aiJobState(sJob) is "running" then
+      send "showAnswer" to me in 50 milliseconds
+   else
+      get aiJobFree(sJob)
+   end if
+end showAnswer
+
+Description: Call it from a timer while the job runs, and once more after
+it ends: the last words may come with the end.
+*/
+public handler aiJobTake(in pJob as Integer) returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_job_take(pJob) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns everything a job has written.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+Returns: The whole text so far, or empty if there is no such job.
+
+Description: For a transcription, a line for each part of the recording:
+its start and end in milliseconds and its words, separated by tabs.
+*/
+public handler aiJobText(in pJob as Integer) returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_job_text(pJob) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns whether a job is still running.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+Returns: "running", "done", "failed" or "cancelled", or empty if there is
+no such job.
+
+Description: A failed job says why in <aiJobInfo>'s "error".
+*/
+public handler aiJobState(in pJob as Integer) returns String
+   variable tState as Integer
+   checkABI()
+   unsafe
+      put _aix_job_state(pJob) into tState
+   end unsafe
+   if tState is 0 then
+      return "running"
+   else if tState is 1 then
+      return "done"
+   else if tState is 2 then
+      return "failed"
+   else if tState is 3 then
+      return "cancelled"
+   end if
+   return ""
+end handler
+
+/**
+Summary: Returns the facts of a job.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+Returns: An array with "state", "reason" (why it ended: "done", "length"
+for maxTokens, "stop" for a stop text, "context" when the model's context
+was full, "cancelled" or "error"), "error", "promptTokens", "tokens",
+"seconds", "tokensPerSecond" and, for a transcription, "language"; an
+empty array if there is no such job.
+*/
+public handler aiJobInfo(in pJob as Integer) returns Array
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_job_info(pJob) into tP
+   end unsafe
+   return infoOf(textOf(tP))
+end handler
+
+/**
+Summary: Asks a job to stop.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+Returns: True, or false if there is no such job.
+
+Description: The job stops within a word and its state becomes
+"cancelled"; what it wrote is kept. Free it with <aiJobFree>.
+*/
+public handler aiJobCancel(in pJob as Integer) returns Boolean
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _aix_job_cancel(pJob) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Waits for a job to end.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+pMilliseconds: The longest wait, 0 to 3600000.
+
+Returns: True if the job has ended, false if it is still running (or there
+is no such job).
+
+Description: The stack does nothing else while it waits. A timer with
+<aiJobState> keeps the window alive instead.
+*/
+public handler aiJobWait(in pJob as Integer, in pMilliseconds as Integer) returns Boolean
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _aix_job_wait(pJob, pMilliseconds) into tR
+   end unsafe
+   return tR is 1
+end handler
+
+/**
+Summary: Frees a job.
+
+pJob: A job handle from <aiGenerate>, <aiChat> or <aiTranscribe>.
+
+Returns: True, or false if there was no such job.
+
+Description: A job still running is cancelled first. Free every job when
+its text has been taken: a model takes no new job while one of its own is
+still running.
+*/
+public handler aiJobFree(in pJob as Integer) returns Boolean
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _aix_job_free(pJob) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- Speech
+-- =====================================================================
+
+/**
+Summary: Loads a speech recognition model.
+
+pPath: A whisper.cpp model file (ggml-base.en.bin, ggml-small.bin and the
+like).
+
+pThreads: How many processor threads to use, or 0 for as many as the
+computer has cores, up to 8.
+
+Returns: A speech model handle, or 0 if the file could not be loaded.
+
+Example:
+put aiSpeechLoad(tFolder & "/ggml-base.en.bin", 0) into tSpeech
+
+Description: Models whose names end in ".en" hear English only and are a
+little better at it; the others hear about a hundred languages
+(<aiSpeechLanguages>). "base" is a good start; "small" and "medium" hear
+more and take longer.
+*/
+public handler aiSpeechLoad(in pPath as String, in pThreads as Integer) returns Integer
+   variable tH as Integer
+   checkABI()
+   unsafe
+      put _aix_speech_load(pPath, pThreads) into tH
+   end unsafe
+   return tH
+end handler
+
+/**
+Summary: Frees a speech model.
+
+pSpeech: A speech model handle from <aiSpeechLoad>.
+
+Returns: True, or false if there was no such speech model.
+
+Description: A transcription still running with it is cancelled and ends
+first.
+*/
+public handler aiSpeechFree(in pSpeech as Integer) returns Boolean
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _aix_speech_free(pSpeech) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns what is known about a loaded speech model.
+
+pSpeech: A speech model handle from <aiSpeechLoad>.
+
+Returns: An array with "type" (tiny, base, small, medium or large),
+"multilingual" (true or false), "threads" and "busy" (true while it
+transcribes), or an empty array if refused.
+*/
+public handler aiSpeechInfo(in pSpeech as Integer) returns Array
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_speech_info(pSpeech) into tP
+   end unsafe
+   return infoOf(textOf(tP))
+end handler
+
+/**
+Summary: Starts turning a recording into text.
+
+pSpeech: A speech model handle from <aiSpeechLoad>.
+
+pAudioPath: A WAV, MP3 or FLAC file, of any rate and any number of
+channels.
+
+pOptions: An array of options, or an empty array: "language" (a code such
+as "en" or "de", or "auto" to detect it), "translate" (true writes English
+whatever was spoken) and "prompt" (words the recording is likely to hold,
+such as names, which helps the model spell them).
+
+Returns: A job handle, or 0 if refused.
+
+Example:
+put "auto" into tOptions["language"]
+put aiTranscribe(tSpeech, tFolder & "/meeting.wav", tOptions) into sJob
+
+Description: Follow the job with <aiJobTake>: each part of the recording
+comes as a line of its start and end in milliseconds and its words,
+separated by tabs. When it is done, <aiJobInfo> says which language it
+heard.
+*/
+public handler aiTranscribe(in pSpeech as Integer, in pAudioPath as String, in pOptions as Array) returns Integer
+   variable tJob as Integer
+   checkABI()
+   unsafe
+      put _aix_transcribe(pSpeech, pAudioPath, optionsText(pOptions)) into tJob
+   end unsafe
+   return tJob
+end handler
+
+/**
+Summary: Turns a recording into text and returns it.
+
+pSpeech: A speech model handle from <aiSpeechLoad>.
+
+pAudioPath: A WAV, MP3 or FLAC file.
+
+pOptions: An array of options, as for <aiTranscribe>, or an empty array.
+
+Returns: The words, a line for each part of the recording, or empty if
+refused (then <aiLastError> says why).
+
+Example:
+put aiTranscribeText(tSpeech, tFolder & "/memo.wav", tOptions) into field "memo"
+
+Description: It WAITS: the stack does nothing else until the recording is
+done, which takes a fraction of its length on a recent computer. For a long
+recording, or to show the words as they come, use <aiTranscribe>.
+*/
+public handler aiTranscribeText(in pSpeech as Integer, in pAudioPath as String, in pOptions as Array) returns String
+   variable tJob as Integer
+   variable tLines as String
+   variable tWords as String
+   variable tParts as List
+   variable tLine as String
+   variable tTab as Integer
+   put aiTranscribe(pSpeech, pAudioPath, pOptions) into tJob
+   if tJob is 0 then
+      return ""
+   end if
+   put finishJob(tJob) into tLines
+   put "" into tWords
+   if tLines is "" then
+      return ""
+   end if
+   split tLines by "\n" into tParts
+   repeat for each element tLine in tParts
+      -- the words follow the second tab
+      put the offset of "\t" in tLine into tTab
+      if tTab > 0 then
+         put textAfter(tLine, tTab) into tLine
+         put the offset of "\t" in tLine into tTab
+         if tTab > 0 then
+            put textAfter(tLine, tTab) & "\n" after tWords
+         end if
+      end if
+   end repeat
+   if tWords ends with "\n" then
+      delete the last char of tWords
+   end if
+   return tWords
+end handler
+
+/**
+Summary: Returns the languages whisper.cpp can hear.
+
+Returns: A line for each: its code, a tab and its name ("en" tab
+"english").
+*/
+public handler aiSpeechLanguages() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _aix_speech_languages() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+end library

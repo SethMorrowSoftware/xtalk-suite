@@ -78,6 +78,9 @@ BINDINGS = [
     ("midixt (mock)", "midixt/tests/lcb/_midimock.lcb",
      ["midixt/tests/mock/rtmidi_mock.c"],
      "midixt", "midimock_", "MIDIMOCK_API"),
+    # aixt (2026-11-30): one C++ shim over llama.cpp and whisper.cpp.
+    ("aixt", "aixt/src/aixt.lcb", ["aixt/src/aix_shim.cpp"],
+     "aixt", "aix_", "AIX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

@@ -9,7 +9,7 @@ lives in `docs/OXT-ENGINE-NOTES.md`, numbered and cited by number ("engine note 
 
 Extensions and apps for OpenXTalk (OXT) and the xTalk family, each a thin binding over a proven
 native library (or pure LiveCodeScript), developed together so they release and interoperate as a
-suite. Twenty-eight members, all in `tools/member-registry.py` (the one table the split tooling
+suite. Twenty-nine members, all in `tools/member-registry.py` (the one table the split tooling
 reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` section 8):
 
 - **Native extensions:** sodiumxt (libsodium), torrentxt (libtorrent), enetxt (ENet),
@@ -34,13 +34,15 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   by hand the same day), and artnetxt (Art-Net DMX lighting in pure LCB, with no native
   library at all, but a native lane: its suites run on an engine); and duckdbxt (DuckDB: SQL
   over CSV, Parquet and JSON files, built from source with Parquet and JSON compiled in; joined
-  2026-11-30 with no committed library yet; no web build), and mssqlxt (SQL Server and Azure SQL
+  2026-11-30 with no committed library yet; no web build), mssqlxt (SQL Server and Azure SQL
   through FreeTDS's DB-Library, which it builds from source into a SECOND library of its own,
   `freetds.<ext>`, because FreeTDS is LGPL and is never linked into the MIT shim; joined
-  2026-11-30 with no committed library yet; no web build), and ocrxt (Tesseract 5 and
+  2026-11-30 with no committed library yet; no web build), ocrxt (Tesseract 5 and
   Leptonica: text read from pictures, words with their places, searchable PDFs, built from
   source with libpng, libjpeg-turbo and zlib linked in; language data downloaded by a stack,
-  never bundled; joined 2026-11-30 with no committed library yet; no web build).
+  never bundled; joined 2026-11-30 with no committed library yet; no web build); and aixt
+  (llama.cpp and whisper.cpp: local language models and speech recognition; joined
+  2026-11-30, 64-bit desktop only, its libraries committed 2026-12-01).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and
@@ -364,7 +366,7 @@ worse than no gate, because it answers the question nobody asks twice.
 ## Building, CI and release
 
 - `tools/build-all.sh` builds the CMake members (sodiumxt, torrentxt, enetxt, datachannelxt,
-  box2dxt, curlxt, box3dxt, audioxt, render3dxt, pdfxt, xlsxt, gamepadxt, barcodext, webpxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt; midixt needs ALSA's headers on Linux, duckdbxt builds DuckDB from source, the longest walk, and ocrxt builds Tesseract and four libraries under it) with `<MEMBER>_BUILD_TESTS=ON` and `ctest --no-tests=error`, runs coinxt's
+  box2dxt, curlxt, box3dxt, audioxt, render3dxt, pdfxt, xlsxt, gamepadxt, barcodext, webpxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, aixt; midixt needs ALSA's headers on Linux, duckdbxt builds DuckDB from source, the longest walk, and ocrxt builds Tesseract and four libraries under it) with `<MEMBER>_BUILD_TESTS=ON` and `ctest --no-tests=error`, runs coinxt's
   `native/build.sh asan` self-test and KATs, every member's `tools/run-gates.sh`, the suite gates
   and `tests/cross-member-test.py`. Iterate on a shim under gcc `-fsanitize=address,undefined`
   (clang's ASan runtime is not installed here); include native headers with `-isystem`.

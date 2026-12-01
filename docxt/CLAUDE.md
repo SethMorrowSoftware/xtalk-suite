@@ -72,6 +72,8 @@ result openable in Word). Read it before changing the library.
 ## Status
 
 Run on OXT-Beyond 0.2.7-rc.6's engine on Linux x86_64 (2026-11-30): the self-test, the
-verifier and its breaks, and LibreOffice reading every result. No IDE, no Windows or macOS
-engine and no copy of Microsoft Word has opened its documents: verified statically; needs an
-OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+verifier and its breaks, and LibreOffice reading every result; and by the engine lane on
+OXT-Beyond's Windows and macOS standalone engines (2026-12-01, 59 checks each, none failed).
+0.1.1 (2026-12-01) fixed a tag cut between its opening braces and the missing-tags list of
+two open documents (71 checks on Linux). No IDE and no copy of Microsoft Word has opened its
+documents: verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

@@ -444,7 +444,9 @@ MEMBERS = [
         "lcb": ["pdfxt/src/pdfxt.lcb"],
         # Its first release-binaries dispatch (run 44990932105, commit
         # c7acd39, 2026-11-22) landed the six desktop and four Android
-        # libraries, each beside the pinned PDFium below. No web archive:
+        # libraries, each beside the pinned PDFium below; rebuilt at ABI 2 on
+        # 2026-12-01 (run 46509520396, commit 460827a) and for 0.2.1 the same
+        # day (run 46571526482, commit 4370097). No web archive:
         # PDFium's prebuilt wasm is a whole Emscripten program, not a
         # library an engine can link (pdfxt/CLAUDE.md, "No web build").
         "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
@@ -619,6 +621,32 @@ MEMBERS = [
         # src/webpxt.map and the ld64 pattern export wpx_* and nothing else:
         # libwebp declares its API with default visibility, and the script
         # is what keeps WebP* out (measured on x86_64-linux, 2026-11-20).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": WASM_CLOSURE_REASON},
+    },
+    {
+        "name": "aixt",
+        "lib": "aixt",
+        "lcb": ["aixt/src/aixt.lcb"],
+        # Joined 2026-11-30. Its first release dispatch (run 46571526482
+        # from 0a55550, commit 4370097, 2026-12-01) landed the four libraries
+        # below; its commit stage first refused them over the two helpers the
+        # shim declares and aix_audio.c defines hidden, which this file then
+        # read as definitions (see definitions_in). 64-bit desktop only
+        # (aixt/CLAUDE.md, "As built"): no 32-bit row, no Android, no web
+        # archive.
+        "ships": ["x86_64-linux", "arm64-linux", "x86_64-win32",
+                  "universal-mac"],
+        "shim": "aixt/src/aix_shim.cpp",
+        "prefix": "aix_",
+        "abi_header": "aixt/src/aix_shim.cpp",
+        "abi_define": "AIX_ABI_VERSION",
+        "abi_symbol": "aix_abi_version",
+        # src/aixt.map (GNU ld) and the same pattern for ld64 export aix_*
+        # and nothing else: llama.cpp, ggml, whisper.cpp and the statically
+        # linked C++ runtime stay inside (measured on the x86_64-linux build,
+        # 2026-11-30: 27 aix_* and nothing more). The DLL exports only what
+        # the shim marks, since none of the three is built shared.
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
@@ -924,10 +952,22 @@ def strip_comments(src):
     return re.sub(r"//[^\n]*", "", src)
 
 
-def shim_definitions(rel, prefix):
-    """The prefix-named, non-static functions the shim defines at column 0."""
-    with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
-        src = strip_comments(fh.read())
+def definitions_in(src, prefix):
+    """The prefix-named, non-static functions `src` (comments already out)
+    DEFINES at column 0: a declaration is not a definition.
+
+    A shim may declare, at column 0, a helper that another of its member's
+    files defines and keeps hidden: aixt's `aix_audio_decode_16k` and
+    `aix_audio_free`, from aix_audio.c, which is compiled with hidden
+    visibility. Read as definitions, those two failed this gate on the first
+    libraries aixt ever committed (release run 46571526482, 2026-12-01: "the
+    committed binary predates the source", over libraries built from that very
+    source). So a match whose parameter list, its parentheses balanced, is
+    followed by `;` is a prototype and is left out. Only that: whatever else
+    follows (`{`, an attribute, `noexcept`) still counts, so this can never
+    hide a definition, and a bind a prototype alone backs is still refused as
+    one its source does not define.
+    """
     # The C++ shims write `extern "C" BTX_API int BTX_CALL btx_foo(...)`. The
     # quotes are not in the type-token character class (widening it to admit
     # them would let string literals match), so the linkage specifier is
@@ -935,7 +975,26 @@ def shim_definitions(rel, prefix):
     # is that the name is UNMANGLED, which is the only kind of name a bind
     # string can resolve anyway.
     src = re.sub(r'^extern\s+"C"\s+', "", src, flags=re.M)
-    return set(def_re(prefix).findall(src))
+    found = set()
+    for m in def_re(prefix).finditer(src):
+        depth, i = 1, m.end()
+        while i < len(src) and depth:
+            if src[i] == "(":
+                depth += 1
+            elif src[i] == ")":
+                depth -= 1
+            i += 1
+        rest = src[i:].lstrip()
+        if depth == 0 and rest.startswith(";"):
+            continue
+        found.add(m.group(1))
+    return found
+
+
+def shim_definitions(rel, prefix):
+    """The prefix-named, non-static functions the shim defines at column 0."""
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+        return definitions_in(strip_comments(fh.read()), prefix)
 
 
 def shim_abi(rel, define):
@@ -2504,8 +2563,7 @@ def check_non_binding_lcb(problems, stats, root=ROOT, bindless=None,
                             f"exist")
             continue
         with open(spath, encoding="utf-8") as fh:
-            src = strip_comments(fh.read())
-        defs = set(def_re(prefix).findall(src))
+            defs = definitions_in(strip_comments(fh.read()), prefix)
         unbacked = sorted(mine - defs)
         if unbacked:
             problems.append(f"{rel} binds {unbacked[:6]} which {source} does "

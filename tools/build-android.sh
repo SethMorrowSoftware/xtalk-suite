@@ -121,7 +121,12 @@ MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt b
 #                        row here would first build in a release dispatch,
 #                        where a red row discards every artifact; the suite
 #                        work plan carries it.
-DESKTOP_ONLY="gamepadxt oscxt midixt"
+#   aixt (2026-11-30)    llama.cpp and whisper.cpp would build, but a
+#                        language model of useful size is a gigabyte held
+#                        in memory beside the app, ggml's arm64 Android
+#                        paths would need their own tests, and the member
+#                        is new: the suite work plan carries the question.
+DESKTOP_ONLY="gamepadxt oscxt midixt aixt"
 
 # COMPANIONS (2026-11-20): a member whose library loads a second, PREBUILT
 # library from the folder it is itself in. pdfxt's shim opens pdfium.so

@@ -24,7 +24,7 @@ docxt is one script library, `src/docxt.livecodescript`, a stack named `docxt`.
   For a standalone, add the file in the Standalone Application Settings (Stacks), and
   `start using stack "docxt"` as it opens.
 
-Check it is loaded: `put docxVersion()` in the message box answers `docxt 0.1.0`.
+Check it is loaded: `put docxVersion()` in the message box answers `docxt 0.1.1`.
 
 ## 2. Make a template
 

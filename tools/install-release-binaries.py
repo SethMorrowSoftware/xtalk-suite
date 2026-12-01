@@ -158,9 +158,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #
 # MSSQLXT JOINED 2026-11-30 too, and brought the first BUILT companion
 # (below): two files per platform, both from its own build.
+#
+# AIXT JOINED 2026-11-30 (llama.cpp and whisper.cpp), 64-bit desktop only:
+# four rows in release-binaries.yml (x86_64 and arm64 Linux, x86_64 Windows,
+# universal mac by lipo), desktop-only in tools/build-android.sh.
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from
