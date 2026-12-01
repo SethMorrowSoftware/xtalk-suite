@@ -137,6 +137,8 @@ CORPUS = [
     "artnetxt/src/artnet.lcb",
     # duckdbxt (2026-11-30), not shipped by Beyond yet either.
     "duckdbxt/src/duckdbxt.lcb",
+    # mssqlxt (2026-11-30), not shipped by Beyond yet either.
+    "mssqlxt/src/mssqlxt.lcb",
     # docxt (2026-11-30), a script library, not shipped by Beyond yet either:
     # its package is on the extensions site, whose IDEs read the same blocks.
     "docxt/src/docxt.livecodescript",

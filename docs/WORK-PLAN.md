@@ -1609,6 +1609,41 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | A demo stack: a CSV or Parquet file opened, queried and charted, with a long query stepped and stopped | coding | - | the demo's drive passes on the Linux desktop engine |
 | 7 | The suite board on an engine with duckdbxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | duckdbxt's name shows whole in the band, and the band ends above the members caption |
 
+### 2.22 mssqlxt
+
+- Joined 2026-11-30: Microsoft SQL Server and Azure SQL through FreeTDS 1.5.9's DB-Library
+  (LGPL 2.0 or later, at the commit its tag names, built from source by its own CMake as an
+  ExternalProject, with OpenSSL), which ships as a SECOND library, `freetds.<ext>`, that the
+  `msx_*` C shim (ABI 1, MIT) loads from its own folder and never links, so a user may replace
+  it; the `mssql*` binding's names are mechanical. Connections log in at TDS 7.4, encrypted by
+  default; queries and stored procedures, several result sets, server messages, prepared
+  statements whose values go in as literals of their type through `sp_executesql`, and long
+  queries stepped from a script timer. Records: the smoke test over every export against SQL
+  Server 2022 in a container, 134 checks, clean under ASan/UBSan with no leaks, and
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT) over
+  locally built libraries against the same server, 51 checks, none failed, both on x86_64 Linux,
+  2026-11-30; its native lane repeats both on every change against a SQL Server service
+  container. For everything beyond those runs it is verified statically; needs an OXT pass.
+- FreeTDS is built lean: no Kerberos, no iconv (its own converters), OpenSSL
+  required; `src/freetds/prepare.cmake` edits its build, never its code, and the five headers
+  it generates with Perl and gperf are committed and held to a regeneration
+  (`tools/check-pins.py --source`).
+- Not in it: Windows integrated (Kerberos/SSPI) and Azure AD logins, bulk copy, a web build
+  (a browser cannot open the TCP connection TDS needs), and a revDB driver (it is a standalone
+  extension on purpose).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: mssqlxt`, then the `ships` row | the native lane green on every row | - | `mssqlxt/src/code/` holds both files for every platform and the freshness gate demands them |
+| 2 | The member's repository, `SethMorrowSoftware/mssqlxt` (created empty by the owner, 2026-11-30), adopted (`publish-members.yml` dispatch, `adopt: mssqlxt`) | after #1's change merges | - | the repository holds the member's history |
+| 3 | The first IDE pass: install the extension, `mssqlLibraryVersion()`, connect to a server, a query into a field, a prepared statement, a stepped query with a cancel, on Windows, Linux and a Mac | S1, after #1, a server | - | each answers as `mssqlxt/docs/api-reference.md` says |
+| 4 | Azure SQL: a connection with `encrypt=strict` and one with the default, and a query | an Azure SQL database | - | both connect and the strict one checks the certificate |
+| 5 | `strict` on Windows, macOS and Android, where OpenSSL's default trust store is not the system's: read the system store (as curlxt does) or document the CA file to pass | coding | - | `strict` connects to a server with a publicly trusted certificate on each platform |
+| 6 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform with both files, and `mssqlLibraryVersion()` answers |
+| 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs a server, so its live half skips without one) | coding | - | the board's mssqlxt row has a pill and a Run |
+| 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | the boot self-check fits sixteen names and more |
+| 9 | The suite board on an engine with mssqlxt's name in the band (2.13 #9 has the band) | S1 | 48 | mssqlxt's name shows whole in the band, and the band ends above the members caption |
+
 ---
 
 ### 2.21 mailxt

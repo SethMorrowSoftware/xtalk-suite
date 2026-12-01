@@ -86,6 +86,13 @@ built from source by its own CMake, which the member's build hands the NDK's too
 and platform, with the NDK's libc++ linked in. Its own lane (`native-duckdbxt.yml`) builds the
 four and runs its smoke test on the emulator for the two x86 ones on every change; no library of
 it is committed yet, and none has met an Android engine: verified statically; needs an OXT pass.
+**mssqlxt joined on 2026-11-30** the same way, with OpenSSL built for each ABI as for curlxt:
+the member's CMake hands the NDK's toolchain file, ABI, platform, OpenSSL root and find-root path
+on to FreeTDS's own CMake, which builds `freetds.so` beside the shim. Both files are stripped,
+placed and held by `--android-check` (a BUILT companion, unlike pdfxt's pinned PDFium). Its own
+lane (`native-mssqlxt.yml`) builds the four and runs the smoke test's offline half on the
+emulator for the two x86 ones on every change; no library of it is committed yet, and none has
+met an Android engine or a server from Android: verified statically; needs an OXT pass.
 **torrentxt alone is built for API 24 (Android 7.0) since 2026-11-21.** Its API 21 libraries did
 not work inside an app on Android 11 or later (found that day; the record is below, "The torrent
 stall"): built for API 21, libtorrent reads the network over a socket those Androids refuse an
@@ -405,6 +412,7 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | oscxt, midixt | No Android library (above), so an Android app cannot use either yet. | not built for Android |
 | docxt (script) | Pure script over the engine's own compress and decompress, with nothing to build. | not examined on Android |
 | duckdbxt | None in the library. DuckDB writes to disk only when a query does not fit in memory, to its `temp_directory`, which an app should set to a folder of its own (the engine's cache folder) in `duckOpen`'s settings. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run |
+| mssqlxt | Two files, `mssqlxt.so` and `freetds.so`, both built here at API 21. An app needs the Internet permission, which the binding declares. `encrypt=require` (the default) encrypts without checking the server's certificate; `strict` checks it against OpenSSL's default trust store, which an Android app has not got, so `strict` should refuse every server there (inferred, not run) until the shim reads Android's own store as curlxt does. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run; never run against a server from Android |
 | artnetxt (pure LCB) | No library. Art-Net rides the engine's own UDP sockets, broadcast included, so an app ticks Internet in the IDE's standalone settings, as for the script members below. | not examined on Android |
 | riptide, nocloud, holde-em | Their windows are laid out for a 1200 x 640 desktop card. | no phone layout |
 

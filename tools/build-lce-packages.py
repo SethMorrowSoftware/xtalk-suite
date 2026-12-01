@@ -178,10 +178,14 @@ WINDOWS = collections.OrderedDict([('x86_64-win32', ('x64', 0x8664)), ('x86-win3
 # COM), all three in every Windows since 2000. Beyond's list gained the same
 # three for gamepadxt (its pull requests 612 and 620); gdi32.dll is GDI,
 # which PDFium's prebuilt pdfium.dll (pdfxt ships it beside its own library)
-# imports besides kernel32, user32 and advapi32, in every Windows there is
+# imports besides kernel32, user32 and advapi32, in every Windows there is;
+# rstrtmgr.dll is the Restart Manager, which DuckDB (inside duckdbxt) asks
+# which process holds a database file it cannot lock, in every Windows since
+# Vista (the first release dispatch of duckdbxt, run 46560231986, refused it)
 SYSTEM_DLLS = frozenset(('kernel32.dll', 'user32.dll', 'advapi32.dll', 'ws2_32.dll', 'winmm.dll',
                          'crypt32.dll', 'bcrypt.dll', 'iphlpapi.dll', 'mswsock.dll', 'msvcrt.dll',
-                         'secur32.dll', 'setupapi.dll', 'ole32.dll', 'shell32.dll', 'gdi32.dll'))
+                         'secur32.dll', 'setupapi.dll', 'ole32.dll', 'shell32.dll', 'gdi32.dll',
+                         'rstrtmgr.dll'))
 SYSTEM_DLL_PREFIXES = ('api-ms-win-crt-',)
 
 # The runtime DLLs copied next to the libraries that import them, as
@@ -237,6 +241,7 @@ VERSION_FROM = {
     'midixt': ('src/midi.lcb', LCB_VERSION),
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
+    'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
@@ -292,6 +297,10 @@ LICENCES = {
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
+    # FreeTDS's LGPL text in full (with where its source is) and OpenSSL's,
+    # which FreeTDS's library links in
+    'mssqlxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None),
+                (OPENSSL, 'OpenSSL-LICENSE.txt', None)],
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
@@ -448,6 +457,16 @@ PACKAGES = [
     # duckLibraryVersion() checks the ABI first and opens no database.
     P('lcb', 'duckdbxt', 'org.openxtalk.library.duckdbxt', 'src/duckdbxt.lcb', 'duckdbxt',
       'duckLibraryVersion()', '^v[0-9]+\\.[0-9]+\\.[0-9]+'),
+    # mssqlxt (2026-11-30): SQL Server and Azure SQL through FreeTDS's
+    # DB-Library. Two files a platform, like pdfxt: the shim and
+    # freetds.<ext>, FreeTDS built by the same CMake (LGPL, so never linked
+    # in), which the shim loads from its own folder; a package carries every
+    # file of a platform's folder, so both go in. It joined with no library
+    # committed, so this row WAITS for its first release-binaries dispatch.
+    # mssqlLibraryVersion() checks the ABI, loads FreeTDS and asks its
+    # version, which proves the pair, and connects to nothing.
+    P('lcb', 'mssqlxt', 'org.openxtalk.library.mssqlxt', 'src/mssqlxt.lcb', 'mssqlxt',
+      'mssqlLibraryVersion()', '^mssqlxt ABI [0-9]+; freetds v[0-9]+\\.[0-9]+'),
     P('lcs', 'onionxt', 'onionxt', 'src/onionxt.livecodescript', 'onionxt',
       'oxVersion()', r'^[0-9]+\.[0-9]+', stack='onionxt', title='OnionXT', author='Seth Morrow Software',
       requires=[]),

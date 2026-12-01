@@ -697,6 +697,34 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": "duckdbxt has no web build"},
     },
+    {
+        "name": "mssqlxt",
+        "lib": "mssqlxt",
+        "lcb": ["mssqlxt/src/mssqlxt.lcb"],
+        # Joined 2026-11-30 with no committed library: its first
+        # release-binaries dispatch lands both files per platform.
+        "ships": [],
+        "shim": "mssqlxt/src/mssql_shim.c",
+        "prefix": "msx_",
+        "abi_header": "mssqlxt/src/mssql_shim.c",
+        "abi_define": "MSX_ABI_VERSION",
+        "abi_symbol": "msx_abi_version",
+        # src/mssqlxt.map (GNU ld) and the derived -exported_symbols_list
+        # (ld64) export msx_* and nothing else, and the shim links nothing
+        # of FreeTDS: it loads the companion below at run time (measured on
+        # the x86_64-linux build, 2026-11-30: 44 dynamic symbols, every one
+        # msx_*; DT_NEEDED libc only).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": "mssqlxt has no web build"},
+        # THE FIRST BUILT COMPANION (2026-11-30): freetds.<suffix>, FreeTDS's
+        # DB-Library, made by the SAME build from a pinned commit and kept a
+        # file of its own because it is LGPL and the shim is MIT. No pin
+        # (nothing prebuilt to hash) and none of this member's exports: what
+        # this gate holds is that it ships beside the shim or not at all,
+        # and that its format is the platform's (built_companion_problems).
+        # The installer holds it to every check the shim gets.
+        "built_companions": ["freetds"],
+    },
 ]
 
 # onionxt is pure LiveCodeScript over a local Tor daemon and has no native
@@ -2830,6 +2858,33 @@ def companion_problems(member, platform, pdir, suffix):
     return out
 
 
+def built_companion_problems(member, platform, pdir, suffix, fmt):
+    """What is wrong with a member's BUILT companion libraries in one platform
+    folder (the `built_companions` key: libraries the member's own build
+    makes beside its shim, mssqlxt's FreeTDS). Both ways: where either file
+    is, the other is too; and the companion's format is the platform's."""
+    out = []
+    name, lib = member["name"], member["lib"]
+    have_lib = os.path.exists(os.path.join(pdir, f"{lib}.{suffix}"))
+    for bare in member.get("built_companions", []):
+        fn = f"{bare}.{suffix}"
+        path = os.path.join(pdir, fn)
+        where = f"{name}/src/code/{platform}/{fn}"
+        if not os.path.exists(path):
+            if have_lib:
+                out.append(f"{where} is missing: {lib}.{suffix} loads it from "
+                           f"beside itself and opens nothing without it")
+            continue
+        if not have_lib:
+            out.append(f"{where} is here without {lib}.{suffix}: the two "
+                       f"ship together or not at all")
+        actual = detect_format(path)
+        if actual != fmt:
+            out.append(f"{where}: the platform id promises {fmt.upper()} but "
+                       f"the file's magic says {actual.upper()}")
+    return out
+
+
 def check_member(member, problems, skips, notes, stats):
     name, lib, prefix = member["name"], member["lib"], member["prefix"]
 
@@ -2894,6 +2949,9 @@ def check_member(member, problems, skips, notes, stats):
 
         companions = {f"{bare}.{suffix}" for bare in member.get("companions", {})}
         problems.extend(companion_problems(member, platform, pdir, suffix))
+        built = {f"{bare}.{suffix}" for bare in member.get("built_companions", [])}
+        problems.extend(built_companion_problems(member, platform, pdir, suffix, fmt))
+        companions |= built
         stats["companions"] = stats.get("companions", 0) + sum(
             os.path.exists(os.path.join(pdir, c)) for c in companions)
 
