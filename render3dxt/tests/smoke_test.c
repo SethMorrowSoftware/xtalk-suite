@@ -1729,10 +1729,14 @@ static void test_gpu_pictures(void)
     r3x_scene_set_fog(s2, 255, 0, 255, 2, 9);
     r3x_scene_set_ambient(s2, 200, 200, 200);
     r3x_scene_render(s2, 80, 80);
-    RGB nearC = px(s2, 80, 40, 78), farC = px(s2, 80, 40, 30);
-    CHECK(farC.g < nearC.g - 30, "fog: the far floor is nearer the fog colour (near %d,%d,%d far %d,%d,%d)",
+    /* row 44 is the floor some 6 m out (the floor's far edge is row 40;
+     * until 2026-12-01 the far pixel was row 30, the sky, which held the
+     * check up whatever the floor did), row 78 the floor at the eye's feet */
+    RGB nearC = px(s2, 80, 40, 78), farC = px(s2, 80, 40, 44);
+    int fogRight = farC.g < nearC.g - 30 && farC.r > 200 && farC.b > 200 && nearC.g > 120;
+    CHECK(fogRight, "fog: the far floor is nearer the fog colour, the near floor clearer (near %d,%d,%d far %d,%d,%d)",
           nearC.r, nearC.g, nearC.b, farC.r, farC.g, farC.b);
-    if (!(farC.g < nearC.g - 30)) {
+    if (!fogRight) {
         gpu_column_report(s2, 80, 80, "fog");
         r3x_scene_set_fog(s2, 0, 0, 0, 0, 0);
         r3x_scene_render(s2, 80, 80);
@@ -1959,21 +1963,34 @@ static void test_gpu_many_meshes(void)
  * wanted, and a scene asking for "gpu" must draw on the processor. Where
  * there is no GPU at all there is nothing to refuse (a skip, which
  * RENDER3DXT_REQUIRE_GPU=1 makes a failure). */
-static int canary_main(void)
+/* `mode` is the library's RENDER3DXT_GPU_CANARY: "drop-a-light" leaves the
+ * blue light out of the lit square, "drop-a-triangle" the near triangle out
+ * of the floor (the Apple Software Renderer's fault, 2026-12-01) */
+static int canary_main(const char *mode)
 {
+    int floorMode = strcmp(mode, "drop-a-triangle") == 0;
 #if defined(_WIN32)
-    CHECK(_putenv_s("RENDER3DXT_GPU_CANARY", "drop-a-light") == 0, "the canary's setting is made");
+    CHECK(_putenv_s("RENDER3DXT_GPU_CANARY", mode) == 0, "the canary's setting is made");
 #else
-    CHECK(setenv("RENDER3DXT_GPU_CANARY", "drop-a-light", 1) == 0, "the canary's setting is made");
+    CHECK(setenv("RENDER3DXT_GPU_CANARY", mode, 1) == 0, "the canary's setting is made");
 #endif
     int avail = r3x_gpu_is_available();
-    CHECK(!avail, "a GPU that draws its test picture wrong is refused: %s", cp(r3x_gpu_info()));
+    CHECK(!avail, "a GPU that draws its test picture wrong is refused (%s): %s", mode, cp(r3x_gpu_info()));
     const char *info = r3x_gpu_info();
     char why[512];
     snprintf(why, sizeof why, "%s", r3x_last_error());
     CHECK(info[0] == 0, "and has no info");
-    if (strstr(why, "test picture wrong")) {
-        /* red and green as wanted, blue 0.1 (ambient alone) for 0.3 */
+    if (strstr(why, floorMode ? "test picture's floor wrong" : "test picture wrong")) {
+        /* the lit square: red and green as wanted, blue 0.1 (ambient
+         * alone) for 0.3. The floor: its far triangle drawn, so the first
+         * pixel wrong is the near one's at row 62, black where white was
+         * wanted, and no culling brings it back */
+        if (floorMode) {
+            CHECK(strstr(why, "(0,0,0 at 40,62; wanted 255,255,255;") != NULL,
+                  "the refusal names the near triangle's pixel: %s", why);
+            CHECK(strstr(why, "with culling off it was wrong too") != NULL,
+                  "and says culling was not why: %s", why);
+        }
         CHECK(strstr(why, "; wanted ") != NULL, "the refusal says what it wanted: %s", why);
         CHECK(strstr(why, "so the processor draws") != NULL, "and what happens instead: %s", why);
         printf("canary: %s\n", why);
@@ -1997,7 +2014,7 @@ static int canary_main(void)
 int main(int argc, char **argv)
 {
     const char *before;
-    if (argc > 1 && strcmp(argv[1], "--canary") == 0) return canary_main();
+    if (argc > 1 && strcmp(argv[1], "--canary") == 0) return canary_main(argc > 2 ? argv[2] : "drop-a-light");
     if (!assets_write()) {
         printf("FAIL no folder to put the test's model and picture files in\n");
         printf("smoke: 0 checks, 1 failed\n");

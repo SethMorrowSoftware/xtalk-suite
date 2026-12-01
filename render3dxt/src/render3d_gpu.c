@@ -1660,6 +1660,163 @@ static int gpu_canary_right(const unsigned char *px, int mirrored)
     return 1;
 }
 
+static void gpu_send_view(const CamFrame *cam, double aspect, double nearZ, double farZ);
+
+/* The test picture's second part: a floor seen from just above its near
+ * edge, as the smoke test's fog picture sees it (the camera at 0,1.5,5
+ * looking at 0,0,-5, 50 degrees, an 80 x 80 picture, r3x_mesh_plane(5, 5)
+ * with its two triangles), drawn unlit and white through gpu_send_view, so
+ * the only question is which pixels it covers. The near triangle's two
+ * corners are a fifth of a metre in front of the eye and some 48 picture
+ * widths to either side of it.
+ *
+ * Why: on the macOS runner's Apple Software Renderer (OpenGL 4.1
+ * APPLE-21.1.1) that triangle was left out, fog or no fog, while the far
+ * one beside it, every other GPU picture of the smoke test and the parity
+ * scene (mean difference 0.00) were right (native lane run 46546654750,
+ * 2026-12-01: the column read 251,15,251 and 255,106,255 on the far
+ * triangle and the background from the near one down). llvmpipe, softpipe
+ * and both SwiftShaders draw it. A driver that leaves out part of a
+ * triangle draws a scene's ground with holes, so it is refused; and the
+ * floor is drawn again with culling off, so that the refusal says whether
+ * that drew it (a lead for working round such a driver, not a cure). */
+enum { FLOOR_W = 80 };
+
+static void gpu_canary_floor_draw(int cull, int oneTriangle, unsigned char *px)
+{
+    static const float ident4[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    static const float ident3[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    Scene sc;
+    memset(&sc, 0, sizeof sc);
+    sc.eye[1] = 1.5; sc.eye[2] = 5; sc.target[2] = -5; sc.fov = 50;
+    CamFrame cam;
+    cam_frame(&sc, &cam);
+    /* gpu_render's far plane for this floor: the far side of its bounding
+     * sphere (radius 5 root 2, about the origin), and a little more */
+    double vz = -(cam.eye[0] * cam.f[0] + cam.eye[1] * cam.f[1] + cam.eye[2] * cam.f[2]);
+    double farZ = (vz + sqrt(50.0)) * 1.01 + 1.0;
+    gl.Viewport(0, 0, FLOOR_W, FLOOR_W);
+    gl.Disable(R3GL_BLEND);
+    gl.Disable(R3GL_SCISSOR_TEST);
+    gl.Enable(R3GL_DEPTH_TEST);
+    gl.DepthFunc(R3GL_LESS);
+    if (cull) gl.Enable(R3GL_CULL_FACE);
+    else gl.Disable(R3GL_CULL_FACE);
+    gl.CullFace(R3GL_BACK);
+    gl.FrontFace(R3GL_CW);
+    gl.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    gl.Clear(R3GL_COLOR_BUFFER_BIT | R3GL_DEPTH_BUFFER_BIT);
+    gl.UseProgram(s_prog);
+    gpu_send_view(&cam, 1.0, R3X_DEFAULT_NEAR, farZ);
+    gl.UniformMatrix4fv(s_u[U_MODEL], 1, R3GL_FALSE, ident4);
+    gl.UniformMatrix3fv(s_u[U_NORMALMAT], 1, R3GL_FALSE, ident3);
+    gl.Uniform3f(s_u[U_KD], 1.0f, 1.0f, 1.0f);
+    gl.Uniform3f(s_u[U_KE], 0.0f, 0.0f, 0.0f);
+    gl.Uniform1i(s_u[U_UNLIT], 1);
+    gl.Uniform1i(s_u[U_CUTOUT], 0);
+    gl.Uniform1i(s_u[U_HASTEX], 0);
+    gl.Uniform1i(s_u[U_HASNRM], 0);
+    gl.Uniform1f(s_u[U_MIRROR], 1.0f);
+    gl.Uniform1i(s_u[U_FACINGFLIP], 0);
+    gl.Uniform1i(s_u[U_NUMLIGHTS], 0);
+    gl.Uniform1i(s_u[U_SHADOWLIGHT], -1);
+    gl.Uniform1i(s_u[U_FOGON], 0);
+    /* the near triangle is the first, as r3x_mesh_plane makes them */
+    if (oneTriangle) gl.DrawElements(R3GL_TRIANGLES, 3, R3GL_UNSIGNED_INT, (const void *)(3 * sizeof(uint32_t)));
+    else gl.DrawElements(R3GL_TRIANGLES, 6, R3GL_UNSIGNED_INT, (const void *)0);
+    memset(px, 0, (size_t)FLOOR_W * FLOOR_W * 4);
+    gl.PixelStorei(R3GL_PACK_ALIGNMENT, 1);
+    gl.ReadPixels(0, 0, FLOOR_W, FLOOR_W, R3GL_RGBA, R3GL_UNSIGNED_BYTE, px);
+    gl.UseProgram(0);
+}
+
+/* The pixel of column 40 (from the top) where the floor is wrong, or -1:
+ * rows 46 (the far triangle), 62 and 78 (the near one) white, row 20 (the
+ * sky) not drawn. */
+static int gpu_canary_floor_wrong(const unsigned char *px)
+{
+    static const int rows[4] = { 46, 62, 78, 20 };
+    for (int k = 0; k < 4; k++) {
+        const unsigned char *p = px + ((size_t)rows[k] * FLOOR_W + 40) * 4;
+        int want = k < 3 ? 255 : 0;
+        for (int c = 1; c < 4; c++)
+            if (abs((int)p[c] - want) > 4) return rows[k];
+    }
+    return -1;
+}
+
+/* 1 if the floor is drawn right; else 0, and why in s_gpuWhy */
+static int gpu_canary_floor(int oneTriangle)
+{
+    static const float plane[4 * 12] = {
+        -5, 0, -5,  0, 1, 0,  0, 0,  1, 0, 0, 1,
+         5, 0, -5,  0, 1, 0,  1, 0,  1, 0, 0, 1,
+         5, 0,  5,  0, 1, 0,  1, 1,  1, 0, 0, 1,
+        -5, 0,  5,  0, 1, 0,  0, 1,  1, 0, 0, 1,
+    };
+    static const uint32_t tri[6] = { 0, 3, 2, 0, 2, 1 };
+    static unsigned char px[FLOOR_W * FLOOR_W * 4];
+    r3GLuint fbo = 0, rb = 0, db = 0, vao = 0, vbo = 0, ibo = 0;
+    int ok = 0;
+    gl.GenFramebuffers(1, &fbo);
+    gl.GenRenderbuffers(1, &rb);
+    gl.BindRenderbuffer(R3GL_RENDERBUFFER, rb);
+    gl.RenderbufferStorage(R3GL_RENDERBUFFER, R3GL_RGBA8, FLOOR_W, FLOOR_W);
+    gl.GenRenderbuffers(1, &db);
+    gl.BindRenderbuffer(R3GL_RENDERBUFFER, db);
+    gl.RenderbufferStorage(R3GL_RENDERBUFFER, R3GL_DEPTH_COMPONENT24, FLOOR_W, FLOOR_W);
+    gl.BindFramebuffer(R3GL_FRAMEBUFFER, fbo);
+    gl.FramebufferRenderbuffer(R3GL_FRAMEBUFFER, R3GL_COLOR_ATTACHMENT0, R3GL_RENDERBUFFER, rb);
+    gl.FramebufferRenderbuffer(R3GL_FRAMEBUFFER, R3GL_DEPTH_ATTACHMENT, R3GL_RENDERBUFFER, db);
+    if (gl.CheckFramebufferStatus(R3GL_FRAMEBUFFER) != R3GL_FRAMEBUFFER_COMPLETE) {
+        gpu_why("the GPU could not draw its test picture");
+    } else {
+        gl.GenVertexArrays(1, &vao);
+        gl.GenBuffers(1, &vbo);
+        gl.GenBuffers(1, &ibo);
+        gl.BindVertexArray(vao);
+        gl.BindBuffer(R3GL_ARRAY_BUFFER, vbo);
+        gl.BufferData(R3GL_ARRAY_BUFFER, (r3GLsizeiptr)sizeof plane, plane, R3GL_STATIC_DRAW);
+        gl.BindBuffer(R3GL_ELEMENT_ARRAY_BUFFER, ibo);
+        gl.BufferData(R3GL_ELEMENT_ARRAY_BUFFER, (r3GLsizeiptr)sizeof tri, tri, R3GL_STATIC_DRAW);
+        const r3GLsizei stride = 12 * sizeof(float);
+        gl.EnableVertexAttribArray(0);
+        gl.VertexAttribPointer(0, 3, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)0);
+        gl.EnableVertexAttribArray(1);
+        gl.VertexAttribPointer(1, 3, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)(3 * sizeof(float)));
+        gl.EnableVertexAttribArray(2);
+        gl.VertexAttribPointer(2, 2, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)(6 * sizeof(float)));
+        gl.EnableVertexAttribArray(3);
+        gl.VertexAttribPointer(3, 4, R3GL_FLOAT, R3GL_FALSE, stride, (const void *)(8 * sizeof(float)));
+        gpu_canary_floor_draw(1, oneTriangle, px);
+        int row = gpu_canary_floor_wrong(px);
+        if (row < 0) {
+            ok = 1;
+        } else {
+            const unsigned char *p = px + ((size_t)row * FLOOR_W + 40) * 4;
+            int got[3] = { p[1], p[2], p[3] };
+            gpu_canary_floor_draw(0, oneTriangle, px);
+            int unculled = gpu_canary_floor_wrong(px);
+            snprintf(s_gpuWhy, sizeof s_gpuWhy,
+                     "render3dxt: the GPU drew its test picture's floor wrong (%d,%d,%d at 40,%d; wanted "
+                     "%s; with culling off it was %s), so the processor draws", got[0], got[1], got[2], row,
+                     row == 20 ? "0,0,0" : "255,255,255", unculled < 0 ? "right" : "wrong too");
+        }
+        gl.BindVertexArray(0);
+        gl.Disable(R3GL_CULL_FACE);
+        gl.FrontFace(R3GL_CCW);
+    }
+    gl.BindFramebuffer(R3GL_FRAMEBUFFER, 0);
+    gl.BindRenderbuffer(R3GL_RENDERBUFFER, 0);
+    if (ibo) gl.DeleteBuffers(1, &ibo);
+    if (vbo) gl.DeleteBuffers(1, &vbo);
+    if (vao) gl.DeleteVertexArrays(1, &vao);
+    gl.DeleteRenderbuffers(1, &db);
+    gl.DeleteRenderbuffers(1, &rb);
+    gl.DeleteFramebuffers(1, &fbo);
+    return ok;
+}
+
 static int gpu_canary(void)
 {
     static const float quad[4 * 12] = {
@@ -1671,14 +1828,15 @@ static int gpu_canary(void)
     static const uint32_t tri[6] = { 0, 1, 2, 0, 2, 3 };
     r3GLuint fbo = 0, rb = 0, db = 0, vao = 0, vbo = 0, ibo = 0;
     unsigned char px[CANARY_W * CANARY_W * 4];
-    int ok = 0, drawn = 0, lights = 4;
+    int ok = 0, drawn = 0, lights = 4, oneTriangle = 0;
     char why[sizeof s_gpuWhy];
     why[0] = 0;
 #if !defined(__EMSCRIPTEN__)
-    /* render3dxt's own test (ctest's smoke_canary) draws the picture with
-     * the blue light left out, as a driver that loses one would, and
-     * checks that the GPU is refused: a check never seen to fail proves
-     * nothing */
+    /* render3dxt's own tests (ctest's smoke_canary and
+     * smoke_canary_floor) draw the picture with the blue light left out,
+     * as a driver that loses one would, or the floor's near triangle, as
+     * the Apple Software Renderer did, and check that the GPU is refused:
+     * a check never seen to fail proves nothing */
     {
         /* the test sets it in its own process, and a Windows library with
          * its own C runtime keeps its own copy of the environment, made
@@ -1692,6 +1850,7 @@ static int gpu_canary(void)
         if (e) snprintf(t, sizeof t, "%s", e);
 #endif
         if (strcmp(t, "drop-a-light") == 0) lights = 3;
+        if (strcmp(t, "drop-a-triangle") == 0) oneTriangle = 1;
     }
 #endif
     gpu_fallback_textures();
@@ -1758,6 +1917,8 @@ static int gpu_canary(void)
         gpu_why("the GPU could not draw its test picture");
         return 0;
     }
+    /* and the floor, whose pixels no facing touches (it is unlit) */
+    if (ok) ok = gpu_canary_floor(oneTriangle);
     if (!ok) s_facingFlip[0] = s_facingFlip[1] = 0;
     return ok;
 }
@@ -1871,6 +2032,38 @@ static void m4_mul(const double a[16], const double b[16], double o[16])
 static void m4_to_f(const double a[16], float o[16])
 {
     for (int i = 0; i < 16; i++) o[i] = (float)a[i];
+}
+
+/* The view and projection a picture is drawn with, sent to s_prog (in use):
+ * view right, up, back; the projection flipped top to bottom so that the
+ * rows GL reads back first are the picture's top rows. gpu_render's, and
+ * the test picture's floor (gpu_canary_floor), which must be drawn as a
+ * scene is. */
+static void gpu_send_view(const CamFrame *cam, double aspect, double nearZ, double farZ)
+{
+    const double *r = cam->r, *u = cam->u, *f = cam->f, *e = cam->eye;
+    double V[16] = {
+        r[0], u[0], -f[0], 0,
+        r[1], u[1], -f[1], 0,
+        r[2], u[2], -f[2], 0,
+        -(r[0] * e[0] + r[1] * e[1] + r[2] * e[2]),
+        -(u[0] * e[0] + u[1] * e[1] + u[2] * e[2]),
+        (f[0] * e[0] + f[1] * e[1] + f[2] * e[2]), 1
+    };
+    double t = cam->tanH;
+    double P[16] = {
+        1.0 / (aspect * t), 0, 0, 0,
+        0, -1.0 / t, 0, 0,
+        0, 0, (farZ + nearZ) / (nearZ - farZ), -1,
+        0, 0, 2.0 * farZ * nearZ / (nearZ - farZ), 0
+    };
+    double VP[16];
+    m4_mul(P, V, VP);
+    float f16[16];
+    m4_to_f(VP, f16);
+    gl.UniformMatrix4fv(s_u[U_VIEWPROJ], 1, R3GL_FALSE, f16);
+    gl.Uniform3f(s_u[U_EYE], (float)e[0], (float)e[1], (float)e[2]);
+    gl.Uniform3f(s_u[U_FWD], (float)f[0], (float)f[1], (float)f[2]);
 }
 
 /* A node's model matrix, T * R * S, and its normal matrix, R * S^-1. */
@@ -2144,33 +2337,7 @@ static int gpu_render(Scene *s, int w, int h, int async)
     gl.ClearColor(0.0f, (float)s->bg[0], (float)s->bg[1], (float)s->bg[2]);
     gl.Clear(R3GL_COLOR_BUFFER_BIT | R3GL_DEPTH_BUFFER_BIT);
     gl.UseProgram(s_prog);
-    {
-        /* view: right, up, back; the projection is flipped top to bottom so
-         * that the rows GL reads back first are the picture's top rows */
-        const double *r = cam.r, *u = cam.u, *f = cam.f, *e = cam.eye;
-        double V[16] = {
-            r[0], u[0], -f[0], 0,
-            r[1], u[1], -f[1], 0,
-            r[2], u[2], -f[2], 0,
-            -(r[0] * e[0] + r[1] * e[1] + r[2] * e[2]),
-            -(u[0] * e[0] + u[1] * e[1] + u[2] * e[2]),
-            (f[0] * e[0] + f[1] * e[1] + f[2] * e[2]), 1
-        };
-        double t = cam.tanH;
-        double P[16] = {
-            1.0 / (aspect * t), 0, 0, 0,
-            0, -1.0 / t, 0, 0,
-            0, 0, (farZ + nearZ) / (nearZ - farZ), -1,
-            0, 0, 2.0 * farZ * nearZ / (nearZ - farZ), 0
-        };
-        double VP[16];
-        m4_mul(P, V, VP);
-        float f16[16];
-        m4_to_f(VP, f16);
-        gl.UniformMatrix4fv(s_u[U_VIEWPROJ], 1, R3GL_FALSE, f16);
-        gl.Uniform3f(s_u[U_EYE], (float)e[0], (float)e[1], (float)e[2]);
-        gl.Uniform3f(s_u[U_FWD], (float)f[0], (float)f[1], (float)f[2]);
-    }
+    gpu_send_view(&cam, aspect, nearZ, farZ);
     gl.Uniform3f(s_u[U_AMBIENT], (float)s->ambient[0], (float)s->ambient[1], (float)s->ambient[2]);
     gl.Uniform1i(s_u[U_NUMLIGHTS], nL);
     if (nL) {

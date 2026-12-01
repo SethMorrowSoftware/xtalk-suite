@@ -273,8 +273,10 @@ if(RENDER3DXT_BUILD_TESTS)
         endif()
         add_test(NAME ${_t} COMMAND render3dxt_${_t})
     endforeach()
-    # the GPU's test picture, made to come out wrong: the GPU must be refused
+    # the GPU's test picture, made to come out wrong (a light left out, or the
+    # floor's near triangle): the GPU must be refused
     # (the test sets RENDER3DXT_GPU_CANARY itself, so every runner that
     # launches ctest's commands runs it as ctest does)
     add_test(NAME smoke_canary COMMAND render3dxt_smoke --canary)
+    add_test(NAME smoke_canary_floor COMMAND render3dxt_smoke --canary drop-a-triangle)
 endif()
