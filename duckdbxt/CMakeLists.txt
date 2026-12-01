@@ -95,6 +95,18 @@ if(NOT DUCKDBXT_DUCKDB_BUILD)
     # ABI, the macOS slices and floor, the 32-bit flags of an -m32 build.
     # A list value crosses ExternalProject with "|" for ";".
     string(REPLACE ";" "|" _ddx_archs "${CMAKE_OSX_ARCHITECTURES}")
+    # On Windows DuckDB compiles every DUCKDB_API class and function
+    # __declspec(dllexport) unless DUCKDB_STATIC_BUILD is defined
+    # (duckdb/common/winapi.hpp, duckdb.h), and its static library keeps those
+    # marks: linked in, they made duckdbxt.dll export 3546 C++ names beside
+    # ddx_* (release run 46602098157, check-binary-freshness). Defined for the
+    # whole DuckDB build, only LC_API functions carry dllexport.
+    set(_ddx_c_flags "${CMAKE_C_FLAGS}")
+    set(_ddx_cxx_flags "${CMAKE_CXX_FLAGS}")
+    if(WIN32)
+        string(APPEND _ddx_c_flags " -DDUCKDB_STATIC_BUILD")
+        string(APPEND _ddx_cxx_flags " -DDUCKDB_STATIC_BUILD")
+    endif()
     set(_ddx_args
         -DCMAKE_BUILD_TYPE=Release
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON
@@ -106,8 +118,8 @@ if(NOT DUCKDBXT_DUCKDB_BUILD)
         -DDISABLE_EXTENSION_LOAD=ON
         -DDUCKDB_EXTENSION_CONFIGS=${CMAKE_CURRENT_SOURCE_DIR}/src/duckdbxt_extensions.cmake
         -DOVERRIDE_GIT_DESCRIBE=${DUCKDBXT_DUCKDB_DESCRIBE}
-        "-DCMAKE_C_FLAGS=${CMAKE_C_FLAGS}"
-        "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+        "-DCMAKE_C_FLAGS=${_ddx_c_flags}"
+        "-DCMAKE_CXX_FLAGS=${_ddx_cxx_flags}"
         -DCMAKE_C_VISIBILITY_PRESET=hidden
         -DCMAKE_CXX_VISIBILITY_PRESET=hidden
         -DCMAKE_VISIBILITY_INLINES_HIDDEN=ON)
