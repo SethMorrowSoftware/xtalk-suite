@@ -236,6 +236,34 @@ static wchar_t *widen(const char *utf8)
 }
 #endif
 
+#if !defined(_WIN32) && defined(__linux__)
+/* The path of the file mapped at ADDR, from /proc/self/maps ("start-end perms
+ * offset dev inode   path"); 0 when no line holds it or the path is not
+ * absolute. Read line by line with stdio: no allocation beyond the FILE. */
+static int mapped_path(uintptr_t addr, char *out, size_t cap)
+{
+    FILE *f = fopen("/proc/self/maps", "r");
+    if (!f) return 0;
+    char line[MSX_PATH_MAX + 128];
+    int found = 0;
+    while (!found && fgets(line, sizeof line, f)) {
+        unsigned long long lo = 0, hi = 0;
+        int at = 0;
+        if (sscanf(line, "%llx-%llx %*s %*s %*s %*s %n", &lo, &hi, &at) < 2 || at <= 0) continue;
+        if ((unsigned long long)addr < lo || (unsigned long long)addr >= hi) continue;
+        char *path = line + at;
+        while (*path == ' ') path++;
+        size_t len = strcspn(path, "\r\n");
+        if (len == 0 || path[0] != '/' || len >= cap) break;
+        memcpy(out, path, len);
+        out[len] = 0;
+        found = 1;
+    }
+    fclose(f);
+    return found;
+}
+#endif
+
 /* The folder this library was loaded from, UTF-8, no trailing separator. */
 static int own_folder(char *out, size_t cap)
 {
@@ -253,13 +281,26 @@ static int own_folder(char *out, size_t cap)
     return WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, (int)cap, NULL, NULL) > 0;
 #else
     Dl_info info;
-    if (!dladdr((void *)&own_folder, &info) || !info.dli_fname) return 0;
-    const char *slash = strrchr(info.dli_fname, '/');
+    const char *name = NULL;
+    if (dladdr((void *)&own_folder, &info) && info.dli_fname) name = info.dli_fname;
+    #if defined(__linux__)
+    /* Old bionic (Android 5 and 6, found by the emulator lane, 2026-12-01)
+     * gives dli_fname as the name the library was ASKED for, "libmssqlxt.so"
+     * with no folder, when it came in through DT_NEEDED or a bare dlopen.
+     * The kernel's own map of the process always has the full path of the
+     * file our code was mapped from, so it is asked when dladdr gave none. */
+    char mapped[MSX_PATH_MAX];
+    if (!name || !strchr(name, '/')) {
+        if (mapped_path((uintptr_t)(void *)&own_folder, mapped, sizeof mapped)) name = mapped;
+    }
+    #endif
+    if (!name) return 0;
+    const char *slash = strrchr(name, '/');
     if (!slash) return 0;
-    size_t n = (size_t)(slash - info.dli_fname);
+    size_t n = (size_t)(slash - name);
     if (n == 0) n = 1;
     if (n >= cap) return 0;
-    memcpy(out, info.dli_fname, n);
+    memcpy(out, name, n);
     out[n] = 0;
     return 1;
 #endif
