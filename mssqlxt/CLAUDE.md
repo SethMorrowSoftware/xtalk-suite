@@ -119,6 +119,8 @@ shape.
 Verified natively on x86_64 Linux against SQL Server 2022 in a container (the smoke test
 134/0, clean under ASan/UBSan with no leaks) and on the headless Linux server engine
 (`tests/engine-selftest.lc` 51/0 on OXT-Beyond's 9.7.1-OXT against the same server,
-2026-11-30, locally built libraries). No release library is committed yet; on every other
+2026-11-30, locally built libraries). Release run 46690429266 (2026-12-01) committed both files for the
+six desktop platforms and the four Android ABIs, and the committed `x86_64-linux` pair passed
+the engine self-test's offline half 15/0 that day; on every other
 platform, against Azure SQL, and in any IDE, it is verified statically; needs an OXT pass.
 Open work is in the suite's `docs/WORK-PLAN.md`.

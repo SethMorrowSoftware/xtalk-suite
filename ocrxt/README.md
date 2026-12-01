@@ -91,9 +91,12 @@ Joined the suite on 2026-11-30. What has run, and where:
   loaded, the receipt was read through the binding, pixels a script built went in as bytes, a
   reading ran in the background polled from the script, PDFs were written, and every public
   handler was called.
-- **Not yet:** no release library is committed under `src/code/` yet, and no engine on Windows,
-  macOS, 32-bit Linux, ARM or Android, and no IDE, has loaded it: there, it is verified
-  statically; needs an OXT pass.
+- **Release libraries (2026-12-01):** release run 46690429266 built and committed the six
+  desktop and four Android libraries under `src/code/`. The same day the committed
+  `x86_64-linux` library passed `tests/engine-selftest.lc` 73/0 on the same server engine,
+  with English data.
+- **Not yet:** no engine on Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has
+  loaded it: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 
