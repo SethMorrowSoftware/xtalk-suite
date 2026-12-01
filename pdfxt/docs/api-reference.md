@@ -1,6 +1,6 @@
 # pdfxt API reference
 
-The 34 public handlers, from the doc blocks in `src/pdfxt.lcb` (the IDE dictionary reads the
+The 60 public handlers, from the doc blocks in `src/pdfxt.lcb` (the IDE dictionary reads the
 same blocks; `tools/build-api-reference.py` writes this file from them, and its `--check` is a
 gate). Read [getting-started.md](getting-started.md) first: it has how pages, characters and
 coordinates are counted, the limits every call is held to, and what a failed call looks like.
@@ -13,7 +13,7 @@ coordinates are counted, the limits every call is held to, and what a failed cal
 
 Returns the ABI number of the native library that is loaded.
 
-Returns: The ABI number; this binding needs 1.
+Returns: The ABI number; this binding needs 2.
 
 ### `pdfLibraryVersion`
 
@@ -21,7 +21,7 @@ Returns: The ABI number; this binding needs 1.
 
 Returns the versions of the native library and of the PDFium it was built for.
 
-Returns: Text such as "pdfxt ABI 1; PDFium chromium/8165".
+Returns: Text such as "pdfxt ABI 2; PDFium chromium/8165".
 
 It throws if the library on disk has a different ABI from this binding, which means the two come from different releases. It does not load PDFium: `pdfIsLoaded` says whether that has happened.
 
@@ -495,3 +495,495 @@ Returns the links on a page.
 Returns: One line for each link: its rectangle "left,top,right,bottom" in points from the top left of the page, a tab, the page it leads to, a tab, its web address. Empty if the page has none.
 
 A link inside the document has a page and no address; a web link has an address and page 0. The address is what the document says, written by a stranger: show it to the user before opening it.
+
+### `pdfNew`
+
+`pdfNew() returns Integer`
+
+Makes a new, empty PDF document.
+
+Returns: A document handle, or 0 if PDFium could not be started (`pdfLastError` says why).
+
+The document has no pages until you add one with `pdfPageAdd` or copy some in with `pdfPageImport`. Everything the other calls can do to an opened document they can do to a new one. Close it with `pdfClose` when you are done; nothing is written to disk until `pdfSave`. It throws only if the native library has a different ABI from this binding.
+
+```
+put pdfNew() into tDoc
+put pdfPageAdd(tDoc, 0, 612, 792) into tPage -- US Letter
+put pdfFontStandard(tDoc, "Helvetica") into tFont
+get pdfAddText(tDoc, tPage, tFont, 24, 72, 100, "Invoice 1042", empty, 0)
+get pdfSave(tDoc, specialFolderPath("documents") & "/invoice-1042.pdf", 0)
+pdfClose tDoc
+```
+
+### `pdfPageAdd`
+
+`pdfPageAdd(in pDocument as Integer, in pAt as Integer, in pWidth as Number, in pHeight as Number) returns Integer`
+
+Adds a blank page to a document.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pAt: The number of the page to put the new one before, or 0 to add it at the end.
+- pWidth: The page's width in points (1/72 inch), from 1 to 14400.
+- pHeight: The page's height in points, from 1 to 14400.
+
+Returns: The new page's number, or 0 if it was refused.
+
+US Letter is 612 by 792 points and A4 595 by 842; turn a page to landscape by swapping the two. The pages after the new one move up by one.
+
+```
+put pdfPageAdd(tDoc, 0, 595, 842) into tPage -- A4
+```
+
+### `pdfPageDelete`
+
+`pdfPageDelete(in pDocument as Integer, in pPage as Integer) returns Boolean`
+
+Deletes a page from a document.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+
+Returns: True if the page was deleted.
+
+The pages after it move down by one. The file on disk is not changed until you save the document with `pdfSave`.
+
+### `pdfPageSetRotation`
+
+`pdfPageSetRotation(in pDocument as Integer, in pPage as Integer, in pDegrees as Integer) returns Boolean`
+
+Turns a page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pDegrees: 0, 90, 180 or 270: how far the page is turned clockwise when it is shown.
+
+Returns: True if the page was turned.
+
+This sets the page's own turn, which `pdfPageRotation` reads; it is not added to the turn the page had. Text and shapes added to a turned page afterwards are placed as the page is shown, so they read upright.
+
+### `pdfPageImport`
+
+`pdfPageImport(in pDocument as Integer, in pSource as Integer, in pPages as String, in pAt as Integer) returns Integer`
+
+Copies pages from one document into another.
+
+- pDocument: The document to copy the pages into.
+- pSource: The document to copy them from: another handle, not pDocument.
+- pPages: Which pages, such as "1-3,5", or empty for every page.
+- pAt: The number of the page to put them before, or 0 to add them at the end.
+
+Returns: How many pages were added, or 0 if it was refused.
+
+This is how documents are merged and split: copy every page of several documents into a new one, or some pages of one document into a new one. Each page keeps its size, its turn, its text and its pictures. The source document is not changed.
+
+```
+-- merge two files into a third
+put pdfNew() into tAll
+repeat for each item tPath in tFiles
+put pdfOpen(tPath, empty) into tPart
+get pdfPageImport(tAll, tPart, empty, 0)
+pdfClose tPart
+end repeat
+get pdfSave(tAll, tMergedPath, 0)
+```
+
+### `pdfPageFlatten`
+
+`pdfPageFlatten(in pDocument as Integer, in pPage as Integer) returns Boolean`
+
+Makes a page's form fields and notes part of the page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+
+Returns: True if the page was flattened, or had nothing to flatten.
+
+Fill in a form with `pdfFormSet`, then flatten its pages before you send it on: every field is then drawn into the page as it looks, and nobody can change it. A flattened page has no form fields left.
+
+### `pdfSave`
+
+`pdfSave(in pDocument as Integer, in pPath as String, in pFlags as Integer) returns Boolean`
+
+Saves a document to a file.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPath: Where to write the file.
+- pFlags: 0 to write the whole file, or 1 to add your changes to the end of the original file (the way a signed PDF keeps its signature).
+
+Returns: True if the file was written; false if not, and `pdfLastError` says why.
+
+The file is written next to its name first and then moved into place, so if anything goes wrong a file that was already there is left as it was. Save under a new name, not over the file the document was opened from, since Windows refuses to replace a file that is still open.
+
+```
+if not pdfSave(tDoc, tPath, 0) then answer pdfLastError()
+```
+
+### `pdfSaveData`
+
+`pdfSaveData(in pDocument as Integer, in pFlags as Integer) returns Data`
+
+Returns a document as the bytes of a PDF file.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pFlags: 0 to write the whole file, or 1 to add your changes to the end of the original.
+
+Returns: The bytes of the PDF, or empty if it was refused.
+
+For a PDF that goes somewhere other than a file: an email attachment, an upload, a database.
+
+```
+put pdfSaveData(tDoc, 0) into url ("binfile:" & tPath)
+```
+
+### `pdfFontStandard`
+
+`pdfFontStandard(in pDocument as Integer, in pName as String) returns Integer`
+
+Gives a document one of the 14 fonts every PDF reader has.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pName: Helvetica, Helvetica-Bold, Helvetica-Oblique, Helvetica-BoldOblique, Times-Roman, Times-Bold, Times-Italic, Times-BoldItalic, Courier, Courier-Bold, Courier-Oblique, Courier-BoldOblique, Symbol or ZapfDingbats.
+
+Returns: The font's number in this document, for `pdfAddText` and the other text calls, or 0 if the name is not one of them.
+
+These fonts are not stored in the file, so they add nothing to its size, and they cover the letters of Western European languages. For any other letters (Greek, Cyrillic, Chinese, ...) load a TrueType font with `pdfFontLoad`. A font belongs to one document: ask again for each document.
+
+```
+put pdfFontStandard(tDoc, "Helvetica-Bold") into tBold
+```
+
+### `pdfFontLoad`
+
+`pdfFontLoad(in pDocument as Integer, in pPath as String) returns Integer`
+
+Gives a document a TrueType font from a file.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPath: A TrueType font file (.ttf), up to 32 MB.
+
+Returns: The font's number in this document, or 0 if the file could not be read as a font.
+
+The whole font is stored in the PDF, so every letter it has can be written and every reader shows the text as you meant it, on any computer. That makes the file bigger by about the size of the font file. Check that the font's licence lets you embed it. Many fonts draw two letters with one shape: a space and a no-break space, or the Greek capital omega and the ohm sign. A reader can file such a shape under only one letter, so pdfxt writes the first of the two (the space, the omega) whichever you gave it. The page looks the same, and its text reads back, and copies, as the plain letter.
+
+```
+put pdfFontLoad(tDoc, tFolder & "/NotoSans-Regular.ttf") into tFont
+```
+
+### `pdfFontLoadData`
+
+`pdfFontLoadData(in pDocument as Integer, in pData as Data) returns Integer`
+
+Gives a document a TrueType font from its bytes.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pData: The bytes of a TrueType font file.
+
+Returns: The font's number in this document, or 0 if the bytes could not be read as a font.
+
+The same as `pdfFontLoad`, for a font kept in a custom property or downloaded rather than in a file.
+
+### `pdfFontMetrics`
+
+`pdfFontMetrics(in pDocument as Integer, in pFont as Integer, in pSize as Number) returns String`
+
+Returns how far a font's letters reach above and below the line.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pFont: A font number from `pdfFontStandard` or `pdfFontLoad`.
+- pSize: The size of the text in points.
+
+Returns: "ascent,descent" in points, both positive, or empty if refused.
+
+`pdfAddText` places text by its baseline, the line the letters sit on. Add the ascent to the top of where you want a line of text to find its baseline.
+
+```
+put item 1 of pdfFontMetrics(tDoc, tFont, 12) into tAscent
+-- text whose top is at tTop has its baseline at tTop + tAscent
+```
+
+### `pdfTextWidth`
+
+`pdfTextWidth(in pDocument as Integer, in pFont as Integer, in pSize as Number, in pText as String) returns Number`
+
+Returns how wide a line of text is in a font.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pFont: A font number from `pdfFontStandard` or `pdfFontLoad`.
+- pSize: The size of the text in points.
+- pText: One line of text.
+
+Returns: Its width in points, or 0 if refused.
+
+Use it to right-align or centre a line, or to size a column.
+
+```
+-- a price right-aligned at x 540
+put pdfTextWidth(tDoc, tFont, 10, tPrice) into tWidth
+get pdfAddText(tDoc, tPage, tFont, 10, 540 - tWidth, tY, tPrice, empty, 0)
+```
+
+### `pdfAddText`
+
+`pdfAddText(in pDocument as Integer, in pPage as Integer, in pFont as Integer, in pSize as Number, in pX as Number, in pY as Number, in pText as String, in pColor as String, in pAngle as Number) returns Boolean`
+
+Writes text on a page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pFont: A font number from `pdfFontStandard` or `pdfFontLoad`.
+- pSize: The size of the text in points, from 0.1 to 10000.
+- pX: Where the line starts, in points from the left of the page.
+- pY: Where the line's baseline is, in points from the top of the page.
+- pText: The text. A line break starts a new line, 1.2 sizes lower.
+- pColor: "red,green,blue" or "red,green,blue,alpha", each from 0 to 255, or empty for black.
+- pAngle: How far to turn the text counter-clockwise, in degrees; 0 for level text.
+
+Returns: True if the text was written.
+
+The baseline is the line letters sit on; use `pdfFontMetrics` to place text by its top instead, `pdfTextWidth` to align it, and `pdfAddTextBox` for text that should wrap.
+
+```
+get pdfAddText(tDoc, tPage, tFont, 48, 150, 500, "PAID", "200,0,0,96", 30)
+```
+
+### `pdfAddTextBox`
+
+`pdfAddTextBox(in pDocument as Integer, in pPage as Integer, in pFont as Integer, in pSize as Number, in pLeft as Number, in pTop as Number, in pWidth as Number, in pHeight as Number, in pText as String, in pColor as String, in pAlign as Integer, in pLeading as Number) returns String`
+
+Writes text in a box, wrapped to its width.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pFont: A font number from `pdfFontStandard` or `pdfFontLoad`.
+- pSize: The size of the text in points.
+- pLeft: The box's left edge, in points from the left of the page.
+- pTop: The box's top edge, in points from the top of the page.
+- pWidth: The box's width in points.
+- pHeight: The box's height in points, or 0 for no limit.
+- pText: The text. Each line break starts a new paragraph.
+- pColor: "red,green,blue" or "red,green,blue,alpha", or empty for black.
+- pAlign: 0 to align left, 1 to centre, 2 to align right.
+- pLeading: The space from one line to the next, in sizes; 0 for 1.2.
+
+Returns: The text that did NOT fit in the box, or empty when all of it did.
+
+Lines break at spaces; a word wider than the box is broken between letters. Spaces between words are written as one. What does not fit is handed back, so a long text can run on to the next page. Use `pdfTextBoxHeight` to know how tall the box must be beforehand. If the call is refused it also returns empty: check `pdfLastError`.
+
+```
+put pdfAddTextBox(tDoc, tPage, tFont, 11, 72, 72, 468, 648, tLetter, empty, 0, 0) into tRest
+repeat while tRest is not empty
+put pdfPageAdd(tDoc, 0, 612, 792) into tPage
+put pdfAddTextBox(tDoc, tPage, tFont, 11, 72, 72, 468, 648, tRest, empty, 0, 0) into tRest
+end repeat
+```
+
+### `pdfTextBoxHeight`
+
+`pdfTextBoxHeight(in pDocument as Integer, in pFont as Integer, in pSize as Number, in pWidth as Number, in pText as String, in pLeading as Number) returns Number`
+
+Returns how tall a box must be to hold some text.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pFont: A font number from `pdfFontStandard` or `pdfFontLoad`.
+- pSize: The size of the text in points.
+- pWidth: The box's width in points.
+- pText: The text, wrapped the way `pdfAddTextBox` wraps it.
+- pLeading: The space from one line to the next, in sizes; 0 for 1.2.
+
+Returns: The height in points from the box's top to the bottom of its last line, or 0 for no text or a refusal.
+
+Use it to lay out a table whose cells wrap, or to start a new page before a paragraph that would not fit.
+
+```
+-- a table row as tall as its tallest cell
+put max(pdfTextBoxHeight(tDoc, tFont, 10, 250, tDescription, 0), 14) into tRowHeight
+```
+
+### `pdfAddRect`
+
+`pdfAddRect(in pDocument as Integer, in pPage as Integer, in pLeft as Number, in pTop as Number, in pRight as Number, in pBottom as Number, in pFill as String, in pStroke as String, in pLineWidth as Number) returns Boolean`
+
+Draws a rectangle on a page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pLeft: The left edge, in points from the left of the page.
+- pTop: The top edge, in points from the top of the page.
+- pRight: The right edge.
+- pBottom: The bottom edge.
+- pFill: The colour inside, "red,green,blue" or "red,green,blue,alpha", or empty for none.
+- pStroke: The colour of its outline, or empty for none.
+- pLineWidth: The outline's width in points.
+
+Returns: True if it was drawn.
+
+Give a fill, an outline or both. An alpha below 255 lets what is under the rectangle show through.
+
+```
+-- a light grey band behind a table's header
+get pdfAddRect(tDoc, tPage, 72, 200, 540, 220, "230,230,230", empty, 0)
+```
+
+### `pdfAddLine`
+
+`pdfAddLine(in pDocument as Integer, in pPage as Integer, in pX1 as Number, in pY1 as Number, in pX2 as Number, in pY2 as Number, in pColor as String, in pLineWidth as Number) returns Boolean`
+
+Draws a straight line on a page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pX1: Where the line starts, in points from the left of the page.
+- pY1: Where it starts, in points from the top of the page.
+- pX2: Where it ends, from the left.
+- pY2: Where it ends, from the top.
+- pColor: "red,green,blue" or "red,green,blue,alpha", or empty for black.
+- pLineWidth: Its width in points.
+
+Returns: True if it was drawn.
+
+### `pdfAddImage`
+
+`pdfAddImage(in pDocument as Integer, in pPage as Integer, in pData as Data, in pPixelWidth as Integer, in pPixelHeight as Integer, in pLeft as Number, in pTop as Number, in pRight as Number, in pBottom as Number) returns Boolean`
+
+Puts a picture from an image on a page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pData: The image's imageData, or its imageData followed by its alphaData to keep its see-through parts.
+- pPixelWidth: The image's width in pixels.
+- pPixelHeight: The image's height in pixels.
+- pLeft: The left edge of where it goes, in points from the left of the page.
+- pTop: The top edge, in points from the top of the page.
+- pRight: The right edge.
+- pBottom: The bottom edge.
+
+Returns: True if it was placed.
+
+Any picture the engine can show can go into a PDF this way: show it in an image, then pass its imageData. The picture is stretched to the rectangle you give. For photos, `pdfAddJPEG` keeps the file smaller.
+
+```
+-- a logo, 1 inch wide, with its transparency
+put the imageData of image "logo" & the alphaData of image "logo" into tPixels
+get pdfAddImage(tDoc, tPage, tPixels, the width of image "logo", \
+the height of image "logo", 72, 50, 144, 50 + 72 * the height of image "logo" / the width of image "logo")
+```
+
+### `pdfAddJPEG`
+
+`pdfAddJPEG(in pDocument as Integer, in pPage as Integer, in pData as Data, in pLeft as Number, in pTop as Number, in pRight as Number, in pBottom as Number) returns Boolean`
+
+Puts a JPEG photo on a page.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pPage: The page number; 1 is the first page.
+- pData: The bytes of a JPEG file.
+- pLeft: The left edge of where it goes, in points from the left of the page.
+- pTop: The top edge, in points from the top of the page.
+- pRight: The right edge.
+- pBottom: The bottom edge.
+
+Returns: True if it was placed.
+
+The JPEG is stored as it is, so a photo adds only its own size to the PDF. It is stretched to the rectangle you give.
+
+```
+get pdfAddJPEG(tDoc, tPage, url ("binfile:" & tPhotoPath), 72, 300, 540, 650)
+```
+
+### `pdfFormFields`
+
+`pdfFormFields(in pDocument as Integer) returns String`
+
+Returns a document's form fields.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+
+Returns: One line for each field (one for each button of a radio group): its name, its type, its value, its page, its rectangle "left,top,right,bottom" and its on-value, separated by tabs. Empty if the document has no form.
+
+The type is text, checkbox, radio, combobox, listbox, button or signature. A check box's or radio button's value is true or false, and its on-value is what `pdfFormSet` takes to choose that radio button.
+
+```
+set the itemDelimiter to tab
+repeat for each line tField in pdfFormFields(tDoc)
+put item 1 of tField && "(" & item 2 of tField & ")" && item 3 of tField & return after tList
+end repeat
+```
+
+### `pdfFormFieldOptions`
+
+`pdfFormFieldOptions(in pDocument as Integer, in pName as String) returns String`
+
+Returns the choices of a combo box or list box.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pName: The field's name, as `pdfFormFields` gives it.
+
+Returns: One choice a line, in order.
+
+### `pdfFormSet`
+
+`pdfFormSet(in pDocument as Integer, in pName as String, in pValue as String) returns Boolean`
+
+Fills in a form field.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pName: The field's name, as `pdfFormFields` gives it.
+- pValue: Text for a text field; true or false for a check box; the on-value of the button to choose for a radio group; one of the choices for a combo box or list box.
+
+Returns: True if the field was filled in; false if not, and `pdfLastError` says why.
+
+The field is filled in the way a person typing would fill it in, so it looks right in every PDF reader. Flatten the pages with `pdfPageFlatten` to stop anyone changing the values afterwards. A field's own scripts do not run.
+
+```
+put pdfOpen(tFormPath, empty) into tDoc
+get pdfFormSet(tDoc, "customer", field "Customer")
+get pdfFormSet(tDoc, "paid", the hilite of button "Paid")
+get pdfSave(tDoc, tFilledPath, 0)
+```
+
+### `pdfAttachmentAdd`
+
+`pdfAttachmentAdd(in pDocument as Integer, in pName as String, in pData as Data) returns Boolean`
+
+Attaches a file to a document.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pName: The attachment's file name, as a reader will show it.
+- pData: The file's bytes.
+
+Returns: True if it was attached; false if the document already has an attachment of that name.
+
+A PDF can carry other files inside it, as an email carries attachments. A report can carry a spreadsheet of its figures, or an electronic invoice its XML.
+
+```
+get pdfAttachmentAdd(tDoc, "factur-x.xml", textEncode(tInvoiceXml, "UTF-8"))
+```
+
+### `pdfAttachments`
+
+`pdfAttachments(in pDocument as Integer) returns String`
+
+Returns the names of the files attached to a document.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+
+Returns: One name a line, in order, or empty when it has none.
+
+Read one with `pdfAttachmentData`, by its line number.
+
+### `pdfAttachmentData`
+
+`pdfAttachmentData(in pDocument as Integer, in pIndex as Integer) returns Data`
+
+Returns the bytes of a file attached to a document.
+
+- pDocument: A document handle from `pdfNew`, `pdfOpen` or `pdfOpenData`.
+- pIndex: Its number, 1 for the first: its line in `pdfAttachments`.
+
+Returns: The file's bytes, or empty if there is no such attachment.
+
+An attachment was put there by whoever made the PDF: treat its bytes as you would any file a stranger sends.
+
+```
+put pdfAttachmentData(tDoc, 1) into url ("binfile:" & tFolder & "/" & line 1 of pdfAttachments(tDoc))
+```

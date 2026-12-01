@@ -79,6 +79,9 @@ licenses, reproduced with their sources:
   nostrxt         (no bundled code — pure script over sibling extensions
                   and relays you choose; published test vectors are
                   transcribed into tools/ with source URLs)
+  docxt           (no bundled code — pure script; it reads and writes
+                  the Office Open XML format with the engine's own
+                  compress and decompress)
   box3dxt         Box3D (pinned commit)         MIT
                   Kenney's Starter Kit 3D       CC0 1.0 (public domain)
                   Platformer, City Builder and

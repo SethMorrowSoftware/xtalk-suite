@@ -1,0 +1,88 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 9 0 R 12 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 13 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 13 0 R >> >> /Annots [5 0 R 6 0 R 10 0 R 11 0 R 12 0 R] >>
+endobj
+4 0 obj
+<< /Length 50 >>
+stream
+0 0 0 rg
+BT
+/F1 10 Tf
+20 185 Td
+(Customer:) Tj
+ET
+
+endstream
+endobj
+5 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (customer) /V () /DA (/Helv 12 Tf 0 g) /Rect [20 150 280 180] /F 4 /P 3 0 R >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Btn /T (paid) /V /Off /AS /Off /Rect [20 110 40 130] /F 4 /P 3 0 R /AP << /N << /Yes 7 0 R /Off 8 0 R >> >> >>
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 19 >>
+stream
+0 g
+0 0 20 20 re
+f
+
+endstream
+endobj
+8 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 27 >>
+stream
+0 G
+1 w
+0.5 0.5 19 19 re
+S
+
+endstream
+endobj
+9 0 obj
+<< /FT /Btn /Ff 49152 /T (ship) /V /Off /Kids [10 0 R 11 0 R] >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 9 0 R /AS /Off /Rect [20 70 40 90] /F 4 /P 3 0 R /AP << /N << /ground 7 0 R /Off 8 0 R >> >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 9 0 R /AS /Off /Rect [60 70 80 90] /F 4 /P 3 0 R /AP << /N << /air 7 0 R /Off 8 0 R >> >> >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /T (terms) /Opt [(Net 30) (Net 60) (Due on receipt)] /V (Net 30) /DA (/Helv 10 Tf 0 g) /Rect [100 20 280 50] /F 4 /P 3 0 R >>
+endobj
+13 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+14 0 obj
+<< /Title (pdfxt fillable form test file) >>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000015 00000 n 
+0000000172 00000 n 
+0000000229 00000 n 
+0000000399 00000 n 
+0000000499 00000 n 
+0000000637 00000 n 
+0000000801 00000 n 
+0000000918 00000 n 
+0000001043 00000 n 
+0000001123 00000 n 
+0000001276 00000 n 
+0000001426 00000 n 
+0000001620 00000 n 
+0000001718 00000 n 
+trailer
+<< /Size 15 /Root 1 0 R /Info 14 0 R /ID [<101112131415161718191a1b1c1d1e1f> <101112131415161718191a1b1c1d1e1f>] >>
+startxref
+1779
+%%EOF

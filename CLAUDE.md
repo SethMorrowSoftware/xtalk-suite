@@ -21,10 +21,10 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   beside the engine's own `play`; joined 2026-11-20, its libraries committed 2026-11-21),
   render3dxt (this suite's own software 3D renderer, textured and lit, into an image's
   imageData, with stb_image and fast_obj compiled in; joined 2026-11-20 beside box3dxt, whose
-  transform, move and camera texts it reads, its libraries committed 2026-11-21), pdfxt (PDFium,
-  read-only: draw, text, search, outline; joined 2026-11-20, its libraries committed 2026-11-22; the
-  first member that ships a SECOND library, a pinned prebuilt PDFium its shim loads from beside
-  itself, see Building), xlsxt (libxlsxwriter + zlib + Expat: Excel .xlsx files written and read; joined
+  transform, move and camera texts it reads, its libraries committed 2026-11-21), pdfxt (PDFium:
+  draw, text, search, outline, and since 2026-11-30 (ABI 2) making and filling PDFs; joined
+  2026-11-20, its libraries committed 2026-11-22; the one member that ships a SECOND library, a
+  pinned prebuilt PDFium its shim loads from beside itself, see Building), xlsxt (libxlsxwriter + zlib + Expat: Excel .xlsx files written and read; joined
   2026-11-20, its libraries committed 2026-11-21), gamepadxt (SDL 3's gamepad subsystem: game
   controllers; joined 2026-11-20, its desktop libraries and web archive committed 2026-11-21;
   desktop and web only), webpxt (libwebp) and barcodext (zxing-cpp), which joined 2026-11-20 too,
@@ -38,8 +38,9 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   through FreeTDS's DB-Library, which it builds from source into a SECOND library of its own,
   `freetds.<ext>`, because FreeTDS is LGPL and is never linked into the MIT shim; joined
   2026-11-30 with no committed library yet; no web build).
-- **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon) and nostrxt (over coinxt
-  and sodiumxt).
+- **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
+  and sodiumxt) and docxt (Word templates filled from script, one document or a mail merge;
+  joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine).
 - **Apps**, member-shaped so the same gates walk them: riptide (Riptide Social, implementing
   `docs/RIPTIDE-SOCIAL-SPEC.md`), nocloud (No Cloud Quick Share) and holde-em (serverless Hold'em,
   whose game and harness are ONE file).
@@ -234,9 +235,10 @@ because a harness once ran against a stale in-memory library and reported failur
   row: it is a name in a three-column band under the rows (`suNoteCell`), so a new harness-less
   member costs a third of a line. Twelve names filled its four lines above the members caption
   once webpxt, barcodext and ShowControl's three had joined (2026-11-21); pdfxt's, the
-  thirteenth (2026-11-22), took the rows' pitch from 29 to 28, which leaves the band five lines,
-  room for fifteen (duckdbxt's and mssqlxt's, 2026-11-30, are the fourteenth and the fifteenth,
-  so the next harness-less member needs the band rethought, not a sixth line), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
+  thirteenth (2026-11-22), took the rows' pitch from 29 to 28, which left the band five lines,
+  room for fifteen, filled by duckdbxt's and docxt's (2026-11-30); on 2026-12-01 the pitch went
+  to 26 and the band's lines to 14 apart, seven lines, room for twenty-one (drawn on an
+  engine that day; mssqlxt's, the sixteenth, followed), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
   name that ends below the caption. A row's Run is a subsequence of Run
   all, never a reordering, and every block tallies into its row. The kit builds the scaffold's four report controls under their own
   names, so the report plumbing is the engine-run code. Held by `check-suite-selftest.py` checks

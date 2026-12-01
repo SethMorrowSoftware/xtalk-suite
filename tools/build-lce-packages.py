@@ -240,6 +240,7 @@ VERSION_FROM = {
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
+    'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
 }
 
 # A member's licence files: (path in the member or OPENSSL, name in
@@ -297,6 +298,7 @@ LICENCES = {
                 (OPENSSL, 'OpenSSL-LICENSE.txt', None)],
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
+    'docxt': [('LICENSE', None, None)],
 }
 
 
@@ -473,6 +475,11 @@ PACKAGES = [
     P('lcs', 'nostrxt', 'nostr-relay', 'src/nostr-relay.livecodescript', 'nostrxt-relay',
       'nxrVersion()', '^NostrXT relay NostrXT [0-9]', stack='nostr-relay', title='NostrXT relay client',
       author='Seth Morrow Software', requires=['nostrxt']),
+    # docxt is one script library with no native code, so its package is the
+    # library and its licence; the probe is its version handler.
+    P('lcs', 'docxt', 'docxt', 'src/docxt.livecodescript', 'docxt',
+      'docxVersion()', '^docxt [0-9]', stack='docxt', title='docxt', author='Seth Morrow Software',
+      requires=[]),
 ]
 
 # An extension member of tools/member-registry.py that has NO package, and
