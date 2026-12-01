@@ -2275,8 +2275,8 @@ function pvCheckAll
    try
       -- the library
       put "Library: " & pdfLibraryVersion() & return after sCkLog
-      pvCk pdfABIVersion() is 1, "the library is at the ABI this binding wants", pdfABIVersion()
-      pvCk pdfLibraryVersion() begins with "pdfxt ABI 1; PDFium chromium/", "it names the PDFium it was built for", pdfLibraryVersion()
+      pvCk pdfABIVersion() is 2, "the library is at the ABI this binding wants", pdfABIVersion()
+      pvCk pdfLibraryVersion() begins with "pdfxt ABI 2; PDFium chromium/", "it names the PDFium it was built for", pdfLibraryVersion()
       pvCk pdfLoad(empty) is true and pdfIsLoaded() is true, "PDFium loads from beside pdfxt", pdfLastError()
 
       -- opening from memory

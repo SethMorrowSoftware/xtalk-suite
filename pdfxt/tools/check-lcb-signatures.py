@@ -22,7 +22,8 @@ What is held, each named when it fails:
      the same order, Integer or Boolean over CInt, Number over CDouble,
      String over ZStringUTF8, and a Data over the PAIR (Pointer, CInt),
      passed as tBytes, tLength after MCDataGetBytePtr and a length of 0
-     turned away first (the pointer of an empty Data is not one to pass). A
+     turned away first with the empty value of the wrapper's own return
+     type (the pointer of an empty Data is not one to pass). A
      Boolean parameter goes through asInt() and a Boolean result is
      `tR is not 0`. A text result is a Pointer copied by textOf(), a bytes
      result a Pointer copied by dataOf(), and NO foreign handler may return
@@ -67,8 +68,13 @@ RESULT_OVER = {"const char*": ("String", "textOf"), "const unsigned char*": ("Da
 # measure a result before the engine copies it, and to release a drawn page.
 INTERNAL = {"pdx_text_length", "pdx_data_length", "pdx_data_release"}
 # Spellings that are not plain capitalised words.
-TOKEN = {"abi": "ABI", "bmp": "BMP"}
-MIN_EXPORTS = 30
+TOKEN = {"abi": "ABI", "bmp": "BMP", "jpeg": "JPEG"}
+# What a wrapper returns when a Data it was given is empty (the pointer of
+# an empty Data is not one to pass): the empty value of its own return type.
+# 0 for a Boolean would not compile; `return 0` was the only form while every
+# Data-taking wrapper returned an Integer (ABI 1).
+EMPTY_OF = {"Integer": "0", "Number": "0", "Boolean": "false", "String": '""', "Data": "the empty data"}
+MIN_EXPORTS = 60
 
 BIND_RE = re.compile(r'^\s*private\s+foreign\s+handler\s+(\w+)\s*\((.*?)\)\s*returns\s+(\w+)\s+'
                      r'binds\s+to\s+"c:pdfxt>(pdx_\w+)!cdecl"\s*$')
@@ -291,11 +297,13 @@ def check(lcb_text, shim_text, selftest_text):
             if pt == "Data":
                 want_args += ["tBytes", "tLength"]
                 want_types += ["Pointer", "CInt"]
+                empty = EMPTY_OF.get(p["ret"], "?")
                 if ("put the number of bytes in %s into tLength" % pn) not in p["body"] \
                         or ("put MCDataGetBytePtr(%s) into tBytes" % pn) not in p["body"] \
-                        or not re.search(r"if tLength is 0 then\s*\n\s*return 0\s*\n\s*end if", p["body"]):
-                    problems.append("%s: %s is a Data and must be measured, turned away when empty, and "
-                                    "reached through MCDataGetBytePtr" % (where, pn))
+                        or not re.search(r"if tLength is 0 then\s*\n\s*return %s\s*\n\s*end if" % re.escape(empty),
+                                         p["body"]):
+                    problems.append("%s: %s is a Data and must be measured, turned away when empty (`return %s`), "
+                                    "and reached through MCDataGetBytePtr" % (where, pn, empty))
             elif pt in ("Integer", "Boolean"):
                 want_args.append("asInt(%s)" % pn if pt == "Boolean" else pn)
                 want_types.append("CInt")

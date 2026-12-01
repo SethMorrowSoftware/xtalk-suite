@@ -110,6 +110,9 @@ SCRIPT_LIBS = {
     "midixt/examples/midi-helpers.livecodescript": ("scMidi",),
     "artnetxt/examples/artnet-helpers.livecodescript": (
         "scArtnet", "artnetSendDmx", "scLooksLikeArtnet"),
+    # docxt joined 2026-11-30: public docx*, private dx*. No other prefix
+    # begins with "do" or "dx" ("dc" is datachannelxt's).
+    "docxt/src/docxt.livecodescript": ("docx", "dx"),
 }
 
 LCB_LIBS = {
@@ -142,6 +145,9 @@ LCB_LIBS = {
     "oscxt/src/osc.lcb": ("osc",),
     "midixt/src/midi.lcb": ("midi",),
     "artnetxt/src/artnet.lcb": ("artnet",),
+    # duckdbxt joined 2026-11-30. No other prefix begins with "duck" or
+    # begins it.
+    "duckdbxt/src/duckdbxt.lcb": ("duck",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

@@ -159,6 +159,11 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-20); its repository was "
                        "created empty for the suite to publish into"),
+    Member("duckdbxt", "duckdbxt", "extension", OWNER + "/duckdbxt",
+           # Its gates read its own files only: no sibling beside it.
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository is "
+                       "created empty for the suite to publish into"),
     Member("curlxt", "curlxt", "extension", OWNER + "/curlxt",
            native=True,
            # tools/check-script-vectors.py (2026-11-14) runs the helpers and
@@ -197,6 +202,13 @@ MEMBERS = [
            mirror_note="born in the suite from ShowControl's artnet extension "
                        "(2026-11-21); its repository was created empty "
                        "for the suite to publish into"),
+    # docxt (2026-11-30) is pure LiveCode Script, with no library, but like
+    # artnetxt it has a native-<name>.yml lane: its self-test runs on an
+    # engine. Its gates read its own files only.
+    Member("docxt", "docxt", "extension", OWNER + "/docxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository is "
+                       "created empty for the suite to publish into"),
     Member("onionxt", "OnionXT", "extension", OWNER + "/OnionXT",
            native=False, siblings=[],
            mirror_note="the pre-suite home"),

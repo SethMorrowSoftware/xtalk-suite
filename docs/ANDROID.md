@@ -82,6 +82,11 @@ and midixt apart (`DESKTOP_ONLY`, each with its reason, which `--list` prints an
 build one refuses by pointing at), so `tools/test-build-android.py` still holds every native
 member to one list or the other, and holds a desktop-only member's packager and `ships` row to
 no Android id: the all-four-or-none rule has nothing to hold.
+**duckdbxt joined on 2026-11-30**, named in `tools/build-android.sh` for the four ABIs: DuckDB is
+built from source by its own CMake, which the member's build hands the NDK's toolchain file, ABI
+and platform, with the NDK's libc++ linked in. Its own lane (`native-duckdbxt.yml`) builds the
+four and runs its smoke test on the emulator for the two x86 ones on every change; no library of
+it is committed yet, and none has met an Android engine: verified statically; needs an OXT pass.
 **torrentxt alone is built for API 24 (Android 7.0) since 2026-11-21.** Its API 21 libraries did
 not work inside an app on Android 11 or later (found that day; the record is below, "The torrent
 stall"): built for API 21, libtorrent reads the network over a socket those Androids refuse an
@@ -399,6 +404,8 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | onionxt (script) | It drives a Tor daemon it can reach. Android apps cannot start one of their own this way; a Tor app that offers a SOCKS port (Orbot) could serve the client paths, and the control-port paths (onion services) need a control port such an app may not offer. | not examined on Android |
 | nostrxt (script) | Pure script over coinxt and sodiumxt (both built for Android) and the engine's sockets. Its relay layer opens secure sockets, so an app needs the engine's SSL library in the package (the builder's `android,include revsecurity` setting) and the Internet permission ticked. Neither library file calls anything a desktop alone has (read 2026-11-18: no `shell`, no `open process`, no fixed path). | read, not run: verified statically; needs an OXT pass on Android |
 | oscxt, midixt | No Android library (above), so an Android app cannot use either yet. | not built for Android |
+| docxt (script) | Pure script over the engine's own compress and decompress, with nothing to build. | not examined on Android |
+| duckdbxt | None in the library. DuckDB writes to disk only when a query does not fit in memory, to its `temp_directory`, which an app should set to a folder of its own (the engine's cache folder) in `duckOpen`'s settings. | joined 2026-11-30; no library committed yet. Built and tested by its own lane, not by a release run |
 | artnetxt (pure LCB) | No library. Art-Net rides the engine's own UDP sockets, broadcast included, so an app ticks Internet in the IDE's standalone settings, as for the script members below. | not examined on Android |
 | riptide, nocloud, holde-em | Their windows are laid out for a 1200 x 640 desktop card. | no phone layout |
 
