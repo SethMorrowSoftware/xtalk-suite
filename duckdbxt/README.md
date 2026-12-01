@@ -97,9 +97,11 @@ Joined the suite on 2026-11-30. What has run, and where:
   through every reader, bound and ran statements, stepped a query from the script, added rows
   from text, crossed the typed boundary with empty and wrong values, and called every public
   handler once.
-- **Not yet:** no release library is committed under `src/code/` yet, and no engine on
-  Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has loaded it: there, it is
-  verified statically; needs an OXT pass.
+- **Release libraries (2026-12-01):** release run 46690429266 built and committed the six
+  desktop and four Android libraries under `src/code/`. The same day the committed
+  `x86_64-linux` library passed `tests/engine-selftest.lc` 61/0 on the same server engine.
+- **Not yet:** no engine on Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has
+  loaded it: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

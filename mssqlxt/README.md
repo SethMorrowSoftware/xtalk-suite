@@ -97,9 +97,13 @@ Joined the suite on 2026-11-30. What has run, and where:
   Linux server engine (9.7.1-OXT, x86_64) over locally built libraries, against the same
   server, and passed 51/0: the module loaded, the shim found FreeTDS beside itself, and every
   public handler was called.
-- **Not yet:** no release library is committed under `src/code/` yet, and no engine on
-  Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has loaded it, and no Azure SQL
-  database has been tried: there, it is verified statically; needs an OXT pass.
+- **Release libraries (2026-12-01):** release run 46690429266 built and committed both files,
+  `mssqlxt` and `freetds`, for the six desktop platforms and the four Android ABIs under
+  `src/code/`. The same day the committed `x86_64-linux` pair passed the offline half of
+  `tests/engine-selftest.lc` (15/0, no server given) on the same server engine.
+- **Not yet:** no engine on Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has
+  loaded it, and no Azure SQL database has been tried: there, it is verified statically;
+  needs an OXT pass.
 
 ## Building and testing
 

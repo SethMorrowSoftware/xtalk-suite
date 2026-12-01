@@ -117,6 +117,7 @@ its ancestors; their CLAUDE.md files hold the reasons behind the shared shape.
 
 Verified natively on x86_64 Linux (the smoke test 125/0, clean under ASan/UBSan with no
 leaks) and on the headless Linux server engine (`tests/engine-selftest.lc` 61/0 on
-OXT-Beyond's 9.7.1-OXT, 2026-11-30, a locally built library). No release library is committed
-yet; on every other platform, and in any IDE, it is verified statically; needs an OXT pass.
+OXT-Beyond's 9.7.1-OXT, 2026-11-30, a locally built library). Release run 46690429266
+(2026-12-01) committed the six desktop and four Android libraries, and the committed
+`x86_64-linux` one passed the engine self-test 61/0 that day; on every other platform, and in any IDE, it is verified statically; needs an OXT pass.
 Open work is in the suite's `docs/WORK-PLAN.md`.

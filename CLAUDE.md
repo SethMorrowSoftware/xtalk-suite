@@ -34,13 +34,13 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   by hand the same day), and artnetxt (Art-Net DMX lighting in pure LCB, with no native
   library at all, but a native lane: its suites run on an engine); and duckdbxt (DuckDB: SQL
   over CSV, Parquet and JSON files, built from source with Parquet and JSON compiled in; joined
-  2026-11-30 with no committed library yet; no web build), mssqlxt (SQL Server and Azure SQL
+  2026-11-30, its libraries committed 2026-12-01; no web build), mssqlxt (SQL Server and Azure SQL
   through FreeTDS's DB-Library, which it builds from source into a SECOND library of its own,
   `freetds.<ext>`, because FreeTDS is LGPL and is never linked into the MIT shim; joined
-  2026-11-30 with no committed library yet; no web build), ocrxt (Tesseract 5 and
+  2026-11-30, its libraries committed 2026-12-01; no web build), ocrxt (Tesseract 5 and
   Leptonica: text read from pictures, words with their places, searchable PDFs, built from
   source with libpng, libjpeg-turbo and zlib linked in; language data downloaded by a stack,
-  never bundled; joined 2026-11-30 with no committed library yet; no web build); and aixt
+  never bundled; joined 2026-11-30, its libraries committed 2026-12-01; no web build); and aixt
   (llama.cpp and whisper.cpp: local language models and speech recognition; joined
   2026-11-30, 64-bit desktop only, its libraries committed 2026-12-01).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt

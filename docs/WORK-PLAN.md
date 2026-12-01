@@ -1624,7 +1624,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: duckdbxt`, then the `ships` row | the native lane green on every row | - | `duckdbxt/src/code/` holds every platform and the freshness gate demands them |
+| 1 | DONE 2026-12-01 (run 46690429266, the three new members in one dispatch): the first release-binaries dispatch with `build: named`, `members: duckdbxt`, then the `ships` row | - | - | `duckdbxt/src/code/` holds every platform and the freshness gate demands them |
 | 2 | The member's repository, `SethMorrowSoftware/duckdbxt`, created empty by the owner and adopted (`publish-members.yml` dispatch, `adopt: duckdbxt`) | owner | - | the repository holds the member's history |
 | 3 | The first IDE pass: install the extension, `duckLibraryVersion()`, a CSV file queried into a field, a prepared statement, a stepped query with its progress, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `duckdbxt/docs/api-reference.md` says |
 | 4 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform, and `duckLibraryVersion()` answers |
@@ -1695,7 +1695,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: mssqlxt`, then the `ships` row | the native lane green on every row | - | `mssqlxt/src/code/` holds both files for every platform and the freshness gate demands them |
+| 1 | DONE 2026-12-01 (run 46690429266, the three new members in one dispatch): the first release-binaries dispatch with `build: named`, `members: mssqlxt`, then the `ships` row | - | - | `mssqlxt/src/code/` holds both files for every platform and the freshness gate demands them |
 | 2 | The member's repository, `SethMorrowSoftware/mssqlxt` (created empty by the owner, 2026-11-30), adopted (`publish-members.yml` dispatch, `adopt: mssqlxt`) | after #1's change merges | - | the repository holds the member's history |
 | 3 | The first IDE pass: install the extension, `mssqlLibraryVersion()`, connect to a server, a query into a field, a prepared statement, a stepped query with a cancel, on Windows, Linux and a Mac | S1, after #1, a server | - | each answers as `mssqlxt/docs/api-reference.md` says |
 | 4 | Azure SQL: a connection with `encrypt=strict` and one with the default, and a query | an Azure SQL database | - | both connect and the strict one checks the certificate |
@@ -1731,7 +1731,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: ocrxt`, then the `ships` row | the native lane green on every row | - | `ocrxt/src/code/` holds the library for every platform and the freshness gate demands it |
+| 1 | DONE 2026-12-01 (run 46690429266, the three new members in one dispatch): the first release-binaries dispatch with `build: named`, `members: ocrxt`, then the `ships` row | - | - | `ocrxt/src/code/` holds the library for every platform and the freshness gate demands it |
 | 2 | Android: the first build of the four ABIs (with the pinned cpu_features stage), which no machine has run yet | the native lane's `android` job | - | all four built, the x86 two tested on the emulator (in part: no language data on the device) |
 | 3 | The member's repository, `SethMorrowSoftware/ocrxt` (created empty by the owner, 2026-11-30), adopted (`publish-members.yml` dispatch, `adopt: ocrxt`) | after #1's change merges | - | the repository holds the member's history |
 | 4 | The first IDE pass: install the extension, download English with `ocrLanguageURL`, read a receipt photo into a field, `ocrItems`, a background reading with a progress bar, a searchable PDF opened in a viewer, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `ocrxt/docs/api-reference.md` says |

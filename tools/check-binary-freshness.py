@@ -703,15 +703,18 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
-    # duckdbxt joined 2026-11-30 with no library committed: `ships` stays
-    # empty until its first release-binaries dispatch. It has no web build
-    # (its CMake refuses Emscripten; docs/building.md says why), so its rows
-    # will be the six desktop platforms and the four Android ABIs.
+    # duckdbxt joined 2026-11-30; its first release-binaries dispatch (run
+    # 46690429266, 2026-12-01) landed the six desktop and four Android
+    # libraries. It has no web build (its CMake refuses Emscripten;
+    # docs/building.md says why).
     {
         "name": "duckdbxt",
         "lib": "duckdbxt",
         "lcb": ["duckdbxt/src/duckdbxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac",
+                  "arm64-android", "armv7-android", "x86_64-android",
+                  "x86-android"],
         "shim": "duckdbxt/src/duckdb_shim.cpp",
         "prefix": "ddx_",
         "abi_header": "duckdbxt/src/duckdb_shim.cpp",
@@ -725,14 +728,18 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": "duckdbxt has no web build"},
     },
-    # ocrxt joined 2026-11-30 with no library committed: `ships` stays
-    # empty until its first release-binaries dispatch. It has no web build
+    # ocrxt joined 2026-11-30; its first release-binaries dispatch (run
+    # 46690429266, 2026-12-01) landed the six desktop and four Android
+    # libraries. It has no web build
     # (its CMake refuses Emscripten; docs/building.md says why).
     {
         "name": "ocrxt",
         "lib": "ocrxt",
         "lcb": ["ocrxt/src/ocrxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac",
+                  "arm64-android", "armv7-android", "x86_64-android",
+                  "x86-android"],
         "shim": "ocrxt/src/ocr_shim.cpp",
         "prefix": "ocx_",
         "abi_header": "ocrxt/src/ocr_shim.cpp",
@@ -750,9 +757,13 @@ MEMBERS = [
         "name": "mssqlxt",
         "lib": "mssqlxt",
         "lcb": ["mssqlxt/src/mssqlxt.lcb"],
-        # Joined 2026-11-30 with no committed library: its first
-        # release-binaries dispatch lands both files per platform.
-        "ships": [],
+        # Joined 2026-11-30; its first release-binaries dispatch (run
+        # 46690429266, 2026-12-01) landed both files, the shim and FreeTDS,
+        # for the six desktop platforms and the four Android ABIs.
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac",
+                  "arm64-android", "armv7-android", "x86_64-android",
+                  "x86-android"],
         "shim": "mssqlxt/src/mssql_shim.c",
         "prefix": "msx_",
         "abi_header": "mssqlxt/src/mssql_shim.c",
