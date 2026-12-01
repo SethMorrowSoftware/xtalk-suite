@@ -55,11 +55,17 @@ jobs:
     runs-on: ${{ (vars.PC_RUNNERS_LINUX == 'on' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","Linux","X64","seth-pc"]')) || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
+      # Mesa's EGL and its software renderer (llvmpipe): a GPU for the GPU
+      # renderer's tests on a machine with no graphics card.
       - name: Acquire toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc cmake ninja-build
+          sudo apt-get install -y gcc cmake ninja-build libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
       # Debug: no optimiser between the source and what the sanitizers see.
+      # A graphics driver is not built with the sanitizers: what it keeps
+      # for the life of the process is not this library's leak, and its own
+      # threads' races are not this library's (tests/lsan-drivers.supp,
+      # tests/tsan-mesa.supp; both name driver libraries only).
       - name: Configure + build + test under ASan and UBSan
         env:
           CC: gcc
@@ -70,6 +76,7 @@ jobs:
             -DRENDER3DXT_SANITIZE=address
           cmake --build build-asan --parallel 4
           ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+          LSAN_OPTIONS=suppressions=$PWD/tests/lsan-drivers.supp RENDER3DXT_REQUIRE_GPU=1 \
           ctest --test-dir build-asan --output-on-failure --no-tests=error
       # The drawing threads (render3d_shim.c, flush_queue) under
       # ThreadSanitizer: the smoke test draws the same scenes on 1 to 8
@@ -83,7 +90,7 @@ jobs:
             -DRENDER3DXT_BUILD_TESTS=ON \
             -DRENDER3DXT_SANITIZE=thread
           cmake --build build-tsan --parallel 4
-          TSAN_OPTIONS=halt_on_error=1 \
+          TSAN_OPTIONS="halt_on_error=1 suppressions=$PWD/tests/tsan-mesa.supp" RENDER3DXT_REQUIRE_GPU=1 \
           ctest --test-dir build-tsan --output-on-failure --no-tests=error
       # ctest's fuzz run is three seeds. More seeds here, in the optimised
       # ASan build, where a seed costs a second.
@@ -98,6 +105,7 @@ jobs:
           cmake --build build-asanrel --parallel 4 --target render3dxt_fuzz
           for seed in $(seq 4 40); do
             ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+            LSAN_OPTIONS=suppressions=$PWD/tests/lsan-drivers.supp \
             timeout 600 ./build-asanrel/render3dxt_fuzz "$seed" 20000 | tail -n 1
           done
 
@@ -106,15 +114,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      # Mesa's EGL and llvmpipe, so the GPU renderer draws through the
+      # binding on the engine too (RENDER3DXT_REQUIRE_GPU=1 below).
       - name: Acquire toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc cmake ninja-build
+          sudo apt-get install -y gcc cmake ninja-build libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
       - name: Release build + tests
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRENDER3DXT_BUILD_TESTS=ON
           cmake --build build --parallel 4
-          ctest --test-dir build --output-on-failure --no-tests=error
+          RENDER3DXT_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure --no-tests=error
       # lc-compile, modules/lci and the server engine from the release's
       # binaries archive, checked against its pin (the folder is renamed from
       # linux-x86_64-bin: a folder of that name in the engine's path makes
@@ -148,7 +158,7 @@ jobs:
       - name: Run tests/engine-selftest.lc on the engine
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/oxt/engine/server-community" tests/engine-selftest.lc \
+          RENDER3DXT_REQUIRE_GPU=1 "$RUNNER_TEMP/oxt/engine/server-community" tests/engine-selftest.lc \
             "$RUNNER_TEMP/lcb/render3dxt.lcm" "$PWD/build/render3dxt" | tee "$RUNNER_TEMP/engine.log"
           grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/engine.log"
           {
@@ -335,7 +345,7 @@ jobs:
           if-no-files-found: ignore
 
   web:
-    name: wasm32-emscripten (the archive, tested under node)
+    name: wasm32-emscripten (the archive, tested under node and in Chromium)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -355,6 +365,22 @@ jobs:
           ctest --test-dir build-web --output-on-failure --no-tests=error
           mkdir -p dist/wasm32-emscripten
           cp build-web/render3dxt.a dist/wasm32-emscripten/
+      # The GPU renderer in a browser: the smoke test, built for the web
+      # (render3dxt_smoke_browser.js), run in headless Chromium, which draws
+      # WebGL 2 with SwiftShader where there is no graphics card.
+      - name: The smoke test in a browser (WebGL 2)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --silent playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium > "$RUNNER_TEMP/pw-install.log" 2>&1 ||
+            { tail -40 "$RUNNER_TEMP/pw-install.log"; exit 1; }
+          set -o pipefail
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" RENDER3DXT_REQUIRE_GPU=1 \
+            node tests/web-browser-test.mjs build-web | grep -v '^ok ' | tee "$RUNNER_TEMP/browser.log"
+          grep -E '^web-browser-test: exit 0, clean$' "$RUNNER_TEMP/browser.log"
+          {
+            echo "Browser (headless Chromium, WebGL 2): $(grep '^smoke: ' "$RUNNER_TEMP/browser.log")"
+            grep -A2 '^gpu: ' "$RUNNER_TEMP/browser.log" | head -n 4 | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the archive
         uses: actions/upload-artifact@v4
         with:

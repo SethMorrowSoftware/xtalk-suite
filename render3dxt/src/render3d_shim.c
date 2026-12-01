@@ -81,8 +81,8 @@
 
 /* Bump when the exported ABI changes; src/render3dxt.lcb's checkABI() names
  * the same number and refuses a library that answers another. */
-#define R3X_ABI_VERSION 1
-#define R3X_VERSION_TEXT "0.1.0"
+#define R3X_ABI_VERSION 2
+#define R3X_VERSION_TEXT "0.2.0"
 
 /* ------------------------------------------------------------------ */
 /* Limits. Every size that allocates is bounded, so no argument can    */
@@ -232,6 +232,7 @@ typedef struct Material {
     int texture;           /* texture handle or 0                        */
     int unlit, twoSided, flat, cutout;
     int owner;             /* the mesh that made it, or 0                */
+    int normalMap;         /* texture handle or 0 (the GPU draws it)     */
 } Material;
 
 typedef struct Mesh {
@@ -251,7 +252,12 @@ typedef struct Mesh {
      * one its file made (0 where the script destroyed it first) */
     int *ownedMat; int nOwnedMat;
     int *ownedTex; int nOwnedTex;
+    /* changed with every vertex, triangle or normal written: the GPU's copy
+     * of the mesh (render3d_gpu.c) is remade when it no longer matches */
+    unsigned version;
 } Mesh;
+
+static unsigned s_meshVersion = 0;
 
 typedef struct Node {
     int scene;
@@ -263,6 +269,7 @@ typedef struct Node {
     double scale[3];
     int visible;
     int tag;
+    int noShadow;                    /* 1: casts no shadow (GPU)         */
 } Node;
 
 #define R3X_LIGHT_DIRECTIONAL 0
@@ -275,6 +282,7 @@ typedef struct Light {
     double intensity;
     double range;                    /* point light: 0 = no limit        */
     int enabled;
+    int shadows;                     /* directional: casts shadows (GPU) */
 } Light;
 
 typedef struct Scene {
@@ -287,7 +295,22 @@ typedef struct Scene {
     unsigned char *frame; size_t frameCap; int frameLen;
     uint32_t *color; float *depth; size_t bufCap;
     int statTris; double statPixels; double statMs;
+    int renderer;                    /* R3X_RENDERER_*: which draws it   */
+    double shadowDist;               /* metres of the view with shadows  */
+    void *gpu;                       /* render3d_gpu.c's GpuScene, or NULL */
 } Scene;
+
+/* Which renderer draws a scene: the processor (the default, and what every
+ * stack made before the GPU renderer gets), the GPU when there is one, or
+ * the GPU only when it is a graphics card (not a processor standing in). */
+#define R3X_RENDERER_CPU  0
+#define R3X_RENDERER_GPU  1
+#define R3X_RENDERER_AUTO 2
+
+/* render3d_gpu.c's, called as the things it copies go */
+static void gpu_forget_mesh(int h);
+static void gpu_forget_texture(int h);
+static void gpu_forget_scene(Scene *s);
 
 DEFINE_TABLE(scenes, Scene *)
 DEFINE_TABLE(nodes, Node *)
@@ -604,6 +627,7 @@ static void texture_release(int h)
 {
     Texture *t = textures_get(h);
     if (!t) return;
+    gpu_forget_texture(h);
     free(t->px);
     free(t);
     textures_free_handle(h);
@@ -769,6 +793,26 @@ LC_API void r3x_material_set_cutout(int material, int flag)
 LC_API int r3x_material_is_cutout(int material)
 { Material *m = materials_get(material); return m ? m->cutout : 0; }
 
+/* A normal map: a texture whose colours are directions (the usual blue
+ * picture, OpenGL's convention: green is up the picture), bending the light
+ * across a surface for detail no triangle has. Drawn by the GPU renderer;
+ * the processor renderer draws the material without it. 0 removes it. */
+LC_API void r3x_material_set_normal_map(int material, int texture)
+{
+    ok_clear();
+    Material *m = materials_get(material);
+    if (!m) { fail(k_bad_handle); return; }
+    if (texture != 0 && !textures_get(texture)) { fail(k_bad_handle); return; }
+    m->normalMap = texture;
+}
+
+LC_API int r3x_material_normal_map(int material)
+{
+    Material *m = materials_get(material);
+    if (!m) return 0;
+    return textures_get(m->normalMap) ? m->normalMap : 0;
+}
+
 /* ================================================================== */
 /* Meshes                                                              */
 /* ================================================================== */
@@ -864,6 +908,7 @@ static int mesh_push_vertex(Mesh *m, float x, float y, float z, float nx, float 
     m->nrm[i * 3] = nx; m->nrm[i * 3 + 1] = ny; m->nrm[i * 3 + 2] = nz;
     m->uv[i * 2] = u; m->uv[i * 2 + 1] = v;
     m->boundsDirty = 1;
+    m->version = ++s_meshVersion;
     return i;
 }
 
@@ -873,6 +918,7 @@ static int mesh_push_triangle(Mesh *m, int a, int b, int c, int slot)
     int i = m->nt++;
     m->tri[i * 3] = a; m->tri[i * 3 + 1] = b; m->tri[i * 3 + 2] = c;
     m->triSlot[i] = slot;
+    m->version = ++s_meshVersion;
     return 1;
 }
 
@@ -898,6 +944,7 @@ static void mesh_bounds(Mesh *m)
 static void mesh_smooth_normals(Mesh *m)
 {
     if (m->nv == 0) return;
+    m->version = ++s_meshVersion;
     memset(m->nrm, 0, (size_t)m->nv * 3 * sizeof(float));
     for (int t = 0; t < m->nt; t++) {
         int a = m->tri[t * 3], b = m->tri[t * 3 + 1], c = m->tri[t * 3 + 2];
@@ -941,6 +988,7 @@ static void mesh_release(int h)
         Texture *t = textures_get(m->ownedTex[i]);
         if (t && t->owner == h) texture_release(m->ownedTex[i]);
     }
+    gpu_forget_mesh(h);
     mesh_free_data(m);
     meshes_free_handle(h);
 }
@@ -1588,6 +1636,8 @@ LC_API int r3x_scene_create(void)
     s->target[0] = 0; s->target[1] = 0; s->target[2] = 0;
     s->fov = 50; s->nearZ = R3X_DEFAULT_NEAR; s->farZ = 0;
     s->ss = 1;
+    s->renderer = R3X_RENDERER_CPU;
+    s->shadowDist = 50;
     int h = scenes_add(s);
     if (!h) { free(s); return fail(k_no_memory); }
     /* the light box3dxt's renderer starts with, so a scene looks the same in
@@ -1607,6 +1657,7 @@ LC_API void r3x_scene_destroy(int scene)
     if (!s) { fail(k_bad_handle); return; }
     while (s->nodeCount > 0) node_release(s->nodes[s->nodeCount - 1]);
     while (s->lightCount > 0) light_release(s->lights[s->lightCount - 1]);
+    gpu_forget_scene(s);
     free(s->nodes); free(s->frame); free(s->color); free(s->depth);
     free(s);
     scenes_free_handle(scene);
@@ -1667,6 +1718,22 @@ LC_API void r3x_scene_set_supersample(int scene, int n)
     s->ss = n;
 }
 LC_API int r3x_scene_supersample(int scene) { Scene *s = scenes_get(scene); return s ? s->ss : 0; }
+
+/* How far from the camera shadows reach, in metres (1 to 100000; 50 to
+ * begin with): the shadow map covers that much of the view, so a shorter
+ * distance gives sharper shadows. */
+LC_API void r3x_scene_set_shadow_distance(int scene, double distance)
+{
+    ok_clear();
+    Scene *s = scenes_get(scene);
+    if (!s) { fail(k_bad_handle); return; }
+    if (!isfinite(distance) || distance < 1 || distance > 100000) {
+        fail("render3dxt: the shadow distance is 1 to 100000 metres");
+        return;
+    }
+    s->shadowDist = distance;
+}
+LC_API double r3x_scene_shadow_distance(int scene) { Scene *s = scenes_get(scene); return s ? s->shadowDist : 0; }
 
 static int camera_ok(double ex, double ey, double ez, double tx, double ty, double tz, double fov)
 {
@@ -1947,6 +2014,15 @@ LC_API void r3x_light_set_enabled(int light, int flag)
 LC_API int r3x_light_is_enabled(int light)
 { Light *L = lights_get(light); return L ? L->enabled : 0; }
 
+/* Shadows from a directional light, drawn by the GPU renderer (the first
+ * directional light that is on and asks for them casts them); the
+ * processor renderer draws the light without them. A point light takes the
+ * setting and casts none. */
+LC_API void r3x_light_set_casts_shadows(int light, int flag)
+{ Light *L = lights_get(light); if (L) L->shadows = flag ? 1 : 0; }
+LC_API int r3x_light_is_casting_shadows(int light)
+{ Light *L = lights_get(light); return L ? L->shadows : 0; }
+
 /* ================================================================== */
 /* Nodes: a mesh placed in a scene                                     */
 /* ================================================================== */
@@ -2106,6 +2182,13 @@ LC_API void r3x_node_set_visible(int node, int flag)
 { Node *n = nodes_get(node); if (n) n->visible = flag ? 1 : 0; }
 LC_API int r3x_node_is_visible(int node)
 { Node *n = nodes_get(node); return n ? n->visible : 0; }
+
+/* Whether a node casts a shadow (it does unless told not to, as a ground,
+ * a sky dome or a glass pane may be). An unlit material never casts one. */
+LC_API void r3x_node_set_shadow_caster(int node, int flag)
+{ Node *n = nodes_get(node); if (n) n->noShadow = flag ? 0 : 1; }
+LC_API int r3x_node_is_shadow_caster(int node)
+{ Node *n = nodes_get(node); return n ? !n->noShadow : 0; }
 
 /* A number of the script's choosing, normally the box3dxt body the node
  * draws: r3SceneApplyMoves moves the nodes whose tag is a moved body. */
@@ -3236,6 +3319,11 @@ static int frame_reserve(Scene *s, size_t pixels, size_t outBytes)
     return 1;
 }
 
+/* ================================================================== */
+/* The GPU renderer: its own file, in this translation unit             */
+/* ================================================================== */
+#include "render3d_gpu.c"
+
 /* Draws the scene into a w x h picture held by the scene, in imageData's
  * layout (0,R,G,B per pixel, rows from the top). Returns the byte count,
  * w * h * 4, or 0 if refused. r3x_scene_frame is the pointer to it. */
@@ -3251,6 +3339,15 @@ static int render_scene(int scene, int w, int h, int pBackground)
         return fail("render3dxt: the picture times the supersampling is more than 4096 x 4096");
     }
     size_t outBytes = (size_t)w * (size_t)h * 4;
+    /* The GPU's picture, when the scene asks for it and a GPU is there.
+     * Anything it cannot draw (a card that cannot make a picture that size,
+     * or a failure, which turns it off for good) is drawn below, as every
+     * picture was before the GPU renderer: the call is never refused. */
+    if (s->renderer != R3X_RENDERER_CPU && gpu_wanted(s)) {
+        int n = gpu_render(s, w, h, pBackground);
+        ok_clear();
+        if (n > 0) return n;
+    }
     if (!frame_reserve(s, W * H, outBytes)) return 0;
     double t0 = now_ms();
 
@@ -3323,6 +3420,11 @@ LC_API int r3x_scene_render_begin(int scene, int w, int h)
  * finished, or none was begun. 0 while it is drawing. Never waits. */
 LC_API int r3x_scene_is_render_ready(int scene)
 {
+    if (s_gpuState == R3X_GPU_READY) {
+        /* a GPU picture begun: asks the GPU, without waiting */
+        int i = scenes_slot_of(scene);
+        if (i >= 0 && scenes_arr[i] && scenes_arr[i]->gpu && !gpu_is_ready(scenes_arr[i])) return 0;
+    }
     if (!s_drawing || s_bg.handle != scene) return 1;
     return read_finished(&s_bg.pass) >= s_bg.nt ? 1 : 0;
 }
@@ -3333,22 +3435,90 @@ LC_API int r3x_scene_is_render_ready(int scene)
 LC_API const unsigned char *r3x_scene_frame(int scene)
 {
     Scene *s = scenes_get(scene);
+    if (s) gpu_collect(s);
     return (s && s->frameLen > 0) ? s->frame : NULL;
 }
 LC_API int r3x_scene_frame_length(int scene)
 {
     Scene *s = scenes_get(scene);
+    if (s) gpu_collect(s);
     return s ? s->frameLen : 0;
 }
 
 /* "triangles,pixels,milliseconds" of the last render: triangles that reached
- * the rasterizer, pixels written, time taken. */
+ * the rasterizer, pixels written, time taken. (On the GPU: the triangles
+ * sent to the card, and the picture's own pixel count, as no card counts
+ * the pixels it writes; a begun picture's time runs until it is taken.) */
 LC_API const char *r3x_scene_stats(int scene)
 {
     Scene *s = scenes_get(scene);
     if (!s) return text_empty();
+    gpu_collect(s);
     double d[3] = { s->statTris, s->statPixels, floor(s->statMs * 1000.0 + 0.5) / 1000.0 };
     return text_of(d, 3);
+}
+
+/* ------------------------------------------------------------------ */
+/* Choosing the renderer                                               */
+/* ------------------------------------------------------------------ */
+/* "cpu" (the default: this library's own renderer, on the processor),
+ * "gpu" (the graphics card, through OpenGL, OpenGL ES or WebGL 2, wherever
+ * one can be had, a processor standing in for one included), or "auto"
+ * (the graphics card when there is a real one, the processor otherwise).
+ * Where the GPU cannot draw, the processor does: asking never makes a
+ * picture fail. Case does not matter. */
+LC_API void r3x_scene_set_renderer(int scene, const char *name)
+{
+    ok_clear();
+    Scene *s = scenes_get(scene);
+    if (!s) { fail(k_bad_handle); return; }
+    char w[8];
+    size_t n = name ? strlen(name) : 0;
+    if (n == 0 || n >= sizeof w) { fail("render3dxt: the renderer is cpu, gpu or auto"); return; }
+    for (size_t i = 0; i <= n; i++) w[i] = (char)((name[i] >= 'A' && name[i] <= 'Z') ? name[i] + 32 : name[i]);
+    if (strcmp(w, "cpu") == 0) s->renderer = R3X_RENDERER_CPU;
+    else if (strcmp(w, "gpu") == 0) s->renderer = R3X_RENDERER_GPU;
+    else if (strcmp(w, "auto") == 0) s->renderer = R3X_RENDERER_AUTO;
+    else fail("render3dxt: the renderer is cpu, gpu or auto");
+}
+
+/* Which renderer will draw the scene's next picture: "gpu" or "cpu" (the
+ * answer to the setting, given the GPU there is), or empty. Asking may
+ * bring the GPU up, which takes a moment the first time. */
+LC_API const char *r3x_scene_renderer(int scene)
+{
+    Scene *s = scenes_get(scene);
+    if (!s) return text_empty();
+    return text_str(gpu_wanted(s) ? "gpu" : "cpu");
+}
+
+/* 1 if a GPU can draw (bringing it up the first time it is asked). */
+LC_API int r3x_gpu_is_available(void)
+{
+    if (s_drawing) settle();
+    return gpu_ready();
+}
+
+/* What the GPU is, three lines: the API and its version ("OpenGL ES 3.2
+ * Mesa 25.2.8"), the device ("NVIDIA GeForce RTX 3060/PCIe/SSE2"), and
+ * "hardware" or "software"; or, where there is none, empty, and
+ * r3x_last_error() says why. */
+LC_API const char *r3x_gpu_info(void)
+{
+    ok_clear();
+    if (s_drawing) settle();
+    if (!gpu_ready()) {
+        if (s_gpuApi[0]) {
+            /* there was one; it failed */
+            fail(s_gpuWhy[0] ? s_gpuWhy : "render3dxt: the GPU failed");
+        } else {
+            fail(s_gpuWhy[0] ? s_gpuWhy : "render3dxt: no GPU");
+        }
+        return text_empty();
+    }
+    snprintf(s_text, sizeof s_text, "%s\n%s\n%s", s_gpuApi, s_gpuDevice,
+             s_gpuSoftware ? "software" : "hardware");
+    return s_text;
 }
 
 /* ================================================================== */

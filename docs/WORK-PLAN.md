@@ -976,7 +976,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 ### 2.11 render3dxt
 
 - Joined 2026-11-20, beside box3dxt: a software 3D renderer of this suite's own (textured,
-  lit, multi-threaded) behind the `r3x_*` C shim (ABI 1) and the `r3*` binding, whose names
+  lit, multi-threaded) behind the `r3x_*` C shim (ABI 1; ABI 2 since 2026-11-30, the GPU
+  renderer, below) and the `r3*` binding, whose names
   are mechanical; stb_image and fast_obj are compiled in at pinned commits. Records: the
   shim's smoke test (pictures checked by reading pixels back) and random-call test, clean
   under ASan/UBSan and under TSan, also as a 32-bit build and as WebAssembly under node; and
@@ -1020,7 +1021,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   OXT-Beyond's web engine can pin it (#4), and rebuilt the same way with the leak fix on
   2026-11-21 (the tree before the fix first rebuilt the committed archive byte for byte). The six desktop and four Android libraries were
   committed on 2026-11-21 by its first release-binaries dispatch (run 44874931964 from 457c244, commit
-  f6c0b1a), and the `ships` row lists all eleven. Of them only the x86_64-linux library has met
+  f6c0b1a), and the `ships` row lists all eleven; all ten were rebuilt at ABI 2, with the GPU
+  renderer, on 2026-12-01 (release run 46564698994 from 54f8b8a, commit 42ab2c1, every lane's
+  tests passing). Of the ABI 1 files only the x86_64-linux library has met
   an engine: on 2026-11-21 OXT-Beyond 0.2.8-dp.1's Linux server engine loaded it, under a binding
   compiled from f6c0b1a, and passed OXT-Beyond's Android functional test for render3dxt with it (a
   box, and a model read from an OBJ, its MTL and a TGA on disk, drawn, clicked and freed, nothing
@@ -1028,6 +1031,23 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 - Publishing: `SethMorrowSoftware/render3dxt` (created empty by the owner on 2026-11-20) was
   adopted on 2026-11-22 (publish-members run 45057822892 at 75d0713, 5 commits), and each
   green main publishes it from then on.
+- **The GPU renderer** (0.2.0, ABI 2, 2026-11-30): a scene may ask for the graphics card
+  (`r3SceneSetRenderer`), through OpenGL 3.3 (WGL on Windows, CGL on macOS), OpenGL ES 3
+  (EGL on Linux and Android) or WebGL 2, every system library opened at run time; a scene
+  that does not ask draws as before, to the byte. Shadows and normal maps are the GPU's
+  alone. Records: the smoke and random-call tests through EGL over Mesa's llvmpipe on
+  x86_64 Linux (with ASan/UBSan and TSan, driver suppressions only), the smoke test in
+  headless Chromium over WebGL 2 (SwiftShader), the engine self-test on OXT-Beyond's Linux
+  server engine (a GPU picture through the binding), and the b3k Kit's and Orb Island's
+  engine tests over it (box3dxt section). The Windows build compiled with MinGW. On CI the
+  smoke test drew on the Android 5.0 emulator's GPU (SwiftShader 4.0.0.1, both x86 ABIs;
+  native lane run 46538204440, 2026-11-30) once a start-up test picture had found and
+  corrected that driver's turned-over `gl_FrontFacing`; the macOS runner's Apple Software
+  Renderer drew every GPU picture right but one floor's near triangle (runs 46538204440 and
+  46546654750), so the test picture draws that floor since 2026-12-01 and refuses a driver
+  that drops it; on the next run that driver drew it, and every smoke picture, right
+  (run 46564695438), for a reason not known.
+  No real graphics card, and no Windows, macOS or Android engine, has drawn with it (#14).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
@@ -1043,6 +1063,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 11 | An engine path for a picture a script sets every frame: `set the imageData` compresses it the way `the paintCompression` says (36.6 ms a frame as "png", the desktop default, and 6.5 ms as "rle", in the demo on OXT-Beyond 0.2.8-dp.2, 2026-11-20), and the demo and the docs now set "rle" around that line. Keeping the bitmap raw until the stack is saved would take the rest; it is an engine change, and existing stacks must read the same imageData back | OXT-Beyond, owner's say first | - | the demo's frame shows no compress step, and a stack saved before and after reads the same picture |
 | 12 | The filling loop four pixels at a time (SSE2, NEON), keeping the picture the same for any thread count; today a pixel is filled alone, about 20 ns each on a 2.1 GHz core | coding | - | the smoke test's pictures are unchanged and the demo frame's milliseconds drop |
 | 13 | **The kit's plain buttons are the system's, and saved stacks keep their old controls.** The white-on-white words are fixed in the master (2026-11-21: `uiInput`, `uiArea` and `uiCheckbox` say `kUiInk`, held by `check-ui-kit-drift.py`'s `SAYS_ITS_INK`, and re-carried into every adopter), but two things are left. `uiButton` sets no colour, so under a dark theme a button is a dark slab on the kit's white card: readable, not pretty; the physics demo paints its own (`rdButton`) and is the model if the kit should. And no adopter's build stamp was bumped for it, so a stack SAVED before the fix keeps its controls until it is rebuilt (start-here's moved to start-here-4 on 2026-11-21 for its new rows, which rebuilds a saved launcher with the fix). Decide both at the adopters' next engine re-pass, where the look can be seen | Seen in the physics demo on Windows, 2026-11-20 (dark system appearance). A kit button change repaints twenty windows nobody has looked at since | S | engine (a Windows pass under a dark theme) |
+| 14 | **The GPU renderer on real graphics cards.** On Windows, a Mac, Linux with a hardware GPU, an Android device and a browser on a hardware GPU: `r3GpuInfo()` names the card as "hardware", the demo's Graphics card toggle draws (shadows under the crates, the lamp pool), its stats line says what drew, and the engine self-test's `testGpu` passes. Note the milliseconds a picture against the processor's. The CI machines have no card (Windows and Linux runners refuse a software one in "auto"; the Mac runners have only the Apple Software Renderer, which draws the smoke test's GPU pictures right when "gpu" is asked for, since 2026-12-01) | S1 (each platform), OXT-Beyond's web player for the browser | - | each platform's record names the card and the numbers, or the fault is fixed |
+| 15 | A native GPU view: a widget the card draws into directly, with no read back into `imageData` (OXT-Beyond's native layer takes an HWND, an NSView, an X11 window, an Android View or an HTML element; each needs its own window and context code, and Android's and the web's cannot be made from the library alone) | coding, an engine pass on each platform | - | the demo draws through it at the screen's refresh rate on Windows and a Mac |
 
 ### 2.12 xlsxt
 
@@ -1645,7 +1667,66 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 7 | A showcase demo: a chat window over a model the person picks, its answer shown as it is written with a Stop button, and a search by meaning over a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
 | 8 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (the test model is 172 KB, small enough to carry) | coding | - | the board's aixt row has a pill and a Run |
 
+### 2.24 mssqlxt
+
+- Joined 2026-11-30: Microsoft SQL Server and Azure SQL through FreeTDS 1.5.9's DB-Library
+  (LGPL 2.0 or later, at the commit its tag names, built from source by its own CMake as an
+  ExternalProject, with OpenSSL), which ships as a SECOND library, `freetds.<ext>`, that the
+  `msx_*` C shim (ABI 1, MIT) loads from its own folder and never links, so a user may replace
+  it; the `mssql*` binding's names are mechanical. Connections log in at TDS 7.4, encrypted by
+  default; queries and stored procedures, several result sets, server messages, prepared
+  statements whose values go in as literals of their type through `sp_executesql`, and long
+  queries stepped from a script timer. Records: the smoke test over every export against SQL
+  Server 2022 in a container, 134 checks, clean under ASan/UBSan with no leaks, and
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT) over
+  locally built libraries against the same server, 51 checks, none failed, both on x86_64 Linux,
+  2026-11-30; its native lane repeats both on every change against a SQL Server service
+  container. For everything beyond those runs it is verified statically; needs an OXT pass.
+- FreeTDS is built lean: no Kerberos, no iconv (its own converters), OpenSSL
+  required; `src/freetds/prepare.cmake` edits its build, never its code, and the five headers
+  it generates with Perl and gperf are committed and held to a regeneration
+  (`tools/check-pins.py --source`).
+- Not in it: Windows integrated (Kerberos/SSPI) and Azure AD logins, bulk copy, a web build
+  (a browser cannot open the TCP connection TDS needs), and a revDB driver (it is a standalone
+  extension on purpose).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: mssqlxt`, then the `ships` row | the native lane green on every row | - | `mssqlxt/src/code/` holds both files for every platform and the freshness gate demands them |
+| 2 | The member's repository, `SethMorrowSoftware/mssqlxt` (created empty by the owner, 2026-11-30), adopted (`publish-members.yml` dispatch, `adopt: mssqlxt`) | after #1's change merges | - | the repository holds the member's history |
+| 3 | The first IDE pass: install the extension, `mssqlLibraryVersion()`, connect to a server, a query into a field, a prepared statement, a stepped query with a cancel, on Windows, Linux and a Mac | S1, after #1, a server | - | each answers as `mssqlxt/docs/api-reference.md` says |
+| 4 | Azure SQL: a connection with `encrypt=strict` and one with the default, and a query | an Azure SQL database | - | both connect and the strict one checks the certificate |
+| 5 | `strict` on Windows, macOS and Android, where OpenSSL's default trust store is not the system's: read the system store (as curlxt does) or document the CA file to pass | coding | - | `strict` connects to a server with a publicly trusted certificate on each platform |
+| 6 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform with both files, and `mssqlLibraryVersion()` answers |
+| 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs a server, so its live half skips without one) | coding | - | the board's mssqlxt row has a pill and a Run |
+| 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | the boot self-check fits sixteen names and more |
+| 9 | The suite board on an engine with mssqlxt's name in the band (2.13 #9 has the band) | S1 | 48 | mssqlxt's name shows whole in the band, and the band ends above the members caption |
+
 ---
+
+### 2.25 mailxt
+
+- Joined 2026-11-30: email in one pure-LiveCodeScript library over the engine's own sockets
+  (asked for over curlxt and Beyond's MIME and OAuth2 libraries; why neither is used is in
+  its CLAUDE.md). Records: `tools/run-engine-tests.py` in OXT-Beyond's standalone engine
+  with `-ui`, 0.2.8-dp.3 and 0.2.7-rc.6, Linux x86-64 (2026-11-30), against local SMTP,
+  IMAP, OAuth2 and HTTPS servers, Python's email package re-reading every message; its
+  native lane repeats it on Linux, Windows and a Mac. The engine behaviours its transport is
+  built around, a host-name check dropped while a message read is pending among them, are
+  in `mailxt/docs/engine-findings.md`. No real provider: verified against local servers;
+  needs a live-provider pass.
+- Binaries: none; an lce package carries the script library alone.
+- Publishing: `SethMorrowSoftware/mailxt` (created empty by the owner on 2026-11-30), to be
+  adopted by a publish-members dispatch once the member is on main.
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | A live-provider pass: a Gmail and a Microsoft 365 test mailbox of the tester's own, signed in with `mailOAuthSignIn` (and a Gmail app password), mail sent to that mailbox only and read back over IMAP | S1 + test mailboxes + registered OAuth clients | - | both providers send and read, and a token refresh works |
+| 2 | The first IDE pass on Windows, Linux and a Mac, and in HyperXTalk and LiveCode Community 9 | S1 | - | the example's dry run writes its .eml files, and a send to a local test server works |
+| 3 | Report the engine's dropped host-name check (a pending message read during a TLS handshake; `mailxt/docs/engine-findings.md`, finding 3) to OXT-Beyond | the owner | - | fixed there, or an issue open |
+| 4 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's mailxt row has a pill and a Run |
+| 6 | The adoption of `SethMorrowSoftware/mailxt` | a publish-members dispatch | - | the repository holds the member's history |
 
 ## 3. The apps
 

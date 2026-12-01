@@ -4,13 +4,17 @@
 
 render3dxt draws a 3D scene into an ordinary image control. A stack describes meshes,
 materials, lights and a camera; one call returns the finished picture as `imageData`, and the
-stack sets it on an image. There is no window of its own and no graphics card: the picture is
-made on the processor, inside the library, on several threads, so it works wherever an OXT
-stack does and looks the same everywhere.
+stack sets it on an image. There is no window of its own: the picture is made on the
+processor, inside the library, on several threads, so it works wherever an OXT stack does and
+looks the same everywhere. Since 0.2.0 a scene can ask for the graphics card instead
+(`r3SceneSetRenderer sScene, "auto"`), which lights every pixel, smooths edges, filters
+textures and adds shadows and normal maps, and hands back the same `imageData`.
 
 ```
 stb_image + fast_obj (pinned, compiled in)              pictures and models from files
-   |- C shim   src/render3d_shim.c  ->  render3dxt.{so,dll,dylib}   (ABI: r3x_*, v1)
+   |- C shim   src/render3d_shim.c  ->  render3dxt.{so,dll,dylib}   (ABI: r3x_*, v2)
+   |     + src/render3d_gpu.c: the GPU renderer, OpenGL 3.3 / OpenGL ES 3 / WebGL 2,
+   |       every system library opened at run time (nothing more is linked)
         |- LCB binding  src/render3dxt.lcb     (org.openxtalk.library.renderthreed; public r3*)
 ```
 
@@ -39,6 +43,17 @@ the picture.
 - **Clicking on things.** `r3ScenePick` returns the node under a point of the picture and
   `r3HitText` the exact place it was hit; `r3SceneRayCast` does the same along any ray.
 - **Smooth edges.** One to four samples each way per pixel (`r3SceneSetSupersample`).
+- **The graphics card, when asked.** `r3SceneSetRenderer` chooses `"cpu"` (the default,
+  unchanged), `"gpu"` or `"auto"` (a real graphics card, else the processor). The GPU
+  renderer is OpenGL 3.3 on Windows and macOS, OpenGL ES 3 through EGL on Linux and Android,
+  and WebGL 2 in a browser, all opened at run time, so a machine without them simply draws
+  on the processor. It lights every pixel rather than every corner (a lamp over the middle
+  of a big floor lights it), multisamples edges, filters textures with mipmaps, and draws
+  what the processor does not: shadows from the sun (`r3LightSetCastsShadows`,
+  `r3NodeSetShadowCaster`, `r3SceneSetShadowDistance`) and normal maps
+  (`r3MaterialSetNormalMap`). `r3GpuIsAvailable` and `r3GpuInfo` say what is there. A GPU
+  that fails hands the scene back to the processor for good: asking for it never makes a
+  picture fail.
 - **Speed.** Everything per pixel is native and spread over the processor's cores. The
   picture is identical whatever the thread count. A picture can be begun and taken a frame
   later (`r3SceneRenderBegin`), so the engine's one script thread never waits for it.
@@ -114,6 +129,17 @@ Joined the suite on 2026-11-20. What has run, and where:
   archive as first committed; the one committed now carries a fix that frees a model's
   material the script had moved out of its slot (nothing it draws changed), and has run its
   own tests under node.
+- **The GPU renderer** (0.2.0, ABI 2, 2026-11-30), on x86_64 Linux through EGL with Mesa's
+  llvmpipe (a processor standing in for a graphics card): the smoke test draws the same
+  scene on both renderers and they agree to a mean of 0.01 per channel, then checks
+  per-pixel lamps and fog, shadows, normal maps, multisampled edges, begun pictures, meshes
+  edited after the GPU copied them and everything freed; clean under ASan/UBSan and TSan
+  (driver libraries suppressed), and in the random-call test. In headless Chromium
+  (WebGL 2 over SwiftShader) the web build of the smoke test passed, the renderers agreeing
+  to 0.09. On OXT-Beyond's Linux server engine `tests/engine-selftest.lc` drew a GPU
+  picture through the binding. The Windows (WGL) and macOS (CGL) contexts are compiled by
+  the native lanes; no real graphics card and no engine on those platforms has run them:
+  verified statically; needs an OXT pass.
 - **Not yet:** no engine on macOS or Android, and no released web engine, has run it: on
   those it is verified statically; needs an OXT pass. The libraries under `src/code/` (six
   desktop platforms and four Android ABIs from the suite's release-binaries dispatch,

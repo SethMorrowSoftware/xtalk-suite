@@ -156,12 +156,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # x86_64 Linux, so a universal mac file is the one to watch against GitHub's
 # 100 MB limit.
 #
+# MSSQLXT JOINED 2026-11-30 too, and brought the first BUILT companion
+# (below): two files per platform, both from its own build.
+#
 # AIXT JOINED 2026-11-30 (llama.cpp and whisper.cpp), 64-bit desktop only:
 # four rows in release-binaries.yml (x86_64 and arm64 Linux, x86_64 Windows,
 # universal mac by lipo), desktop-only in tools/build-android.sh.
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "aixt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "aixt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from
@@ -182,6 +185,19 @@ EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 #
 #   member -> (the companion's bare name, the pin file relative to ROOT)
 COMPANIONS = {"pdfxt": ("pdfium", os.path.join("pdfxt", "src", "pdfium.pin"))}
+
+# BUILT COMPANIONS (2026-11-30): the other kind. mssqlxt's shim loads
+# `freetds.<ext>` from beside itself the same way, but FreeTDS is LGPL and is
+# kept out of the MIT shim for that reason, not because someone else builds
+# it: the SAME build makes it (mssqlxt/CMakeLists.txt), from a pinned commit,
+# for the same platforms and at the same floors. So there is no hash to hold
+# it to, and no reason to excuse it from anything: it gets every check the
+# member's own library gets (library_problem: format, architecture, Android's
+# API, alignment and DT_NEEDED, the mac slices and floor), and the two land
+# together or not at all.
+#
+#   member -> the companion's bare name
+BUILT_COMPANIONS = {"mssqlxt": "freetds"}
 
 
 def companion_pin(member, platform_id):
@@ -711,6 +727,120 @@ def coinxt_exports(path):
     return {ln.split()[-1] for ln in out.splitlines() if ln.split()}
 
 
+def library_problem(member, platform_id, kind, src, want, skipped):
+    """Why the library `src` (named `want`, for `member` on `platform_id`)
+    may not be installed, as one problem line, or None when it may. The
+    checks every member's own library gets; a BUILT companion (below) gets
+    them too, since it comes out of the same build."""
+    got_kind, got_arch = read_format(src)
+    if got_kind is None:
+        return (f"{member}/{platform_id}/{want}: {got_arch}")
+    if kind == "android":
+        # An ELF either way, so the object format cannot refuse a
+        # Linux library here; android_problem reads what can.
+        if got_kind != "linux":
+            return (
+                f"{member}/{platform_id}/{want}: it is a {got_kind} "
+                f"library in an Android directory")
+        why = android_problem(src, platform_id, member)
+        if why:
+            return (f"{member}/{platform_id}/{want}: {why}")
+        if member == "coinxt":
+            # The same fail-open check as the Linux libraries get
+            # below, read from the file itself: the build machine's
+            # nm does not read an ARM library.
+            exports = (elf_facts(src) or {}).get("exports")
+            if exports is None:
+                return (
+                    f"coinxt/{platform_id}/{want}: no section headers, "
+                    f"so its export surface cannot be read - refusing "
+                    f"a file this tool cannot verify")
+            extra = {e for e in exports if not e.startswith("cnx_")}
+            if extra:
+                return (
+                    f"coinxt/{platform_id}/{want}: exports {len(extra)} symbol(s) "
+                    f"outside the cnx_ surface, e.g. {sorted(extra)[:5]} - built "
+                    f"without src/coinxt.map")
+        return None
+    if got_kind != kind:
+        return (
+            f"{member}/{platform_id}/{want}: it is a {got_kind} library "
+            f"in a {kind} directory")
+    # The arch half, from the header rather than the path.
+    if kind in ("linux", "win32"):
+        want_arch = platform_id.rsplit("-", 1)[0]
+        if got_arch != want_arch:
+            return (
+                f"{member}/{platform_id}/{want}: built for {got_arch}, not "
+                f"{want_arch} - a cross build that reported the build "
+                f"machine's arch would look exactly like this")
+        # An Android library is an ELF of the same machine, and the
+        # NDK's note is the one thing that tells it from a Linux one
+        # (2026-11-18): filed under arm64-linux it would pass the two
+        # checks above and load on no Linux at all.
+        if kind == "linux" and \
+                (elf_facts(src) or {}).get("android_api") is not None:
+            return (
+                f"{member}/{platform_id}/{want}: it carries the NDK's "
+                f"Android note - an Android library filed under a "
+                f"Linux platform, where it cannot load (its libc is "
+                f"Android's)")
+    elif got_arch == "thin":
+        # A REFUSAL, not a note. `universal-mac` is a promise about the
+        # file, and a thin dylib breaks it in the worst way available:
+        # it loads perfectly on the machine that built it and fails only
+        # for users on the other architecture. This is not hypothetical -
+        # macos-15 runners are arm64-only, so the OBVIOUS CI lane builds
+        # exactly this, and committing one would have replaced
+        # sodiumxt's genuine 2-architecture dylib with an arm64-only
+        # file. (Until 2026-08-23 release-binaries.yml had no macOS
+        # lanes for that reason; its mac lanes now build BOTH slices via
+        # CMAKE_OSX_ARCHITECTURES / multi-arch CC and assert `lipo
+        # -archs` at birth, and this check plus the slice check below
+        # are what stop a hand-assembled bundle - or a regressed lane -
+        # from landing anything less.) Build each slice and
+        # `lipo -create` them.
+        return (
+            f"{member}/{platform_id}/{want}: a THIN Mach-O, but "
+            f"{platform_id} promises a universal binary - it would load "
+            f"for whoever built it and fail for everyone on the other "
+            f"architecture. lipo the two slices together first")
+    elif got_arch == "universal":
+        # The fat MAGIC is not the promise; the slice table is. A fat
+        # container carrying one slice - or two of the same arch - is
+        # legal Mach-O and fails users exactly like the thin case above.
+        archs = fat_archs(src)
+        if archs is None:
+            return (
+                f"{member}/{platform_id}/{want}: fat Mach-O magic but "
+                f"the slice table is unreadable - refusing a file this "
+                f"tool cannot verify")
+        if not {"x86_64", "arm64"} <= set(archs):
+            return (
+                f"{member}/{platform_id}/{want}: a fat Mach-O carrying "
+                f"only {'+'.join(archs)} - universal-mac promises BOTH "
+                f"x86_64 and arm64 slices")
+        # Both slices present is half the promise; loading on the Macs
+        # people have is the other half (MAC_FLOOR above).
+        floor = mac_floor_problem(src)
+        if floor:
+            return (f"{member}/{platform_id}/{want}: {floor}")
+
+    if member == "coinxt" and kind == "linux":
+        exports = coinxt_exports(src)
+        if exports is None:
+            skipped.append(f"coinxt/{platform_id}: export check (nm unavailable)")
+        else:
+            extra = {e for e in exports if not e.startswith("cnx_")}
+            if extra:
+                return (
+                    f"coinxt/{platform_id}/{want}: exports {len(extra)} symbol(s) "
+                    f"outside the cnx_ surface, e.g. {sorted(extra)[:5]} - built "
+                    f"without src/coinxt.map")
+
+    return None
+
+
 def main(argv):
     if len(argv) < 2:
         sys.exit(__doc__.strip())
@@ -724,6 +854,24 @@ def main(argv):
     def queue(member, platform_id, pdir, src, dst):
         """Plan a verified library, and with it the member's companion, held
         to its pin: both are planned or neither is."""
+        if member in BUILT_COMPANIONS:
+            kind = platform_kind(platform_id)
+            name = f"{BUILT_COMPANIONS[member]}.{EXT_FOR[kind]}"
+            csrc = os.path.join(pdir, name)
+            if not os.path.isfile(csrc):
+                problems.append(
+                    f"{member}/{platform_id}/{name}: {member}.{EXT_FOR[kind]} is "
+                    f"here without {name}: {member} loads {name} from beside "
+                    f"itself and opens nothing without it, so the two land "
+                    f"together or not at all")
+                return
+            why = library_problem(member, platform_id, kind, csrc, name, skipped)
+            if why:
+                problems.append(why)
+                return
+            plan.append((member, platform_id, src, dst))
+            plan.append((member, platform_id, csrc, os.path.join(os.path.dirname(dst), name)))
+            return
         if member in COMPANIONS:
             ext = EXT_FOR[platform_kind(platform_id)]
             name, why = companion_problem(member, platform_id, pdir, ext)
@@ -760,127 +908,10 @@ def main(argv):
                     f"- the engine resolves the bind token to that exact name")
                 continue
 
-            got_kind, got_arch = read_format(src)
-            if got_kind is None:
-                problems.append(f"{member}/{platform_id}/{want}: {got_arch}")
+            why = library_problem(member, platform_id, kind, src, want, skipped)
+            if why:
+                problems.append(why)
                 continue
-            if kind == "android":
-                # An ELF either way, so the object format cannot refuse a
-                # Linux library here; android_problem reads what can.
-                if got_kind != "linux":
-                    problems.append(
-                        f"{member}/{platform_id}/{want}: it is a {got_kind} "
-                        f"library in an Android directory")
-                    continue
-                why = android_problem(src, platform_id, member)
-                if why:
-                    problems.append(f"{member}/{platform_id}/{want}: {why}")
-                    continue
-                if member == "coinxt":
-                    # The same fail-open check as the Linux libraries get
-                    # below, read from the file itself: the build machine's
-                    # nm does not read an ARM library.
-                    exports = (elf_facts(src) or {}).get("exports")
-                    if exports is None:
-                        problems.append(
-                            f"coinxt/{platform_id}/{want}: no section headers, "
-                            f"so its export surface cannot be read - refusing "
-                            f"a file this tool cannot verify")
-                        continue
-                    extra = {e for e in exports if not e.startswith("cnx_")}
-                    if extra:
-                        problems.append(
-                            f"coinxt/{platform_id}/{want}: exports {len(extra)} symbol(s) "
-                            f"outside the cnx_ surface, e.g. {sorted(extra)[:5]} - built "
-                            f"without src/coinxt.map")
-                        continue
-                dst = os.path.join(ROOT, member, "src", "code", platform_id, want)
-                queue(member, platform_id, pdir, src, dst)
-                continue
-            if got_kind != kind:
-                problems.append(
-                    f"{member}/{platform_id}/{want}: it is a {got_kind} library "
-                    f"in a {kind} directory")
-                continue
-            # The arch half, from the header rather than the path.
-            if kind in ("linux", "win32"):
-                want_arch = platform_id.rsplit("-", 1)[0]
-                if got_arch != want_arch:
-                    problems.append(
-                        f"{member}/{platform_id}/{want}: built for {got_arch}, not "
-                        f"{want_arch} - a cross build that reported the build "
-                        f"machine's arch would look exactly like this")
-                    continue
-                # An Android library is an ELF of the same machine, and the
-                # NDK's note is the one thing that tells it from a Linux one
-                # (2026-11-18): filed under arm64-linux it would pass the two
-                # checks above and load on no Linux at all.
-                if kind == "linux" and \
-                        (elf_facts(src) or {}).get("android_api") is not None:
-                    problems.append(
-                        f"{member}/{platform_id}/{want}: it carries the NDK's "
-                        f"Android note - an Android library filed under a "
-                        f"Linux platform, where it cannot load (its libc is "
-                        f"Android's)")
-                    continue
-            elif got_arch == "thin":
-                # A REFUSAL, not a note. `universal-mac` is a promise about the
-                # file, and a thin dylib breaks it in the worst way available:
-                # it loads perfectly on the machine that built it and fails only
-                # for users on the other architecture. This is not hypothetical -
-                # macos-15 runners are arm64-only, so the OBVIOUS CI lane builds
-                # exactly this, and committing one would have replaced
-                # sodiumxt's genuine 2-architecture dylib with an arm64-only
-                # file. (Until 2026-08-23 release-binaries.yml had no macOS
-                # lanes for that reason; its mac lanes now build BOTH slices via
-                # CMAKE_OSX_ARCHITECTURES / multi-arch CC and assert `lipo
-                # -archs` at birth, and this check plus the slice check below
-                # are what stop a hand-assembled bundle - or a regressed lane -
-                # from landing anything less.) Build each slice and
-                # `lipo -create` them.
-                problems.append(
-                    f"{member}/{platform_id}/{want}: a THIN Mach-O, but "
-                    f"{platform_id} promises a universal binary - it would load "
-                    f"for whoever built it and fail for everyone on the other "
-                    f"architecture. lipo the two slices together first")
-                continue
-            elif got_arch == "universal":
-                # The fat MAGIC is not the promise; the slice table is. A fat
-                # container carrying one slice - or two of the same arch - is
-                # legal Mach-O and fails users exactly like the thin case above.
-                archs = fat_archs(src)
-                if archs is None:
-                    problems.append(
-                        f"{member}/{platform_id}/{want}: fat Mach-O magic but "
-                        f"the slice table is unreadable - refusing a file this "
-                        f"tool cannot verify")
-                    continue
-                if not {"x86_64", "arm64"} <= set(archs):
-                    problems.append(
-                        f"{member}/{platform_id}/{want}: a fat Mach-O carrying "
-                        f"only {'+'.join(archs)} - universal-mac promises BOTH "
-                        f"x86_64 and arm64 slices")
-                    continue
-                # Both slices present is half the promise; loading on the Macs
-                # people have is the other half (MAC_FLOOR above).
-                floor = mac_floor_problem(src)
-                if floor:
-                    problems.append(f"{member}/{platform_id}/{want}: {floor}")
-                    continue
-
-            if member == "coinxt" and kind == "linux":
-                exports = coinxt_exports(src)
-                if exports is None:
-                    skipped.append(f"coinxt/{platform_id}: export check (nm unavailable)")
-                else:
-                    extra = {e for e in exports if not e.startswith("cnx_")}
-                    if extra:
-                        problems.append(
-                            f"coinxt/{platform_id}/{want}: exports {len(extra)} symbol(s) "
-                            f"outside the cnx_ surface, e.g. {sorted(extra)[:5]} - built "
-                            f"without src/coinxt.map")
-                        continue
-
             dst = os.path.join(ROOT, member, "src", "code", platform_id, want)
             queue(member, platform_id, pdir, src, dst)
 
@@ -1555,6 +1586,40 @@ def selftest():
             rc, out = _capture([pdf_bundle("good", {})])
             check("with the pin gone, the same bundle is REFUSED",
                   rc == 1 and "no readable row" in out, out)
+            # 6. THE BUILT COMPANION (mssqlxt, 2026-11-30): no pin, the SAME
+            #    checks as the member's own library, and both or neither.
+            def msx_bundle(tag, files):
+                root = os.path.join(tmp, "msx-" + tag)
+                for rel, data in files.items():
+                    _put(os.path.join(root, "mssqlxt", rel), data)
+                return root
+
+            mlanded = os.path.join(fake_root, "mssqlxt", "src", "code", "x86_64-linux")
+            rc, out = _capture([msx_bundle("alone", {"x86_64-linux/mssqlxt.so": shim})])
+            check("mssqlxt without its freetds is REFUSED (both or neither)",
+                  rc == 1 and "without freetds.so" in out
+                  and not os.path.exists(os.path.join(mlanded, "mssqlxt.so")), out)
+            rc, out = _capture([msx_bundle("wrongarch", {
+                "x86_64-linux/mssqlxt.so": shim,
+                "x86_64-linux/freetds.so": _bytes_elf(1, 0x03)})])
+            check("a freetds built for another architecture is REFUSED as the "
+                  "member's own library would be, and nothing lands",
+                  rc == 1 and "freetds.so: built for x86, not x86_64" in out
+                  and not os.path.exists(os.path.join(mlanded, "mssqlxt.so")), out)
+            rc, out = _capture([msx_bundle("good", {
+                "x86_64-linux/mssqlxt.so": shim,
+                "x86_64-linux/freetds.so": _bytes_elf(2, 0x3E) + b"freetds"})])
+            mbody = ""
+            mmanifest = os.path.join(fake_root, "mssqlxt", "src", "code", "MANIFEST.sha256")
+            if os.path.exists(mmanifest):
+                with open(mmanifest, encoding="utf-8") as fh:
+                    mbody = fh.read()
+            check("mssqlxt and its built freetds land TOGETHER, both in the manifest",
+                  rc == 0 and out.count("(new)") == 2
+                  and os.path.exists(os.path.join(mlanded, "mssqlxt.so"))
+                  and os.path.exists(os.path.join(mlanded, "freetds.so"))
+                  and "x86_64-linux/freetds.so" in mbody
+                  and "x86_64-linux/mssqlxt.so" in mbody, out + mbody)
         finally:
             ROOT = saved_root
     finally:

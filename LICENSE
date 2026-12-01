@@ -68,6 +68,13 @@ licenses, reproduced with their sources:
                   it (fmt, re2, utf8proc,       see the member's
                   zstd, brotli, snappy and      THIRD-PARTY-
                   others)                       LICENSES.md)
+  mssqlxt         FreeTDS 1.5.9 (DB-Library),   LGPL-2.0-or-later
+                  built as its own library,
+                  freetds.<ext>, never linked
+                  into the MIT shim
+                  OpenSSL 3, linked into        Apache-2.0
+                  freetds.<ext> (32-bit Linux
+                  uses the system's)
   onionxt         (no bundled code — connects to a Tor daemon you run)
   nostrxt         (no bundled code — pure script over sibling extensions
                   and relays you choose; published test vectors are
@@ -140,7 +147,13 @@ coinxt/THIRD-PARTY-LICENSES.md.
 
 The full license text for each is reproduced inside the member that bundles it:
 in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext), in a THIRD-PARTY-LICENSES.md next to
-the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt), or
+the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
-each member that links it (torrentxt, datachannelxt, curlxt).
+each member that links it (torrentxt, datachannelxt, curlxt, mssqlxt).
+
+FreeTDS, inside mssqlxt, is the one LGPL component. It is never linked into
+mssqlxt's own (MIT) library: it ships as a separate file, freetds.<ext>,
+which that library loads from its own folder at run time, so anyone may
+replace it with a build of their own. mssqlxt/THIRD-PARTY-LICENSES.md names
+the exact FreeTDS source commit it was built from and holds the LGPL's text.

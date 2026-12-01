@@ -9,7 +9,7 @@
 #
 #   <member>       sodiumxt | enetxt | box2dxt | box3dxt | audioxt | render3dxt |
 #                  pdfxt | xlsxt | webpxt | barcodext | coinxt | curlxt |
-#                  datachannelxt | torrentxt | duckdbxt
+#                  datachannelxt | torrentxt | duckdbxt | mssqlxt
 #   <platform-id>  arm64-android | armv7-android | x86_64-android | x86-android
 #
 # It writes <member>/src/code/<platform-id>/<member>.so, the place every
@@ -100,7 +100,7 @@ OPENSSL_SHA256="603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 BOOST_VERSION="1.86.0"
 BOOST_SHA256="2128a4c96862b5c0970c1e34d76b1d57e4a1016b80df85ad39667f30b1deba26"
 
-MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt barcodext coinxt curlxt datachannelxt torrentxt duckdbxt"
+MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt barcodext coinxt curlxt datachannelxt torrentxt duckdbxt mssqlxt"
 # Native members with NO Android library, each for a reason given here.
 # --list prints them, so tools/test-build-android.py holds MEMBERS plus
 # these to exactly the native members every other table names: a member
@@ -137,10 +137,23 @@ DESKTOP_ONLY="gamepadxt oscxt midixt aixt"
 # the suite's (PDFium's Android libraries say API 23, and would be refused,
 # rightly, as a library built here). What holds it is the pin, asserted
 # again below where the file is placed.
-#   companion_of <member>  ->  the companion's file name, or nothing
-companion_of() {
+#
+# BUILT COMPANIONS (2026-11-30): mssqlxt's shim opens freetds.so beside it
+# the same way, but this build MAKES that file (FreeTDS, LGPL, kept out of
+# the MIT shim), from a pinned commit, at the suite's floor. So it is
+# treated as the member's own library is: stripped, tested stripped, and
+# put through --android-check; there is no hash to hold it to.
+#   companion_of <member>         ->  the companion's file name, or nothing
+#   pinned_companion_of <member>  ->  the same, for a PREBUILT one only
+pinned_companion_of() {
   case "$1" in
     pdfxt) echo "pdfium.so" ;;
+  esac
+}
+companion_of() {
+  case "$1" in
+    mssqlxt) echo "freetds.so" ;;
+    *) pinned_companion_of "$1" ;;
   esac
 }
 # A companion has its builders' floor, not ANDROID_API (PDFium's is API 23,
@@ -388,7 +401,7 @@ run_tests() {
   mkdir -p "$device"
   for lib in "$BUILD"/*.so; do
     [ -f "$lib" ] || continue
-    if [ "$(basename "$lib")" = "$(companion_of "$MEMBER")" ]; then
+    if [ "$(basename "$lib")" = "$(pinned_companion_of "$MEMBER")" ]; then
       # A companion ships as its builders made it, so that is what is tested.
       cp "$lib" "$device/$(basename "$lib")"
       continue
@@ -533,6 +546,13 @@ else
       # 2026-11-30), so the default job count stands. Its smoke test runs on
       # the emulator from the pushed folder, where it writes its files.
       : ;;
+    mssqlxt)
+      # FreeTDS links OpenSSL (it has no other TLS on Android), built here
+      # as for curlxt; the member's CMake hands the root and this toolchain
+      # on to FreeTDS's own CMake, which builds freetds.so beside the shim.
+      need_openssl
+      roots="$OPENSSL_PREFIX"
+      args+=("-DOPENSSL_ROOT_DIR=$OPENSSL_PREFIX" -DOPENSSL_USE_STATIC_LIBS=ON) ;;
     curlxt|datachannelxt)
       need_openssl
       roots="$OPENSSL_PREFIX"
@@ -578,9 +598,22 @@ else
   mv "$OUT.tmp" "$OUT"
   echo "built $OUT"
 
+  # A BUILT companion, beside it, stripped like the member's own library and
+  # held to the same contract below.
+  companion="$(companion_of "$MEMBER")"
+  if [ -n "$companion" ] && [ -z "$(pinned_companion_of "$MEMBER")" ]; then
+    if [ ! -f "$BUILD/$companion" ]; then
+      echo "build-android: the build put no $companion beside $MEMBER.so in $BUILD" >&2
+      exit 1
+    fi
+    cp "$BUILD/$companion" "$OUT_DIR/$companion.tmp"
+    "$TOOLCHAIN_BIN/llvm-strip" --strip-unneeded "$OUT_DIR/$companion.tmp"
+    mv "$OUT_DIR/$companion.tmp" "$OUT_DIR/$companion"
+    echo "built $OUT_DIR/$companion"
+    companion=""
+  fi
   # The companion, beside it, byte for byte, and only if it is the file the
   # member's pin names for this platform (the last field of its row).
-  companion="$(companion_of "$MEMBER")"
   if [ -n "$companion" ]; then
     if [ ! -f "$BUILD/$companion" ]; then
       echo "build-android: the build put no $companion beside $MEMBER.so in $BUILD" >&2
@@ -603,5 +636,9 @@ fi
 # The contract, asserted where the library is born, by the code the release
 # workflow's installer runs again before anything is committed.
 python3 "$ROOT/tools/install-release-binaries.py" --android-check "$OUT"
+built_companion="$(companion_of "$MEMBER")"
+if [ -n "$built_companion" ] && [ -z "$(pinned_companion_of "$MEMBER")" ]; then
+  python3 "$ROOT/tools/install-release-binaries.py" --android-check "$OUT_DIR/$built_companion"
+fi
 
 echo "== build-android: $MEMBER/$PLATFORM: $(stat -c %s "$OUT") bytes; tests $TESTS =="

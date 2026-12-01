@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 190 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 194 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -49,7 +49,8 @@ VIEW    b3kViewMake l,t,w,h / b3kViewAttach img / b3kView() /
         b3kUseRenderer "auto"|"render3dxt"|"box3dxt"|"none" / b3kRenderer() /
         b3kSetBackground color / b3kSetLight dx,dy,dz[,color] / b3kSetAmbient color /
         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
-        b3kDraw / b3kSync
+        b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
+        b3kSetShadows flag[,metres] / b3kDraw / b3kSync
 CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
@@ -784,6 +785,71 @@ b3kSetSmooth 1   -- for a slow machine
 ```
 
 See also: [`b3kRenderer`](#b3krenderer)
+
+### `b3kUseGpu`
+
+`b3kUseGpu pMode`
+
+Ask for the graphics card to draw the picture (render3dxt 0.2.0 or later).
+
+- `pMode`: "cpu" (the default: the processor draws), "auto" (a real graphics card where there is one) or "gpu" (any graphics card, even a processor standing in for one).
+
+Only render3dxt draws on a graphics card. Where one draws, every pixel is lit (a lamp lights the middle of a big floor), edges are smoothed by the card for almost nothing ([`b3kSetSmooth`](#b3ksetsmooth)), and the sun casts shadows ([`b3kSetShadows`](#b3ksetshadows)). Where there is none, with box3dxt's own renderer, or with a render3dxt from before its GPU renderer, the processor goes on drawing exactly as before, and [`b3kGpuDraws`](#b3kgpudraws) says false. A card that fails hands the picture back to the processor for good. "auto" leaves a processor standing in for a card (Mesa's llvmpipe, SwiftShader) alone: render3dxt's own drawing is faster.
+
+```
+if b3kGpuAvailable() then b3kUseGpu "auto"
+```
+
+See also: [`b3kGpuDraws`](#b3kgpudraws), [`b3kGpuAvailable`](#b3kgpuavailable), [`b3kSetShadows`](#b3ksetshadows), [`b3kUseRenderer`](#b3kuserenderer)
+
+### `b3kGpuDraws`
+
+`b3kGpuDraws()`
+
+Report whether a graphics card is drawing the picture.
+
+Returns: true while a graphics card draws render3dxt's picture; false otherwise.
+
+False until [`b3kUseGpu`](#b3kusegpu) asks for one, and wherever none can draw.
+
+```
+if b3kGpuDraws() then put "on the graphics card" into field "Drawn"
+```
+
+See also: [`b3kUseGpu`](#b3kusegpu), [`b3kGpuAvailable`](#b3kgpuavailable)
+
+### `b3kGpuAvailable`
+
+`b3kGpuAvailable()`
+
+Report whether a real graphics card is there to draw (render3dxt 0.2.0 or later).
+
+Returns: true when render3dxt can draw on a graphics card that is not a processor standing in for one; false otherwise.
+
+The first time it is asked, render3dxt looks for a card, which takes a moment; after that the answer is remembered.
+
+```
+if b3kGpuAvailable() then b3kUseGpu "auto"
+```
+
+See also: [`b3kUseGpu`](#b3kusegpu), [`b3kGpuDraws`](#b3kgpudraws)
+
+### `b3kSetShadows`
+
+`b3kSetShadows pFlag, pMetres`
+
+Turn the sun's shadows on or off, and choose how far they reach (graphics card only).
+
+- `pFlag`: true (the default) or false.
+- `pMetres`: optional: how far from the camera shadows are drawn; 40 when it is left out.
+
+Only a graphics card draws shadows ([`b3kUseGpu`](#b3kusegpu)); the processor draws the same picture without them. A shorter reach makes sharper shadows.
+
+```
+b3kSetShadows true, 60
+```
+
+See also: [`b3kUseGpu`](#b3kusegpu)
 
 ### `b3kSetRenderMode`
 

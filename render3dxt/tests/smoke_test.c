@@ -54,6 +54,8 @@ extern void r3x_material_set_flat(int material, int flag);
 extern int r3x_material_is_flat(int material);
 extern void r3x_material_set_cutout(int material, int flag);
 extern int r3x_material_is_cutout(int material);
+extern void r3x_material_set_normal_map(int material, int texture);
+extern int r3x_material_normal_map(int material);
 extern void r3x_mesh_destroy(int mesh);
 extern int r3x_mesh_is_valid(int mesh);
 extern int r3x_mesh_vertex_count(int mesh);
@@ -86,6 +88,8 @@ extern const char *r3x_scene_ambient(int scene);
 extern void r3x_scene_set_fog(int scene, double r, double g, double b, double fogNear, double fogFar);
 extern void r3x_scene_set_supersample(int scene, int n);
 extern int r3x_scene_supersample(int scene);
+extern void r3x_scene_set_shadow_distance(int scene, double distance);
+extern double r3x_scene_shadow_distance(int scene);
 extern void r3x_scene_set_camera(int scene, double ex, double ey, double ez, double tx, double ty, double tz, double fov);
 extern void r3x_scene_set_camera_text(int scene, const char *text);
 extern const char *r3x_scene_camera(int scene);
@@ -107,6 +111,8 @@ extern const char *r3x_light_vector(int light);
 extern int r3x_light_kind(int light);
 extern void r3x_light_set_enabled(int light, int flag);
 extern int r3x_light_is_enabled(int light);
+extern void r3x_light_set_casts_shadows(int light, int flag);
+extern int r3x_light_is_casting_shadows(int light);
 extern int r3x_node_create(int scene, int mesh);
 extern void r3x_node_destroy(int node);
 extern int r3x_node_is_valid(int node);
@@ -128,6 +134,8 @@ extern const char *r3x_node_scale(int node);
 extern const char *r3x_node_transform(int node);
 extern void r3x_node_set_visible(int node, int flag);
 extern int r3x_node_is_visible(int node);
+extern void r3x_node_set_shadow_caster(int node, int flag);
+extern int r3x_node_is_shadow_caster(int node);
 extern void r3x_node_set_tag(int node, int tag);
 extern int r3x_node_tag(int node);
 extern int r3x_scene_node_by_tag(int scene, int tag);
@@ -140,6 +148,10 @@ extern int r3x_scene_is_render_ready(int scene);
 extern const unsigned char *r3x_scene_frame(int scene);
 extern int r3x_scene_frame_length(int scene);
 extern const char *r3x_scene_stats(int scene);
+extern void r3x_scene_set_renderer(int scene, const char *name);
+extern const char *r3x_scene_renderer(int scene);
+extern int r3x_gpu_is_available(void);
+extern const char *r3x_gpu_info(void);
 extern int r3x_scene_pick(int scene, int w, int h, double px, double py);
 extern int r3x_scene_ray_cast(int scene, double ox, double oy, double oz, double dx, double dy, double dz);
 extern const char *r3x_hit_text(void);
@@ -202,9 +214,9 @@ static int unlit_material(int r, int g, int b)
 
 static void test_library(void)
 {
-    CHECK(r3x_abi_version() == 1, "ABI %d", r3x_abi_version());
+    CHECK(r3x_abi_version() == 2, "ABI %d", r3x_abi_version());
     const char *v = r3x_library_version();
-    CHECK(strstr(v, "render3dxt") && strstr(v, "ABI 1"), "version %s", v);
+    CHECK(strstr(v, "render3dxt") && strstr(v, "ABI 2"), "version %s", v);
     CHECK(r3x_text_length(v) == (int)strlen(v), "text length");
     CHECK(r3x_text_length(NULL) == 0, "text length of NULL");
     r3x_scene_destroy(0);
@@ -1397,6 +1409,476 @@ static void test_unchanged_pictures(void)
     for (int i = 0; i < 3; i++) r3x_texture_destroy(g_uTex[i]);
 }
 
+/* ================================================================== */
+/* The GPU renderer (render3d_gpu.c). Its settings are checked         */
+/* everywhere; its pictures where a GPU can be had: a graphics card, or */
+/* a processor standing in for one (Mesa's llvmpipe on the Linux lanes, */
+/* which RENDER3DXT_REQUIRE_GPU=1 makes a failure to be without).       */
+/* ================================================================== */
+static int lum(RGB c) { return c.r * 3 + c.g * 6 + c.b; }
+
+static unsigned char *frame_copy(int s, int w, int h)
+{
+    const unsigned char *f = r3x_scene_frame(s);
+    unsigned char *c = (unsigned char *)malloc((size_t)w * h * 4);
+    if (c && f) memcpy(c, f, (size_t)w * h * 4);
+    else if (c) memset(c, 0, (size_t)w * h * 4);
+    return c;
+}
+
+/* mean channel difference, and the share of pixels off by more than tol */
+static void frame_diff(const unsigned char *a, const unsigned char *b, int w, int h, int tol,
+                       double *mean, double *share)
+{
+    double sum = 0;
+    long off = 0;
+    for (long i = 0; i < (long)w * h; i++) {
+        int m = 0;
+        for (int c = 1; c < 4; c++) {
+            int d = abs(a[i * 4 + c] - b[i * 4 + c]);
+            sum += d;
+            if (d > m) m = d;
+        }
+        if (m > tol) off++;
+    }
+    *mean = sum / ((double)w * h * 3);
+    *share = (double)off / ((double)w * h);
+}
+
+static void test_gpu_settings(void)
+{
+    int s = r3x_scene_create();
+    CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "a scene starts on the processor: %s", cp(r3x_scene_renderer(s)));
+    r3x_scene_set_renderer(s, "vulkan");
+    CHECK(strstr(r3x_last_error(), "cpu, gpu or auto") != NULL, "an unknown renderer refused: %s", r3x_last_error());
+    r3x_scene_set_renderer(s, "");
+    CHECK(r3x_last_error()[0] != 0, "an empty renderer refused");
+    r3x_scene_set_renderer(s, NULL);
+    CHECK(r3x_last_error()[0] != 0, "no renderer refused");
+    r3x_scene_set_renderer(s, "cpu-and-more");
+    CHECK(r3x_last_error()[0] != 0, "a long renderer name refused");
+    CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "still the processor after refusals");
+    r3x_scene_set_renderer(0, "gpu");
+    CHECK(strstr(r3x_last_error(), "not alive") != NULL, "a stale scene refused");
+    CHECK(r3x_scene_renderer(0)[0] == 0, "a stale scene has no renderer");
+    r3x_scene_set_renderer(s, "CPU");
+    CHECK(r3x_last_error()[0] == 0, "case does not matter");
+
+    CHECK(near(r3x_scene_shadow_distance(s), 50, 1e-9), "shadow distance starts at 50");
+    r3x_scene_set_shadow_distance(s, 0.5);
+    CHECK(r3x_last_error()[0] != 0, "a shadow distance under 1 refused");
+    r3x_scene_set_shadow_distance(s, NAN);
+    CHECK(r3x_last_error()[0] != 0, "a shadow distance that is not a number refused");
+    r3x_scene_set_shadow_distance(s, 200000);
+    CHECK(r3x_last_error()[0] != 0, "a shadow distance over 100000 refused");
+    r3x_scene_set_shadow_distance(s, 12.5);
+    CHECK(near(r3x_scene_shadow_distance(s), 12.5, 1e-9), "shadow distance set");
+    r3x_scene_set_shadow_distance(0, 10);
+    CHECK(r3x_last_error()[0] != 0, "a stale scene's shadow distance refused");
+    CHECK(r3x_scene_shadow_distance(0) == 0, "a stale scene has no shadow distance");
+
+    int L = r3x_scene_light(s, 1);
+    CHECK(!r3x_light_is_casting_shadows(L), "a light casts no shadows to begin with");
+    r3x_light_set_casts_shadows(L, 1);
+    CHECK(r3x_light_is_casting_shadows(L), "a light set to cast shadows");
+    r3x_light_set_casts_shadows(0, 1);
+    CHECK(!r3x_light_is_casting_shadows(0), "a stale light casts nothing");
+
+    int box = r3x_mesh_box(0.5, 0.5, 0.5);
+    int n = r3x_node_create(s, box);
+    CHECK(r3x_node_is_shadow_caster(n), "a node casts a shadow to begin with");
+    r3x_node_set_shadow_caster(n, 0);
+    CHECK(!r3x_node_is_shadow_caster(n), "a node told not to");
+    r3x_node_set_shadow_caster(0, 1);
+    CHECK(!r3x_node_is_shadow_caster(0), "a stale node casts nothing");
+
+    int m = r3x_material_create(200, 200, 200);
+    int t = r3x_texture_checker(8, 2, 128, 128, 255, 128, 128, 255);
+    CHECK(r3x_material_normal_map(m) == 0, "no normal map to begin with");
+    r3x_material_set_normal_map(m, t);
+    CHECK(r3x_material_normal_map(m) == t, "a normal map set");
+    r3x_material_set_normal_map(m, 12345);
+    CHECK(strstr(r3x_last_error(), "not alive") != NULL, "a stale normal map refused");
+    CHECK(r3x_material_normal_map(m) == t, "and the one set kept");
+    r3x_material_set_normal_map(0, t);
+    CHECK(r3x_last_error()[0] != 0, "a stale material refused");
+    CHECK(r3x_material_normal_map(0) == 0, "a stale material has no normal map");
+    r3x_texture_destroy(t);
+    CHECK(r3x_material_normal_map(m) == 0, "a destroyed normal map is gone");
+    r3x_material_set_normal_map(m, 0);
+    CHECK(r3x_last_error()[0] == 0, "0 removes a normal map");
+
+    /* the processor ignores every GPU-only setting: the same bytes */
+    r3x_scene_set_renderer(s, "cpu");
+    r3x_light_set_casts_shadows(L, 0);
+    r3x_node_set_shadow_caster(n, 1);
+    r3x_scene_render(s, 64, 48);
+    uint64_t plain = frame_hash(s);
+    int nm = r3x_texture_checker(8, 2, 200, 128, 230, 60, 128, 230);
+    r3x_material_set_normal_map(m, nm);
+    r3x_node_set_material(n, m);
+    r3x_scene_render(s, 64, 48);
+    uint64_t withMat = frame_hash(s);
+    r3x_material_set_normal_map(m, 0);
+    r3x_scene_render(s, 64, 48);
+    CHECK(frame_hash(s) == withMat, "the processor draws no normal map");
+    r3x_light_set_casts_shadows(L, 1);
+    r3x_scene_render(s, 64, 48);
+    CHECK(frame_hash(s) == withMat, "the processor draws no shadow");
+    r3x_node_set_shadow_caster(n, 0);
+    r3x_scene_set_shadow_distance(s, 3);
+    r3x_scene_render(s, 64, 48);
+    CHECK(frame_hash(s) == withMat, "nor do the shadow settings change its picture");
+    (void)plain;
+
+    /* the GPU, as far as it is there */
+    int avail = r3x_gpu_is_available();
+    const char *info = r3x_gpu_info();
+    if (avail) {
+        int lines = 1;
+        for (const char *p = info; *p; p++) if (*p == '\n') lines++;
+        CHECK(lines == 3 && (strstr(info, "\nhardware") || strstr(info, "\nsoftware")), "GPU info: %s", cp(info));
+        printf("gpu: %s\n", cp(info));
+    } else {
+        CHECK(info[0] == 0 && r3x_last_error()[0] != 0, "no GPU: no info, and why (%s)", r3x_last_error());
+        printf("gpu: none (%s)\n", r3x_last_error());
+        const char *need = getenv("RENDER3DXT_REQUIRE_GPU");
+        CHECK(!(need && strcmp(need, "1") == 0), "RENDER3DXT_REQUIRE_GPU=1 but there is no GPU: %s", r3x_last_error());
+        /* "gpu" falls back to the processor, to the byte */
+        r3x_scene_set_renderer(s, "gpu");
+        CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "with no GPU, gpu draws on the processor");
+        r3x_scene_render(s, 64, 48);
+        CHECK(frame_hash(s) == withMat, "and draws the same bytes");
+    }
+    r3x_scene_set_renderer(s, "auto");
+    if (avail) {
+        int hw = strstr(cp(r3x_gpu_info()), "\nhardware") != NULL;
+        CHECK(strcmp(r3x_scene_renderer(s), hw ? "gpu" : "cpu") == 0, "auto takes a graphics card only: %s",
+              cp(r3x_scene_renderer(s)));
+    } else {
+        CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "auto with no GPU");
+    }
+    r3x_scene_destroy(s);
+    r3x_mesh_destroy(box);
+    r3x_material_destroy(m);
+    r3x_texture_destroy(nm);
+}
+
+/* A scene both renderers should draw alike: flat faces, a directional
+ * light (per-vertex and per-pixel lighting agree on a flat face), nearest
+ * texture sampling, emission, an unlit face and a double-sided plane seen
+ * from behind. */
+static int parity_scene(int *meshes, int *mats, int *tex)
+{
+    int s = r3x_scene_create();
+    r3x_scene_set_camera(s, 2.5, 3, 7, 0, 0.6, 0, 45);
+    r3x_scene_set_background(s, 40, 60, 90);
+    tex[0] = r3x_texture_checker(64, 8, 240, 240, 230, 50, 80, 150);
+    r3x_texture_set_smooth(tex[0], 0);
+    meshes[0] = r3x_mesh_plane(4, 4, 1, 1);
+    meshes[1] = r3x_mesh_box(0.6, 0.6, 0.6);
+    meshes[2] = r3x_mesh_box(0.3, 0.9, 0.3);
+    mats[0] = r3x_material_create(255, 255, 255);
+    r3x_material_set_texture(mats[0], tex[0]);
+    mats[1] = r3x_material_create(220, 90, 60);
+    mats[2] = r3x_material_create(60, 200, 120);
+    r3x_material_set_emissive(mats[2], 30, 10, 0);
+    mats[3] = unlit_material(250, 220, 40);
+    mats[4] = r3x_material_create(120, 120, 220);
+    r3x_material_set_double_sided(mats[4], 1);
+    int n = r3x_node_create(s, meshes[0]);
+    r3x_node_set_material(n, mats[0]);
+    n = r3x_node_create(s, meshes[1]);
+    r3x_node_set_position(n, -1.2, 0.6, 0.2);
+    r3x_node_set_rotation(n, 0, 0.2588, 0, 0.9659);
+    r3x_node_set_material(n, mats[1]);
+    n = r3x_node_create(s, meshes[2]);
+    r3x_node_set_position(n, 1.2, 0.9, -0.5);
+    r3x_node_set_material(n, mats[2]);
+    n = r3x_node_create(s, meshes[1]);
+    r3x_node_set_position(n, 0.3, 0.3, 1.6);
+    r3x_node_set_scale(n, 0.5, 0.5, 0.5);
+    r3x_node_set_material(n, mats[3]);
+    /* a plane turned over, its back to the camera, drawn because double-sided */
+    n = r3x_node_create(s, meshes[0]);
+    r3x_node_set_position(n, 0, 1.6, -2.5);
+    r3x_node_set_rotation(n, 0.7071, 0, 0, -0.7071);
+    r3x_node_set_scale(n, 0.25, 1, 0.25);
+    r3x_node_set_material(n, mats[4]);
+    return s;
+}
+
+/* When a GPU picture is wrong on a machine this test cannot be run on by
+ * hand (a CI runner's): the picture's middle column, its renderer, stats
+ * and last error, the same picture with fog off, and on the processor,
+ * each as every sixth row's red, green, blue */
+static void gpu_column_print(int s, int w, int h, const char *what)
+{
+    /* one at a time: the library's text answers share one buffer */
+    char rn[16], st[160], er[256];
+    snprintf(rn, sizeof rn, "%s", r3x_scene_renderer(s));
+    snprintf(st, sizeof st, "%s", r3x_scene_stats(s));
+    snprintf(er, sizeof er, "%s", r3x_last_error());
+    printf("  %s (%s; stats %s; %s):", what, rn, st, er[0] ? er : "no error");
+    for (int y = 0; y < h; y += 6) {
+        RGB c = px(s, w, w / 2, y);
+        printf(" %d:%d,%d,%d", y, c.r, c.g, c.b);
+    }
+    printf("\n");
+}
+
+static void gpu_column_report(int s, int w, int h, const char *what)
+{
+    char was[16];
+    snprintf(was, sizeof was, "%s", r3x_scene_renderer(s));
+    printf("%s, column %d from the top, every sixth row:\n", what, w / 2);
+    gpu_column_print(s, w, h, "as drawn");
+    r3x_scene_render(s, w, h);
+    gpu_column_print(s, w, h, "drawn again");
+    r3x_scene_set_renderer(s, "cpu");
+    r3x_scene_render(s, w, h);
+    gpu_column_print(s, w, h, "on the processor");
+    r3x_scene_set_renderer(s, was);
+}
+
+static void test_gpu_pictures(void)
+{
+    if (!r3x_gpu_is_available()) {
+        printf("gpu: pictures not checked (no GPU here)\n");
+        return;
+    }
+    const int W = 200, H = 150;
+    int meshes[3], mats[5], tex[1];
+    int s = parity_scene(meshes, mats, tex);
+    r3x_scene_render(s, W, H);
+    unsigned char *cpu = frame_copy(s, W, H);
+    r3x_scene_set_renderer(s, "gpu");
+    CHECK(strcmp(r3x_scene_renderer(s), "gpu") == 0, "gpu chosen");
+    CHECK(r3x_scene_render(s, W, H) == W * H * 4, "the GPU draws");
+    CHECK(r3x_last_error()[0] == 0, "and nothing is refused: %s", r3x_last_error());
+    CHECK(strcmp(r3x_scene_renderer(s), "gpu") == 0, "and the GPU is still in use: %s", cp(r3x_gpu_info()));
+    unsigned char *gpu = frame_copy(s, W, H);
+    double mean, share;
+    frame_diff(cpu, gpu, W, H, 24, &mean, &share);
+    printf("gpu: parity with the processor: mean difference %.2f, %.2f%% of pixels off by more than 24\n",
+           mean, share * 100);
+    CHECK(mean < 2.5 && share < 0.03, "the GPU draws the processor's picture (mean %.2f, %.2f%% off)", mean, share * 100);
+    int zero = 1;
+    for (long i = 0; i < (long)W * H; i++) if (gpu[i * 4] != 0) { zero = 0; break; }
+    CHECK(zero, "every pixel's first byte is 0, as imageData's is");
+    /* rows from the top: the sky is at the top, the floor at the bottom */
+    CHECK(is_rgb(px(s, W, W / 2, 1), 40, 60, 90, 2), "the top row is the sky");
+    CHECK(!is_rgb(px(s, W, W / 2, H - 2), 40, 60, 90, 10), "the bottom row is not");
+    /* the stats: triangles sent, and the picture's pixels */
+    const char *st = r3x_scene_stats(s);
+    CHECK(item(st, 1) >= 30 && item(st, 2) == W * H && item(st, 3) >= 0, "GPU stats %s", cp(st));
+    /* the same picture again, and begun, collected later */
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0, "the GPU draws the same picture twice");
+    CHECK(r3x_scene_render_begin(s, W, H) == W * H * 4, "a GPU picture begun");
+    int spins = 0;
+    while (!r3x_scene_is_render_ready(s) && spins < 1000000) spins++;
+    CHECK(r3x_scene_frame_length(s) == W * H * 4, "a begun GPU picture's length");
+    CHECK(r3x_scene_frame(s) && memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0,
+          "a begun GPU picture is the one drawn at once");
+    CHECK(r3x_scene_is_render_ready(s), "and nothing is pending after it is taken");
+    /* begun twice: the second is the one taken */
+    r3x_scene_render_begin(s, W, H);
+    r3x_scene_set_background(s, 200, 0, 0);
+    r3x_scene_render_begin(s, W, H);
+    CHECK(is_rgb(px(s, W, W / 2, 1), 200, 0, 0, 2), "the later of two begun pictures is the one taken");
+    r3x_scene_set_background(s, 40, 60, 90);
+    /* sizes up and down: the framebuffer grows and is reused */
+    CHECK(r3x_scene_render(s, 37, 23) == 37 * 23 * 4, "a small GPU picture");
+    CHECK(is_rgb(px(s, 37, 18, 0), 40, 60, 90, 2), "its top row");
+    CHECK(r3x_scene_render(s, 640, 400) == 640 * 400 * 4, "a large one");
+    CHECK(r3x_scene_render(s, 1, 1) == 4, "a 1 x 1 one");
+    CHECK(r3x_scene_render(s, W, H) == W * H * 4, "and back");
+    CHECK(memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0, "the same picture after the sizes changed");
+    /* supersampling, as multisampling: only edges move */
+    r3x_scene_set_supersample(s, 2);
+    r3x_scene_render(s, W, H);
+    frame_diff(gpu, r3x_scene_frame(s), W, H, 8, &mean, &share);
+    CHECK(share > 0.002 && share < 0.12, "supersampled on the GPU, edges change (%.2f%%)", share * 100);
+    r3x_scene_set_supersample(s, 1);
+    free(cpu);
+    free(gpu);
+
+    /* per-pixel light: a lamp over the middle of a two-triangle floor. The
+     * processor lights the corners (beyond its reach) and blends; the GPU
+     * lights every pixel. */
+    int s2 = r3x_scene_create();
+    r3x_scene_set_camera(s2, 0, 6, 0.01, 0, 0, 0, 60);
+    r3x_light_destroy(r3x_scene_light(s2, 1));
+    r3x_scene_set_ambient(s2, 20, 20, 20);
+    int fl = r3x_mesh_plane(5, 5, 1, 1);
+    int fm = r3x_material_create(255, 255, 255);
+    int fn = r3x_node_create(s2, fl);
+    r3x_node_set_material(fn, fm);
+    r3x_light_create_point(s2, 0, 1, 0, 255, 255, 255, 2, 3);
+    r3x_scene_render(s2, 80, 80);
+    int cpuMid = lum(px(s2, 80, 40, 40));
+    r3x_scene_set_renderer(s2, "gpu");
+    r3x_scene_render(s2, 80, 80);
+    int gpuMid = lum(px(s2, 80, 40, 40)), gpuEdge = lum(px(s2, 80, 2, 40));
+    CHECK(gpuMid > cpuMid + 400 && gpuMid > gpuEdge + 400,
+          "the GPU lights the floor under the lamp (GPU %d, processor %d, GPU edge %d)", gpuMid, cpuMid, gpuEdge);
+
+    /* fog per pixel: nearer is clearer */
+    r3x_scene_set_camera(s2, 0, 1.5, 5, 0, 0, -5, 50);
+    r3x_scene_set_fog(s2, 255, 0, 255, 2, 9);
+    r3x_scene_set_ambient(s2, 200, 200, 200);
+    r3x_scene_render(s2, 80, 80);
+    /* row 44 is the floor some 6 m out (the floor's far edge is row 40;
+     * until 2026-12-01 the far pixel was row 30, the sky, which held the
+     * check up whatever the floor did), row 78 the floor at the eye's feet */
+    RGB nearC = px(s2, 80, 40, 78), farC = px(s2, 80, 40, 44);
+    int fogRight = farC.g < nearC.g - 30 && farC.r > 200 && farC.b > 200 && nearC.g > 120;
+    CHECK(fogRight, "fog: the far floor is nearer the fog colour, the near floor clearer (near %d,%d,%d far %d,%d,%d)",
+          nearC.r, nearC.g, nearC.b, farC.r, farC.g, farC.b);
+    if (!fogRight) {
+        gpu_column_report(s2, 80, 80, "fog");
+        r3x_scene_set_fog(s2, 0, 0, 0, 0, 0);
+        r3x_scene_render(s2, 80, 80);
+        gpu_column_print(s2, 80, 80, "fog off");
+    }
+    r3x_scene_set_fog(s2, 0, 0, 0, 0, 0);
+    r3x_scene_set_ambient(s2, 30, 30, 30);
+
+    /* shadows: a box over the floor, the sun from the side */
+    r3x_scene_set_camera(s2, 0, 7, 4, 0, 0, 0, 50);
+    int L = r3x_light_create_directional(s2, -1, -1.5, 0, 255, 255, 255, 1);
+    int bx = r3x_mesh_box(0.5, 0.5, 0.5);
+    int bn = r3x_node_create(s2, bx);
+    r3x_node_set_position(bn, 0, 1.5, 0);
+    /* where the box's shadow falls: 1.5 m up, the light falls 1.5 a metre of
+     * x, so the shadow's middle is 1 m along -x */
+    char at[64];
+    snprintf(at, sizeof at, "%s", r3x_scene_project(s2, 80, 80, -1.0, 0, 0));
+    int sx = (int)item(at, 1), sy = (int)item(at, 2);
+    r3x_scene_render(s2, 80, 80);
+    int lit = lum(px(s2, 80, sx, sy));
+    r3x_light_set_casts_shadows(L, 1);
+    r3x_scene_render(s2, 80, 80);
+    int shaded = lum(px(s2, 80, sx, sy));
+    int beside = lum(px(s2, 80, sx > 40 ? sx - 25 : sx + 30, sy));
+    CHECK(shaded < lit * 3 / 4, "a shadow falls where it should (lit %d, shaded %d, at %d,%d)", lit, shaded, sx, sy);
+    CHECK(beside > shaded + 200, "and not beside it (%d)", beside);
+    r3x_node_set_shadow_caster(bn, 0);
+    r3x_scene_render(s2, 80, 80);
+    CHECK(lum(px(s2, 80, sx, sy)) > shaded + 200, "a node told not to casts none");
+    r3x_node_set_shadow_caster(bn, 1);
+    /* an unlit material casts none either */
+    int um = unlit_material(255, 255, 255);
+    r3x_node_set_material(bn, um);
+    r3x_scene_render(s2, 80, 80);
+    CHECK(lum(px(s2, 80, sx, sy)) > shaded + 200, "an unlit node casts none");
+    r3x_node_set_material(bn, 0);
+    /* a shadow distance too short to reach the box's shadow */
+    r3x_scene_set_shadow_distance(s2, 1);
+    r3x_scene_render(s2, 80, 80);
+    CHECK(r3x_last_error()[0] == 0, "a short shadow distance draws");
+    r3x_scene_set_shadow_distance(s2, 50);
+    r3x_light_set_enabled(L, 0);
+    r3x_scene_render(s2, 80, 80);
+    CHECK(r3x_last_error()[0] == 0, "a shadowing light turned off draws");
+    r3x_light_destroy(L);
+    r3x_node_destroy(bn);
+
+    /* normal maps: one colour, a normal leaning along u (+x on a plane), lit
+     * from +x: brighter than the flat floor; leaning along -v ("up the
+     * picture", -z on a plane), lit from -z: brighter too */
+    r3x_scene_set_camera(s2, 0, 6, 0.01, 0, 0, 0, 40);
+    r3x_scene_set_ambient(s2, 0, 0, 0);
+    while (r3x_scene_light_count(s2) > 0) r3x_light_destroy(r3x_scene_light(s2, 1));
+    int Lx = r3x_light_create_directional(s2, -1, -1, 0, 255, 255, 255, 1);
+    r3x_scene_render(s2, 60, 60);
+    int flat = lum(px(s2, 60, 30, 30));
+    unsigned char id[4] = { 0, 191, 128, 238 };   /* imageData: 0,R,G,B */
+    int nmX = r3x_texture_from_image_data(id, 4, 1, 1);
+    r3x_material_set_normal_map(fm, nmX);
+    r3x_scene_render(s2, 60, 60);
+    int leanX = lum(px(s2, 60, 30, 30));
+    CHECK(leanX > flat + 150, "a normal map leaning toward the light brightens (flat %d, leaning %d)", flat, leanX);
+    r3x_light_destroy(Lx);
+    r3x_light_create_directional(s2, 0, -1, 1, 255, 255, 255, 1);
+    r3x_material_set_normal_map(fm, 0);
+    r3x_scene_render(s2, 60, 60);
+    flat = lum(px(s2, 60, 30, 30));
+    unsigned char idUp[4] = { 0, 128, 191, 238 };
+    int nmUp = r3x_texture_from_image_data(idUp, 4, 1, 1);
+    r3x_material_set_normal_map(fm, nmUp);
+    r3x_scene_render(s2, 60, 60);
+    int leanUp = lum(px(s2, 60, 30, 30));
+    CHECK(leanUp > flat + 150, "green is up the picture (flat %d, leaning %d)", flat, leanUp);
+    /* the texture goes while the GPU holds it: the next picture has none */
+    r3x_texture_destroy(nmUp);
+    r3x_scene_render(s2, 60, 60);
+    CHECK(abs(lum(px(s2, 60, 30, 30)) - flat) < 30, "a destroyed normal map is not drawn");
+    r3x_material_set_normal_map(fm, 0);
+    r3x_texture_destroy(nmX);
+
+    /* a mesh changed after the GPU copied it is copied again */
+    int ms = r3x_mesh_create();
+    r3x_mesh_add_vertex(ms, -1, 0.1, -1, 0, 1, 0, 0, 0);
+    r3x_mesh_add_vertex(ms, -1, 0.1, 0, 0, 1, 0, 0, 1);
+    r3x_mesh_add_vertex(ms, 0, 0.1, 0, 0, 1, 0, 1, 1);
+    r3x_mesh_add_triangle(ms, 1, 2, 3, 1);
+    int red = unlit_material(255, 0, 0);
+    int mn = r3x_node_create(s2, ms);
+    r3x_node_set_material(mn, red);
+    r3x_scene_render(s2, 60, 60);
+    snprintf(at, sizeof at, "%s", r3x_scene_project(s2, 60, 60, 0.6, 0.1, 0.4));
+    RGB before = px(s2, 60, (int)item(at, 1), (int)item(at, 2));
+    r3x_mesh_add_vertex(ms, 1, 0.1, 1, 0, 1, 0, 0, 0);
+    r3x_mesh_add_triangle(ms, 3, 2, 4, 1);
+    r3x_mesh_add_vertex(ms, 1, 0.1, 0, 0, 1, 0, 0, 0);
+    r3x_mesh_add_triangle(ms, 3, 4, 5, 1);
+    r3x_scene_render(s2, 60, 60);
+    RGB after = px(s2, 60, (int)item(at, 1), (int)item(at, 2));
+    CHECK(!is_rgb(before, 255, 0, 0, 10) && is_rgb(after, 255, 0, 0, 10),
+          "a triangle added after the GPU copied the mesh is drawn (%d,%d,%d then %d,%d,%d)",
+          before.r, before.g, before.b, after.r, after.g, after.b);
+    r3x_mesh_compute_normals(ms);
+    r3x_scene_render(s2, 60, 60);
+    CHECK(is_rgb(px(s2, 60, (int)item(at, 1), (int)item(at, 2)), 255, 0, 0, 10), "and after its normals change");
+
+    /* two scenes, each with a picture begun, taken in the other order */
+    r3x_scene_render_begin(s, W, H);
+    r3x_scene_render_begin(s2, 60, 60);
+    CHECK(r3x_scene_frame_length(s2) == 60 * 60 * 4 && r3x_scene_frame_length(s) == W * H * 4,
+          "two begun GPU pictures, taken");
+    /* a scene destroyed with a picture begun */
+    int s3 = r3x_scene_create();
+    r3x_scene_set_renderer(s3, "gpu");
+    r3x_scene_render_begin(s3, 50, 50);
+    r3x_scene_destroy(s3);
+    CHECK(r3x_last_error()[0] == 0, "a scene destroyed with a GPU picture begun");
+    /* a mesh destroyed after the GPU copied it, then the scene drawn */
+    r3x_node_destroy(mn);
+    r3x_mesh_destroy(ms);
+    r3x_scene_render(s2, 60, 60);
+    CHECK(r3x_last_error()[0] == 0, "drawn after a copied mesh was destroyed");
+    /* a large mesh */
+    int big = r3x_mesh_sphere(1, 256, 256);
+    int bigN = r3x_node_create(s2, big);
+    r3x_scene_render(s2, 60, 60);
+    CHECK((int)item(r3x_scene_stats(s2), 1) >= 100000, "a mesh of %d triangles on the GPU", (int)item(r3x_scene_stats(s2), 1));
+    r3x_node_destroy(bigN);
+    r3x_mesh_destroy(big);
+
+    r3x_scene_destroy(s);
+    r3x_scene_destroy(s2);
+    for (int i = 0; i < 3; i++) r3x_mesh_destroy(meshes[i]);
+    for (int i = 0; i < 5; i++) r3x_material_destroy(mats[i]);
+    r3x_texture_destroy(tex[0]);
+    r3x_mesh_destroy(fl);
+    r3x_mesh_destroy(bx);
+    r3x_material_destroy(fm);
+    r3x_material_destroy(red);
+    r3x_material_destroy(um);
+}
+
 static void test_speed(void)
 {
     /* not a pass/fail line (machines differ): the number, for the log */
@@ -1427,9 +1909,112 @@ static void test_speed(void)
     r3x_texture_destroy(tex);
 }
 
-int main(void)
+/* More meshes than the GPU's table first holds (64), so it grows while a
+ * picture's draws are gathered: every draw must still find its own mesh.
+ * The draws once kept pointers into the table, and realloc left them
+ * pointing at freed memory: Orb Island's first GPU picture, some 300
+ * meshes, crashed the engine (2026-11-30; the parity scene has three). */
+static void test_gpu_many_meshes(void)
+{
+    enum { N = 150 };
+    const int W = 160, H = 120;
+    int mesh[N];
+    if (!r3x_gpu_is_available()) return;
+    int s = r3x_scene_create();
+    r3x_scene_set_camera(s, 0, 10, 13, 0, 0, -1, 50);
+    r3x_scene_set_background(s, 20, 30, 40);
+    int m = r3x_material_create(200, 120, 60);
+    for (int i = 0; i < N; i++) {
+        /* each its own size, so no two are one mesh */
+        mesh[i] = r3x_mesh_box(0.4 + 0.001 * i, 0.4, 0.4);
+        int nd = r3x_node_create(s, mesh[i]);
+        r3x_node_set_material(nd, m);
+        r3x_node_set_position(nd, (i % 15) - 7, 0.2, (i / 15) - 6);
+    }
+    r3x_scene_render(s, W, H);
+    unsigned char *cpu = frame_copy(s, W, H);
+    r3x_scene_set_renderer(s, "gpu");
+    CHECK(r3x_scene_render(s, W, H) == W * H * 4, "150 meshes: the GPU draws");
+    CHECK(strcmp(r3x_scene_renderer(s), "gpu") == 0, "and is still drawing: %s", r3x_last_error());
+    CHECK(item(r3x_scene_stats(s), 1) == N * 12, "every mesh's triangles sent: %s", cp(r3x_scene_stats(s)));
+    unsigned char *gpu = frame_copy(s, W, H);
+    double mean, share;
+    frame_diff(cpu, gpu, W, H, 24, &mean, &share);
+    CHECK(mean < 2.5 && share < 0.03, "150 meshes: the processor's picture (mean %.2f, %.2f%% off)", mean, share * 100);
+    /* the table no longer grows: the same picture, at once and begun */
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0, "150 meshes: the same picture twice");
+    r3x_scene_render_begin(s, W, H);
+    CHECK(r3x_scene_frame(s) && memcmp(r3x_scene_frame(s), gpu, (size_t)W * H * 4) == 0,
+          "150 meshes: the same picture begun");
+    free(cpu);
+    free(gpu);
+    r3x_scene_destroy(s);
+    for (int i = 0; i < N; i++) r3x_mesh_destroy(mesh[i]);
+    r3x_material_destroy(m);
+}
+
+/* ctest's smoke_canary (render3dxt_smoke --canary): with
+ * RENDER3DXT_GPU_CANARY=drop-a-light, set here before the GPU is first
+ * asked for (the Android and Rosetta runners launch a test with its
+ * arguments but not ctest's environment), the GPU's test picture
+ * (gpu_canary in render3d_gpu.c) is drawn with its blue light left out,
+ * so a GPU that would be taken otherwise must be refused, saying what it
+ * wanted, and a scene asking for "gpu" must draw on the processor. Where
+ * there is no GPU at all there is nothing to refuse (a skip, which
+ * RENDER3DXT_REQUIRE_GPU=1 makes a failure). */
+/* `mode` is the library's RENDER3DXT_GPU_CANARY: "drop-a-light" leaves the
+ * blue light out of the lit square, "drop-a-triangle" the near triangle out
+ * of the floor (the Apple Software Renderer's fault, 2026-12-01) */
+static int canary_main(const char *mode)
+{
+    int floorMode = strcmp(mode, "drop-a-triangle") == 0;
+#if defined(_WIN32)
+    CHECK(_putenv_s("RENDER3DXT_GPU_CANARY", mode) == 0, "the canary's setting is made");
+#else
+    CHECK(setenv("RENDER3DXT_GPU_CANARY", mode, 1) == 0, "the canary's setting is made");
+#endif
+    int avail = r3x_gpu_is_available();
+    CHECK(!avail, "a GPU that draws its test picture wrong is refused (%s): %s", mode, cp(r3x_gpu_info()));
+    const char *info = r3x_gpu_info();
+    char why[512];
+    snprintf(why, sizeof why, "%s", r3x_last_error());
+    CHECK(info[0] == 0, "and has no info");
+    if (strstr(why, floorMode ? "test picture's floor wrong" : "test picture wrong")) {
+        /* the lit square: red and green as wanted, blue 0.1 (ambient
+         * alone) for 0.3. The floor: its far triangle drawn, so the first
+         * pixel wrong is the near one's at row 62, black where white was
+         * wanted, and no culling brings it back */
+        if (floorMode) {
+            CHECK(strstr(why, "(0,0,0 at 40,62; wanted 255,255,255;") != NULL,
+                  "the refusal names the near triangle's pixel: %s", why);
+            CHECK(strstr(why, "with culling off it was wrong too") != NULL,
+                  "and says culling was not why: %s", why);
+        }
+        CHECK(strstr(why, "; wanted ") != NULL, "the refusal says what it wanted: %s", why);
+        CHECK(strstr(why, "so the processor draws") != NULL, "and what happens instead: %s", why);
+        printf("canary: %s\n", why);
+        int s = r3x_scene_create();
+        r3x_scene_set_renderer(s, "gpu");
+        CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "a scene asking for gpu draws on the processor: %s",
+              cp(r3x_scene_renderer(s)));
+        r3x_scene_set_renderer(s, "auto");
+        CHECK(strcmp(r3x_scene_renderer(s), "cpu") == 0, "and so does auto");
+        CHECK(r3x_scene_render(s, 32, 24) == 32 * 24 * 4, "and draws: %s", r3x_last_error());
+        r3x_scene_destroy(s);
+    } else {
+        const char *need = getenv("RENDER3DXT_REQUIRE_GPU");
+        CHECK(!(need && strcmp(need, "1") == 0), "RENDER3DXT_REQUIRE_GPU=1 but there is no GPU: %s", why);
+        printf("SKIP no GPU here to refuse (%s)\n", why);
+    }
+    printf("smoke_canary: %d checks, %d failed\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}
+
+int main(int argc, char **argv)
 {
     const char *before;
+    if (argc > 1 && strcmp(argv[1], "--canary") == 0) return canary_main(argc > 2 ? argv[2] : "drop-a-light");
     if (!assets_write()) {
         printf("FAIL no folder to put the test's model and picture files in\n");
         printf("smoke: 0 checks, 1 failed\n");
@@ -1452,6 +2037,9 @@ int main(void)
     test_edges_and_clipping();
     test_stale_handles();
     test_unchanged_pictures();
+    test_gpu_settings();
+    test_gpu_pictures();
+    test_gpu_many_meshes();
     test_speed();
     before = r3x_live_counts();
     CHECK(strcmp(before, base) == 0, "nothing leaked: %s, was %s", before, base);

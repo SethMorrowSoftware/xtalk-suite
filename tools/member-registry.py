@@ -164,6 +164,11 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository is "
                        "created empty for the suite to publish into"),
+    Member("mssqlxt", "mssqlxt", "extension", OWNER + "/mssqlxt",
+           # Its gates read its own files only: no sibling beside it.
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository was "
+                       "created empty for the suite to publish into"),
     Member("curlxt", "curlxt", "extension", OWNER + "/curlxt",
            native=True,
            # tools/check-script-vectors.py (2026-11-14) runs the helpers and
@@ -214,6 +219,13 @@ MEMBERS = [
     Member("aixt", "aixt", "extension", OWNER + "/aixt",
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository is "
+                       "created empty for the suite to publish into"),
+    # mailxt is one pure-LiveCodeScript library, but it has a
+    # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
+    # against local mail servers. Its gates read its own files only.
+    Member("mailxt", "mailxt", "extension", OWNER + "/mailxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-11-30); its repository was "
                        "created empty for the suite to publish into"),
     Member("onionxt", "OnionXT", "extension", OWNER + "/OnionXT",
            native=False, siblings=[],

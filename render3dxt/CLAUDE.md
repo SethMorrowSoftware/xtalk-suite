@@ -6,8 +6,10 @@ Guidance for Claude Code in the render3dxt member of the xtalk-suite monorepo
 ## What this is
 
 **render3dxt** is a software 3D renderer for OXT: a scene of textured, lit meshes is drawn on
-the processor into a pixel buffer a stack sets as an image's `imageData`. The renderer is
-this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 1**: `R3X_ABI_VERSION`
+the processor into a pixel buffer a stack sets as an image's `imageData`. Since ABI 2 a scene
+may ask for the graphics card instead (`src/render3d_gpu.c`, included by the shim; see "The
+GPU renderer" below), into the same buffer. The renderer is
+this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 2**: `R3X_ABI_VERSION`
 there equals the literal in `checkABI()` of the binding); two single-file readers are compiled
 in beside it (`src/render3d_thirdparty.c`: stb_image for pictures, fast_obj for OBJ models,
 each FetchContent-pinned to a commit in `CMakeLists.txt`) -> ONE library
@@ -124,6 +126,116 @@ drift gates are the suite's.
 - **The web build** is single-threaded; `r3SetThreadCount` accepts a number and draws on one.
 - **Only `r3x_*` is exported**: `src/render3dxt.map` for GNU ld and the same pattern for ld64.
 
+## The GPU renderer (ABI 2, 2026-11-30)
+
+`src/render3d_gpu.c`, `#include`d by the shim just above `render_scene` (so it sees the
+shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene starts on
+`"cpu"` and the processor's pictures are byte for byte what they were
+(`test_unchanged_pictures`; the GPU settings are ignored there, `test_gpu_settings`).
+
+- **One renderer, four contexts, NOTHING linked.** OpenGL 3.3 core through WGL (Windows,
+  `opengl32.dll`, a hidden window) and CGL (macOS, `OpenGL.framework`), OpenGL ES 3 through
+  EGL (Linux and Android: `libEGL.so.1` and `libGLESv2.so.2`, Android's `libEGL.so` and
+  `libGLESv3.so`), WebGL 2 on the web (an OffscreenCanvas registered as
+  `specialHTMLTargets["!render3dxt"]`). Every system library is opened at run time and every
+  GL function is looked up (`R3GL_FUNCS`, our own types and constants: no GL header), so a
+  machine without them loads the library and draws on the processor. One shader source,
+  with a `#version 300 es` or `#version 330 core` head.
+- **Linux display order:** the default display when DISPLAY or WAYLAND_DISPLAY is set, then
+  every EGL device (`EGL_EXT_platform_device`), then Mesa's surfaceless platform; a
+  hardware device wins, else the first that works. Surfaceless contexts where offered, else
+  a 1 x 1 pbuffer.
+- **The host's context is saved and put back around every call** (`plat_begin`,
+  `plat_end`): the engine may draw with GL itself (Android does).
+- **Readback is the picture's top row first, as 0,R,G,B**: the projection is flipped in y (so
+  front faces are clockwise there, counter-clockwise for a mirrored node) and the fragment
+  shader writes `vec4(0, r, g, b)`. A begun picture reads into a pixel-pack buffer behind a
+  fence and is taken by `gpu_collect` from `r3x_scene_frame`, `_frame_length` and `_stats`;
+  `r3x_scene_is_render_ready` asks the fence without waiting. OpenGL ES reads back through
+  `glMapBufferRange` only: Mesa hands out a pointer for desktop GL's `glGetBufferSubData`
+  that fails on an ES context (the first run's begun pictures all failed on it); WebGL 2,
+  which maps nothing, uses `getBufferSubData`.
+- **The lighting is the processor's arithmetic per pixel**: ambient, then diffuse times
+  the texture times the colour, then the highlight added, then glow, then fog, with the
+  same point-light falloff. On a flat face under a directional light the two renderers
+  agree (the parity scene, mean difference 0.01 on llvmpipe); where the processor's
+  per-vertex lighting misses a lamp inside a large triangle, or interpolates fog across one,
+  the GPU is right and they differ, on purpose.
+- **Supersampling becomes multisampling** (ss squared samples, capped at the card's),
+  resolved by a blit. **A smooth texture gets mipmaps and up to 8x anisotropic filtering; a
+  sharp one gets neither**: llvmpipe filters a nearest texture linearly once anisotropy is
+  on (the parity scene's checker floor blurred, mean difference 4.07 until it was turned off
+  for sharp textures).
+- **Shadows**: one directional light (the first that is on and asks), a 2048 depth map with
+  hardware comparison and 3 x 3 PCF, fitted around the bounding sphere of the view out to
+  `shadowDist` and snapped to whole texels so it does not shimmer, depth extended toward
+  the light for casters outside the view. Unlit materials and `noShadow` nodes cast none.
+- **Normal maps** use tangents computed when a mesh is copied (`w` the handedness), OpenGL's
+  convention (green up the picture). Drawn by the GPU only.
+- **What the GPU holds follows the shim's objects**: a mesh carries a `version`
+  (`s_meshVersion`, bumped by every vertex, triangle and normal write) and is copied again
+  when it changes; destroying a mesh, texture or scene calls `gpu_forget_*`, which queues
+  the GL objects on trash lists emptied the next time the context is current.
+- **Failure is permanent and quiet**: a GL error after a picture, a lost context or a failed
+  readback sets `R3X_GPU_FAILED` and every scene draws on the processor from then on;
+  `r3x_gpu_info` is then empty and `r3x_last_error` says why. `RENDER3DXT_GPU=off` turns the
+  GPU off in the process. `"auto"` refuses software devices (llvmpipe, softpipe,
+  SwiftShader, Microsoft's GDI Generic and Basic Render Driver, Apple's software renderer,
+  lavapipe).
+- **A test picture before the GPU is taken** (`gpu_canary`, run once by `gpu_start`), drawn
+  the way `gpu_render` draws a scene (the projection turned top to bottom, `FrontFace(CW)`,
+  back faces culled, a depth buffer, the fallback textures bound, the lights sent with the
+  count drawn), once as it is and once mirrored (`FrontFace(CCW)`, as a mirrored node is): an
+  8 x 8 square lit by four lights of eight sent, one colour channel each (straight on, a lamp
+  in front, one from behind, one at 60 degrees), two pixels checked against the same sums
+  done in C, within 4 of 255. A picture that comes out wrong is drawn again with
+  `gl_FrontFacing` turned over (`uFacingFlip`); if that one is right, every face drawn with
+  that winding is turned over from then on (`s_facingFlip`, sent per node beside
+  `FrontFace`). A driver that draws it wrong either way is refused as one with no GPU is
+  (`r3x_gpu_info` empty, `r3x_last_error` naming what it drew and what was wanted), and the
+  processor draws. Why: on release run 46533728764 (2026-11-30) the Android 5.0 emulator's
+  driver (OpenGL ES 3.0, SwiftShader 4.0.0.1) drew every scene lit by its ambient light
+  alone, 9 of the smoke test's checks failing in both x86 lanes; a first test picture with
+  no flip, no culling and no textures passed there (native lane run 46536340216, the same
+  day), and turning `gl_FrontFacing` over in the shader here, on llvmpipe, gave the same
+  nine failures with the same numbers (parity mean 63.43 against the emulator's 63.20, the
+  150-mesh scene 24.96 against 24.95). INFERRED, then: that driver's `gl_FrontFacing`
+  disagrees with its culling; the correction has run only against that simulation (every
+  face turned over, and clockwise faces only: 424/0 with `RENDER3DXT_REQUIRE_GPU=1`; with the
+  per-node flip dropped, the nine failures again; with no second try, refused with the
+  predicted 153,153,153). On the emulator it then ran: native lane run 46538204440
+  (2026-11-30, 4fd17cc) drew the smoke test on that driver's GPU in both x86 lanes, parity
+  mean 0.09, 424 checks and 409 with none failed, where the build before the correction
+  had failed nine; which winding the test picture turned over there is not printed.
+  **And a floor** (`gpu_canary_floor`, 2026-12-01): after the lit square, an 80 x 80
+  picture of the smoke test's fog floor, seen from just above its near edge, drawn unlit
+  and white through the same view code as a scene (`gpu_send_view`), four pixels of one
+  column checked. Why: the macOS runner's Apple Software Renderer (OpenGL 4.1
+  APPLE-21.1.1) left that floor's near triangle out, fog or no fog, while every other GPU
+  picture there was right (parity 0.00; native lane runs 46538204440 and 46546654750, the
+  second printing the column). A driver that leaves part of a triangle out is refused; the
+  refusal says whether the floor came out right with culling off. OBSERVED, and not
+  explained: on the next run (46564695438, 54f8b8a) that driver drew the test picture's
+  floor right and then every smoke picture on its GPU, the fog floor included (409 checks,
+  none failed, arm64 and x86_64 under Rosetta): once the test picture had drawn the floor,
+  the scene's triangle was not dropped. The check is a guard that has not yet refused a
+  real driver; only `smoke_canary_floor` has seen it refuse. ctest's `smoke_canary`
+  (`render3dxt_smoke --canary`) sets `RENDER3DXT_GPU_CANARY=drop-a-light` in its own
+  process (the Android and Rosetta runners pass a test's arguments, not ctest's
+  environment), which leaves the blue light out, and `smoke_canary_floor` (`--canary
+  drop-a-triangle`) the floor's near triangle; each checks the refusal: a check never seen
+  to fail proves nothing. Windows asks the system for that setting, because a library with
+  its own C runtime keeps its own copy of the environment.
+- **Tests**: the smoke test's `test_gpu_settings` runs everywhere and `test_gpu_pictures`
+  wherever a GPU can be had; `RENDER3DXT_REQUIRE_GPU=1` turns "no GPU" into a failure (the
+  sanitize and engine jobs install Mesa's EGL and llvmpipe and set it). Node has no WebGL:
+  `render3dxt_smoke_browser.js` is the smoke test built for a page, run in headless
+  Chromium by `tests/web-browser-test.mjs`. A driver is not built with the sanitizers:
+  `tests/lsan-drivers.supp` and `tests/tsan-mesa.supp` name driver libraries only.
+- **A web link needs `-sMAX_WEBGL_VERSION=2`** (else `glFenceSync` and the other WebGL 2
+  calls are undefined): the test links pass it, and so must OXT-Beyond's web engine link.
+- **`windows.h` defines `near` and `far`** as nothing: no variable here may be called either.
+
 ## Gotchas
 
 1. **A digit in a module's namespace component is a warning, and the Extension Builder runs
@@ -145,6 +257,18 @@ drift gates are the suite's.
 
 ## Status
 
+The GPU renderer (2026-11-30): verified natively on x86_64 Linux through EGL with Mesa's
+llvmpipe (smoke, fuzz, ASan/UBSan, TSan with driver suppressions), in headless Chromium over
+WebGL 2 (SwiftShader), and through the binding on OXT-Beyond's Linux server engine
+(`tests/engine-selftest.lc`, locally built library); the Windows build compiled with MinGW.
+On CI the smoke test drew on the Android 5.0 emulator's GPU (SwiftShader 4.0.0.1), both x86
+ABIs, once the facing correction was in (native lane run 46538204440, 2026-11-30); the
+macOS runner's Apple Software Renderer drew every GPU picture right but the fog floor's
+near triangle (runs 46538204440 and 46546654750); with the floor added to the test picture
+on 2026-12-01 it drew that too, every smoke picture right on its GPU (run 46564695438), for
+a reason not known (the GPU renderer bullet above). No real graphics card, and no Windows,
+macOS or Android engine, has run it: verified statically; needs an OXT pass.
+
 Verified natively (smoke and fuzz; ASan/UBSan and TSan; 64-bit, 32-bit and wasm under node)
 and on the headless Linux server engine (`tests/engine-selftest.lc`, `engine-interop.lc`
 with box3dxt, `engine-demo.lc`; 2026-11-20, locally built libraries). One desktop IDE has
@@ -153,4 +277,4 @@ installed as extensions): the demo's window was built, its boot self-check read 
 the picture was seen and recorded, and a real pointer dragged, kicked and pressed every
 button; 57 pictures a second with nine things, 50 to 52 with about fifty. The demo's look was rebuilt on 2026-11-21 (its own painted buttons and toggles, a dark log, a sky, the wheel, pictures a second on the picture's corner) after a Windows pass under a dark theme showed white words on white: that look has run on the server engine (`tests/engine-demo.lc`), been seen offscreen on the Linux desktop engine, and been seen on Windows. One Windows engine has opened the demo (OXT-Beyond 0.2.8-dp.1, 64-bit, dark system appearance, a locally built library (from 3c66637 at the later runs, by their record), 2026-11-21 between 01:19 and 02:00 UTC; an earlier record dated the first screenshot 2026-11-20): a screenshot showed the scene drawn, nine things, 7.8 ms a picture on 6 threads, and the white words that the rebuilt look answers; then the rebuilt look (cd52080, then be477c8) was readable throughout, drew 16 pictures a second with two other 3D stacks running in the same engine, and showed the faults fixed in 5fabc82 and 904bb16 (the badge, the self-check printed twice after a quick reopen, the far floor). 904bb16's fixes, the wheel and the buttons' hover have not run there. Later on 2026-11-21 the demo as merged (fa0a07a) opened on that machine with its boot self-check green (12 passed, 0 failed, 0 skipped). One web engine has run it: a locally built OXT-Beyond web engine with the web archive linked (not a released engine), in Chromium, 2026-11-21, played OXT-Beyond's Render3D Tour at 59 to 60 pictures a second and the demo at 34 to 36 with its boot self-check green (the archive as merged, fa0a07a; the one rebuilt with 457c244's leak fix has run its own tests under node only). No engine on
 macOS or Android, and no released web engine, has loaded it: there, and for everything on Windows that those runs do not show, it is verified statically; needs
-an OXT pass. Committed: the web archive (`src/code/wasm32-emscripten/render3dxt.a`, built by hand with emsdk 6.0.12, 2026-11-20, and rebuilt with 457c244's fix 2026-11-21, and again with the faster fill loop and the view cull 2026-11-27, after the tree before that change had rebuilt the committed archive byte for byte) and the six desktop and four Android libraries (the first release dispatch, 2026-11-21, f6c0b1a); of them only the x86_64-linux library has met an engine (OXT-Beyond 0.2.8-dp.1's Linux server engine, 2026-11-21: OXT-Beyond's Android functional test for render3dxt passed with it). Open work is in the suite's `docs/WORK-PLAN.md`.
+an OXT pass. Committed: the web archive (`src/code/wasm32-emscripten/render3dxt.a`, built by hand with emsdk 6.0.12, 2026-11-20, and rebuilt with 457c244's fix 2026-11-21, and again with the faster fill loop and the view cull 2026-11-27, after the tree before that change had rebuilt the committed archive byte for byte; and with the GPU renderer, ABI 2, 2026-11-30, its smoke test passing in headless Chromium over WebGL 2, rebuilt the same day with the GPU's test picture, and on 2026-12-01 with its floor) and the six desktop and four Android libraries (the first release dispatch, 2026-11-21, f6c0b1a; rebuilt at ABI 2 with the GPU renderer by release run 46564698994, 2026-12-01, 42ab2c1, which no engine has loaded); of the ABI 1 files only the x86_64-linux library has met an engine (OXT-Beyond 0.2.8-dp.1's Linux server engine, 2026-11-21: OXT-Beyond's Android functional test for render3dxt passed with it). Open work is in the suite's `docs/WORK-PLAN.md`.

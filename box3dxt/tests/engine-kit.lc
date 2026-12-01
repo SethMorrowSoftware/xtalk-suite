@@ -1463,6 +1463,112 @@ command testLampsAndGlow
    noFrameError "lamps and glow"
 end testLampsAndGlow
 
+-- b3kUseGpu (render3dxt 0.2.0 on): the processor draws until a game asks,
+-- and draws the same picture again once it asks for the processor back; a
+-- graphics card draws only where there is one ("gpu" takes even a
+-- processor standing in for a card, Mesa's llvmpipe on a CI machine, where
+-- RENDER3DXT_REQUIRE_GPU=1 says one must be there). Without render3dxt, or
+-- with box3dxt's renderer, every call is harmless and nothing draws on a card.
+function viewData
+   return the imageData of image "b3kView" of stack "B3kHost"
+end viewData
+
+function r3HasGpuApi
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 2
+end r3HasGpuApi
+
+-- how many pixels of picture A are darker than picture B's (by more than
+-- 30 of the three channels' sum)
+function darkerPixels pA, pB
+   local tAt, tN, tA, tB
+   put 0 into tN
+   repeat with tAt = 1 to the number of bytes of pA - 3 step 4
+      put byteToNum(byte tAt + 1 of pA) + byteToNum(byte tAt + 2 of pA) + byteToNum(byte tAt + 3 of pA) into tA
+      put byteToNum(byte tAt + 1 of pB) + byteToNum(byte tAt + 2 of pB) + byteToNum(byte tAt + 3 of pB) into tB
+      if tA < tB - 30 then add 1 to tN
+   end repeat
+   return tN
+end darkerPixels
+
+command testGpu
+   local tBox, tCpu, tLit, tShade, tAvailable
+   freshWorld
+   b3kViewMake 0, 0, 160, 120
+   b3kSpawnBox 0, 0.5, 0, 1, 1, 1, "red"
+   put the result into tBox
+   b3kCamLookAt 0, 3, 6, 0, 0.5, 0, 50
+   b3kSetBackground "#102030"
+   -- the sun comes from behind the camera's right shoulder: the box's
+   -- face toward the camera is lit, and its shadow falls beside it
+   b3kSetLight -0.6, -1, -0.5
+   b3kDraw
+   put viewData() into tCpu
+   check "no graphics card draws until a game asks", b3kGpuDraws() is false, b3kGpuDraws()
+   b3kSetShadows true, 30
+   b3kUseGpu "cpu"
+   b3kDraw
+   check "asked for the processor, the picture is the same", viewData() is tCpu, "the picture changed"
+   b3kUseGpu "gpu"
+   b3kDraw
+   if not sR3 or not r3HasGpuApi() then
+      check "no GPU renderer: b3kUseGpu changes nothing", b3kGpuDraws() is false and b3kGpuAvailable() is false \
+            and viewData() is tCpu, b3kGpuDraws() && b3kGpuAvailable()
+      b3kUseRenderer "box3dxt"
+      b3kUseGpu "auto"
+      b3kDraw
+      check "box3dxt's renderer: harmless", b3kGpuDraws() is false and b3kFrameError() is empty, b3kFrameError()
+      b3kUseRenderer "auto"
+      b3kUseGpu "cpu"
+      b3kClear
+      exit testGpu
+   end if
+   put r3GpuIsAvailable() into tAvailable
+   if $RENDER3DXT_REQUIRE_GPU is 1 then
+      check "a GPU is there (RENDER3DXT_REQUIRE_GPU)", tAvailable is true, oneLine(r3LastError())
+   end if
+   if tAvailable is true then
+      put "INFO GPU " & oneLine(r3GpuInfo()) & return
+      check "asked, a graphics card draws", b3kGpuDraws() is true, b3kGpuDraws()
+      check "b3kGpuAvailable says a real one", b3kGpuAvailable() is (line 3 of r3GpuInfo() is "hardware"), b3kGpuAvailable()
+      check "the card paints the background", viewPixel(2, 2) is "16,32,48", viewPixel(2, 2)
+      check "and the box red", item 1 of viewPixel(80, 60) > item 2 of viewPixel(80, 60) + 40, viewPixel(80, 60)
+      -- the box's shadow on the ground: pixels darker with shadows than
+      -- without (a 1 m box under this sun shades a few hundred of them),
+      -- and none darker the other way round
+      put viewData() into tShade
+      b3kSetShadows false
+      b3kDraw
+      put viewData() into tLit
+      check "a shadow darkens the ground beside the box", darkerPixels(tShade, tLit) > 100, darkerPixels(tShade, tLit)
+      check "and nothing is darker without it", darkerPixels(tLit, tShade) is 0, darkerPixels(tLit, tShade)
+      b3kSetShadows true
+      b3kUseGpu "auto"
+      b3kDraw
+      check "auto: a card draws only if it is a real one", b3kGpuDraws() is b3kGpuAvailable(), b3kGpuDraws() && b3kGpuAvailable()
+      b3kUseRenderer "box3dxt"
+      check "box3dxt's renderer: no card draws", b3kGpuDraws() is false, b3kGpuDraws()
+      b3kUseRenderer "render3dxt"
+      b3kUseGpu "gpu"
+      b3kDraw
+      check "back to render3dxt: the new scene is asked for the card too", b3kGpuDraws() is true, b3kGpuDraws()
+   else
+      check "no graphics card here: the processor draws the same picture", b3kGpuDraws() is false and viewData() is tCpu, \
+            oneLine(r3LastError())
+   end if
+   b3kUseGpu "cpu"
+   b3kDraw
+   check "the processor again: the picture is the one it drew before", viewData() is tCpu, "the picture changed"
+   check "and no card draws", b3kGpuDraws() is false, b3kGpuDraws()
+   noFrameError "gpu"
+   b3kClear
+end testGpu
+
 command testTeardown
    freshWorld
    b3kSpawnBall 0, 2, 0, 1
@@ -1534,6 +1640,7 @@ try
       testPoseSkip
       testBrowserTurns
       testStepMode
+      testGpu
       testTeardown
       check "nothing above tripped a Box3D assert or lost a body", b3AssertCount() is 0 and b3UnstableCount() is 0, \
             b3AssertCount() && oneLine(b3AssertText()) && b3UnstableCount()

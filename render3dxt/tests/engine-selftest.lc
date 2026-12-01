@@ -64,8 +64,8 @@ end pixelOf
 -- The scenes
 -- ---------------------------------------------------------------------
 command testLibrary
-   check "ABI", r3ABIVersion() is 1, r3ABIVersion()
-   check "version text", r3LibraryVersion() begins with "render3dxt " and r3LibraryVersion() contains "ABI 1", r3LibraryVersion()
+   check "ABI", r3ABIVersion() is 2, r3ABIVersion()
+   check "version text", r3LibraryVersion() begins with "render3dxt " and r3LibraryVersion() contains "ABI 2", r3LibraryVersion()
    check "live counts are six items", the number of items of r3LiveCounts() is 6, r3LiveCounts()
    r3SetThreadCount 2
    check "thread count", r3ThreadCount() is 2, r3ThreadCount()
@@ -229,6 +229,67 @@ command testTexturesAndModels
    r3SceneDestroy tScene
 end testTexturesAndModels
 
+-- The GPU renderer through the binding: the settings everywhere, a picture
+-- where a GPU can be had (Mesa's llvmpipe on the CI runner, which
+-- RENDER3DXT_REQUIRE_GPU=1 makes a failure to be without).
+command testGpu
+   local tScene, tBox, tRed, tNode, tLight, tTex, tCpu, tGpu, tInfo
+   put r3SceneCreate() into tScene
+   check "a scene starts on the processor", r3SceneRenderer(tScene) is "cpu", r3SceneRenderer(tScene)
+   r3SceneSetRenderer tScene, "vulkan"
+   check "an unknown renderer is refused by name", r3LastError() contains "cpu, gpu or auto", r3LastError()
+   check "shadow distance starts at 50", r3SceneShadowDistance(tScene) is 50, r3SceneShadowDistance(tScene)
+   r3SceneSetShadowDistance tScene, 20
+   check "Number in, Number out", r3SceneShadowDistance(tScene) is 20, r3SceneShadowDistance(tScene)
+   put r3SceneLight(tScene, 1) into tLight
+   r3LightSetCastsShadows tLight, true
+   check "a light casts shadows", r3LightIsCastingShadows(tLight) is true, r3LightIsCastingShadows(tLight)
+   put r3MeshBox(0.5, 0.5, 0.5) into tBox
+   put r3MaterialCreate(255, 0, 0) into tRed
+   r3MaterialSetUnlit tRed, true
+   put r3NodeCreate(tScene, tBox) into tNode
+   r3NodeSetMaterial tNode, tRed
+   check "a node casts a shadow to begin with", r3NodeIsShadowCaster(tNode) is true, r3NodeIsShadowCaster(tNode)
+   r3NodeSetShadowCaster tNode, false
+   check "and not once told", r3NodeIsShadowCaster(tNode) is false, r3NodeIsShadowCaster(tNode)
+   put r3TextureChecker(8, 2, 128, 128, 255, 128, 128, 255) into tTex
+   r3MaterialSetNormalMap tRed, tTex
+   check "a normal map", r3MaterialNormalMap(tRed) is tTex, r3MaterialNormalMap(tRed)
+   r3MaterialSetNormalMap tRed, 0
+   r3SceneSetCamera tScene, 0, 0, 5, 0, 0, 0, 50
+   put r3SceneRender(tScene, 64, 48) into tCpu
+   if r3GpuIsAvailable() then
+      put r3GpuInfo() into tInfo
+      put "INFO GPU: " & oneLine(tInfo) & return
+      check "GPU info is three lines", the number of lines of tInfo is 3 and line 3 of tInfo is among the items of "hardware,software", oneLine(tInfo)
+      r3SceneSetRenderer tScene, "GPU"
+      check "the GPU chosen", r3SceneRenderer(tScene) is "gpu", r3SceneRenderer(tScene) && r3LastError()
+      put r3SceneRender(tScene, 64, 48) into tGpu
+      check "the GPU's picture is width * height * 4 bytes", the number of bytes of tGpu is 64 * 48 * 4, the number of bytes of tGpu
+      check "the GPU draws the red box", pixelOf(tGpu, 64, 32, 24) is "255,0,0", pixelOf(tGpu, 64, 32, 24)
+      check "and the background where the processor does", pixelOf(tGpu, 64, 1, 1) is pixelOf(tCpu, 64, 1, 1), pixelOf(tGpu, 64, 1, 1)
+      check "byte 1 of a GPU pixel is 0 (imageData)", byteToNum(byte 1 of tGpu) is 0, byteToNum(byte 1 of tGpu)
+      get r3SceneRenderBegin(tScene, 64, 48)
+      check "a GPU picture begun is the picture drawn at once", r3SceneFrame(tScene) is tGpu, the number of bytes of r3SceneFrame(tScene)
+      r3SceneSetRenderer tScene, "auto"
+      if line 3 of tInfo is "software" then
+         check "auto leaves a software GPU alone", r3SceneRenderer(tScene) is "cpu", r3SceneRenderer(tScene)
+      else
+         check "auto takes a hardware GPU", r3SceneRenderer(tScene) is "gpu", r3SceneRenderer(tScene)
+      end if
+   else
+      put "INFO no GPU: " & r3LastError() & return
+      check "no GPU info without a GPU", r3GpuInfo() is empty and r3LastError() is not empty, r3LastError()
+      check "a GPU is required here", $RENDER3DXT_REQUIRE_GPU is not "1", r3LastError()
+      r3SceneSetRenderer tScene, "gpu"
+      check "a scene set to the GPU draws on the processor", r3SceneRenderer(tScene) is "cpu" and r3SceneRender(tScene, 64, 48) is tCpu, r3SceneRenderer(tScene)
+   end if
+   r3SceneDestroy tScene
+   r3MeshDestroy tBox
+   r3MaterialDestroy tRed
+   r3TextureDestroy tTex
+end testGpu
+
 -- >>> BEGIN SWEEP (generated: tools/check-lcb-signatures.py --write) >>>
 -- Every public handler of src/render3dxt.lcb, in file order, called once with
 -- zeros (false for a Boolean, empty for text and bytes). One try for the lot:
@@ -304,6 +365,10 @@ command sweepEveryHandler
       r3MaterialSetCutout 0, false
       put "r3MaterialIsCutout" into tName
       get r3MaterialIsCutout(0)
+      put "r3MaterialSetNormalMap" into tName
+      r3MaterialSetNormalMap 0, 0
+      put "r3MaterialNormalMap" into tName
+      get r3MaterialNormalMap(0)
       put "r3MeshDestroy" into tName
       r3MeshDestroy 0
       put "r3MeshIsValid" into tName
@@ -370,6 +435,10 @@ command sweepEveryHandler
       r3SceneSetSupersample 0, 0
       put "r3SceneSupersample" into tName
       get r3SceneSupersample(0)
+      put "r3SceneSetShadowDistance" into tName
+      r3SceneSetShadowDistance 0, 0
+      put "r3SceneShadowDistance" into tName
+      get r3SceneShadowDistance(0)
       put "r3SceneSetCamera" into tName
       r3SceneSetCamera 0, 0, 0, 0, 0, 0, 0, 0
       put "r3SceneSetCameraText" into tName
@@ -410,6 +479,10 @@ command sweepEveryHandler
       r3LightSetEnabled 0, false
       put "r3LightIsEnabled" into tName
       get r3LightIsEnabled(0)
+      put "r3LightSetCastsShadows" into tName
+      r3LightSetCastsShadows 0, false
+      put "r3LightIsCastingShadows" into tName
+      get r3LightIsCastingShadows(0)
       put "r3NodeCreate" into tName
       get r3NodeCreate(0, 0)
       put "r3NodeDestroy" into tName
@@ -452,6 +525,10 @@ command sweepEveryHandler
       r3NodeSetVisible 0, false
       put "r3NodeIsVisible" into tName
       get r3NodeIsVisible(0)
+      put "r3NodeSetShadowCaster" into tName
+      r3NodeSetShadowCaster 0, false
+      put "r3NodeIsShadowCaster" into tName
+      get r3NodeIsShadowCaster(0)
       put "r3NodeSetTag" into tName
       r3NodeSetTag 0, 0
       put "r3NodeTag" into tName
@@ -476,6 +553,14 @@ command sweepEveryHandler
       get r3SceneFrameLength(0)
       put "r3SceneStats" into tName
       get r3SceneStats(0)
+      put "r3SceneSetRenderer" into tName
+      r3SceneSetRenderer 0, empty
+      put "r3SceneRenderer" into tName
+      get r3SceneRenderer(0)
+      put "r3GpuIsAvailable" into tName
+      get r3GpuIsAvailable()
+      put "r3GpuInfo" into tName
+      get r3GpuInfo()
       put "r3ScenePick" into tName
       get r3ScenePick(0, 0, 0, 0, 0)
       put "r3SceneRayCast" into tName
@@ -486,7 +571,7 @@ command sweepEveryHandler
       check "sweep: " & tName, false, oneLine(tError)
       exit sweepEveryHandler
    end try
-   check "sweep: all 123 public handlers called with zeros, none threw", true
+   check "sweep: all 135 public handlers called with zeros, none threw", true
 end sweepEveryHandler
 -- <<< END SWEEP <<<
 
@@ -504,6 +589,7 @@ try
       testLibrary
       testPicture
       testTexturesAndModels
+      testGpu
       sweepEveryHandler
    end if
 catch tError

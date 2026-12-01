@@ -256,10 +256,20 @@ NO_HARNESS = {
              "on Linux, Windows and macOS in its native lane, and Python's "
              "zip and XML readers and LibreOffice then check every document "
              "it wrote (docxt/tools/run-engine-selftest.py)",
+    "mailxt": "joined 2026-11-30 with no harness in the paste yet; its own "
+              "engine run drives the library in the standalone engine against "
+              "local SMTP, IMAP, OAuth2 and HTTPS servers, and Python's email "
+              "package re-reads every message it sent, on Linux, Windows and "
+              "macOS in its native lane (mailxt/tools/run-engine-tests.py)",
     "xlsxt": "joined 2026-11-20 with no in-engine harness in the paste yet; "
              "its native smoke and fuzz tests (ASan/UBSan) and its own engine "
              "self-test on the headless server engine run in its native lane "
              "(xlsxt/tests/engine-selftest.lc)",
+    "mssqlxt": "joined 2026-11-30 with no in-engine harness in the paste "
+               "yet, and every scene of one needs a SQL Server; its native "
+               "smoke test (ASan/UBSan) and its own engine self-test on the "
+               "headless server engine run against one in its native lane "
+               "(mssqlxt/tests/engine-selftest.lc)",
     "duckdbxt": "joined 2026-11-30 with no in-engine harness in the paste "
                 "yet; its native smoke test (ASan/UBSan) and its own engine "
                 "self-test on the headless server engine run in its native "

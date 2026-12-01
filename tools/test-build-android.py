@@ -16,10 +16,10 @@ stopped at a table that did not know the id). So the tables are compared
 here, on every push, and a new native member or ABI that reaches one of them
 fails until it reaches all.
 
-It also holds the one line an Android APP needs from a binding: the four
-members that open sockets declare `metadata android.permissions is
-"INTERNET"`, which OXT's standalone builder turns into the app's permission,
-and the other three declare none.
+It also holds the one line an Android APP needs from a binding: the
+members that open sockets (NETWORK_MEMBERS) declare `metadata
+android.permissions is "INTERNET"`, which OXT's standalone builder turns into
+the app's permission, and the others declare none.
 
 The pins are the other half: OpenSSL and Boost are pinned in the workflow's
 desktop lanes and again in the script, and a bump in one place must not
@@ -46,7 +46,7 @@ TAG = "test-build-android"
 # The native members whose library opens a socket (ENet's UDP hosts, libcurl,
 # libdatachannel's ICE and SCTP, libtorrent's listeners and DHT). The other
 # three (sodiumxt, coinxt, box2dxt) compute and never touch the network.
-NETWORK_MEMBERS = ("enetxt", "curlxt", "datachannelxt", "torrentxt")
+NETWORK_MEMBERS = ("enetxt", "curlxt", "datachannelxt", "torrentxt", "mssqlxt")
 FAILURES = []
 
 
@@ -242,13 +242,17 @@ def main():
         rc, out, err = run(["--companion", member])
         named = out.split()
         inst = installer.COMPANIONS.get(member)
-        gate = next(m for m in freshness.MEMBERS if m["name"] == member).get("companions", {})
-        check(rc == 0 and named == ([inst[0] + ".so"] if inst else [])
-              and sorted(n + ".so" for n in gate) == named
+        built = installer.BUILT_COMPANIONS.get(member)
+        row = next(m for m in freshness.MEMBERS if m["name"] == member)
+        gate = row.get("companions", {})
+        gate_built = row.get("built_companions", [])
+        want = [inst[0] + ".so"] if inst else ([built + ".so"] if built else [])
+        check(rc == 0 and named == want
+              and sorted([n + ".so" for n in gate] + [n + ".so" for n in gate_built]) == named
               and (not inst or [inst[1].replace(os.sep, "/")] == list(gate.values())),
               f"{member}: the script, the installer and the freshness gate "
               f"agree on its companion ({named or 'none'})", (named, inst, gate))
-        if named:
+        if named and inst:
             pin = os.path.join(ROOT, inst[1])
             rows = {}
             with open(pin, encoding="utf-8") as fh:
@@ -288,7 +292,10 @@ def main():
     # the companion loads, so the emulator script must boot it. Exactly the
     # members with a companion have one, and it lies above the floor (at the
     # floor the floor's emulator would do).
-    with_companion = sorted(m for m in members if run(["--companion", m])[1].split())
+    # Only a PREBUILT (pinned) companion has a level of its own; a built one
+    # (mssqlxt's freetds.so) is built for the member's.
+    with_companion = sorted(m for m in members if run(["--companion", m])[1].split()
+                            and m in installer.COMPANIONS)
     levels = {k[len("companion-api-"):]: v for k, v in pins.items()
               if k.startswith("companion-api-")}
     check(with_companion and sorted(levels) == with_companion

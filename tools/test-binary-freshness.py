@@ -1008,6 +1008,35 @@ def leg7():
           f"that is left out")
 
 
+def leg8():
+    """The BUILT companion (mssqlxt's freetds, 2026-11-30): both or neither,
+    and the platform's format, on files written here."""
+    import tempfile
+    row = next(m for m in GATE.MEMBERS if m["name"] == "mssqlxt")
+    elf = b"\x7fELF" + b"\0" * 60
+    pe = b"MZ" + b"\0" * 62
+    cases = [
+        ("both, both ELF", {"mssqlxt.so": elf, "freetds.so": elf}, None),
+        ("the shim alone", {"mssqlxt.so": elf}, "freetds.so is missing"),
+        ("the companion alone", {"freetds.so": elf}, "here without mssqlxt.so"),
+        ("a PE where an ELF belongs", {"mssqlxt.so": elf, "freetds.so": pe}, "promises ELF"),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        for label, files, want in cases:
+            pdir = os.path.join(tmp, label.replace(" ", "-").replace(",", ""))
+            os.makedirs(pdir)
+            for fn, data in files.items():
+                with open(os.path.join(pdir, fn), "wb") as fh:
+                    fh.write(data)
+            got = GATE.built_companion_problems(row, "x86_64-linux", pdir, "so", "elf")
+            if want is None:
+                check(got == [], f"built companion, {label}: refused {got}")
+            else:
+                check(any(want in g for g in got),
+                      f"built companion, {label}: no problem says {want!r} ({got})")
+    print(f"{TAG}: leg 8 - {len(cases)} cases of a built companion on files written here")
+
+
 def main():
     # Leg 1 + the leaf classes.
     for vec in VECTORS:
@@ -1614,6 +1643,7 @@ def main():
 
     leg6()
     leg7()
+    leg8()
 
     for skip in SKIPS:
         print(f"{TAG}: SKIP {skip}")

@@ -37,6 +37,9 @@ PACKAGES=(
   libboost-dev libtorrent-rasterbar-dev
   python3 python3-pip python3-venv python3-yaml
   git curl ca-certificates jq unzip zip xz-utils file gh
+  # render3dxt's GPU renderer tests (its sanitize lane): EGL and Mesa, which a
+  # desktop already has; llvmpipe draws where the runner's service sees no card
+  libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
 )
 CPU_QUOTA=${CPU_QUOTA:-800%}      # 8 of this PC's 20 threads, for all its runners together
 MEMORY_MAX=${MEMORY_MAX:-12G}

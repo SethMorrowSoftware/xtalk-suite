@@ -169,6 +169,8 @@ def test_table():
     for dll in ('KERNEL32.dll', 'USER32.dll', 'ADVAPI32.dll', 'GDI32.dll'):
         expect('%s counts as a system DLL' % dll, lce.is_system_dll(dll))
     expect('pdfium.dll is not a system DLL', not lce.is_system_dll('pdfium.dll'))
+    # DuckDB inside duckdbxt imports the Restart Manager, by the case MSVC gives it
+    expect('RstrtMgr.dll counts as a system DLL', lce.is_system_dll('RstrtMgr.dll'))
     expect('a pinned runtime DLL is not a system DLL', not lce.is_system_dll('vcruntime140.dll'))
     pins = copy.deepcopy(lce.VC_RUNTIME_PINS)
     try:

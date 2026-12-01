@@ -139,7 +139,7 @@ def expected_public(name, ret, params):
 
 # The exports that are a stack's first calls: each asks checkABI() first.
 ABI_CHECKED = ("create", "load", "parse", "decode", "from_", "_box", "_sphere", "_plane",
-               "_cylinder", "_capsule", "checker", "library_version", "scene_render")
+               "_cylinder", "_capsule", "checker", "library_version", "scene_render", "gpu_")
 
 
 def expected_body(name, ret, params):

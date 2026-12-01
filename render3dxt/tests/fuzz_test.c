@@ -58,6 +58,8 @@ extern void r3x_material_set_flat(int material, int flag);
 extern int r3x_material_is_flat(int material);
 extern void r3x_material_set_cutout(int material, int flag);
 extern int r3x_material_is_cutout(int material);
+extern void r3x_material_set_normal_map(int material, int texture);
+extern int r3x_material_normal_map(int material);
 extern void r3x_mesh_destroy(int mesh);
 extern int r3x_mesh_is_valid(int mesh);
 extern int r3x_mesh_vertex_count(int mesh);
@@ -90,6 +92,8 @@ extern const char *r3x_scene_ambient(int scene);
 extern void r3x_scene_set_fog(int scene, double r, double g, double b, double fogNear, double fogFar);
 extern void r3x_scene_set_supersample(int scene, int n);
 extern int r3x_scene_supersample(int scene);
+extern void r3x_scene_set_shadow_distance(int scene, double distance);
+extern double r3x_scene_shadow_distance(int scene);
 extern void r3x_scene_set_camera(int scene, double ex, double ey, double ez, double tx, double ty, double tz, double fov);
 extern void r3x_scene_set_camera_text(int scene, const char *text);
 extern const char *r3x_scene_camera(int scene);
@@ -111,6 +115,8 @@ extern const char *r3x_light_vector(int light);
 extern int r3x_light_kind(int light);
 extern void r3x_light_set_enabled(int light, int flag);
 extern int r3x_light_is_enabled(int light);
+extern void r3x_light_set_casts_shadows(int light, int flag);
+extern int r3x_light_is_casting_shadows(int light);
 extern int r3x_node_create(int scene, int mesh);
 extern void r3x_node_destroy(int node);
 extern int r3x_node_is_valid(int node);
@@ -132,6 +138,8 @@ extern const char *r3x_node_scale(int node);
 extern const char *r3x_node_transform(int node);
 extern void r3x_node_set_visible(int node, int flag);
 extern int r3x_node_is_visible(int node);
+extern void r3x_node_set_shadow_caster(int node, int flag);
+extern int r3x_node_is_shadow_caster(int node);
 extern void r3x_node_set_tag(int node, int tag);
 extern int r3x_node_tag(int node);
 extern int r3x_scene_node_by_tag(int scene, int tag);
@@ -144,6 +152,10 @@ extern int r3x_scene_is_render_ready(int scene);
 extern const unsigned char *r3x_scene_frame(int scene);
 extern int r3x_scene_frame_length(int scene);
 extern const char *r3x_scene_stats(int scene);
+extern void r3x_scene_set_renderer(int scene, const char *name);
+extern const char *r3x_scene_renderer(int scene);
+extern int r3x_gpu_is_available(void);
+extern const char *r3x_gpu_info(void);
 extern int r3x_scene_pick(int scene, int w, int h, double px, double py);
 extern int r3x_scene_ray_cast(int scene, double ox, double oy, double oz, double dx, double dy, double dz);
 extern const char *r3x_hit_text(void);
@@ -196,9 +208,13 @@ static char g_text[8192];
 static const char *fz_text(void)
 {
     int n = 0;
-    switch (pick(6)) {
+    switch (pick(7)) {
     case 0: return NULL;
     case 1: return "";
+    case 6: { /* the words a setting takes, so the GPU renderer is reached */
+        static const char *names[] = { "gpu", "auto", "cpu", "GPU", "Auto" };
+        return names[pick((int)(sizeof names / sizeof names[0]))];
+    }
     case 2: { /* number lists, some lines short or long */
         int lines = pick(6) + 1;
         for (int l = 0; l < lines && n < 7000; l++) {
@@ -286,6 +302,8 @@ static void fz_r3x_material_set_flat(void) { r3x_material_set_flat(fz_int(), fz_
 static void fz_r3x_material_is_flat(void) { fz_seen_int(r3x_material_is_flat(fz_int())); }
 static void fz_r3x_material_set_cutout(void) { r3x_material_set_cutout(fz_int(), fz_int()); }
 static void fz_r3x_material_is_cutout(void) { fz_seen_int(r3x_material_is_cutout(fz_int())); }
+static void fz_r3x_material_set_normal_map(void) { r3x_material_set_normal_map(fz_int(), fz_int()); }
+static void fz_r3x_material_normal_map(void) { fz_seen_int(r3x_material_normal_map(fz_int())); }
 static void fz_r3x_mesh_destroy(void) { r3x_mesh_destroy(fz_int()); }
 static void fz_r3x_mesh_is_valid(void) { fz_seen_int(r3x_mesh_is_valid(fz_int())); }
 static void fz_r3x_mesh_vertex_count(void) { fz_seen_int(r3x_mesh_vertex_count(fz_int())); }
@@ -318,6 +336,8 @@ static void fz_r3x_scene_ambient(void) { fz_seen_ptr((const void *)r3x_scene_amb
 static void fz_r3x_scene_set_fog(void) { r3x_scene_set_fog(fz_int(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num()); }
 static void fz_r3x_scene_set_supersample(void) { r3x_scene_set_supersample(fz_int(), fz_int()); }
 static void fz_r3x_scene_supersample(void) { fz_seen_int(r3x_scene_supersample(fz_int())); }
+static void fz_r3x_scene_set_shadow_distance(void) { r3x_scene_set_shadow_distance(fz_int(), fz_num()); }
+static void fz_r3x_scene_shadow_distance(void) { fz_seen_num(r3x_scene_shadow_distance(fz_int())); }
 static void fz_r3x_scene_set_camera(void) { r3x_scene_set_camera(fz_int(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num()); }
 static void fz_r3x_scene_set_camera_text(void) { r3x_scene_set_camera_text(fz_int(), fz_text()); }
 static void fz_r3x_scene_camera(void) { fz_seen_ptr((const void *)r3x_scene_camera(fz_int())); }
@@ -339,6 +359,8 @@ static void fz_r3x_light_vector(void) { fz_seen_ptr((const void *)r3x_light_vect
 static void fz_r3x_light_kind(void) { fz_seen_int(r3x_light_kind(fz_int())); }
 static void fz_r3x_light_set_enabled(void) { r3x_light_set_enabled(fz_int(), fz_int()); }
 static void fz_r3x_light_is_enabled(void) { fz_seen_int(r3x_light_is_enabled(fz_int())); }
+static void fz_r3x_light_set_casts_shadows(void) { r3x_light_set_casts_shadows(fz_int(), fz_int()); }
+static void fz_r3x_light_is_casting_shadows(void) { fz_seen_int(r3x_light_is_casting_shadows(fz_int())); }
 static void fz_r3x_node_create(void) { fz_seen_int(r3x_node_create(fz_int(), fz_int())); }
 static void fz_r3x_node_destroy(void) { r3x_node_destroy(fz_int()); }
 static void fz_r3x_node_is_valid(void) { fz_seen_int(r3x_node_is_valid(fz_int())); }
@@ -360,6 +382,8 @@ static void fz_r3x_node_scale(void) { fz_seen_ptr((const void *)r3x_node_scale(f
 static void fz_r3x_node_transform(void) { fz_seen_ptr((const void *)r3x_node_transform(fz_int())); }
 static void fz_r3x_node_set_visible(void) { r3x_node_set_visible(fz_int(), fz_int()); }
 static void fz_r3x_node_is_visible(void) { fz_seen_int(r3x_node_is_visible(fz_int())); }
+static void fz_r3x_node_set_shadow_caster(void) { r3x_node_set_shadow_caster(fz_int(), fz_int()); }
+static void fz_r3x_node_is_shadow_caster(void) { fz_seen_int(r3x_node_is_shadow_caster(fz_int())); }
 static void fz_r3x_node_set_tag(void) { r3x_node_set_tag(fz_int(), fz_int()); }
 static void fz_r3x_node_tag(void) { fz_seen_int(r3x_node_tag(fz_int())); }
 static void fz_r3x_scene_node_by_tag(void) { fz_seen_int(r3x_scene_node_by_tag(fz_int(), fz_int())); }
@@ -372,6 +396,10 @@ static void fz_r3x_scene_is_render_ready(void) { fz_seen_int(r3x_scene_is_render
 static void fz_r3x_scene_frame(void) { fz_seen_ptr((const void *)r3x_scene_frame(fz_int())); }
 static void fz_r3x_scene_frame_length(void) { fz_seen_int(r3x_scene_frame_length(fz_int())); }
 static void fz_r3x_scene_stats(void) { fz_seen_ptr((const void *)r3x_scene_stats(fz_int())); }
+static void fz_r3x_scene_set_renderer(void) { r3x_scene_set_renderer(fz_int(), fz_text()); }
+static void fz_r3x_scene_renderer(void) { fz_seen_ptr((const void *)r3x_scene_renderer(fz_int())); }
+static void fz_r3x_gpu_is_available(void) { fz_seen_int(r3x_gpu_is_available()); }
+static void fz_r3x_gpu_info(void) { fz_seen_ptr((const void *)r3x_gpu_info()); }
 static void fz_r3x_scene_pick(void) { fz_seen_int(r3x_scene_pick(fz_int(), fz_int(), fz_int(), fz_num(), fz_num())); }
 static void fz_r3x_scene_ray_cast(void) { fz_seen_int(r3x_scene_ray_cast(fz_int(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num())); }
 static void fz_r3x_hit_text(void) { fz_seen_ptr((const void *)r3x_hit_text()); }
@@ -411,6 +439,8 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_material_is_flat,
     fz_r3x_material_set_cutout,
     fz_r3x_material_is_cutout,
+    fz_r3x_material_set_normal_map,
+    fz_r3x_material_normal_map,
     fz_r3x_mesh_destroy,
     fz_r3x_mesh_is_valid,
     fz_r3x_mesh_vertex_count,
@@ -443,6 +473,8 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_scene_set_fog,
     fz_r3x_scene_set_supersample,
     fz_r3x_scene_supersample,
+    fz_r3x_scene_set_shadow_distance,
+    fz_r3x_scene_shadow_distance,
     fz_r3x_scene_set_camera,
     fz_r3x_scene_set_camera_text,
     fz_r3x_scene_camera,
@@ -464,6 +496,8 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_light_kind,
     fz_r3x_light_set_enabled,
     fz_r3x_light_is_enabled,
+    fz_r3x_light_set_casts_shadows,
+    fz_r3x_light_is_casting_shadows,
     fz_r3x_node_create,
     fz_r3x_node_destroy,
     fz_r3x_node_is_valid,
@@ -485,6 +519,8 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_node_transform,
     fz_r3x_node_set_visible,
     fz_r3x_node_is_visible,
+    fz_r3x_node_set_shadow_caster,
+    fz_r3x_node_is_shadow_caster,
     fz_r3x_node_set_tag,
     fz_r3x_node_tag,
     fz_r3x_scene_node_by_tag,
@@ -497,6 +533,10 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_scene_frame,
     fz_r3x_scene_frame_length,
     fz_r3x_scene_stats,
+    fz_r3x_scene_set_renderer,
+    fz_r3x_scene_renderer,
+    fz_r3x_gpu_is_available,
+    fz_r3x_gpu_info,
     fz_r3x_scene_pick,
     fz_r3x_scene_ray_cast,
     fz_r3x_hit_text,
@@ -537,6 +577,8 @@ static const char *const k_fuzz_names[] = {
     "r3x_material_is_flat",
     "r3x_material_set_cutout",
     "r3x_material_is_cutout",
+    "r3x_material_set_normal_map",
+    "r3x_material_normal_map",
     "r3x_mesh_destroy",
     "r3x_mesh_is_valid",
     "r3x_mesh_vertex_count",
@@ -569,6 +611,8 @@ static const char *const k_fuzz_names[] = {
     "r3x_scene_set_fog",
     "r3x_scene_set_supersample",
     "r3x_scene_supersample",
+    "r3x_scene_set_shadow_distance",
+    "r3x_scene_shadow_distance",
     "r3x_scene_set_camera",
     "r3x_scene_set_camera_text",
     "r3x_scene_camera",
@@ -590,6 +634,8 @@ static const char *const k_fuzz_names[] = {
     "r3x_light_kind",
     "r3x_light_set_enabled",
     "r3x_light_is_enabled",
+    "r3x_light_set_casts_shadows",
+    "r3x_light_is_casting_shadows",
     "r3x_node_create",
     "r3x_node_destroy",
     "r3x_node_is_valid",
@@ -611,6 +657,8 @@ static const char *const k_fuzz_names[] = {
     "r3x_node_transform",
     "r3x_node_set_visible",
     "r3x_node_is_visible",
+    "r3x_node_set_shadow_caster",
+    "r3x_node_is_shadow_caster",
     "r3x_node_set_tag",
     "r3x_node_tag",
     "r3x_scene_node_by_tag",
@@ -623,6 +671,10 @@ static const char *const k_fuzz_names[] = {
     "r3x_scene_frame",
     "r3x_scene_frame_length",
     "r3x_scene_stats",
+    "r3x_scene_set_renderer",
+    "r3x_scene_renderer",
+    "r3x_gpu_is_available",
+    "r3x_gpu_info",
     "r3x_scene_pick",
     "r3x_scene_ray_cast",
     "r3x_hit_text",

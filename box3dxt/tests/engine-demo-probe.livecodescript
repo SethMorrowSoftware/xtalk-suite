@@ -122,6 +122,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prSparks
    prSoundsHeard pAu
    prRenderers pR3
+   prGraphics pR3
    prButtonsAndKeys
    prGamepad pGp
    prPlatformer
@@ -494,6 +495,42 @@ command prRenderers pR3
       prCheck "and says render3dxt is not loaded", prStatus() begins with "render3dxt is not loaded", prStatus()
    end if
 end prRenderers
+
+-- G cycles the picture's quality: auto, smooth, fast, then the graphics
+-- card where a real one can draw (render3dxt 0.2.0 on: b3kGpuAvailable),
+-- then auto again. Without a real card the cycle is the three it always
+-- was, and no card draws whichever is chosen.
+command prGraphics pR3
+   local tSeen, tLabel, tWant, tI, tDraws
+   repeat 4 times
+      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+   end repeat
+   prCheck "Graphics starts at auto", the label of button "oiGfx" of card 1 of stack "OrbIsland" is "Graphics: auto (G)", \
+         the label of button "oiGfx" of card 1 of stack "OrbIsland"
+   put empty into tSeen
+   put empty into tDraws
+   repeat with tI = 1 to 4
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      prSteps 2
+      put word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" into tLabel
+      put tLabel & comma after tSeen
+      put ((tLabel is "gpu") is b3kGpuDraws()) & comma after tDraws
+   end repeat
+   if b3kGpuAvailable() then
+      put "smooth,fast,gpu,auto," into tWant
+   else
+      put "smooth,fast,auto,smooth," into tWant
+   end if
+   prInfo "Graphics cycle " & tSeen & " (a real graphics card: " & b3kGpuAvailable() & ")"
+   prCheck "G cycles the quality, the graphics card only where a real one draws", tSeen is tWant, tSeen && "not" && tWant
+   prCheck "and the card draws exactly while gpu is chosen", tDraws is "true,true,true,true,", tDraws
+   repeat 4 times
+      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+   end repeat
+   prCheck "and back at auto, the processor draws", b3kGpuDraws() is false, b3kGpuDraws()
+end prGraphics
 
 command prButtonsAndKeys
    dispatch "mouseUp" to button "oiPause" of card 1 of stack "OrbIsland" with 1

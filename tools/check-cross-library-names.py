@@ -113,6 +113,9 @@ SCRIPT_LIBS = {
     # docxt joined 2026-11-30: public docx*, private dx*. No other prefix
     # begins with "do" or "dx" ("dc" is datachannelxt's).
     "docxt/src/docxt.livecodescript": ("docx", "dx"),
+    # mailxt joined 2026-11-30: public mail*, private __mail*. No other
+    # prefix begins with "mail".
+    "mailxt/src/mailxt.livecodescript": ("mail",),
 }
 
 LCB_LIBS = {
@@ -148,6 +151,9 @@ LCB_LIBS = {
     # duckdbxt joined 2026-11-30. No other prefix begins with "duck" or
     # begins it.
     "duckdbxt/src/duckdbxt.lcb": ("duck",),
+    # mssqlxt joined 2026-11-30. No other prefix begins with "mssql" or
+    # begins it.
+    "mssqlxt/src/mssqlxt.lcb": ("mssql",),
     # aixt joined 2026-11-30. No other prefix begins with "ai", and "ai"
     # begins none ("artnet" and "au" share only the "a").
     "aixt/src/aixt.lcb": ("ai",),
