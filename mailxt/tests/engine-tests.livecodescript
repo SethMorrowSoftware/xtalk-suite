@@ -226,7 +226,7 @@ end replaceAll
 --------------------------------------------------------------------------
 
 on testCompose
-   local tM, tRaw, tP, tPdf, tPic, tName
+   local tM, tRaw, tP, tPdf, tPic, tName, i
    put baseMessage("Invoice 1042") into tM
    put "Bcc Person <hidden@example.test>" into tM["bcc"]
    put "<p>Hello <b>Ada</b></p><img src=" & quote & "cid:logo1" & quote & ">" into tM["html"]
@@ -314,6 +314,30 @@ on testCompose
    mailAttachData tM, tPic, "blob.bin"
    put mailParse(mailCompose(tM)) into tP
    same base64Encode(tP["attachments"][1]["data"]), "AP9hYoA=", "bytes made with numToByte and & are sent as bytes"
+   -- Long headers are folded at spaces and read back whole (Codex review)
+   put baseMessage("x") into tM
+   put empty into tName
+   repeat with i = 1 to 60
+      put "word" & i & space after tName
+   end repeat
+   put tName & "end" into tM["subject"]
+   put mailCompose(tM) into tRaw
+   check (maxLineLength(tRaw) <= 78), "a long ASCII subject is folded to 78"
+   put mailParse(tRaw) into tP
+   same tP["subject"], tName & "end", "and reads back whole"
+   put "Gr" & utf8("252") & utf8("223") & "e " & tName into tM["subject"]
+   put mailCompose(tM) into tRaw
+   check (maxLineLength(tRaw) <= 78), "a long non-ASCII subject is folded to 78"
+   put mailParse(tRaw) into tP
+   same tP["subject"], "Gr" & utf8("252") & utf8("223") & "e " & tName, "and reads back whole"
+   put "a" & the format("%01000d", 0) into tM["subject"]
+   get mailCompose(tM)
+   refused the result, "mailxt: the subject has a word too long", "a header word past 998 characters is refused"
+   -- A 7bit part keeps its own CRLF lines (Codex review)
+   put mailParse("Content-Type: multipart/mixed; boundary=b" & crlf & crlf & "--b" & crlf & \
+         "Content-Type: message/rfc822" & crlf & "Content-Disposition: attachment; filename=f.eml" & crlf & crlf & \
+         "Subject: x" & crlf & crlf & "body" & crlf & "--b--" & crlf) into tP
+   same base64Encode(tP["attachments"][1]["data"]), "U3ViamVjdDogeA0KDQpib2R5", "a 7bit attachment keeps its CRLF lines"
 end testCompose
 
 function __isAscii pText

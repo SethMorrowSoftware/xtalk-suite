@@ -621,6 +621,39 @@ private function __mailFormatAddress pName, pAddr
 end __mailFormatAddress
 
 -- A header line of addresses, folded so no line passes 78 characters.
+-- "Name: value" as header lines that end CRLF, folded at spaces so each
+-- line keeps to 78 characters where it can (RFC 5322 2.1.1). Folding puts
+-- CRLF before a space that is already there, so unfolding gives the value
+-- back exactly; an encoded word holds no space and is never cut. Empty
+-- when one word would still pass 998 characters, the hard limit, which a
+-- server may refuse a whole message for.
+private function __mailFoldHeader pName, pValue
+   local tOut, tLine, tRest, tPos, tPiece
+   put empty into tOut
+   put pName & ":" into tLine
+   put pValue into tRest
+   repeat
+      put offset(space, tRest) into tPos
+      if tPos is 0 then
+         put tRest into tPiece
+      else
+         put char 1 to (tPos - 1) of tRest into tPiece
+         delete char 1 to tPos of tRest
+      end if
+      -- The fold may come straight after the name: an encoded word is up
+      -- to 75 characters, which "Subject: " would push past 78.
+      if the length of tLine + 1 + the length of tPiece > 78 then
+         put tLine & crlf after tOut
+         put space & tPiece into tLine
+      else
+         put space & tPiece after tLine
+      end if
+      if the length of tLine > 998 then return empty
+      if tPos is 0 then exit repeat
+   end repeat
+   return tOut & tLine & crlf
+end __mailFoldHeader
+
 private command __mailAddressHeader pField, pList, @rHeader, @rAddrs
    local tLine, tName, tAddr, tPiece, tCount
    put empty into rAddrs
@@ -1005,7 +1038,9 @@ function mailCompose pMessage
    if mailRecipients(pMessage) is empty then
       return "mailxt: the message has no recipients (to, cc or bcc)" for error
    end if
-   put "Subject:" && mailEncodeHeader(pMessage["subject"]) & crlf after tHead
+   put __mailFoldHeader("Subject", mailEncodeHeader(pMessage["subject"])) into tLine
+   if tLine is empty then return "mailxt: the subject has a word too long for a mail line" for error
+   put tLine after tHead
    set the itemDelimiter to "@"
    put item 2 of tFromAddr into tDomain
    if pMessage["messageId"] is empty then
@@ -1024,7 +1059,9 @@ function mailCompose pMessage
          if toLower(tKey) is among the items of "from,to,cc,bcc,subject,date,message-id,mime-version,content-type,content-transfer-encoding" then
             return "mailxt: set" && tKey && "through its own key, not headers" for error
          end if
-         put tKey & ":" && mailEncodeHeader(pMessage["headers"][tKey]) & crlf after tHead
+         put __mailFoldHeader(tKey, mailEncodeHeader(pMessage["headers"][tKey])) into tLine
+         if tLine is empty then return "mailxt: the header" && tKey && "has a word too long for a mail line" for error
+         put tLine after tHead
       end repeat
    end if
 
@@ -2781,18 +2818,22 @@ private command __mailWalk pHead, pBody, @xOut, pDepth, pDefaultType
    put __mailParams(tH["content-disposition"]) into tDisp
    if word 1 of tType["value"] begins with "multipart/" and tType["boundary"] is not empty then
       put "--" & tType["boundary"] into tDelim
-      replace crlf with numToChar(10) in pBody
-      -- The parts are what lies between delimiter lines.
+      -- The parts are what lies between delimiter lines. Lines are split
+      -- on LF and keep their CR: a part's bytes are its own, and a 7bit,
+      -- 8bit or binary attachment (a forwarded message/rfc822 with CRLF
+      -- lines) must come out as it went in.
       put empty into tPart
       put false into tInPart
       put the length of tDelim into tDelimLen
       repeat for each line tLine in pBody
          put char (tDelimLen + 1) to -1 of tLine into tAfter
+         if char -1 of tAfter is numToChar(13) then delete char -1 of tAfter
          put word 1 to -1 of tAfter into tAfter
          if char 1 to tDelimLen of tLine is tDelim and (tAfter is empty or tAfter is "--") then
             if tInPart then
                -- The line break before a delimiter belongs to it.
                delete the last char of tPart
+               if char -1 of tPart is numToChar(13) then delete char -1 of tPart
                __mailSplitHead tPart, tPartHead, tPartBody
                if word 1 of tType["value"] is "multipart/digest" then
                   __mailWalk tPartHead, tPartBody, xOut, pDepth + 1, "message/rfc822"

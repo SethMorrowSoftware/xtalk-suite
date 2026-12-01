@@ -56,7 +56,7 @@ TEST = os.path.join(MEMBER, "tests", "engine-tests.livecodescript")
 EXAMPLES = [os.path.join(MEMBER, "examples", "send-invoices.livecodescript")]
 # The full run made 165 engine checks on 2026-11-30. The floor sits just
 # under it: raise it with the count, never lower it to pass.
-FLOOR = 166
+FLOOR = 173
 TIMEOUT = int(os.environ.get("MAILXT_TEST_TIMEOUT", "300"))
 
 
