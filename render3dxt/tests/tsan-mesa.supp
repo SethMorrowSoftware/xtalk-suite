@@ -1,0 +1,9 @@
+# ThreadSanitizer suppressions for the GPU renderer's tests: Mesa (llvmpipe)
+# draws on threads of its own, which are not built with TSan, so their
+# synchronisation is invisible to it. Driver libraries only.
+race:libgallium
+called_from_lib:libgallium
+called_from_lib:libEGL_mesa
+race:libEGL_mesa
+race:libLLVM
+race:libnvidia

@@ -65,7 +65,7 @@ script "RenderThreeDDemo"
 -- ==========================================================================
 
 -- Bumped whenever the generated UI changes so a saved stack rebuilds.
-constant kRdUiVersion = "render3d-kit2-5"
+constant kRdUiVersion = "render3d-kit2-6"
 constant kRdWinW = 980
 constant kRdWinH = 620
 -- The picture: 4 by 3, and small enough that a frame with smooth edges
@@ -97,7 +97,7 @@ constant kRdEdge = "164,184,218"
 constant kRdQuiet = "90,98,110"   -- small print: darker than the kit's muted grey
 constant kRdConsole = "28,34,46"  -- the log: a dark page with light words
 constant kRdConsoleInk = "214,222,236"
-constant kRdButtons = "rdCrate,rdBall,rdGem,rdRain,rdReset,rdPause,rdSmooth,rdTextures,rdTurn"
+constant kRdButtons = "rdCrate,rdBall,rdGem,rdRain,rdReset,rdPause,rdSmooth,rdTextures,rdTurn,rdGpu"
 
 local sRdHaveRender          -- capability flags from the boot probe
 local sRdHavePhysics
@@ -125,6 +125,7 @@ local sRdDragging            -- true between a mouseDown on the picture and its 
 local sRdDragX, sRdDragY     -- where the mouse was at the last drag step
 local sRdDragMoved           -- how far the mouse has gone since mouseDown, pixels
 local sRdSmooth, sRdTextured -- the toggles' state (script-managed)
+local sRdGpu                 -- true while the graphics card draws the picture
 local sRdTurning             -- true while the camera walks slowly round by itself
 local sRdDistance            -- the camera's distance from kRdTarget, metres
 local sRdShown               -- pictures shown since the stats were last written
@@ -823,6 +824,9 @@ on mouseUp
       case "rdTurn"
          rdSetTurning (sRdTurning is not true)
          break
+      case "rdGpu"
+         rdSetGpu (sRdGpu is not true)
+         break
       default
          rdPressEnd
          pass mouseUp
@@ -965,10 +969,11 @@ command rdBuild
    rdButton "rdTextures", "Textures", "816,208,958,236", "line"
    rdButton "rdPause", "Pause", "668,242,810,270", "line"
    rdButton "rdTurn", "Turn slowly", "816,242,958,270", "line"
-   uiCap "rdHelp", "Drag the picture to look round, turn the wheel to come closer, and click a thing to kick it.", "668,280,958,314"
+   rdButton "rdGpu", "Graphics card", "668,276,958,304", "line"
+   uiCap "rdHelp", "Drag the picture to look round, turn the wheel to come closer, and click a thing to kick it.", "668,312,958,346"
    rdQuiet "rdHelp"
-   uiSection "rdLogCap", "Boot self-check", "668,322,958,340"
-   uiArea "rdLog", "668,354,958,528"
+   uiSection "rdLogCap", "Boot self-check", "668,354,958,372"
+   uiArea "rdLog", "668,386,958,528"
    -- the log is a dark page with light words, said outright: left to the
    -- system, its words are the theme's, and a dark theme's are white on the
    -- white the kit paints (seen on Windows, 2026-11-20)
@@ -1139,6 +1144,8 @@ command rdStart
    rdShowToggle "rdSmooth", "Smooth edges", false
    rdShowToggle "rdTextures", "Textures", false
    rdShowToggle "rdTurn", "Turn slowly", false
+   put false into sRdGpu
+   rdShowToggle "rdGpu", "Graphics card", false
    if sRdHaveRender is not true and sRdHavePhysics is not true then
       uiStatus "The render3dxt and box3dxt extensions are not installed: nothing can be drawn or simulated", "bad"
       exit rdStart
@@ -1155,9 +1162,10 @@ command rdStart
    rdSetSmooth true
    rdSetTextured true
    rdSetTurning true
+   rdSetGpu true
    rdFirstThings
    rdDraw
-   uiStatus "Running - " & r3LibraryVersion(), "ok"
+   uiStatus "Running - " & r3LibraryVersion() & rdDrawnBy(), "ok"
    put true into sRdRunning
    send "rdFrame" to me in 16 milliseconds
    put the result into sRdFrameMsg
@@ -1282,6 +1290,15 @@ command rdMakeScene
    r3NodeSetMaterial tNode, tFloorMat
    r3NodeSetTransformText tNode, b3BodyTransform(sRdFloorBody)
    r3NodeSetTag tNode, sRdFloorBody
+   -- shadows from the sun, which only the graphics card draws (the
+   -- processor draws the same scene without them); the floor takes them and
+   -- need cast none. A render3dxt from before the GPU renderer has no such
+   -- calls, and draws as it always did.
+   if rdHasGpuApi() then
+      r3LightSetCastsShadows r3SceneLight(sRdScene, 1), true
+      r3NodeSetShadowCaster tNode, false
+      r3SceneSetShadowDistance sRdScene, 30
+   end if
 
    put empty into sRdCrateMats
    put rdCheckerMaterial(2, 196, 148, 92, 150, 106, 60) & comma after sRdCrateMats
@@ -1586,9 +1603,17 @@ command rdShowStats pNow
    put 0 into sRdShown
    put pNow into sRdStatsAt
    put the number of lines of sRdThings && "things," && item 1 of tStats && "triangles;" \
-         && "the last picture took" && format("%.1f", item 3 of tStats) && "ms on" && r3ThreadCount() && "threads;" \
+         && "the last picture took" && format("%.1f", item 3 of tStats) && "ms on" && rdDrawer() & ";" \
          && b3WorldAwakeBodyCount(sRdWorld) && "bodies awake; the longest wait between frames" && tGap && "ms" into field "rdStats"
 end rdShowStats
+
+-- What drew the last picture, for the stats line.
+function rdDrawer
+   if sRdGpu is true then
+      return "the graphics card"
+   end if
+   return r3ThreadCount() && "threads"
+end rdDrawer
 
 -- ==========================================================================
 -- The buttons and the mouse.
@@ -1702,6 +1727,59 @@ command rdSetTextured pOn
    end if
 end rdSetTextured
 
+-- True when the render3dxt loaded has the GPU renderer (ABI 2 on): one
+-- from before it has none of its calls, and the demo draws as it always did.
+function rdHasGpuApi
+   local tAbi, tError
+   try
+      put r3ABIVersion() into tAbi
+   catch tError
+      return false
+   end try
+   return tAbi is a number and tAbi >= 2
+end rdHasGpuApi
+
+-- " - drawn by <the card>" while the graphics card draws, else empty.
+function rdDrawnBy
+   if sRdGpu is not true then
+      return empty
+   end if
+   return " - drawn by " & line 2 of r3GpuInfo()
+end rdDrawnBy
+
+-- Graphics card: asked for, the scene is drawn by a real graphics card
+-- where there is one ("auto": a processor standing in for one is slower
+-- than this library's own drawing), lighting every pixel, with smooth
+-- edges by multisampling and shadows from the sun. The picture comes back
+-- the same way, so nothing else changes. Where there is no card the
+-- processor goes on drawing and the status line says so.
+command rdSetGpu pOn
+   set the defaultStack to the short name of this stack
+   put false into sRdGpu
+   if sRdScene is not empty and rdHasGpuApi() then
+      if pOn is true then
+         r3SceneSetRenderer sRdScene, "auto"
+      else
+         r3SceneSetRenderer sRdScene, "cpu"
+      end if
+      put (r3SceneRenderer(sRdScene) is "gpu") into sRdGpu
+   end if
+   rdShowToggle "rdGpu", "Graphics card", sRdGpu
+   if sRdScene is empty then
+      exit rdSetGpu
+   end if
+   if pOn is true and sRdGpu is not true and sRdRunning is true then
+      uiStatus "No graphics card to draw with here: the processor draws, as before", "ok"
+   else if sRdRunning is true then
+      uiStatus "Running - " & r3LibraryVersion() & rdDrawnBy(), "ok"
+   end if
+   if sRdPaused is true then
+      rdDraw
+   else
+      put true into sRdStale
+   end if
+end rdSetGpu
+
 -- Turn slowly: the camera walks round the scene by itself, so every side
 -- of it is seen without a hand. Off, a scene at rest costs nothing: no
 -- picture is drawn until something moves.
@@ -1740,7 +1818,7 @@ end rdKick
 -- person. The control list is derived (tools/check-demo-control-lists.py).
 -- ==========================================================================
 
-constant kRdScControls = "rdDropCap,rdFps,rdHelp,rdLog,rdLogCap,rdLookCap,rdPause,rdSidePanel,rdStats,rdView,rdViewPanel,uiFooter,uiStatus,uiTitle"
+constant kRdScControls = "rdDropCap,rdFps,rdGpu,rdHelp,rdLog,rdLogCap,rdLookCap,rdPause,rdSidePanel,rdStats,rdView,rdViewPanel,uiFooter,uiStatus,uiTitle"
 
 -- Two comma lists of numbers, item for item, within a ten-thousandth.
 function rdSameNumbers pA, pB
@@ -1803,13 +1881,17 @@ command rdScRun
    put empty into field "rdLog"
    scBegin "rdLog"
    put scMissing(kRdScControls) into tMissing
-   scAssert "all 14 controls this script names exist (missing: " & scShow(tMissing) & ")", tMissing is empty
+   scAssert "all 15 controls this script names exist (missing: " & scShow(tMissing) & ")", tMissing is empty
    scAssert "the picture's image is the picture's size", the width of image "rdView" is kRdViewW and the height of image "rdView" is kRdViewH
    -- no control leaves its words or its ground to the system's theme
    scAssert "every button and the log say their own colours (" & scShow(rdThemed()) & ")", rdThemed() is empty
    if sRdHaveRender is true and sRdHavePhysics is true then
-      scAssert "render3dxt answers at ABI 1 (" & scShow(r3ABIVersion()) & ")", r3ABIVersion() is 1
+      scAssert "render3dxt answers at ABI 2 (" & scShow(r3ABIVersion()) & ")", r3ABIVersion() is 2
       scAssert "box3dxt answers (" & scShow(b3LibraryVersion()) & ")", b3LibraryVersion() is not empty
+      if rdHasGpuApi() then
+         scAssert "the Graphics card toggle says what draws (" & scShow(r3SceneRenderer(sRdScene)) & ")", \
+               (the uRdOn of button "rdGpu" is true) is (r3SceneRenderer(sRdScene) is "gpu")
+      end if
       scAssert "the first picture is width x height x 4 bytes (" & scShow(r3SceneFrameLength(sRdScene)) & ")", \
             r3SceneFrameLength(sRdScene) is kRdViewW * kRdViewH * 4
       scAssert "the image holds a picture of that size", the number of bytes of the imageData of image "rdView" is kRdViewW * kRdViewH * 4

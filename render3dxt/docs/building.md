@@ -9,6 +9,14 @@ each yourself, check that commit out and pass `-DFETCHCONTENT_SOURCE_DIR_STB=<pa
 `-DFETCHCONTENT_SOURCE_DIR_FAST_OBJ=<path>`. Nothing else is needed on any platform; the
 drawing threads are the system's own (pthreads, or Win32 threads).
 
+The GPU renderer (`src/render3d_gpu.c`) needs no header and no library at build time: it
+opens OpenGL, OpenGL ES and EGL when a scene first asks for it. To TEST it on Linux without a
+graphics card, install Mesa's EGL and its software renderer (Debian and Ubuntu:
+`libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri`) and set `RENDER3DXT_REQUIRE_GPU=1`, which
+makes a missing GPU a failure of the smoke test rather than a skip. Under the sanitizers,
+pass the driver suppressions: `LSAN_OPTIONS=suppressions=$PWD/tests/lsan-drivers.supp` and
+`TSAN_OPTIONS=suppressions=$PWD/tests/tsan-mesa.supp`.
+
 ## Build and test
 
 ```sh
@@ -50,6 +58,17 @@ file adds `-msse2 -mfpmath=sse` there, so a scene rounds as it does on 64-bit.
 ```sh
 emcmake cmake -S . -B build-web -DRENDER3DXT_BUILD_TESTS=ON
 cmake --build build-web -j && (cd build-web && ctest --output-on-failure)
+```
+
+Anything that links the archive must pass `-sMAX_WEBGL_VERSION=2`: the GPU renderer calls
+WebGL 2 (`glFenceSync` and the rest), which Emscripten leaves undefined without it.
+
+The GPU renderer's WebGL 2 path cannot run under node. `render3dxt_smoke_browser.js` is the
+smoke test built for a page; `tests/web-browser-test.mjs` serves it and runs it in headless
+Chromium through Playwright (SwiftShader draws WebGL there without a graphics card):
+
+```sh
+RENDER3DXT_REQUIRE_GPU=1 node tests/web-browser-test.mjs build-web
 ```
 
 A browser loads no library, so the web build is a static archive, `render3dxt.a`, for

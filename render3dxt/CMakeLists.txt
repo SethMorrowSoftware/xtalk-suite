@@ -171,9 +171,20 @@ LC_API const struct r3x_web_export *render3dxt_web_exports(void)
             add_dependencies(render3dxt_${_t} render3dxt_web)
             set_target_properties(render3dxt_${_t} PROPERTIES SUFFIX ".js" C_STANDARD 11 C_STANDARD_REQUIRED ON)
             target_link_libraries(render3dxt_${_t} PRIVATE "${_r3x_web_archive}")
-            target_link_options(render3dxt_${_t} PRIVATE -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node -sNODERAWFS=1)
+            target_link_options(render3dxt_${_t} PRIVATE -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node -sNODERAWFS=1
+                -sMAX_WEBGL_VERSION=2)
             add_test(NAME ${_t} COMMAND "${RENDER3DXT_NODE}" "$<TARGET_FILE:render3dxt_${_t}>")
         endforeach()
+        # The smoke test again, for a BROWSER: node has no WebGL, so the GPU
+        # renderer's WebGL 2 path is tested by tests/web-browser-test.mjs,
+        # which opens this in headless Chromium (Playwright). Built here,
+        # run by the web lane; not a ctest test, as ctest has no browser.
+        add_executable(render3dxt_smoke_browser tests/smoke_test.c)
+        add_dependencies(render3dxt_smoke_browser render3dxt_web)
+        set_target_properties(render3dxt_smoke_browser PROPERTIES SUFFIX ".js" C_STANDARD 11 C_STANDARD_REQUIRED ON)
+        target_link_libraries(render3dxt_smoke_browser PRIVATE "${_r3x_web_archive}")
+        target_link_options(render3dxt_smoke_browser PRIVATE -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web
+            -sMAX_WEBGL_VERSION=2 -sEXIT_RUNTIME=1)
     endif()
 
     if(RENDER3DXT_PLACE_IN_SRC)
@@ -197,12 +208,15 @@ add_library(render3dxt SHARED ${R3X_SOURCES})
 target_include_directories(render3dxt PRIVATE ${R3X_INCLUDES})
 
 # The parallel drawing uses threads; at glibc 2.28 (the release lanes) they
-# live in libpthread (box3dxt's lesson, 2026-11-20).
+# live in libpthread (box3dxt's lesson, 2026-11-20). The GPU renderer opens
+# the system's EGL and GL libraries at run time, and at glibc 2.28 dlopen
+# lives in libdl (on Android too; macOS and Windows name nothing here), as
+# audioxt and pdfxt link it.
 if(NOT MSVC)
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
     target_link_libraries(render3dxt PRIVATE Threads::Threads)
-    target_link_libraries(render3dxt PRIVATE m)
+    target_link_libraries(render3dxt PRIVATE m ${CMAKE_DL_LIBS})
 endif()
 
 set_target_properties(render3dxt PROPERTIES
@@ -259,4 +273,10 @@ if(RENDER3DXT_BUILD_TESTS)
         endif()
         add_test(NAME ${_t} COMMAND render3dxt_${_t})
     endforeach()
+    # the GPU's test picture, made to come out wrong (a light left out, or the
+    # floor's near triangle): the GPU must be refused
+    # (the test sets RENDER3DXT_GPU_CANARY itself, so every runner that
+    # launches ctest's commands runs it as ctest does)
+    add_test(NAME smoke_canary COMMAND render3dxt_smoke --canary)
+    add_test(NAME smoke_canary_floor COMMAND render3dxt_smoke --canary drop-a-triangle)
 endif()
