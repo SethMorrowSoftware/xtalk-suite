@@ -902,7 +902,10 @@ def leg7():
             + "end module\n")
         put("m/d.lcb", "module d\n" + bind.replace("c:lib>", "c:other>")
             + "end module\n")
+        put("m/e.lcb", "module e\n" + bind.replace("tm_reset", "tm_declared")
+            + "end module\n")
         put("m/mock.c", "/* int tm_gone(void) is named in a comment only */\n"
+            "int tm_declared(void);\n"
             "int tm_reset(void) { return 0; }\n"
             "static int tm_hidden(void) { return 1; }\n")
         cases = [
@@ -916,6 +919,9 @@ def leg7():
              {}, {"m/b.lcb": ("lib", "m/mock.c", "tm_", "x")}, None),
             ("a test bind its source names only in a comment is refused",
              {}, {"m/c.lcb": ("lib", "m/mock.c", "tm_", "x")},
+             "does not define"),
+            ("a test bind its source only declares (a prototype) is "
+             "refused", {}, {"m/e.lcb": ("lib", "m/mock.c", "tm_", "x")},
              "does not define"),
             ("a test bind into another library is refused",
              {}, {"m/d.lcb": ("lib", "m/mock.c", "tm_", "x")},
@@ -939,6 +945,40 @@ def leg7():
             else:
                 check(any(want in p for p in problems),
                       f"leg 7: {label}: not refused for it ({problems[:2]})")
+    # A declaration is not a definition (release run 46571526482, 2026-12-01:
+    # aixt's shim declares two helpers aix_audio.c defines hidden, and the
+    # source oracle demanded them as exports). A prototype alone is left out,
+    # single-line or wrapped, `extern "C"` or not; a prototype followed by its
+    # definition still counts once; a definition whose parameter list holds a
+    # function pointer, or whose `)` is followed by something other than `;`,
+    # still counts; static stays out.
+    shim = ('extern "C" int tm_helper(const char *path, float **out);\n'
+            'extern "C" void tm_free(float *samples);\n'
+            'int tm_wrapped(int a,\n'
+            '               int b);\n'
+            'int tm_both(void);\n'
+            'int tm_both(void) { return 0; }\n'
+            'extern "C" TM_API int TM_CALL tm_api(int a)\n{\n    return a;\n}\n'
+            'int tm_cb(void (*cb)(int), int n) { return n; }\n'
+            'int tm_attr(void) __attribute__((used));\n'
+            'int tm_attr(void) { return 1; }\n'
+            'int tm_noexcept(void) noexcept { return 2; }\n'
+            'static int tm_static(void) { return 3; }\n')
+    got = GATE.definitions_in(shim, "tm_")
+    want = {"tm_both", "tm_api", "tm_cb", "tm_attr", "tm_noexcept"}
+    check(got == want, f"leg 7: definitions_in read {sorted(got)}, not "
+          f"{sorted(want)} (a prototype is not a definition; a definition is)")
+    # And the live shim that taught it: aixt's two hidden helpers are not read
+    # as definitions, and every function its .lcb binds still is.
+    aixt = next((m for m in GATE.MEMBERS if m["name"] == "aixt"), None)
+    if check(aixt is not None, "leg 7: no aixt row in MEMBERS"):
+        defs = GATE.shim_definitions(aixt["shim"], aixt["prefix"])
+        binds, _ = GATE.binds_from_lcb(aixt["lcb"], aixt["lib"])
+        check(not ({"aix_audio_decode_16k", "aix_audio_free"} & defs),
+              "leg 7: aixt's hidden helpers read as shim definitions again")
+        check(binds and binds <= defs,
+              f"leg 7: aixt binds {sorted(binds - defs)[:4]} its shim no "
+              f"longer reads as defined")
     problems, stats = [], {}
     GATE.check_non_binding_lcb(problems, stats)
     check(not problems, f"leg 7: the live tables are not clean: {problems[:3]}")
@@ -963,8 +1003,9 @@ def leg7():
               f"leg 7: with {dropped} left out of {table}, the coverage guard "
               f"did not name it")
     print(f"{TAG}: leg 7 - {len(cases)} cases of BINDLESS_LCB and TEST_LCB on "
-          f"files written here, the live tables clean, and the coverage guard "
-          f"naming an entry of each that is left out")
+          f"files written here, a prototype never read as a definition, the "
+          f"live tables clean, and the coverage guard naming an entry of each "
+          f"that is left out")
 
 
 def main():
