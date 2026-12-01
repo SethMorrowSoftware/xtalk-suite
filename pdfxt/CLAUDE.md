@@ -182,4 +182,8 @@ platforms, each the shim beside the pinned PDFium; the run's Android 5.0 emulato
 pairs' smoke test IN PART, as designed), and that day the engine self-test (70 checks), the
 demo drive (84, the demo's own 50) and the extensions site's package, installed and run (70),
 passed over the committed `x86_64-linux` pair on OXT-Beyond 0.2.7-rc.6, none failing; no other
-committed library has met an engine. Open work is in the suite's `docs/WORK-PLAN.md`.
+committed library has met an engine. The ten were rebuilt at ABI 2 on 2026-12-01 (release run
+46509520396, commit 460827a, each PDFium unchanged; the smoke test ran on every desktop row,
+the mac x86_64 slice under Rosetta, and IN PART on the Android 5.0 emulator); those runs over
+the committed pair were of the ABI 1 files, and no engine has loaded an ABI 2 one. Open work
+is in the suite's `docs/WORK-PLAN.md`.

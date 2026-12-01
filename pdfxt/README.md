@@ -180,7 +180,9 @@ Joined the suite on 2026-11-20. What has run, and where:
   `tests/demo-drive.livecodescript` passed 84 and the demo's own checks 50, none failed; and the
   extensions site's package, built from those libraries, was installed by OXT-Beyond's
   extension-utils, loaded, answered `pdfLibraryVersion()` and passed the same self-test, 70,
-  none failed.
+  none failed. Those were the ABI 1 files. On 2026-12-01 release run 46509520396 rebuilt
+  every `pdfxt.<ext>` at ABI 2 (commit 460827a; each `pdfium` unchanged), the smoke test run
+  as before on every desktop row and in part on Android 5.0; no engine has loaded those yet.
 - **Writing (ABI 2, 0.2.0, 2026-11-30)**: the smoke test makes documents and pages, writes text
   in the standard fonts and in a system TrueType font (Greek, an accented letter and the euro
   sign, read back after a save, and a font whose letters share drawings, `tests/fixtures/twins.ttf`,
