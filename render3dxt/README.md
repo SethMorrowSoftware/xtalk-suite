@@ -8,11 +8,13 @@ stack sets it on an image. There is no window of its own: the picture is made on
 processor, inside the library, on several threads, so it works wherever an OXT stack does and
 looks the same everywhere. Since 0.2.0 a scene can ask for the graphics card instead
 (`r3SceneSetRenderer sScene, "auto"`), which lights every pixel, smooths edges, filters
-textures and adds shadows and normal maps, and hands back the same `imageData`.
+textures and adds shadows and normal maps, and hands back the same `imageData`. Since 0.3.0
+a scene holds 32 lights (8 before), and the graphics card can add bloom, the glow of bright
+and glowing things spreading past their edges (`r3SceneSetBloom`).
 
 ```
 stb_image + fast_obj (pinned, compiled in)              pictures and models from files
-   |- C shim   src/render3d_shim.c  ->  render3dxt.{so,dll,dylib}   (ABI: r3x_*, v2)
+   |- C shim   src/render3d_shim.c  ->  render3dxt.{so,dll,dylib}   (ABI: r3x_*, v3)
    |     + src/render3d_gpu.c: the GPU renderer, OpenGL 3.3 / OpenGL ES 3 / WebGL 2,
    |       every system library opened at run time (nothing more is linked)
         |- LCB binding  src/render3dxt.lcb     (org.openxtalk.library.renderthreed; public r3*)
@@ -139,6 +141,15 @@ Joined the suite on 2026-11-20. What has run, and where:
   to 0.09. On OXT-Beyond's Linux server engine `tests/engine-selftest.lc` drew a GPU
   picture through the binding. The Windows (WGL) and macOS (CGL) contexts are compiled by
   the native lanes; no real graphics card and no engine on those platforms has run them:
+  verified statically; needs an OXT pass.
+- **32 lights and bloom** (0.3.0, ABI 3, 2026-12-01), on the same machine: the smoke test
+  lights a face by the 32nd of 32 lights on both renderers and 32 patches of floor by 32
+  lamps on the GPU, and holds bloom to what it must do (light spreading past a glowing box's
+  edge, in its colour, fading, farther with a wider spread, from a multisampled picture and
+  a begun one) and must not (the corner untouched; strength 0, a glow lost in fog, or a
+  surface under the threshold giving the picture without bloom to the byte; the processor's
+  picture unchanged by it); clean under ASan/UBSan. `tests/engine-selftest.lc` drew a bloom
+  through the binding on the Linux server engine. No real graphics card has run either:
   verified statically; needs an OXT pass.
 - **Not yet:** no engine on macOS or Android, and no released web engine, has run it: on
   those it is verified statically; needs an OXT pass. The libraries under `src/code/` (six

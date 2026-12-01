@@ -64,8 +64,8 @@ end pixelOf
 -- The scenes
 -- ---------------------------------------------------------------------
 command testLibrary
-   check "ABI", r3ABIVersion() is 2, r3ABIVersion()
-   check "version text", r3LibraryVersion() begins with "render3dxt " and r3LibraryVersion() contains "ABI 2", r3LibraryVersion()
+   check "ABI", r3ABIVersion() is 3, r3ABIVersion()
+   check "version text", r3LibraryVersion() begins with "render3dxt " and r3LibraryVersion() contains "ABI 3", r3LibraryVersion()
    check "live counts are six items", the number of items of r3LiveCounts() is 6, r3LiveCounts()
    r3SetThreadCount 2
    check "thread count", r3ThreadCount() is 2, r3ThreadCount()
@@ -258,6 +258,15 @@ command testGpu
    r3MaterialSetNormalMap tRed, 0
    r3SceneSetCamera tScene, 0, 0, 5, 0, 0, 0, 50
    put r3SceneRender(tScene, 64, 48) into tCpu
+   -- bloom: three Numbers in, one text out; the processor draws none
+   check "bloom starts off", r3SceneBloom(tScene) is "0,1,0.1", r3SceneBloom(tScene)
+   r3SceneSetBloom tScene, 9, 1, 0.2
+   check "a bloom strength over 4 is refused by name", r3LastError() contains "strength", r3LastError()
+   r3SceneSetBloom tScene, 2.5, 1, 0.2
+   check "bloom set and read back", r3SceneBloom(tScene) is "2.5,1,0.2", r3SceneBloom(tScene)
+   r3MaterialSetEmissive tRed, 255, 0, 0
+   check "the processor draws no bloom", r3SceneRender(tScene, 64, 48) is tCpu, r3SceneRenderer(tScene)
+   r3SceneSetBloom tScene, 0, 1, 0.1
    if r3GpuIsAvailable() then
       put r3GpuInfo() into tInfo
       put "INFO GPU: " & oneLine(tInfo) & return
@@ -271,6 +280,13 @@ command testGpu
       check "byte 1 of a GPU pixel is 0 (imageData)", byteToNum(byte 1 of tGpu) is 0, byteToNum(byte 1 of tGpu)
       get r3SceneRenderBegin(tScene, 64, 48)
       check "a GPU picture begun is the picture drawn at once", r3SceneFrame(tScene) is tGpu, the number of bytes of r3SceneFrame(tScene)
+      -- the red box glows: with bloom, red spreads past its edge (x 37)
+      r3SceneSetBloom tScene, 2.5, 1, 0.2
+      get r3SceneRender(tScene, 64, 48)
+      check "with bloom the GPU spreads the box's glow past its edge", item 1 of pixelOf(it, 64, 40, 24) > item 1 of pixelOf(tGpu, 64, 40, 24) + 20, pixelOf(it, 64, 40, 24) && "was" && pixelOf(tGpu, 64, 40, 24)
+      check "and not to the corner", pixelOf(it, 64, 1, 1) is pixelOf(tGpu, 64, 1, 1), pixelOf(it, 64, 1, 1)
+      r3SceneSetBloom tScene, 0, 1, 0.1
+      check "bloom off: the picture without it", r3SceneRender(tScene, 64, 48) is tGpu, the number of bytes of tGpu
       r3SceneSetRenderer tScene, "auto"
       if line 3 of tInfo is "software" then
          check "auto leaves a software GPU alone", r3SceneRenderer(tScene) is "cpu", r3SceneRenderer(tScene)
@@ -284,6 +300,12 @@ command testGpu
       r3SceneSetRenderer tScene, "gpu"
       check "a scene set to the GPU draws on the processor", r3SceneRenderer(tScene) is "cpu" and r3SceneRender(tScene, 64, 48) is tCpu, r3SceneRenderer(tScene)
    end if
+   -- 32 lights since ABI 3 (8 before)
+   repeat 31 times
+      get r3LightCreatePoint(tScene, 0, 0, -50, 255, 255, 255, 1, 1)
+   end repeat
+   check "a scene holds 32 lights", r3SceneLightCount(tScene) is 32, r3SceneLightCount(tScene) && r3LastError()
+   check "and refuses a 33rd by name", r3LightCreatePoint(tScene, 0, 0, -50, 255, 255, 255, 1, 1) is 0 and r3LastError() contains "32 lights", r3LastError()
    r3SceneDestroy tScene
    r3MeshDestroy tBox
    r3MaterialDestroy tRed
@@ -439,6 +461,10 @@ command sweepEveryHandler
       r3SceneSetShadowDistance 0, 0
       put "r3SceneShadowDistance" into tName
       get r3SceneShadowDistance(0)
+      put "r3SceneSetBloom" into tName
+      r3SceneSetBloom 0, 0, 0, 0
+      put "r3SceneBloom" into tName
+      get r3SceneBloom(0)
       put "r3SceneSetCamera" into tName
       r3SceneSetCamera 0, 0, 0, 0, 0, 0, 0, 0
       put "r3SceneSetCameraText" into tName
@@ -571,7 +597,7 @@ command sweepEveryHandler
       check "sweep: " & tName, false, oneLine(tError)
       exit sweepEveryHandler
    end try
-   check "sweep: all 135 public handlers called with zeros, none threw", true
+   check "sweep: all 137 public handlers called with zeros, none threw", true
 end sweepEveryHandler
 -- <<< END SWEEP <<<
 

@@ -14735,7 +14735,8 @@ end oiModelData
 --         b3kSetBackground color / b3kSetLight dx,dy,dz[,color] / b3kSetAmbient color /
 --         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
 --         b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
---         b3kSetShadows flag[,metres] / b3kDraw / b3kSync
+--         b3kSetShadows flag[,metres] / b3kSetBloom strength[,spread,threshold] /
+--         b3kBloom() / b3kDraw / b3kSync
 -- CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
 --         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
 --         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
@@ -14765,7 +14766,7 @@ end oiModelData
 --         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
 --         b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount()
 -- LAMPS   b3kAddLamp x,y,z[,color,range,intensity] (-> lamp) / b3kMoveLamp lamp,x,y,z /
---         b3kRemoveLamp lamp / b3kLamps()
+--         b3kRemoveLamp lamp / b3kLamps() / b3kMaxLamps()
 -- MATERIAL b3kSetBounce thing,0..1 / b3kSetFriction thing,f / b3kSetDensity thing,d
 -- BODY    b3kSetType thing,"static"|"kinematic"|"dynamic" / b3kType(thing) /
 --         b3kSetGravityScale thing,s / b3kSetDamping thing,lin[,ang] /
@@ -14850,6 +14851,9 @@ local sBg, sAmbient, sLight, sFog, sSmooth, sMode
 -- the graphics card (render3dxt 0.2.0 on): what was asked for (empty until
 -- b3kUseGpu, and then nothing of it is called), the sun's shadows, their reach
 local sGpuWant, sShadows, sShadowDist
+-- bloom (render3dxt 0.3.0 on): "strength,spread,threshold", empty until
+-- b3kSetBloom
+local sBloom
 -- the sun's colour, each thing's glow, and the lamps: sLamp[n] is
 -- "x,y,z;r,g,b;intensity;range" and sLampR3[n] its render3dxt light
 local sSunColor, sGlow, sLamp, sLampR3, sLampCount
@@ -14998,6 +15002,17 @@ private function b3kHasGpuApi
    end try
    return tAbi is a number and tAbi >= 2
 end b3kHasGpuApi
+
+-- render3dxt's ABI 3 added bloom and raised a scene's lights from 8 to 32.
+private function b3kHasR3Abi3
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 3
+end b3kHasR3Abi3
 
 /**
 Summary: The reason the last Kit call that failed gave.
@@ -16123,7 +16138,7 @@ end b3kSceneLook
 -- its pictures are the processor's, exactly as before. Each typed call
 -- takes a local of its own (engine note 2.5)
 private command b3kSceneGpu
-   local tOn, tReach
+   local tOn, tReach, tStrength, tSpread, tCut
    if sRenderer is not "render3dxt" or sScene is empty then exit b3kSceneGpu
    if sGpuWant is empty then exit b3kSceneGpu
    if not b3kHasGpuApi() then exit b3kSceneGpu
@@ -16134,6 +16149,13 @@ private command b3kSceneGpu
       r3LightSetCastsShadows sSun, tOn
    end if
    r3SceneSetShadowDistance sScene, tReach
+   -- bloom: only a render3dxt that has it is asked (the processor ignores it)
+   if sBloom is empty then exit b3kSceneGpu
+   if not b3kHasR3Abi3() then exit b3kSceneGpu
+   put item 1 of sBloom into tStrength
+   put item 2 of sBloom into tSpread
+   put item 3 of sBloom into tCut
+   r3SceneSetBloom sScene, tStrength, tCut, tSpread
 end b3kSceneGpu
 
 -- everything render3dxt holds for the Kit goes back: the scene (with its
@@ -16385,6 +16407,50 @@ command b3kSetShadows pFlag, pMetres
 end b3kSetShadows
 
 /**
+Summary: Make glowing things glow into the picture around them (graphics card only, render3dxt 0.3.0 or later).
+
+pStrength: How much glow, 0 to 4; 0 turns it off. 2.5 when it is left out.
+
+pSpread: optional: how far the glow reaches, as a share of the picture's height, 0.01 to 0.5; 0.15 when it is left out.
+
+pThreshold: optional: how bright a lit surface must be to glow as well, 0 to 4; 1 (brighter than white, which only strong lamps and shine reach) when it is left out.
+
+Example:
+b3kSetBloom 2.5, 0.2
+
+Description:
+The light of everything given a glow (<b3kSetGlow>) spreads past its
+edges, so an orb, a lantern or a lit window shines in the dark around it.
+Only a graphics card draws it (<b3kUseGpu>): the processor, box3dxt's
+renderer and a render3dxt from before 0.3.0 draw the same picture without
+it, so a game can ask once and let the machine decide.
+
+References: b3kUseGpu (handler), b3kSetGlow (handler), b3kBloom (handler)
+*/
+command b3kSetBloom pStrength, pSpread, pThreshold
+   put max(0, min(4, b3kNum(pStrength, 2.5))) & comma & \
+         max(0.01, min(0.5, b3kNum(pSpread, 0.15))) & comma & \
+         max(0, min(4, b3kNum(pThreshold, 1))) into sBloom
+   b3kSceneGpu
+   put true into sStale
+end b3kSetBloom
+
+/**
+Summary: The bloom asked for.
+
+Returns: "strength,spread,threshold"; "0,0.15,1" until <b3kSetBloom> is called.
+
+Example:
+if item 1 of b3kBloom() is 0 then b3kSetBloom 2
+
+References: b3kSetBloom (handler)
+*/
+function b3kBloom
+   if sBloom is empty then return "0,0.15,1"
+   return sBloom
+end b3kBloom
+
+/**
 Summary: Choose how box3dxt's own renderer draws.
 
 pMode: "solid" (the default), "wireframe" or "outline" (solid with edges).
@@ -16429,7 +16495,8 @@ pRange: How far its light reaches, in metres; empty means 8.
 pIntensity: How bright, 0 to 4; empty means 1.
 
 Returns: (through the result) the lamp, a whole number, or empty when there
-is no world or the world already has seven lamps.
+is no world or the world already has as many lamps as it can hold
+(<b3kMaxLamps>).
 
 Example:
 b3kAddLamp 0, 2.5, 0, "255,200,120", 6
@@ -16439,17 +16506,24 @@ Description:
 Things within the range are lit from the lamp as well as the sun, more
 the nearer they are. Lighting is worked out at the corners of each shape,
 so a lamp shows best on rounded things and small boxes; a big flat box
-whose corners are all out of range is not lit by it. A world holds at most
-seven lamps beside the sun. Lamps go with <b3kClear> and <b3kTeardown>,
-and come back when the renderer changes. box3dxt's renderer has no lamps.
+whose corners are all out of range is not lit by it (a graphics card
+lights every pixel, <b3kUseGpu>). A world holds 31 lamps beside the sun
+with render3dxt 0.3.0 or later, and seven with anything older
+(<b3kMaxLamps>). Lamps go with <b3kClear> and <b3kTeardown>, and come back
+when the renderer changes. box3dxt's renderer has no lamps.
 
-References: b3kMoveLamp (handler), b3kRemoveLamp (handler), b3kSetGlow (handler)
+References: b3kMoveLamp (handler), b3kRemoveLamp (handler), b3kSetGlow (handler), b3kMaxLamps (handler)
 */
 command b3kAddLamp pX, pY, pZ, pColor, pRange, pIntensity
-   local tId
+   local tId, tRoom
    if sWorld is empty then return empty
-   if the number of lines of the keys of sLamp >= 7 then
-      put "a world holds at most seven lamps" into sLastError
+   put b3kMaxLamps() into tRoom
+   if the number of lines of the keys of sLamp >= tRoom then
+      if tRoom is 7 then
+         put "a world holds at most seven lamps" into sLastError
+      else
+         put "a world holds at most" && tRoom && "lamps" into sLastError
+      end if
       return empty
    end if
    add 1 to sLampCount
@@ -16532,6 +16606,25 @@ function b3kLamps
    sort lines of tKeys numeric
    return tKeys
 end b3kLamps
+
+/**
+Summary: How many lamps a world can hold.
+
+Returns: 31 with render3dxt 0.3.0 or later loaded (its scenes hold 32 lights: the sun and 31 lamps); 7 otherwise.
+
+Example:
+if the number of lines of b3kLamps() < b3kMaxLamps() then b3kAddLamp 0, 2, 0
+
+Description:
+The lamps are kept whichever renderer draws, so the number is the loaded
+render3dxt's, not the renderer's of the moment.
+
+References: b3kAddLamp (handler), b3kLamps (handler)
+*/
+function b3kMaxLamps
+   if b3kHasR3Abi3() then return 31
+   return 7
+end b3kMaxLamps
 
 -- a lamp's render3dxt light, when render3dxt draws
 private command b3kLampMake pLamp

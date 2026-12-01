@@ -90,6 +90,8 @@ extern void r3x_scene_set_supersample(int scene, int n);
 extern int r3x_scene_supersample(int scene);
 extern void r3x_scene_set_shadow_distance(int scene, double distance);
 extern double r3x_scene_shadow_distance(int scene);
+extern void r3x_scene_set_bloom(int scene, double strength, double threshold, double spread);
+extern const char *r3x_scene_bloom(int scene);
 extern void r3x_scene_set_camera(int scene, double ex, double ey, double ez, double tx, double ty, double tz, double fov);
 extern void r3x_scene_set_camera_text(int scene, const char *text);
 extern const char *r3x_scene_camera(int scene);
@@ -214,9 +216,9 @@ static int unlit_material(int r, int g, int b)
 
 static void test_library(void)
 {
-    CHECK(r3x_abi_version() == 2, "ABI %d", r3x_abi_version());
+    CHECK(r3x_abi_version() == 3, "ABI %d", r3x_abi_version());
     const char *v = r3x_library_version();
-    CHECK(strstr(v, "render3dxt") && strstr(v, "ABI 2"), "version %s", v);
+    CHECK(strstr(v, "render3dxt") && strstr(v, "ABI 3"), "version %s", v);
     CHECK(r3x_text_length(v) == (int)strlen(v), "text length");
     CHECK(r3x_text_length(NULL) == 0, "text length of NULL");
     r3x_scene_destroy(0);
@@ -926,10 +928,16 @@ static void test_lighting(void)
     r3x_material_set_emissive(m, 0, 0, 0);
     r3x_light_set_enabled(P, 1);
     r3x_scene_set_ambient(s, 64, 64, 64);
-    /* nine lights: the ninth refused */
-    for (int i = 0; i < 7; i++) CHECK(r3x_light_create_directional(s, 0, -1, 0, 10, 10, 10, 0.1) > 0, "light %d", i);
-    CHECK(r3x_light_create_directional(s, 0, -1, 0, 10, 10, 10, 0.1) == 0 && strstr(r3x_last_error(), "8 lights"),
-          "the ninth refused");
+    /* thirty-three lights: the thirty-third refused (until ABI 3 the
+     * ninth was: a scene held eight) */
+    int had = r3x_scene_light_count(s);
+    for (int i = had; i < 32; i++)
+        CHECK(r3x_light_create_directional(s, 0, -1, 0, 10, 10, 10, 0.1) > 0, "light %d", i + 1);
+    CHECK(r3x_scene_light_count(s) == 32, "32 lights");
+    CHECK(r3x_light_create_directional(s, 0, -1, 0, 10, 10, 10, 0.1) == 0 && strstr(r3x_last_error(), "32 lights"),
+          "the thirty-third refused: %s", r3x_last_error());
+    /* back to the eight the checks below were written with */
+    while (r3x_scene_light_count(s) > had + 7) r3x_light_destroy(r3x_scene_light(s, r3x_scene_light_count(s)));
     CHECK(r3x_light_create_point(0, 0, 0, 0, 1, 1, 1, 1, 0) == 0, "stale scene refused");
     CHECK(r3x_light_create_point(s, 0, 0, 0, 1, 1, 1, 1, -1) == 0, "negative range refused");
     /* flat and double-sided */
@@ -950,6 +958,41 @@ static void test_lighting(void)
     r3x_mesh_destroy(box);
     r3x_mesh_destroy(quad);
     r3x_material_destroy(m);
+}
+
+/* A face toward the camera, no ambient light, and 32 lights: 31 from
+ * behind it (each adds nothing to it) and the last straight on, so the face
+ * is lit only if the 32nd light is. */
+static int last_light_scene(int *box, int *mat, int *last)
+{
+    int s = r3x_scene_create();
+    r3x_scene_set_camera(s, 0, 0, 5, 0, 0, 0, 50);
+    r3x_scene_set_ambient(s, 0, 0, 0);
+    r3x_scene_set_background(s, 0, 0, 0);
+    r3x_light_destroy(r3x_scene_light(s, 1));
+    *box = r3x_mesh_box(1, 1, 0.1);
+    *mat = r3x_material_create(200, 200, 200);
+    r3x_node_set_material(r3x_node_create(s, *box), *mat);
+    for (int i = 0; i < 31; i++) r3x_light_create_directional(s, 0, 0, -1, 255, 255, 255, 1);
+    *last = r3x_light_create_directional(s, 0, 0, -1, 255, 255, 255, 1);
+    /* the 31 travel along +z, away from the face; the last toward it */
+    for (int i = 1; i <= 31; i++) r3x_light_set_direction(r3x_scene_light(s, i), 0, 0, 1);
+    return s;
+}
+
+static void test_many_lights(void)
+{
+    int box, mat, last;
+    int s = last_light_scene(&box, &mat, &last);
+    CHECK(r3x_scene_light_count(s) == 32 && r3x_scene_light(s, 32) == last, "32 lights, the last last");
+    r3x_scene_render(s, 40, 40);
+    CHECK(is_rgb(px(s, 40, 20, 20), 200, 200, 200, 1), "the processor draws the 32nd light");
+    r3x_light_set_enabled(last, 0);
+    r3x_scene_render(s, 40, 40);
+    CHECK(is_rgb(px(s, 40, 20, 20), 0, 0, 0, 0), "and with it off, the 31 from behind add nothing");
+    r3x_scene_destroy(s);
+    r3x_mesh_destroy(box);
+    r3x_material_destroy(mat);
 }
 
 static void test_fog_supersample_threads(void)
@@ -1477,6 +1520,37 @@ static void test_gpu_settings(void)
     CHECK(r3x_last_error()[0] != 0, "a stale scene's shadow distance refused");
     CHECK(r3x_scene_shadow_distance(0) == 0, "a stale scene has no shadow distance");
 
+    CHECK(strcmp(cp(r3x_scene_bloom(s)), "0,1,0.1") == 0, "bloom starts off: %s", g_copy);
+    r3x_scene_set_bloom(s, -0.5, 1, 0.1);
+    CHECK(strstr(r3x_last_error(), "strength") != NULL, "a negative bloom strength refused: %s", r3x_last_error());
+    r3x_scene_set_bloom(s, 4.5, 1, 0.1);
+    CHECK(r3x_last_error()[0] != 0, "a bloom strength over 4 refused");
+    r3x_scene_set_bloom(s, NAN, 1, 0.1);
+    CHECK(r3x_last_error()[0] != 0, "a bloom strength that is not a number refused");
+    r3x_scene_set_bloom(s, 1, -0.1, 0.1);
+    CHECK(strstr(r3x_last_error(), "threshold") != NULL, "a negative bloom threshold refused: %s", r3x_last_error());
+    r3x_scene_set_bloom(s, 1, 4.5, 0.1);
+    CHECK(r3x_last_error()[0] != 0, "a bloom threshold over 4 refused");
+    r3x_scene_set_bloom(s, 1, INFINITY, 0.1);
+    CHECK(r3x_last_error()[0] != 0, "an endless bloom threshold refused");
+    r3x_scene_set_bloom(s, 1, 1, 0.005);
+    CHECK(strstr(r3x_last_error(), "spread") != NULL, "a bloom spread under 0.01 refused: %s", r3x_last_error());
+    r3x_scene_set_bloom(s, 1, 1, 0.6);
+    CHECK(r3x_last_error()[0] != 0, "a bloom spread over 0.5 refused");
+    r3x_scene_set_bloom(s, 1, 1, NAN);
+    CHECK(r3x_last_error()[0] != 0, "a bloom spread that is not a number refused");
+    CHECK(strcmp(cp(r3x_scene_bloom(s)), "0,1,0.1") == 0, "and still off after refusals: %s", g_copy);
+    r3x_scene_set_bloom(s, 1.5, 0.75, 0.2);
+    CHECK(r3x_last_error()[0] == 0, "bloom set");
+    CHECK(strcmp(cp(r3x_scene_bloom(s)), "1.5,0.75,0.2") == 0, "bloom read back: %s", g_copy);
+    r3x_scene_set_bloom(s, 4, 4, 0.5);
+    r3x_scene_set_bloom(s, 0, 0, 0.01);
+    CHECK(r3x_last_error()[0] == 0 && strcmp(cp(r3x_scene_bloom(s)), "0,0,0.01") == 0, "bloom's ends taken: %s", g_copy);
+    r3x_scene_set_bloom(0, 1, 1, 0.1);
+    CHECK(strstr(r3x_last_error(), "not alive") != NULL, "a stale scene's bloom refused");
+    CHECK(r3x_scene_bloom(0)[0] == 0, "a stale scene has no bloom");
+    r3x_scene_set_bloom(s, 0, 1, 0.1);
+
     int L = r3x_scene_light(s, 1);
     CHECK(!r3x_light_is_casting_shadows(L), "a light casts no shadows to begin with");
     r3x_light_set_casts_shadows(L, 1);
@@ -1529,6 +1603,14 @@ static void test_gpu_settings(void)
     r3x_scene_set_shadow_distance(s, 3);
     r3x_scene_render(s, 64, 48);
     CHECK(frame_hash(s) == withMat, "nor do the shadow settings change its picture");
+    r3x_scene_set_bloom(s, 4, 0, 0.5);
+    r3x_material_set_emissive(m, 255, 255, 255);
+    r3x_scene_render(s, 64, 48);
+    uint64_t glowing = frame_hash(s);
+    r3x_scene_set_bloom(s, 0, 1, 0.1);
+    r3x_scene_render(s, 64, 48);
+    CHECK(frame_hash(s) == glowing, "the processor draws no bloom");
+    r3x_material_set_emissive(m, 0, 0, 0);
     (void)plain;
 
     /* the GPU, as far as it is there */
@@ -1879,6 +1961,169 @@ static void test_gpu_pictures(void)
     r3x_material_destroy(um);
 }
 
+/* ABI 3's extras: the GPU draws all 32 lights a scene can hold, and adds
+ * bloom. Bloom is checked by what it must do and must not: light spreads
+ * past a glowing box's edge, and only there; its colour is the glow's; a
+ * scene that asks for none, or whose glow is lost in fog or under the
+ * threshold, gets the picture it got before, to the byte. */
+static void test_gpu_lights_and_bloom(void)
+{
+    if (!r3x_gpu_is_available()) {
+        printf("gpu: lights and bloom not checked (no GPU here)\n");
+        return;
+    }
+    int box, mat, last;
+    int s = last_light_scene(&box, &mat, &last);
+    r3x_scene_set_renderer(s, "gpu");
+    r3x_scene_render(s, 40, 40);
+    CHECK(is_rgb(px(s, 40, 20, 20), 200, 200, 200, 2), "the GPU draws the 32nd light (%d,%d,%d)",
+          px(s, 40, 20, 20).r, px(s, 40, 20, 20).g, px(s, 40, 20, 20).b);
+    r3x_light_set_enabled(last, 0);
+    r3x_scene_render(s, 40, 40);
+    CHECK(is_rgb(px(s, 40, 20, 20), 0, 0, 0, 1), "and with it off, the 31 from behind add nothing on the GPU");
+    r3x_light_set_enabled(last, 1);
+    /* 32 lamps across a floor, each lighting its own patch */
+    r3x_scene_destroy(s);
+    s = r3x_scene_create();
+    r3x_scene_set_renderer(s, "gpu");
+    r3x_scene_set_camera(s, 0, 12, 0.01, 0, 0, 0, 60);
+    r3x_scene_set_ambient(s, 0, 0, 0);
+    r3x_light_destroy(r3x_scene_light(s, 1));
+    int fl = r3x_mesh_plane(8, 8, 1, 1);
+    r3x_node_set_material(r3x_node_create(s, fl), mat);
+    int lamps[32];
+    for (int i = 0; i < 32; i++)
+        lamps[i] = r3x_light_create_point(s, -5.25 + 1.5 * (i % 8), 0.5, -4.5 + 3 * (i / 8), 255, 255, 255, 1, 1.2);
+    r3x_scene_render(s, 120, 120);
+    int litPatches = 0;
+    char at[64];
+    for (int i = 0; i < 32; i++) {
+        snprintf(at, sizeof at, "%s", r3x_scene_project(s, 120, 120, -5.25 + 1.5 * (i % 8), 0, -4.5 + 3 * (i / 8)));
+        if (lum(px(s, 120, (int)item(at, 1), (int)item(at, 2))) > 300) litPatches++;
+    }
+    CHECK(litPatches == 32, "32 lamps light 32 patches of floor on the GPU (%d did)", litPatches);
+    r3x_light_set_enabled(lamps[31], 0);
+    r3x_scene_render(s, 120, 120);
+    snprintf(at, sizeof at, "%s", r3x_scene_project(s, 120, 120, 5.25, 0, 4.5));
+    CHECK(lum(px(s, 120, (int)item(at, 1), (int)item(at, 2))) < 30, "and the last one's patch is dark without it");
+    r3x_scene_destroy(s);
+    r3x_mesh_destroy(fl);
+    r3x_mesh_destroy(box);
+    r3x_material_destroy(mat);
+
+    /* bloom: a small glowing box on black, nothing else lit */
+    const int W = 120, H = 90;
+    s = r3x_scene_create();
+    r3x_scene_set_renderer(s, "gpu");
+    r3x_scene_set_camera(s, 0, 0, 5, 0, 0, 0, 40);
+    r3x_scene_set_ambient(s, 0, 0, 0);
+    r3x_scene_set_background(s, 0, 0, 0);
+    int glowL = r3x_scene_light(s, 1);
+    r3x_light_set_enabled(glowL, 0);
+    box = r3x_mesh_box(0.3, 0.3, 0.3);
+    int gm = r3x_material_create(0, 0, 0);
+    r3x_material_set_emissive(gm, 255, 200, 60);
+    int gn = r3x_node_create(s, box);
+    r3x_node_set_material(gn, gm);
+    r3x_scene_render(s, W, H);
+    unsigned char *plain = frame_copy(s, W, H);
+    /* the box's right edge, and a pixel 5 to its right */
+    snprintf(at, sizeof at, "%s", r3x_scene_project(s, W, H, 0.3, 0, 0.3));
+    int edge = (int)item(at, 1), ey = H / 2;
+    RGB centre = px(s, W, W / 2, ey), outside = px(s, W, edge + 5, ey), corner = px(s, W, 2, 2);
+    CHECK(is_rgb(centre, 255, 200, 60, 2) && is_rgb(outside, 0, 0, 0, 0),
+          "without bloom: the box glows and the black beside it is black (%d,%d,%d; %d,%d,%d at %d)",
+          centre.r, centre.g, centre.b, outside.r, outside.g, outside.b, edge + 5);
+    r3x_scene_set_bloom(s, 2, 1, 0.1);
+    CHECK(r3x_scene_render(s, W, H) == W * H * 4 && strcmp(r3x_scene_renderer(s), "gpu") == 0,
+          "with bloom, the GPU still draws: %s", r3x_last_error());
+    unsigned char *bloomed = frame_copy(s, W, H);
+    outside = px(s, W, edge + 5, ey);
+    corner = px(s, W, 2, 2);
+    CHECK(lum(outside) > 150, "with bloom: light spreads past the edge (%d,%d,%d at %d)", outside.r, outside.g,
+          outside.b, edge + 5);
+    CHECK(outside.r > outside.b + 20, "in the glow's colour (%d,%d,%d)", outside.r, outside.g, outside.b);
+    CHECK(lum(corner) < 10, "and not across the picture (%d,%d,%d at the corner)", corner.r, corner.g, corner.b);
+    RGB farther = px(s, W, edge + 15, ey);
+    CHECK(lum(farther) < lum(outside), "fading with distance (%d at 5, %d at 15)", lum(outside), lum(farther));
+    int zero = 1;
+    for (long i = 0; i < (long)W * H; i++) if (bloomed[i * 4] != 0) { zero = 0; break; }
+    CHECK(zero, "every pixel's first byte still 0 with bloom");
+    /* begun and collected: the same */
+    r3x_scene_render_begin(s, W, H);
+    CHECK(r3x_scene_frame_length(s) == W * H * 4 && memcmp(r3x_scene_frame(s), bloomed, (size_t)W * H * 4) == 0,
+          "a begun picture with bloom is the one drawn at once");
+    /* a wider spread reaches farther */
+    r3x_scene_set_bloom(s, 2, 1, 0.4);
+    r3x_scene_render(s, W, H);
+    CHECK(lum(px(s, W, edge + 15, ey)) > lum(farther), "a wider spread reaches farther (%d, was %d)",
+          lum(px(s, W, edge + 15, ey)), lum(farther));
+    /* strength 0 is off: the picture it drew before, to the byte */
+    r3x_scene_set_bloom(s, 0, 1, 0.1);
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), plain, (size_t)W * H * 4) == 0, "bloom turned off: the picture without it");
+    /* a glow lost in fog spreads nothing */
+    r3x_scene_set_fog(s, 0, 0, 0, 1, 2);
+    r3x_scene_render(s, W, H);
+    unsigned char *fogged = frame_copy(s, W, H);
+    r3x_scene_set_bloom(s, 2, 1, 0.1);
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), fogged, (size_t)W * H * 4) == 0, "a glow lost in fog spreads nothing");
+    r3x_scene_set_fog(s, 0, 0, 0, 0, 0);
+    /* a lit surface spreads only what is above the threshold */
+    r3x_material_set_emissive(gm, 0, 0, 0);
+    r3x_material_set_color(gm, 255, 255, 255);
+    r3x_light_set_enabled(glowL, 1);
+    r3x_light_set_direction(glowL, 0, 0, -1);
+    r3x_light_set_color(glowL, 255, 255, 255, 3);
+    r3x_scene_set_bloom(s, 0, 1, 0.1);
+    r3x_scene_render(s, W, H);
+    unsigned char *lit = frame_copy(s, W, H);
+    r3x_scene_set_bloom(s, 2, 4, 0.1);
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), lit, (size_t)W * H * 4) == 0, "nothing above the threshold: nothing added");
+    r3x_scene_set_bloom(s, 2, 1, 0.1);
+    r3x_scene_render(s, W, H);
+    CHECK(lum(px(s, W, edge + 5, ey)) > 150, "a surface lit three times white spreads past a threshold of 1 (%d)",
+          lum(px(s, W, edge + 5, ey)));
+    r3x_light_set_color(glowL, 255, 255, 255, 0.8);
+    r3x_scene_render(s, W, H);
+    CHECK(lum(px(s, W, edge + 5, ey)) == lum(px(s, W, 2, 2)), "and one lit below white does not (%d)",
+          lum(px(s, W, edge + 5, ey)));
+    /* supersampled: the glow is resolved from the multisampled picture */
+    r3x_material_set_emissive(gm, 255, 200, 60);
+    r3x_light_set_enabled(glowL, 0);
+    r3x_scene_set_supersample(s, 2);
+    r3x_scene_render(s, W, H);
+    CHECK(lum(px(s, W, edge + 5, ey)) > 150 && strcmp(r3x_scene_renderer(s), "gpu") == 0,
+          "bloom on a supersampled picture (%d)", lum(px(s, W, edge + 5, ey)));
+    r3x_scene_set_supersample(s, 1);
+    /* sizes: too small to bloom, then large, then back */
+    CHECK(r3x_scene_render(s, 6, 6) == 6 * 6 * 4 && r3x_last_error()[0] == 0, "a picture too small to bloom draws");
+    CHECK(r3x_scene_render(s, 7, 300) == 7 * 300 * 4, "and a narrow one");
+    CHECK(r3x_scene_render(s, 640, 400) == 640 * 400 * 4, "and a large one");
+    r3x_scene_render(s, W, H);
+    CHECK(memcmp(r3x_scene_frame(s), bloomed, (size_t)W * H * 4) == 0, "and the same picture after the sizes changed");
+    /* a second scene without bloom, drawn between, is not touched by it */
+    int s2 = r3x_scene_create();
+    r3x_scene_set_renderer(s2, "gpu");
+    r3x_scene_set_ambient(s2, 0, 0, 0);
+    r3x_scene_set_background(s2, 0, 0, 0);
+    r3x_light_set_enabled(r3x_scene_light(s2, 1), 0);
+    r3x_scene_set_camera(s2, 0, 0, 5, 0, 0, 0, 40);
+    r3x_node_set_material(r3x_node_create(s2, box), gm);
+    r3x_scene_render(s2, W, H);
+    CHECK(memcmp(r3x_scene_frame(s2), plain, (size_t)W * H * 4) == 0, "a scene without bloom beside one with it");
+    r3x_scene_destroy(s2);
+    r3x_scene_destroy(s);
+    r3x_mesh_destroy(box);
+    r3x_material_destroy(gm);
+    free(plain);
+    free(bloomed);
+    free(fogged);
+    free(lit);
+}
+
 static void test_speed(void)
 {
     /* not a pass/fail line (machines differ): the number, for the log */
@@ -2032,6 +2277,7 @@ int main(int argc, char **argv)
     test_obj();
     test_meshes();
     test_lighting();
+    test_many_lights();
     test_fog_supersample_threads();
     test_background();
     test_edges_and_clipping();
@@ -2039,6 +2285,7 @@ int main(int argc, char **argv)
     test_unchanged_pictures();
     test_gpu_settings();
     test_gpu_pictures();
+    test_gpu_lights_and_bloom();
     test_gpu_many_meshes();
     test_speed();
     before = r3x_live_counts();

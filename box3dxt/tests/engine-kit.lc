@@ -1436,14 +1436,26 @@ command testLampsAndGlow
    check "b3kRemoveLamp takes it away", b3kLamps() is empty, b3kLamps()
    b3kRemoveLamp tLamp
    if sR3 then check "and gives render3dxt its light back", item 6 of r3LiveCounts() is 1, r3LiveCounts()
-   repeat with tI = 1 to 7
+   -- 31 lamps with render3dxt 0.3.0 on (its scenes hold 32 lights), seven
+   -- with anything older or none
+   if sR3 and r3HasAbi3() then
+      check "b3kMaxLamps: 31 with render3dxt 0.3.0", b3kMaxLamps() is 31, b3kMaxLamps()
+   else
+      check "b3kMaxLamps: seven without render3dxt 0.3.0", b3kMaxLamps() is 7, b3kMaxLamps()
+   end if
+   repeat with tI = 1 to b3kMaxLamps()
       b3kAddLamp tI, 2, 0
    end repeat
-   b3kAddLamp 8, 2, 0
+   b3kAddLamp 40, 2, 0
    put the result into tLamp
    put b3kLamps() into tLamps
-   check "a world holds seven lamps, no more", the number of lines of tLamps is 7 and tLamp is empty, oneLine(tLamps) && tLamp
-   check "and the eighth says why", b3kLastError() contains "seven lamps", b3kLastError()
+   check "a world holds b3kMaxLamps() lamps, no more", the number of lines of tLamps is b3kMaxLamps() and tLamp is empty, the number of lines of tLamps && tLamp
+   if b3kMaxLamps() is 7 then
+      check "and the eighth says why", b3kLastError() contains "seven lamps", b3kLastError()
+   else
+      check "and the 32nd says why", b3kLastError() contains "31 lamps", b3kLastError()
+      check "render3dxt holds the sun and every lamp", item 6 of r3LiveCounts() is 32, r3LiveCounts()
+   end if
    b3kSetGlow tBall, "40,40,0"
    b3kClear
    check "b3kClear takes the lamps", b3kLamps() is empty, b3kLamps()
@@ -1483,6 +1495,17 @@ function r3HasGpuApi
    return tAbi is a number and tAbi >= 2
 end r3HasGpuApi
 
+-- render3dxt 0.3.0 (ABI 3): bloom, and 32 lights a scene
+function r3HasAbi3
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 3
+end r3HasAbi3
+
 -- how many pixels of picture A are darker than picture B's (by more than
 -- 30 of the three channels' sum)
 function darkerPixels pA, pB
@@ -1497,7 +1520,14 @@ function darkerPixels pA, pB
 end darkerPixels
 
 command testGpu
-   local tBox, tCpu, tLit, tShade, tAvailable
+   local tBox, tCpu, tLit, tShade, tAvailable, tPlain
+   -- bloom's setting, whatever draws: kept to its ranges, with defaults
+   check "no bloom until a game asks", b3kBloom() is "0,0.15,1", b3kBloom()
+   b3kSetBloom 9, 2, -1
+   check "b3kSetBloom keeps to its ranges", b3kBloom() is "4,0.5,0", b3kBloom()
+   b3kSetBloom
+   check "and fills in what is left out", b3kBloom() is "2.5,0.15,1", b3kBloom()
+   b3kSetBloom 0
    freshWorld
    b3kViewMake 0, 0, 160, 120
    b3kSpawnBox 0, 0.5, 0, 1, 1, 1, "red"
@@ -1557,13 +1587,30 @@ command testGpu
       b3kUseGpu "gpu"
       b3kDraw
       check "back to render3dxt: the new scene is asked for the card too", b3kGpuDraws() is true, b3kGpuDraws()
+      if r3HasAbi3() then
+         -- bloom: a glowing box's light spreads past its edges on the card
+         b3kSetGlow tBox, "255,60,60"
+         b3kDraw
+         put viewData() into tPlain
+         b3kSetBloom 3, 0.2
+         b3kDraw
+         check "bloom on the card: the glow lights pixels round the box", darkerPixels(tPlain, viewData()) > 100, darkerPixels(tPlain, viewData())
+         check "and darkens none", darkerPixels(viewData(), tPlain) is 0, darkerPixels(viewData(), tPlain)
+         b3kSetBloom 0
+         b3kDraw
+         check "bloom at 0: the picture without it", viewData() is tPlain, "the picture changed"
+         b3kSetGlow tBox, empty
+         -- left on, for the processor below to ignore
+         b3kSetBloom 3, 0.2
+      end if
    else
       check "no graphics card here: the processor draws the same picture", b3kGpuDraws() is false and viewData() is tCpu, \
             oneLine(r3LastError())
    end if
    b3kUseGpu "cpu"
    b3kDraw
-   check "the processor again: the picture is the one it drew before", viewData() is tCpu, "the picture changed"
+   check "the processor again: the picture is the one it drew before (bloom ignored)", viewData() is tCpu, "the picture changed"
+   b3kSetBloom 0
    check "and no card draws", b3kGpuDraws() is false, b3kGpuDraws()
    noFrameError "gpu"
    b3kClear

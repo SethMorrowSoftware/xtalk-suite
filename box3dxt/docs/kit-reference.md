@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 194 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 197 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -50,7 +50,8 @@ VIEW    b3kViewMake l,t,w,h / b3kViewAttach img / b3kView() /
         b3kSetBackground color / b3kSetLight dx,dy,dz[,color] / b3kSetAmbient color /
         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
         b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
-        b3kSetShadows flag[,metres] / b3kDraw / b3kSync
+        b3kSetShadows flag[,metres] / b3kSetBloom strength[,spread,threshold] /
+        b3kBloom() / b3kDraw / b3kSync
 CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
@@ -80,7 +81,7 @@ DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
         b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount()
 LAMPS   b3kAddLamp x,y,z[,color,range,intensity] (-> lamp) / b3kMoveLamp lamp,x,y,z /
-        b3kRemoveLamp lamp / b3kLamps()
+        b3kRemoveLamp lamp / b3kLamps() / b3kMaxLamps()
 MATERIAL b3kSetBounce thing,0..1 / b3kSetFriction thing,f / b3kSetDensity thing,d
 BODY    b3kSetType thing,"static"|"kinematic"|"dynamic" / b3kType(thing) /
         b3kSetGravityScale thing,s / b3kSetDamping thing,lin[,ang] /
@@ -851,6 +852,38 @@ b3kSetShadows true, 60
 
 See also: [`b3kUseGpu`](#b3kusegpu)
 
+### `b3kSetBloom`
+
+`b3kSetBloom pStrength, pSpread, pThreshold`
+
+Make glowing things glow into the picture around them (graphics card only, render3dxt 0.3.0 or later).
+
+- `pStrength`: How much glow, 0 to 4; 0 turns it off. 2.5 when it is left out.
+- `pSpread`: optional: how far the glow reaches, as a share of the picture's height, 0.01 to 0.5; 0.15 when it is left out.
+- `pThreshold`: optional: how bright a lit surface must be to glow as well, 0 to 4; 1 (brighter than white, which only strong lamps and shine reach) when it is left out.
+
+The light of everything given a glow ([`b3kSetGlow`](#b3ksetglow)) spreads past its edges, so an orb, a lantern or a lit window shines in the dark around it. Only a graphics card draws it ([`b3kUseGpu`](#b3kusegpu)): the processor, box3dxt's renderer and a render3dxt from before 0.3.0 draw the same picture without it, so a game can ask once and let the machine decide.
+
+```
+b3kSetBloom 2.5, 0.2
+```
+
+See also: [`b3kUseGpu`](#b3kusegpu), [`b3kSetGlow`](#b3ksetglow), [`b3kBloom`](#b3kbloom)
+
+### `b3kBloom`
+
+`b3kBloom()`
+
+The bloom asked for.
+
+Returns: "strength,spread,threshold"; "0,0.15,1" until [`b3kSetBloom`](#b3ksetbloom) is called.
+
+```
+if item 1 of b3kBloom() is 0 then b3kSetBloom 2
+```
+
+See also: [`b3kSetBloom`](#b3ksetbloom)
+
 ### `b3kSetRenderMode`
 
 `b3kSetRenderMode pMode`
@@ -880,16 +913,16 @@ Hang a lamp in the world: a light that shines from a point (render3dxt only).
 - `pRange`: How far its light reaches, in metres; empty means 8.
 - `pIntensity`: How bright, 0 to 4; empty means 1.
 
-Returns: (through the result) the lamp, a whole number, or empty when there is no world or the world already has seven lamps.
+Returns: (through the result) the lamp, a whole number, or empty when there is no world or the world already has as many lamps as it can hold ([`b3kMaxLamps`](#b3kmaxlamps)).
 
-Things within the range are lit from the lamp as well as the sun, more the nearer they are. Lighting is worked out at the corners of each shape, so a lamp shows best on rounded things and small boxes; a big flat box whose corners are all out of range is not lit by it. A world holds at most seven lamps beside the sun. Lamps go with [`b3kClear`](#b3kclear) and [`b3kTeardown`](#b3kteardown), and come back when the renderer changes. box3dxt's renderer has no lamps.
+Things within the range are lit from the lamp as well as the sun, more the nearer they are. Lighting is worked out at the corners of each shape, so a lamp shows best on rounded things and small boxes; a big flat box whose corners are all out of range is not lit by it (a graphics card lights every pixel, [`b3kUseGpu`](#b3kusegpu)). A world holds 31 lamps beside the sun with render3dxt 0.3.0 or later, and seven with anything older ([`b3kMaxLamps`](#b3kmaxlamps)). Lamps go with [`b3kClear`](#b3kclear) and [`b3kTeardown`](#b3kteardown), and come back when the renderer changes. box3dxt's renderer has no lamps.
 
 ```
 b3kAddLamp 0, 2.5, 0, "255,200,120", 6
 put the result into tLamp
 ```
 
-See also: [`b3kMoveLamp`](#b3kmovelamp), [`b3kRemoveLamp`](#b3kremovelamp), [`b3kSetGlow`](#b3ksetglow)
+See also: [`b3kMoveLamp`](#b3kmovelamp), [`b3kRemoveLamp`](#b3kremovelamp), [`b3kSetGlow`](#b3ksetglow), [`b3kMaxLamps`](#b3kmaxlamps)
 
 ### `b3kMoveLamp`
 
@@ -939,6 +972,22 @@ put the number of lines of b3kLamps() into tCount
 ```
 
 See also: [`b3kAddLamp`](#b3kaddlamp)
+
+### `b3kMaxLamps`
+
+`b3kMaxLamps()`
+
+How many lamps a world can hold.
+
+Returns: 31 with render3dxt 0.3.0 or later loaded (its scenes hold 32 lights: the sun and 31 lamps); 7 otherwise.
+
+The lamps are kept whichever renderer draws, so the number is the loaded render3dxt's, not the renderer's of the moment.
+
+```
+if the number of lines of b3kLamps() < b3kMaxLamps() then b3kAddLamp 0, 2, 0
+```
+
+See also: [`b3kAddLamp`](#b3kaddlamp), [`b3kLamps`](#b3klamps)
 
 ### `b3kDraw`
 

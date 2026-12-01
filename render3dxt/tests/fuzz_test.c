@@ -94,6 +94,8 @@ extern void r3x_scene_set_supersample(int scene, int n);
 extern int r3x_scene_supersample(int scene);
 extern void r3x_scene_set_shadow_distance(int scene, double distance);
 extern double r3x_scene_shadow_distance(int scene);
+extern void r3x_scene_set_bloom(int scene, double strength, double threshold, double spread);
+extern const char *r3x_scene_bloom(int scene);
 extern void r3x_scene_set_camera(int scene, double ex, double ey, double ez, double tx, double ty, double tz, double fov);
 extern void r3x_scene_set_camera_text(int scene, const char *text);
 extern const char *r3x_scene_camera(int scene);
@@ -338,6 +340,8 @@ static void fz_r3x_scene_set_supersample(void) { r3x_scene_set_supersample(fz_in
 static void fz_r3x_scene_supersample(void) { fz_seen_int(r3x_scene_supersample(fz_int())); }
 static void fz_r3x_scene_set_shadow_distance(void) { r3x_scene_set_shadow_distance(fz_int(), fz_num()); }
 static void fz_r3x_scene_shadow_distance(void) { fz_seen_num(r3x_scene_shadow_distance(fz_int())); }
+static void fz_r3x_scene_set_bloom(void) { r3x_scene_set_bloom(fz_int(), fz_num(), fz_num(), fz_num()); }
+static void fz_r3x_scene_bloom(void) { fz_seen_ptr((const void *)r3x_scene_bloom(fz_int())); }
 static void fz_r3x_scene_set_camera(void) { r3x_scene_set_camera(fz_int(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num()); }
 static void fz_r3x_scene_set_camera_text(void) { r3x_scene_set_camera_text(fz_int(), fz_text()); }
 static void fz_r3x_scene_camera(void) { fz_seen_ptr((const void *)r3x_scene_camera(fz_int())); }
@@ -475,6 +479,8 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_scene_supersample,
     fz_r3x_scene_set_shadow_distance,
     fz_r3x_scene_shadow_distance,
+    fz_r3x_scene_set_bloom,
+    fz_r3x_scene_bloom,
     fz_r3x_scene_set_camera,
     fz_r3x_scene_set_camera_text,
     fz_r3x_scene_camera,
@@ -613,6 +619,8 @@ static const char *const k_fuzz_names[] = {
     "r3x_scene_supersample",
     "r3x_scene_set_shadow_distance",
     "r3x_scene_shadow_distance",
+    "r3x_scene_set_bloom",
+    "r3x_scene_bloom",
     "r3x_scene_set_camera",
     "r3x_scene_set_camera_text",
     "r3x_scene_camera",

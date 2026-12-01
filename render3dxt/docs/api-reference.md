@@ -1,6 +1,6 @@
 # render3dxt API reference
 
-The 135 public handlers, from the doc blocks in `src/render3dxt.lcb` (the IDE dictionary reads the
+The 137 public handlers, from the doc blocks in `src/render3dxt.lcb` (the IDE dictionary reads the
 same blocks; `tools/build-api-reference.py` writes this file from them, and its `--check` is a
 gate). Read [getting-started.md](getting-started.md) first: it has the units, the limits every
 call is held to, and the handful of rules that decide whether a scene works.
@@ -13,7 +13,7 @@ call is held to, and the handful of rules that decide whether a scene works.
 
 Returns the ABI number of the native library that is loaded.
 
-Returns: The ABI number; this binding needs 2.
+Returns: The ABI number; this binding needs 3.
 
 ### `r3LibraryVersion`
 
@@ -21,7 +21,7 @@ Returns: The ABI number; this binding needs 2.
 
 Returns the version of the native library and of the file readers built into it.
 
-Returns: A text such as "render3dxt 0.2.0 ABI 2; stb_image 2.34; fast_obj 1.3".
+Returns: A text such as "render3dxt 0.3.0 ABI 3; stb_image 2.34; fast_obj 1.3".
 
 The first call that reaches the native library. It throws if the library beside the engine is from another release than this binding.
 
@@ -754,7 +754,7 @@ Adds a light that shines from far away, like the sun.
 
 Returns: A light handle, or 0 if refused.
 
-Every surface is lit from the same direction. A scene holds at most 8 lights, and starts with one of these.
+Every surface is lit from the same direction. A scene holds at most 32 lights (8 before render3dxt 0.3.0), and starts with one of these.
 
 ```
 put r3LightCreateDirectional(sScene, -1, -2, -1, 255, 244, 230, 1) into sSun
@@ -903,6 +903,33 @@ Returns how far from the camera shadows reach.
 
 Returns: The distance in metres, or 0 for a stale scene.
 
+### `r3SceneSetBloom`
+
+`r3SceneSetBloom(in pScene as Integer, in pStrength as Number, in pThreshold as Number, in pSpread as Number) returns nothing`
+
+Sets the bloom: bright light spreading past the edges of what gives it off.
+
+- pScene: A scene handle from `r3SceneCreate`.
+- pStrength: How much of the spread light is added, 0 to 4. 0, where a scene starts, turns bloom off.
+- pThreshold: How bright a lit surface must be before its light spreads, 0 to 4, as a share of full white before it is clipped. 1 spreads only what is brighter than white, which strong lights and highlights reach.
+- pSpread: How far the light spreads, 0.01 to 0.5, as a share of the picture's height. A scene starts at 0.1.
+
+The glow of a lamp, a lit window or a glowing orb in a dark place. What spreads is every material's emissive light (see `r3MaterialSetEmissive`), whatever the threshold, and the part of a lit surface's colour above the threshold. Fog dims it as it dims the surface.
+
+```
+r3SceneSetBloom sScene, 2.5, 1, 0.2
+```
+
+### `r3SceneBloom`
+
+`r3SceneBloom(in pScene as Integer) returns String`
+
+Returns a scene's bloom.
+
+- pScene: A scene handle from `r3SceneCreate`.
+
+Returns: "strength,threshold,spread", such as "0,1,0.1" for a scene that has none, or empty for a stale scene.
+
 ### `r3SceneSetCamera`
 
 `r3SceneSetCamera(in pScene as Integer, in pEx as Number, in pEy as Number, in pEz as Number, in pTx as Number, in pTy as Number, in pTz as Number, in pFov as Number) returns nothing`
@@ -1023,7 +1050,7 @@ Adds a light that shines from a point, like a lamp.
 
 Returns: A light handle, or 0 if refused.
 
-Things near it are brighter. A scene holds at most 8 lights.
+Things near it are brighter. A scene holds at most 32 lights (8 before render3dxt 0.3.0); a lamp with a range lights only what is within it, so many short-range lamps cost the processor little.
 
 ```
 put r3LightCreatePoint(sScene, 0, 3, 0, 255, 200, 120, 2, 12) into sLamp
