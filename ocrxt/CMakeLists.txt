@@ -113,6 +113,20 @@ else()
     set(_ocx_prefix "${CMAKE_CURRENT_BINARY_DIR}/ocr-deps")
 endif()
 
+# zlib 1.4 names its static library libzs.lib under MSVC and libzs.a under
+# MinGW (its CMakeLists.txt adds an "s" on WIN32, and "lib" under MSVC), and
+# CMake's FindZLIB looks for neither: Windows' first CI run of libpng's stage
+# failed "Could NOT find ZLIB (missing: ZLIB_LIBRARY)". So every stage, and
+# the shim (PNGConfig.cmake asks for ZLIB again), is TOLD the file, never
+# left to search for it.
+if(MSVC)
+    set(_ocx_zlib_lib "${_ocx_prefix}/lib/libzs.lib")
+elseif(WIN32)
+    set(_ocx_zlib_lib "${_ocx_prefix}/lib/libzs.a")
+else()
+    set(_ocx_zlib_lib "${_ocx_prefix}/lib/libz.a")
+endif()
+
 # What every stage is handed: the prefix to install into and search, static
 # position-independent libraries, the static C runtime on Windows (the shim
 # uses it too; a mismatch is LNK2038), and what a cross build hands down:
@@ -128,6 +142,8 @@ set(_ocx_common
     -DCMAKE_INSTALL_LIBDIR=lib
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON
     -DBUILD_SHARED_LIBS=OFF
+    -DZLIB_LIBRARY=${_ocx_zlib_lib}
+    -DZLIB_INCLUDE_DIR=${_ocx_prefix}/include
     -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
     "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
     "-DCMAKE_C_FLAGS=${CMAKE_C_FLAGS}"
