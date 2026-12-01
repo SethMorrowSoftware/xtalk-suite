@@ -1650,16 +1650,18 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux).
   No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an OXT
   pass.
-- Binaries: none yet (row 2). 64-bit desktop only by design (`aixt/CLAUDE.md`, "As built"):
-  `x86_64-linux`, `arm64-linux`, `x86_64-win32` and `universal-mac`, the Mac's two slices
-  built one at a time and joined by the release workflow's mac-lipo job.
+- Binaries: committed 2026-12-01 (release run 46571526482, commit 4370097; row 2), and the
+  engine self-test passed over the committed `x86_64-linux` one that day (70 checks). 64-bit
+  desktop only by design (`aixt/CLAUDE.md`, "As built"): `x86_64-linux`, `arm64-linux`,
+  `x86_64-win32` and `universal-mac`, the Mac's two slices built one at a time and joined by
+  the release workflow's mac-lipo job.
 - Publishing: `SethMorrowSoftware/aixt` was created empty on 2026-11-30, for a
   publish-members run to adopt (row 6).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
 | 1 | DONE 2026-12-01 (run 46569035259 printed the hashes; its REAL section passed, 199 checks): pin the REAL models in `native-aixt.yml` (the language and embedding models' SHA-256 read from the lane's first run, which fails until they are written) and see the REAL section pass | coding | - | the lane's real-models job is green with every model pinned |
-| 2 | The first release-binaries dispatch with `members: aixt` and `build: named`, then the `ships` row | dispatch | - | `aixt/src/code/` holds the four platforms and the freshness gate demands them |
+| 2 | DONE 2026-12-01 (run 46571526482, commit 4370097; its commit stage first refused the libraries over a gate that read a prototype as a definition, fixed the same day): the first release-binaries dispatch with `members: aixt` and `build: named`, then the `ships` row | dispatch | - | `aixt/src/code/` holds the four platforms and the freshness gate demands them |
 | 3 | The first IDE pass: install the package from the site, `aiLibraryVersion()`, then a real model (Qwen2.5 1.5B Instruct) answering the getting-started questions, a job followed into a field, and a recording transcribed, on Windows, Linux and a Mac | S1, after #2 | - | each answers as `aixt/docs/getting-started.md` says, and the window stays alive while a job writes |
 | 4 | Speed where AVX2 exists: the x86_64 libraries are built for SSE4.2 (`GGML_NATIVE` off), about half of what AVX2 gives. Measure a model's tokens a second both ways on one machine and decide whether a second x86_64 build, chosen at run time by the binding, is worth its size | coding + S1 | - | the measured numbers are in `aixt/docs/building.md` and the decision in `docs/OPEN-DECISIONS.md` |
 | 5 | Android: whether a phone can hold a useful model beside an app, and ggml's arm64 Android paths tested on the emulator; until then `tools/build-android.sh` names aixt desktop-only | coding | - | an Android row of its own, or the reason it stays desktop-only written there for good |

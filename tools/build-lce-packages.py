@@ -499,9 +499,9 @@ PACKAGES = [
     # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
     # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,
     # "As built"), so desktop= names the four platforms it owes, and it has
-    # no Android libraries. It joined with no library committed, so the row
-    # waits for its first release-binaries dispatch. aiLibraryVersion()
-    # checks the ABI first and loads no model.
+    # no Android libraries. Its libraries were committed by its first
+    # release-binaries dispatch (run 46571526482, 2026-12-01).
+    # aiLibraryVersion() checks the ABI first and loads no model.
     P('lcb', 'aixt', 'org.openxtalk.library.aixt', 'src/aixt.lcb', 'aixt',
       'aiLibraryVersion()', '^aixt [0-9.]+ \\(llama\\.cpp b[0-9]+, whisper\\.cpp [0-9.]+\\)$',
       desktop=('x86_64-win32', 'x86_64-linux', 'arm64-linux', 'universal-mac')),

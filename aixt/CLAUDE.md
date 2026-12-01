@@ -112,6 +112,9 @@ Joined the suite on 2026-11-30. Verified natively (smoke and fuzz, ASan/UBSan, x
 the fuzz test over 150 seeds) and on the headless Linux server engine
 (`tests/engine-selftest.lc`, 70 checks, a locally built library). What a real model writes,
 hears and finds alike is the smoke test's REAL section, which the native lane runs over pinned
-downloads: first green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux). No library is committed yet, and no IDE and no engine on Windows or macOS has
-loaded it: verified statically; needs an OXT pass. Open work is in the suite's
+downloads: first green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux). Its four
+libraries were committed on 2026-12-01 (release run 46571526482, commit 4370097), and the
+engine self-test passed over the committed `x86_64-linux` one that day (70 checks, none
+failed). No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an
+OXT pass. Open work is in the suite's
 `docs/WORK-PLAN.md`.

@@ -182,7 +182,12 @@ Joined the suite on 2026-11-20. What has run, and where:
   extension-utils, loaded, answered `pdfLibraryVersion()` and passed the same self-test, 70,
   none failed. Those were the ABI 1 files. On 2026-12-01 release run 46509520396 rebuilt
   every `pdfxt.<ext>` at ABI 2 (commit 460827a; each `pdfium` unchanged), the smoke test run
-  as before on every desktop row and in part on Android 5.0; no engine has loaded those yet.
+  as before on every desktop row and in part on Android 5.0; and the same day release run
+  46571526482 rebuilt them again for 0.2.1 (commit 4370097, the same way), whose `cmap_read`
+  refuses a font table whose offsets wrap (a check in the smoke test feeds it four). The engine
+  self-test then passed over the committed 0.2.1 `x86_64-linux` pair on OXT-Beyond's headless
+  Linux server engine (9.7.1-OXT): 107 checks, writing included, none failed. No other ABI 2
+  library has met an engine.
 - **Writing (ABI 2, 0.2.0, 2026-11-30)**: the smoke test makes documents and pages, writes text
   in the standard fonts and in a system TrueType font (Greek, an accented letter and the euro
   sign, read back after a save, and a font whose letters share drawings, `tests/fixtures/twins.ttf`,

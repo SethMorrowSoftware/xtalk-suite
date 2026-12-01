@@ -444,7 +444,9 @@ MEMBERS = [
         "lcb": ["pdfxt/src/pdfxt.lcb"],
         # Its first release-binaries dispatch (run 44990932105, commit
         # c7acd39, 2026-11-22) landed the six desktop and four Android
-        # libraries, each beside the pinned PDFium below. No web archive:
+        # libraries, each beside the pinned PDFium below; rebuilt at ABI 2 on
+        # 2026-12-01 (run 46509520396, commit 460827a) and for 0.2.1 the same
+        # day (run 46571526482, commit 4370097). No web archive:
         # PDFium's prebuilt wasm is a whole Emscripten program, not a
         # library an engine can link (pdfxt/CLAUDE.md, "No web build").
         "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
@@ -626,10 +628,15 @@ MEMBERS = [
         "name": "aixt",
         "lib": "aixt",
         "lcb": ["aixt/src/aixt.lcb"],
-        # Joined 2026-11-30 and not yet shipped: its first release dispatch
-        # fills this row. 64-bit desktop only (aixt/CLAUDE.md, "As built"):
-        # no 32-bit row, no Android, no web archive.
-        "ships": [],
+        # Joined 2026-11-30. Its first release dispatch (run 46571526482
+        # from 0a55550, commit 4370097, 2026-12-01) landed the four libraries
+        # below; its commit stage first refused them over the two helpers the
+        # shim declares and aix_audio.c defines hidden, which this file then
+        # read as definitions (see definitions_in). 64-bit desktop only
+        # (aixt/CLAUDE.md, "As built"): no 32-bit row, no Android, no web
+        # archive.
+        "ships": ["x86_64-linux", "arm64-linux", "x86_64-win32",
+                  "universal-mac"],
         "shim": "aixt/src/aix_shim.cpp",
         "prefix": "aix_",
         "abi_header": "aixt/src/aix_shim.cpp",

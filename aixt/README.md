@@ -97,8 +97,15 @@ Joined the suite on 2026-11-30. What has run, and where:
   (0.39); and whisper's tiny.en model heard whisper.cpp's sample as "And so my fellow
   Americans ask not what your country can do for you / ask what you can do for your
   country", each line with its times. The smoke test: 199 checks, none failed.
-- **Not yet:** no IDE, no engine on Windows or macOS, and no committed library (there is none
-  yet) has run it: verified statically; needs an OXT pass.
+- **Its committed libraries**, 2026-12-01: the suite's release-binaries dispatch (run
+  46571526482) built the four, `x86_64-linux`, `arm64-linux`, `x86_64-win32` and
+  `universal-mac` (its two slices built one at a time and joined), ran the smoke test on each
+  (the mac x86_64 slice under Rosetta) and committed them under `src/code/`. The same day the
+  engine self-test passed over the committed `x86_64-linux` library on OXT-Beyond's headless
+  Linux server engine (9.7.1-OXT): 70 checks, none failed.
+- **Not yet:** no IDE, and no engine on Windows or macOS, has run it, and the committed
+  `arm64-linux`, `x86_64-win32` and `universal-mac` libraries have met no engine: verified
+  statically; needs an OXT pass.
 
 ## Building and testing
 

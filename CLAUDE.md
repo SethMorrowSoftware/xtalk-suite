@@ -39,7 +39,7 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   `freetds.<ext>`, because FreeTDS is LGPL and is never linked into the MIT shim; joined
   2026-11-30 with no committed library yet; no web build); and aixt (llama.cpp and
   whisper.cpp: local language models and speech recognition; joined 2026-11-30, 64-bit desktop
-  only, no library committed yet).
+  only, its libraries committed 2026-12-01).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and
