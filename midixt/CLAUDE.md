@@ -40,8 +40,9 @@ secure). While the browser has not answered, `mdsAskAgain` looks again each seco
 show's own loop, then connects. The mock speaks a desktop's errors, so the tests hand
 `mdsHeard` the web's (`TestOnTheWebEachReasonHasItsWords`,
 `TestOnTheWebItWaitsForTheBrowsersAnswer`, both failing against the stage before them). Sound's
-output is Automatic (`mdsFindSound`, unchanged) or one chosen by name in the `mdsSoundPick`
-option menu (`mdsChooseSound`): a choice is kept by NAME across a close and an unplug, picked
+output is Automatic (`mdsFindSound`, unchanged) or one chosen by name from the list the flat
+`mdsSoundPick` button pops up (`mdsChooseSound`; a native option menu ignored the stage's
+colours on Linux): a choice is kept by NAME across a close and an unplug, picked
 by menu LINE (a port's name is the system's, and a menu reads characters of an item as its own),
 and its menuHistory is set with messages locked (a set sends menuPick). Scene 5 sends each
 program change a step before the first note in its sound: an old Yamaha PSR lost a note that

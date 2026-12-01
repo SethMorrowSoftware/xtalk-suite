@@ -236,6 +236,7 @@ VERSION_FROM = {
     'oscxt': ('src/osc.lcb', LCB_VERSION),
     'midixt': ('src/midi.lcb', LCB_VERSION),
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
+    'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
@@ -288,6 +289,8 @@ LICENCES = {
     'oscxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'midixt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'artnetxt': [('LICENSE', None, None)],
+    # DuckDB's MIT text and every library it compiles in, each in full
+    'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
@@ -437,6 +440,12 @@ PACKAGES = [
     # protocol version, the flags and the diagnostic priority).
     P('lcb', 'artnetxt', 'org.openxtalk.library.artnet', 'src/artnet.lcb', 'artnetxt',
       'the number of bytes in artnetBuildPoll()', '^14$', native=False),
+    # duckdbxt (2026-11-30): SQL over CSV, Parquet and JSON files through
+    # DuckDB, compiled in. It joined with no library committed, so this row
+    # WAITS until its first release-binaries dispatch lands them.
+    # duckLibraryVersion() checks the ABI first and opens no database.
+    P('lcb', 'duckdbxt', 'org.openxtalk.library.duckdbxt', 'src/duckdbxt.lcb', 'duckdbxt',
+      'duckLibraryVersion()', '^v[0-9]+\\.[0-9]+\\.[0-9]+'),
     P('lcs', 'onionxt', 'onionxt', 'src/onionxt.livecodescript', 'onionxt',
       'oxVersion()', r'^[0-9]+\.[0-9]+', stack='onionxt', title='OnionXT', author='Seth Morrow Software',
       requires=[]),

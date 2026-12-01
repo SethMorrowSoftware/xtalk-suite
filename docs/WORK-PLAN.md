@@ -1579,6 +1579,36 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's docxt row has a pill and a Run |
 | 7 | Pictures from data: a tag whose value is an image put where the tag was | coding | - | a filled template shows the picture in Word and LibreOffice |
 
+### 2.22 duckdbxt
+
+- Joined 2026-11-30: DuckDB 1.5.6 (MIT, pinned to the commit its tag names, built from source
+  by its own CMake as an ExternalProject, static, with its core functions, Parquet and JSON
+  compiled in and extension loading compiled out) behind the `ddx_*` C++ shim (ABI 1) and the
+  `duck*` binding, whose names are mechanical. SQL over CSV, Parquet and JSON files, database
+  files, results as text or value by value, prepared statements, long queries stepped from a
+  script timer, a tab-delimited table added in one call. Records: the smoke test over every
+  export, 125 checks, clean under ASan/UBSan with no leaks, and `tests/engine-selftest.lc` on
+  OXT-Beyond's headless Linux server engine (9.7.1-OXT) over a locally built library, 61 checks,
+  none failed, both on x86_64 Linux, 2026-11-30; its native lane repeats both on every change.
+  For everything beyond those runs it is verified statically; needs an OXT pass.
+- Size: about 44 MB stripped on x86_64 Linux, DuckDB linked in whole. The universal mac file
+  holds two of that and must stay under GitHub's 100 MB a file; the native lane prints each
+  row's stripped size.
+- Not in it: the Excel extension (it needs vcpkg packages; Excel goes in through xlsxt's
+  `xlReadGrid` and `duckInsertText`), httpfs and every extension that downloads, and a web
+  build (DuckDB would put tens of megabytes and threads into every web stack;
+  `duckdbxt/docs/building.md`).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: duckdbxt`, then the `ships` row | the native lane green on every row | - | `duckdbxt/src/code/` holds every platform and the freshness gate demands them |
+| 2 | The member's repository, `SethMorrowSoftware/duckdbxt`, created empty by the owner and adopted (`publish-members.yml` dispatch, `adopt: duckdbxt`) | owner | - | the repository holds the member's history |
+| 3 | The first IDE pass: install the extension, `duckLibraryVersion()`, a CSV file queried into a field, a prepared statement, a stepped query with its progress, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `duckdbxt/docs/api-reference.md` says |
+| 4 | The extensions site's package, installed (its row in `tools/build-lce-packages.py` waits for #1) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform, and `duckLibraryVersion()` answers |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's duckdbxt row has a pill and a Run |
+| 6 | A demo stack: a CSV or Parquet file opened, queried and charted, with a long query stepped and stopped | coding | - | the demo's drive passes on the Linux desktop engine |
+| 7 | The suite board on an engine with duckdbxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | duckdbxt's name shows whole in the band, and the band ends above the members caption |
+
 ---
 
 ## 3. The apps

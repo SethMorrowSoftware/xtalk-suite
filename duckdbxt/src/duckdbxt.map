@@ -1,0 +1,15 @@
+/* duckdbxt.map - the linker version script for the shipped shared library.
+ *
+ * DuckDB is linked in statically: thousands of C++ symbols, its own C API
+ * (duckdb_*) and, on Linux, the C++ runtime. None of them may be visible to
+ * the engine that loads this library or to another extension's copy of the
+ * same names (the enetxt lesson, release run 10, 2026-08-26). This script
+ * keeps only ddx_*, which is all the .lcb binds by name; CMakeLists.txt
+ * gives ld64 the same pattern.
+ */
+{
+    global:
+        ddx_*;
+    local:
+        *;
+};

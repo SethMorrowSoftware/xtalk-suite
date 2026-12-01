@@ -145,6 +145,9 @@ LCB_LIBS = {
     "oscxt/src/osc.lcb": ("osc",),
     "midixt/src/midi.lcb": ("midi",),
     "artnetxt/src/artnet.lcb": ("artnet",),
+    # duckdbxt joined 2026-11-30. No other prefix begins with "duck" or
+    # begins it.
+    "duckdbxt/src/duckdbxt.lcb": ("duck",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

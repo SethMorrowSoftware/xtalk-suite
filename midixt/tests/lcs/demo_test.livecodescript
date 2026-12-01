@@ -938,7 +938,7 @@ end demoFramesQueued
 -- Choose an output line of the Sound chooser, as a click on it does: a
 -- menuHistory set sends menuPick to the button, which reaches the stack
 command demoPickSound pLine
-   set the menuHistory of button "mdsSoundPick" of stack sDemo to pLine
+   set the menuHistory of button "mdsSoundMenu" of stack sDemo to pLine
 end demoPickSound
 
 -- Sound's output, chosen: Automatic stays the default and picks what it
@@ -955,17 +955,19 @@ on TestYouCanChooseTheOutputSoundPlaysThrough
    put demoState() into tState
    TestAssertEqual "Automatic is the default", tState["soundPick"], empty
    TestAssertEqual "and picks what it always picked", tState["soundName"], "MockPort-0-aLongishName"
-   TestAssertEqual "the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "Automatic: MockPort-0-aLongishName"
-   TestAssertEqual "and offers every output after it", the text of button "mdsSoundPick" of stack sDemo, "Automatic: MockPort-0-aLongishName" & return & "MockPort-0-aLongishName" & return & "MockPort-1-aLongishName" & return & "MockPort-2-aLongishName"
-   TestAssertEqual "it is a menu that keeps its choice", the menuMode of button "mdsSoundPick" of stack sDemo, "option"
-   TestAssertEqual "with Automatic marked", the menuHistory of button "mdsSoundPick" of stack sDemo, 1
+   TestAssertEqual "the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "Plays through:  Automatic: MockPort-0-aLongishName"
+   TestAssertEqual "and offers every output after it", the text of button "mdsSoundMenu" of stack sDemo, "Automatic: MockPort-0-aLongishName" & return & "MockPort-0-aLongishName" & return & "MockPort-1-aLongishName" & return & "MockPort-2-aLongishName"
+   TestAssertEqual "the list pops up from a flat button like the others", the menuMode of button "mdsSoundMenu" of stack sDemo & "," & the style of button "mdsSoundPick" of stack sDemo, "popup,roundrect"
+   TestAssertEqual "in the stage's own colours", the backgroundColor of button "mdsSoundPick" of stack sDemo, the backgroundColor of button "mdsSound" of stack sDemo
+   TestAssertEqual "the list itself is never shown", the visible of button "mdsSoundMenu" of stack sDemo, false
+   TestAssertEqual "with Automatic marked", the menuHistory of button "mdsSoundMenu" of stack sDemo, 1
    TestAssertEqual "it can be used", the enabled of button "mdsSoundPick" of stack sDemo, true
    -- chosen while Sound is off: nothing is opened or played until pressed
    demoPickSound 3
    put demoState() into tState
    TestAssertEqual "the choice is kept by name", tState["soundPick"], "MockPort-1-aLongishName"
    TestAssertEqual "and Sound will play through it", tState["soundName"], "MockPort-1-aLongishName"
-   TestAssertEqual "the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "MockPort-1-aLongishName"
+   TestAssertEqual "the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "Plays through:  MockPort-1-aLongishName"
    TestAssert "the footer names it (" & demoText("mdsStatus") & ")", demoText("mdsStatus") contains "Press Sound to hear it through MockPort-1-aLongishName."
    TestAssertEqual "Sound is still off", tState["soundOn"], false
    TestAssertEqual "and nothing was played", MockSentCount(), 0
@@ -1004,7 +1006,7 @@ on TestYouCanChooseTheOutputSoundPlaysThrough
    demoHold
    put demoState() into tState
    TestAssertEqual "reopened, the choice stands", tState["soundName"], "MockPort-1-aLongishName"
-   TestAssertEqual "and the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "MockPort-1-aLongishName"
+   TestAssertEqual "and the chooser shows it", the label of button "mdsSoundPick" of stack sDemo, "Plays through:  MockPort-1-aLongishName"
    -- unplugged, Automatic stands in and the choice is kept for its return
    demoPickSound 4
    MockSetPortCount 2
@@ -1012,7 +1014,7 @@ on TestYouCanChooseTheOutputSoundPlaysThrough
    put demoState() into tState
    TestAssertEqual "the choice gone, Automatic plays", tState["soundName"], "MockPort-0-aLongishName"
    TestAssertEqual "but the choice is kept", tState["soundPick"], "MockPort-2-aLongishName"
-   TestAssertEqual "the chooser shows Automatic", the menuHistory of button "mdsSoundPick" of stack sDemo, 1
+   TestAssertEqual "the chooser shows Automatic", the menuHistory of button "mdsSoundMenu" of stack sDemo, 1
    TestAssert "and says why (" & the tooltip of button "mdsSoundPick" of stack sDemo & ")", the tooltip of button "mdsSoundPick" of stack sDemo contains "MockPort-2-aLongishName is not connected"
    MockSetPortCount 3
    dispatch "mdsListSound" to stack sDemo

@@ -675,6 +675,28 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
+    # duckdbxt joined 2026-11-30 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. It has no web build
+    # (its CMake refuses Emscripten; docs/building.md says why), so its rows
+    # will be the six desktop platforms and the four Android ABIs.
+    {
+        "name": "duckdbxt",
+        "lib": "duckdbxt",
+        "lcb": ["duckdbxt/src/duckdbxt.lcb"],
+        "ships": [],
+        "shim": "duckdbxt/src/duckdb_shim.cpp",
+        "prefix": "ddx_",
+        "abi_header": "duckdbxt/src/duckdb_shim.cpp",
+        "abi_define": "DDX_ABI_VERSION",
+        "abi_symbol": "ddx_abi_version",
+        # src/duckdbxt.map (GNU ld) and the derived -exported_symbols_list
+        # (ld64) export ddx_* and nothing else: all of DuckDB and the
+        # statically linked C++ runtime stay hidden (measured on the
+        # x86_64-linux build, 2026-11-30: 43 dynamic symbols, every one
+        # ddx_*).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": "duckdbxt has no web build"},
+    },
 ]
 
 # onionxt is pure LiveCodeScript over a local Tor daemon and has no native

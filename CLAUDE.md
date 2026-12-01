@@ -9,7 +9,7 @@ lives in `docs/OXT-ENGINE-NOTES.md`, numbered and cited by number ("engine note 
 
 Extensions and apps for OpenXTalk (OXT) and the xTalk family, each a thin binding over a proven
 native library (or pure LiveCodeScript), developed together so they release and interoperate as a
-suite. Twenty-four members, all in `tools/member-registry.py` (the one table the split tooling
+suite. Twenty-five members, all in `tools/member-registry.py` (the one table the split tooling
 reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` section 8):
 
 - **Native extensions:** sodiumxt (libsodium), torrentxt (libtorrent), enetxt (ENet),
@@ -32,7 +32,9 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   (tinyosc: Open Sound Control) and midixt (RtMidi: realtime MIDI), their libraries committed
   2026-11-22 (desktop only, bar midixt's web archive over the browser's Web MIDI, committed
   by hand the same day), and artnetxt (Art-Net DMX lighting in pure LCB, with no native
-  library at all, but a native lane: its suites run on an engine).
+  library at all, but a native lane: its suites run on an engine); and duckdbxt (DuckDB: SQL
+  over CSV, Parquet and JSON files, built from source with Parquet and JSON compiled in; joined
+  2026-11-30 with no committed library yet; no web build).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt) and docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine).
@@ -231,7 +233,8 @@ because a harness once ran against a stale in-memory library and reported failur
   member costs a third of a line. Twelve names filled its four lines above the members caption
   once webpxt, barcodext and ShowControl's three had joined (2026-11-21); pdfxt's, the
   thirteenth (2026-11-22), took the rows' pitch from 29 to 28, which leaves the band five lines,
-  room for fifteen, and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
+  room for fifteen (duckdbxt's and docxt's, both 2026-11-30, are the fourteenth and
+  fifteenth), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
   name that ends below the caption. A row's Run is a subsequence of Run
   all, never a reordering, and every block tallies into its row. The kit builds the scaffold's four report controls under their own
   names, so the report plumbing is the engine-run code. Held by `check-suite-selftest.py` checks
@@ -352,7 +355,7 @@ worse than no gate, because it answers the question nobody asks twice.
 ## Building, CI and release
 
 - `tools/build-all.sh` builds the CMake members (sodiumxt, torrentxt, enetxt, datachannelxt,
-  box2dxt, curlxt, box3dxt, audioxt, render3dxt, pdfxt, xlsxt, gamepadxt, barcodext, webpxt, oscxt, midixt; midixt needs ALSA's headers on Linux) with `<MEMBER>_BUILD_TESTS=ON` and `ctest --no-tests=error`, runs coinxt's
+  box2dxt, curlxt, box3dxt, audioxt, render3dxt, pdfxt, xlsxt, gamepadxt, barcodext, webpxt, oscxt, midixt, duckdbxt; midixt needs ALSA's headers on Linux, and duckdbxt builds DuckDB from source, the longest walk) with `<MEMBER>_BUILD_TESTS=ON` and `ctest --no-tests=error`, runs coinxt's
   `native/build.sh asan` self-test and KATs, every member's `tools/run-gates.sh`, the suite gates
   and `tests/cross-member-test.py`. Iterate on a shim under gcc `-fsanitize=address,undefined`
   (clang's ASan runtime is not installed here); include native headers with `-isystem`.
