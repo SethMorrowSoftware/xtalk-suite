@@ -240,6 +240,7 @@ VERSION_FROM = {
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
+    'mailxt': ('src/mailxt.livecodescript', r'^\s*constant\s+kMailVersion\s*=\s*"([^"]+)"'),
 }
 
 # A member's licence files: (path in the member or OPENSSL, name in
@@ -294,6 +295,7 @@ LICENCES = {
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
+    'mailxt': [('LICENSE', None, None)],
 }
 
 
@@ -464,6 +466,11 @@ PACKAGES = [
     # library and its licence; the probe is its version handler.
     P('lcs', 'docxt', 'docxt', 'src/docxt.livecodescript', 'docxt',
       'docxVersion()', '^docxt [0-9]', stack='docxt', title='docxt', author='Seth Morrow Software',
+      requires=[]),
+    # mailxt (2026-11-30): one script library over the engine's own sockets,
+    # so it needs no other package. mailVersion() opens no connection.
+    P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
+      'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
       requires=[]),
 ]
 

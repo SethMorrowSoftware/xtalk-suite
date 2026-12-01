@@ -90,6 +90,7 @@ on:
       - 'onionxt/src/**'
       - 'nostrxt/src/**'
       - 'docxt/src/**'
+      - 'mailxt/src/**'
       - '*/examples/*-helpers.livecodescript'
       - '*/LICENSE'
       - '*/THIRD-PARTY-LICENSES.md'
