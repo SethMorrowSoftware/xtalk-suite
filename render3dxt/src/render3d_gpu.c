@@ -1675,11 +1675,16 @@ static void gpu_send_view(const CamFrame *cam, double aspect, double nearZ, doub
  * one beside it, every other GPU picture of the smoke test and the parity
  * scene (mean difference 0.00) were right (native lane run 46546654750,
  * 2026-12-01: the column read 251,15,251 and 255,106,255 on the far
- * triangle and the background from the near one down). llvmpipe, softpipe
- * and both SwiftShaders draw it. A driver that leaves out part of a
- * triangle draws a scene's ground with holes, so it is refused; and the
- * floor is drawn again with culling off, so that the refusal says whether
- * that drew it (a lead for working round such a driver, not a cure). */
+ * triangle and the background from the near one down; the run before it
+ * the same). llvmpipe, softpipe and both SwiftShaders draw it. A driver
+ * that leaves out part of a triangle draws a scene's ground with holes, so
+ * it is refused; and the floor is drawn again with culling off, so that
+ * the refusal says whether that drew it (a lead for working round such a
+ * driver, not a cure). On the next run (native lane run 46564695438) that
+ * driver drew this floor right, and then every smoke picture, the fog
+ * floor included: whatever made it drop the triangle in a scene did not
+ * happen once this picture had been drawn first. Why is not known; the
+ * check stays, as the guard it was written to be. */
 enum { FLOOR_W = 80 };
 
 static void gpu_canary_floor_draw(int cull, int oneTriangle, unsigned char *px)

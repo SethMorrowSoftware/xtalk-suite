@@ -1021,7 +1021,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   OXT-Beyond's web engine can pin it (#4), and rebuilt the same way with the leak fix on
   2026-11-21 (the tree before the fix first rebuilt the committed archive byte for byte). The six desktop and four Android libraries were
   committed on 2026-11-21 by its first release-binaries dispatch (run 44874931964 from 457c244, commit
-  f6c0b1a), and the `ships` row lists all eleven. Of them only the x86_64-linux library has met
+  f6c0b1a), and the `ships` row lists all eleven; all ten were rebuilt at ABI 2, with the GPU
+  renderer, on 2026-12-01 (release run 46564698994 from 54f8b8a, commit 42ab2c1, every lane's
+  tests passing). Of the ABI 1 files only the x86_64-linux library has met
   an engine: on 2026-11-21 OXT-Beyond 0.2.8-dp.1's Linux server engine loaded it, under a binding
   compiled from f6c0b1a, and passed OXT-Beyond's Android functional test for render3dxt with it (a
   box, and a model read from an OBJ, its MTL and a TGA on disk, drawn, clicked and freed, nothing
@@ -1041,8 +1043,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   smoke test drew on the Android 5.0 emulator's GPU (SwiftShader 4.0.0.1, both x86 ABIs;
   native lane run 46538204440, 2026-11-30) once a start-up test picture had found and
   corrected that driver's turned-over `gl_FrontFacing`; the macOS runner's Apple Software
-  Renderer drew every GPU picture right but one floor's near triangle (run 46546654750), so
-  the test picture draws that floor since 2026-12-01 and refuses a driver that drops it.
+  Renderer drew every GPU picture right but one floor's near triangle (runs 46538204440 and
+  46546654750), so the test picture draws that floor since 2026-12-01 and refuses a driver
+  that drops it; on the next run that driver drew it, and every smoke picture, right
+  (run 46564695438), for a reason not known.
   No real graphics card, and no Windows, macOS or Android engine, has drawn with it (#14).
 
 | # | What | Needs | Runbook | Done when |
@@ -1059,7 +1063,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 11 | An engine path for a picture a script sets every frame: `set the imageData` compresses it the way `the paintCompression` says (36.6 ms a frame as "png", the desktop default, and 6.5 ms as "rle", in the demo on OXT-Beyond 0.2.8-dp.2, 2026-11-20), and the demo and the docs now set "rle" around that line. Keeping the bitmap raw until the stack is saved would take the rest; it is an engine change, and existing stacks must read the same imageData back | OXT-Beyond, owner's say first | - | the demo's frame shows no compress step, and a stack saved before and after reads the same picture |
 | 12 | The filling loop four pixels at a time (SSE2, NEON), keeping the picture the same for any thread count; today a pixel is filled alone, about 20 ns each on a 2.1 GHz core | coding | - | the smoke test's pictures are unchanged and the demo frame's milliseconds drop |
 | 13 | **The kit's plain buttons are the system's, and saved stacks keep their old controls.** The white-on-white words are fixed in the master (2026-11-21: `uiInput`, `uiArea` and `uiCheckbox` say `kUiInk`, held by `check-ui-kit-drift.py`'s `SAYS_ITS_INK`, and re-carried into every adopter), but two things are left. `uiButton` sets no colour, so under a dark theme a button is a dark slab on the kit's white card: readable, not pretty; the physics demo paints its own (`rdButton`) and is the model if the kit should. And no adopter's build stamp was bumped for it, so a stack SAVED before the fix keeps its controls until it is rebuilt (start-here's moved to start-here-4 on 2026-11-21 for its new rows, which rebuilds a saved launcher with the fix). Decide both at the adopters' next engine re-pass, where the look can be seen | Seen in the physics demo on Windows, 2026-11-20 (dark system appearance). A kit button change repaints twenty windows nobody has looked at since | S | engine (a Windows pass under a dark theme) |
-| 14 | **The GPU renderer on real graphics cards.** On Windows, a Mac, Linux with a hardware GPU, an Android device and a browser on a hardware GPU: `r3GpuInfo()` names the card as "hardware", the demo's Graphics card toggle draws (shadows under the crates, the lamp pool), its stats line says what drew, and the engine self-test's `testGpu` passes. Note the milliseconds a picture against the processor's. The CI machines have no card (Windows and Linux runners refuse a software one in "auto"; the Mac runners have only the Apple Software Renderer, which the test picture's floor refuses) | S1 (each platform), OXT-Beyond's web player for the browser | - | each platform's record names the card and the numbers, or the fault is fixed |
+| 14 | **The GPU renderer on real graphics cards.** On Windows, a Mac, Linux with a hardware GPU, an Android device and a browser on a hardware GPU: `r3GpuInfo()` names the card as "hardware", the demo's Graphics card toggle draws (shadows under the crates, the lamp pool), its stats line says what drew, and the engine self-test's `testGpu` passes. Note the milliseconds a picture against the processor's. The CI machines have no card (Windows and Linux runners refuse a software one in "auto"; the Mac runners have only the Apple Software Renderer, which draws the smoke test's GPU pictures right when "gpu" is asked for, since 2026-12-01) | S1 (each platform), OXT-Beyond's web player for the browser | - | each platform's record names the card and the numbers, or the fault is fixed |
 | 15 | A native GPU view: a widget the card draws into directly, with no read back into `imageData` (OXT-Beyond's native layer takes an HWND, an NSView, an X11 window, an Android View or an HTML element; each needs its own window and context code, and Android's and the web's cannot be made from the library alone) | coding, an engine pass on each platform | - | the demo draws through it at the screen's refresh rate on Windows and a Mac |
 
 ### 2.12 xlsxt
