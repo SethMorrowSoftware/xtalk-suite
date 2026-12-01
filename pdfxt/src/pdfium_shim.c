@@ -2244,7 +2244,10 @@ static int cmap_read(const unsigned char *f, size_t len, size_t cmapAt, size_t c
         const unsigned char *r = f + cmapAt + 4 + (size_t)i * 8;
         unsigned pid = be16(r), eid = be16(r + 2);
         uint32_t off = be32(r + 4);
-        if (off + 8 > cmapLen) continue;
+        /* Subtracted, never added: `off + 8` is 32-bit arithmetic, so an
+         * offset of 0xFFFFFFF9 wrapped to 1, passed, and the read below went
+         * 4 GB past the font (review of PR 238, 2026-12-01). */
+        if (off > cmapLen || cmapLen - off < 8) continue;
         unsigned fmt = be16(f + cmapAt + off);
         int unicode = pid == 0 || (pid == 3 && (eid == 1 || eid == 10));
         if (!unicode) continue;
@@ -2253,9 +2256,11 @@ static int cmap_read(const unsigned char *f, size_t len, size_t cmapAt, size_t c
     }
     if (best12) {
         const unsigned char *t = f + best12;
-        if (best12 + 16 > len) return 0;
+        if (len - best12 < 16) return 0;
         uint32_t tlen = be32(t + 4), ng = be32(t + 12);
-        if (tlen < 16 || best12 + tlen > len || ng > (tlen - 16) / 12) return 0;
+        /* len - best12, not best12 + tlen: where size_t is 32 bits (the
+         * x86 and armv7 rows) the sum can wrap past a 4 GB length too. */
+        if (tlen < 16 || tlen > len - best12 || ng > (tlen - 16) / 12) return 0;
         for (uint32_t g = 0; g < ng; g++) {
             const unsigned char *e = t + 16 + (size_t)g * 12;
             uint32_t a = be32(e), b = be32(e + 4), sg = be32(e + 8);
@@ -2270,10 +2275,10 @@ static int cmap_read(const unsigned char *f, size_t len, size_t cmapAt, size_t c
     }
     if (best4) {
         const unsigned char *t = f + best4;
-        if (best4 + 14 > len) return 0;
+        if (len - best4 < 14) return 0;
         unsigned tlen = be16(t + 2), segx2 = be16(t + 6);
         size_t seg = segx2 / 2;
-        if (tlen < 16 + 4 * (size_t)segx2 || best4 + tlen > len || seg == 0) return 0;
+        if (tlen < 16 + 4 * (size_t)segx2 || tlen > len - best4 || seg == 0) return 0;
         const unsigned char *ends = t + 14, *starts = t + 16 + segx2, *deltas = t + 16 + 2 * (size_t)segx2,
                             *roffs = t + 16 + 3 * (size_t)segx2;
         for (size_t s = 0; s < seg; s++) {

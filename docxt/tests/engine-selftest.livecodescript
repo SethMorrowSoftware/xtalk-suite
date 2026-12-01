@@ -97,6 +97,8 @@ command stRun
    stRefusals
    stInvoice
    stMergeFields
+   stSplitBraces
+   stTwoDocuments
    stLetter
    stBroken
    stRoundTrip
@@ -189,6 +191,40 @@ command stMergeFields
    stCheck docxSave(tDoc, sOutDir & "/mergefields-filled.docx"), "it saves", docxLastError()
    get docxClose(tDoc)
 end stMergeFields
+
+-- Tags cut between their two opening braces, with no "{{" in any one run
+-- of the document (0.1.1; before it, both were left unread).
+command stSplitBraces
+   local tDoc, tData
+   put docxOpen(sFixtures & "/splitbraces.docx") into tDoc
+   stCheck tDoc > 0, "a template whose tags are cut between their braces opens", docxLastError()
+   stSame docxFields(tDoc), stLines("name|city"), "both tags are found, though no run holds a whole {{"
+   put "Ada" into tData["name"]
+   put "Leeds" into tData["city"]
+   stCheck docxFill(tDoc, tData), "it fills", docxLastError()
+   stSame docxText(tDoc), stLines("Dear Ada,|From Leeds."), "both tags show their values"
+   stCheck docxMissingFields(tDoc) is empty, "nothing missing", docxMissingFields(tDoc)
+   stCheck docxSave(tDoc, sOutDir & "/splitbraces-filled.docx"), "it saves", docxLastError()
+   get docxClose(tDoc)
+end stSplitBraces
+
+-- Two documents open at once: each keeps its own missing tags (0.1.1;
+-- before it, the last fill of either answered for both).
+command stTwoDocuments
+   local tDocA, tDocB, tData
+   put docxOpen(sFixtures & "/splitbraces.docx") into tDocA
+   put docxOpen(sFixtures & "/splitbraces.docx") into tDocB
+   stCheck tDocA > 0 and tDocB > 0 and tDocA is not tDocB, "the same template opens twice", docxLastError()
+   put "Ada" into tData["name"]
+   stCheck docxFill(tDocA, tData), "the first fills without a city", docxLastError()
+   put "Leeds" into tData["city"]
+   stCheck docxFill(tDocB, tData), "the second fills with one", docxLastError()
+   stSame docxMissingFields(tDocA), "city", "the first still lists its missing city"
+   stCheck docxMissingFields(tDocB) is empty, "the second lists nothing", docxMissingFields(tDocB)
+   get docxClose(tDocA)
+   stCheck docxMissingFields(tDocB) is empty, "closing the first leaves the second as it was", docxMissingFields(tDocB)
+   get docxClose(tDocB)
+end stTwoDocuments
 
 -- A .dotx: paragraphs and rows repeated, tag paragraphs and rows dropped
 -- (but not one with a picture in it), a table and a cell emptied by a

@@ -167,7 +167,7 @@ Use `docxFields` to check a template before you fill it, or to build a form with
 
 `docxMissingFields(pDocument)`
 
-Lists the tags the last fill found no value for.
+Lists the tags the last fill of a document found no value for.
 
 - pDocument: A document handle from `docxOpen` or `docxOpenData`.
 
@@ -179,6 +179,8 @@ if docxMissingFields(tDoc) is not empty then answer "No value for:" && docxMissi
 ```
 
 A tag with no value is left empty in the document. A section with no value is left out, and an inverted section {{^name}} with no value is shown; neither of those is listed here unless it is a {{#name}}.
+
+Each document keeps its own list, so filling another document leaves it as it was. After `docxFillAll` it holds the tags any record lacked.
 
 ## `docxText`
 
