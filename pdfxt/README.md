@@ -1,6 +1,6 @@
 # pdfxt
 
-**PDFium - open, draw and read PDF files - for OpenXTalk / the xTalk family.**
+**PDFium - open, draw, read and write PDF files - for OpenXTalk / the xTalk family.**
 
 [PDFium](https://pdfium.googlesource.com/pdfium/) is the PDF engine of Chromium: the code that
 shows a PDF in Chrome, released under the BSD 3-clause and Apache 2.0 licenses. pdfxt binds it
@@ -8,12 +8,15 @@ behind the family's flat C shim and a thin LCB layer:
 
 ```
 PDFium (prebuilt, pinned by SHA-256)      pdfium.{so,dll,dylib}     a second file, beside the shim
-   |- C shim   src/pdfium_shim.c  ->  pdfxt.{so,dll,dylib}          (ABI: pdx_*, v1)
+   |- C shim   src/pdfium_shim.c  ->  pdfxt.{so,dll,dylib}          (ABI: pdx_*, v2)
         |- LCB binding  src/pdfxt.lcb     (org.openxtalk.library.pdfxt; public pdf*)
 ```
 
-It reads PDFs: it draws pages, hands back their text, and follows their outline and links. It
-does not write, edit, print or fill in a PDF.
+It reads PDFs: it draws pages, hands back their text, and follows their outline and links. And
+since ABI 2 (0.2.0) it writes them: a stack makes a new PDF (an invoice, a quote, a report),
+writes on an existing one (a stamp, a page number), fills in a PDF form and flattens it, merges
+and splits files, and attaches a file such as an e-invoice's XML. It does not print, sign or
+encrypt a PDF.
 
 ## What it can do
 
@@ -27,6 +30,19 @@ does not write, edit, print or fill in a PDF.
 - **Search** a page, with or without case and whole words, and get the rectangles to highlight.
 - **Navigate**: the outline (bookmarks) with levels and pages, the links on a page with their
   rectangles and targets, page labels, page sizes and rotation, the document's information.
+- **Make** a new document or add to an opened one: blank pages of any size, pages deleted or
+  turned, and pages copied from other documents (merging and splitting).
+- **Write** text in the 14 standard fonts, or in any TrueType font, stored in the file so every
+  letter of every script shows; at a point, turned at any angle, or wrapped in a box, aligned
+  left, centred or right, with the words that did not fit handed back for the next page. Text
+  is measured first (`pdfTextWidth`, `pdfTextBoxHeight`, `pdfFontMetrics`) to lay out a table.
+- **Draw** rectangles and lines in any colour, see-through ones too, and **place pictures**:
+  any image's `imageData` (with its `alphaData` for a logo's transparency), or a JPEG as it is.
+- **Fill in a form**: list its fields with their values and places, set a text field, a check
+  box, a radio group or a choice the way a person typing would, so it looks right in every
+  reader, then flatten the page so nobody can change it.
+- **Attach** files to a PDF and read the ones it carries, and **save** to a file (written
+  beside its name and moved into place) or to bytes, whole or as changes added to the end.
 - **The family's rules.** No callback runs script, and nothing runs on another thread (rule 1);
   every export validates before it calls PDFium and none can throw across the boundary (rule
   2: the shim is C); a drawing or a text crosses as one block the binding copies at once (rule
@@ -51,6 +67,24 @@ end showFirstPage
 on closeStack
    pdfClose sDoc
 end closeStack
+```
+
+Making one is as short:
+
+```livecodescript
+on makeInvoice pPath
+   local tDoc, tFont, tBold, tRest
+   put pdfNew() into tDoc
+   get pdfPageAdd(tDoc, 0, 612, 792)                          -- US Letter
+   put pdfFontStandard(tDoc, "Helvetica") into tFont
+   put pdfFontStandard(tDoc, "Helvetica-Bold") into tBold
+   get pdfAddText(tDoc, 1, tBold, 24, 72, 90, "Invoice 1042", empty, 0)
+   get pdfAddRect(tDoc, 1, 72, 110, 540, 112, "0,90,160", empty, 0)
+   put pdfAddTextBox(tDoc, 1, tFont, 11, 72, 130, 468, 0, field "Details", empty, 0, 0) into tRest
+   get pdfAddText(tDoc, 1, tFont, 48, 300, 400, "PAID", "200,0,0,90", 30)
+   if not pdfSave(tDoc, pPath, 0) then answer pdfLastError()
+   pdfClose tDoc
+end makeInvoice
 ```
 
 [docs/getting-started.md](docs/getting-started.md) carries on from there.
@@ -146,7 +180,19 @@ Joined the suite on 2026-11-20. What has run, and where:
   `tests/demo-drive.livecodescript` passed 84 and the demo's own checks 50, none failed; and the
   extensions site's package, built from those libraries, was installed by OXT-Beyond's
   extension-utils, loaded, answered `pdfLibraryVersion()` and passed the same self-test, 70,
-  none failed.
+  none failed. Those were the ABI 1 files. On 2026-12-01 release run 46509520396 rebuilt
+  every `pdfxt.<ext>` at ABI 2 (commit 460827a; each `pdfium` unchanged), the smoke test run
+  as before on every desktop row and in part on Android 5.0; no engine has loaded those yet.
+- **Writing (ABI 2, 0.2.0, 2026-11-30)**: the smoke test makes documents and pages, writes text
+  in the standard fonts and in a system TrueType font (Greek, an accented letter and the euro
+  sign, read back after a save, and a font whose letters share drawings, `tests/fixtures/twins.ttf`,
+  read back as the plain letters), wraps text boxes, draws shapes and pictures (checked pixel by
+  pixel, see-through ones included), merges pages, writes on a turned page, fills in a form of
+  every kind of field (`tests/fixtures/fillable.pdf`) and flattens it, attaches files, and
+  saves to a file and to bytes, each reopened and read back: 394 checks on x86_64 Linux, clean
+  under ASan/UBSan. The engine self-test does the same from script (107 checks, 2026-11-30, a
+  locally built library on OXT-Beyond 0.2.7-rc.6's Linux server engine). On every other
+  platform and in any IDE, writing is verified statically; needs an OXT pass.
 - **Not yet:** no IDE on Linux or a Mac has loaded it, and no engine on macOS or Android has
   run it: on those it is verified statically; needs an OXT pass. Of the committed libraries,
   only the `x86_64-linux` pair has met an engine.
@@ -165,7 +211,8 @@ configure time. [docs/building.md](docs/building.md) has the details.
 ## Documentation
 
 - [docs/getting-started.md](docs/getting-started.md) - how pages, characters and coordinates
-  are counted, a small viewer, the limits, what a refusal looks like.
+  are counted, a small viewer, making a PDF (an invoice, a filled-in form, a merge), the
+  limits, what a refusal looks like.
 - [docs/api-reference.md](docs/api-reference.md) - every `pdf*` handler, generated from the
   binding's doc blocks.
 - [docs/building.md](docs/building.md) - builds, sanitizers, the tests, the gates, the pin.

@@ -1,0 +1,5 @@
+# Pure-script member: nothing is built here. The engine lane writes its
+# documents into a temporary folder; a run by hand may leave them here.
+docxt-out*/
+__pycache__/
+*.pyc

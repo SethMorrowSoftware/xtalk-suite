@@ -79,9 +79,18 @@ CASES = [
      "Summary: Returns how many pages a document has.\n", "",
      "pdfPageCount"),
     ("an ABI bump in the shim only", "shim",
-     "#define PDX_ABI_VERSION 1", "#define PDX_ABI_VERSION 2", "ABI"),
+     "#define PDX_ABI_VERSION 2", "#define PDX_ABI_VERSION 3", "ABI"),
     ("an ABI bump in the binding's check only", "lcb",
-     "   if tV is not 1 then", "   if tV is not 2 then", "ABI"),
+     "   if tV is not 2 then", "   if tV is not 3 then", "ABI"),
+    # ABI 2's Boolean wrappers over a Data: the empty Data is turned away with
+    # the empty value of the wrapper's own type. `return 0` from a Boolean
+    # handler is what ABI 1's only form would have written, and it is wrong.
+    ("a Boolean wrapper turning an empty Data away with 0", "lcb",
+     "   if tLength is 0 then\n      return false\n   end if\n   unsafe\n      put MCDataGetBytePtr(pData) into tBytes\n"
+     "      put _pdx_add_jpeg(",
+     "   if tLength is 0 then\n      return 0\n   end if\n   unsafe\n      put MCDataGetBytePtr(pData) into tBytes\n"
+     "      put _pdx_add_jpeg(",
+     "pdfAddJPEG"),
     ("a handler missing from the engine self-test's sweep", "selftest",
      '      put "pdfABIVersion" into tName\n      get pdfABIVersion()\n', "",
      "sweep"),

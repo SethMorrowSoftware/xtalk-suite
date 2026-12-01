@@ -1526,6 +1526,17 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   by `tools/build-lce-packages.py` (both files a platform), was installed by OXT-Beyond's
   extension-utils, loaded and probed (`pdfLibraryVersion()`), and the same self-test passed
   over the installed copy, 70, none failed.
+- Writing (ABI 2, 2026-11-30): 26 calls that make and change PDFs: new documents and pages,
+  rotation, deleting, importing pages from another document, flattening, the 14 standard fonts
+  and loaded TrueType fonts (measured by glyph advance), text at a point and in a wrapped,
+  aligned box, lines, rectangles, images and JPEGs, the fields of a form listed and filled in,
+  attachments, and saving to a file or to bytes. Records: the smoke test, 386 checks, clean
+  under ASan/UBSan, and the engine self-test, 107 checks, and the demo drive (84, and the
+  demo's own 50), all over a locally built library on OXT-Beyond 0.2.7-rc.6's Linux engines,
+  none failing; the getting-started examples (an invoice, a stamped letter, a filled-in
+  form) run on the server engine and drawn by Poppler's pdftoppm, a reader that shares no
+  code with PDFium, each as written. Everything else about writing is verified statically;
+  needs an OXT pass.
 - Publishing: `SethMorrowSoftware/pdfxt` (created empty by the owner on 2026-11-20) was
   adopted on 2026-11-22 (publish-members run 45074787966 at ce705cb, 2 commits), and each
   green main publishes it from then on.
@@ -1540,8 +1551,35 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | `pdfxt/examples/pdfxt-demo.livecodescript` used by a person: the tour it opens playing (five scenes; any click stops it), each scene's button and Play them all, then Open on a PDF of your own, zoom and scroll, the outline, a search, a click on a link and on a word, a box dragged out, the locked sample, Save page, Run every check (driven without a display on the Linux engine by `pdfxt/tests/demo-drive.livecodescript` since 2026-11-21; its earlier kit look drew two fields white on white in the Windows IDE's dark appearance that day, which the dark look of the same day was made to end; the dark look then played its whole tour there and opened partly off the screen with every label's words 5 pixels above it, both fixed that day, and the fixed window seen there the same day, on the screen with no label cut; nobody has used it by hand yet) | S1, after #1 | - | the window looks right on each desktop platform in both the light and the dark system appearance, the tour moves smoothly, the pages draw in the right colours, and the saved BMP opens |
 | 7 | The suite board on an engine with pdfxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | pdfxt's name shows whole in the band, and the band ends above the members caption |
 | 8 | Decide whether to build PDFium from source (to bring its floors down to the suite's) or keep the prebuilt | owner | - | recorded in `docs/OPEN-DECISIONS.md` |
+| 9 | DONE 2026-12-01 (release run 46509520396, commit 460827a): the ABI 2 libraries, a release-binaries dispatch with `members: pdfxt`, so the committed files carry the writing calls | - | - | every committed `pdfxt.<ext>` decodes ABI 2 and the freshness gate passes |
+| 10 | The writing calls in an IDE: the getting-started invoice, the letter and the filled-in form, made on Windows, Linux and a Mac, and each opened in another PDF reader (Acrobat, a browser, Preview) | S1, after #9 | - | each file opens in the other reader and looks as the guide says |
 
-### 2.21 duckdbxt
+### 2.21 docxt
+
+- Joined 2026-11-30: Word `.docx` templates filled from LiveCode Script, one document or a
+  whole mail merge, in pure script with no shim and no native library (a `.docx` is a zip of
+  XML, read and written with the engine's own compress and decompress). Records: its engine
+  self-test in OXT-Beyond 0.2.7-rc.6's standalone engine with `-ui`, Linux x86_64, the same
+  day (59 checks over five generated templates), every document it wrote read again by
+  Python's zip and XML readers (`tools/verify-output.py`, itself proven by fifteen breaks it
+  must refuse) and by LibreOffice. Its native lane repeats the run on Linux, Windows and a
+  Mac. No IDE and no copy of Microsoft Word has opened its documents: verified statically;
+  needs an OXT pass.
+- Binaries: none, ever; there is no `src/code/`. Its lce package carries the library alone.
+- Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30, for a
+  publish-members run to adopt (row 4).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first IDE pass: install the package from the site, `docxVersion()`, then the self-test (`tests/engine-selftest.livecodescript`, saved into `tests/` and reopened) on Windows, Linux and a Mac | S1 | - | the self-test's SUMMARY shows no failure on each |
+| 2 | Microsoft Word opens every document the self-test writes, on Windows and a Mac, with no "unreadable content" message and no data source prompt, and the merge prints a page per letter | S1 + Word | - | each opens cleanly and reads as `tools/verify-output.py` expects |
+| 3 | A template made by a person in Word (not generated): an invoice with a table of items, filled and opened again in Word | S1 + Word | - | the result keeps the template's look and holds every value |
+| 4 | Adopt and publish `SethMorrowSoftware/docxt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 5 | A showcase demo: a form built from a template's fields (`docxFields`), filled and saved, and a merge from a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
+| 6 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's docxt row has a pill and a Run |
+| 7 | Pictures from data: a tag whose value is an image put where the tag was | coding | - | a filled template shows the picture in Word and LibreOffice |
+
+### 2.22 duckdbxt
 
 - Joined 2026-11-30: DuckDB 1.5.6 (MIT, pinned to the commit its tag names, built from source
   by its own CMake as an ExternalProject, static, with its core functions, Parquet and JSON
