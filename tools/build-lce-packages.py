@@ -459,8 +459,8 @@ PACKAGES = [
     P('lcb', 'artnetxt', 'org.openxtalk.library.artnet', 'src/artnet.lcb', 'artnetxt',
       'the number of bytes in artnetBuildPoll()', '^14$', native=False),
     # duckdbxt (2026-11-30): SQL over CSV, Parquet and JSON files through
-    # DuckDB, compiled in. It joined with no library committed, so this row
-    # WAITS until its first release-binaries dispatch lands them.
+    # DuckDB, compiled in. It joined with no library committed; its first
+    # release-binaries dispatch landed them on 2026-12-01 (run 46690429266).
     # duckLibraryVersion() checks the ABI first and opens no database.
     P('lcb', 'duckdbxt', 'org.openxtalk.library.duckdbxt', 'src/duckdbxt.lcb', 'duckdbxt',
       'duckLibraryVersion()', '^v[0-9]+\\.[0-9]+\\.[0-9]+'),
