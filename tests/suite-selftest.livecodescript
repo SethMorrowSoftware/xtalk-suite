@@ -280,7 +280,7 @@ constant kStHeight = 640
 -- hand-copied number that let coin-wallet's controls of 2026-09-02..04 never
 -- appear in a stack that already existed. The "suite-board-" prefix keeps the
 -- `is` in suBuild a TEXT compare (engine note 2.11).
-constant kSuUiVersion = "suite-board-b197b88e371d"
+constant kSuUiVersion = "suite-board-c6c91362cf87"
 -- One entry per tools/member-registry.py member, IN ITS ORDER AND ITS SPELLING,
 -- then the cross-member row. check-suite-selftest.py holds all three lists to
 -- the registry, so a new member cannot be missing from the board.
@@ -319,8 +319,19 @@ constant kSuNoHarness = "artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbx
 -- at 445, and the band has five lines above the caption, room for
 -- fifteen, the fifth line's names ending at 544 (drawn so on OXT-Beyond's
 -- Linux engine under a virtual display, 2026-11-22, runbook section 8).
--- duckdbxt and docxt (both 2026-11-30) are the fourteenth and the fifteenth,
--- and the fifth line is full.
+-- duckdbxt and docxt (both 2026-11-30) made the fourteenth and the
+-- fifteenth, and the five lines were full, with three more harness-less
+-- members in flight (mssqlxt, mailxt and aixt). A fourth
+-- column does not fit: a name keeps its whole 152-pixel cell (No Cloud
+-- Quick Share measures 124, below). So on 2026-12-01 the rows' pitch went
+-- to 26, a row's controls (+5 to +29) still 2 clear of the next row's
+-- (+31), the last row's end at 425 and the band's caption at 428; and the
+-- band's lines to 14 apart, a name's own height, so a line's names end
+-- where the next line's begin, as text lines do. That makes seven lines
+-- above the caption, room for twenty-one names, the seventh line's
+-- ending at 542 (drawn so on OXT-Beyond's Linux engine, 2026-12-01,
+-- runbook section 8). The next step is not a smaller pitch (at 25 a row's
+-- buttons touch): the band needs more room.
 -- suRowsFit and tools/check-suite-ui-boot.py fail a name that ends below
 -- the caption. A name takes its whole cell, 152 wide: a
 -- muted "gates" beside each left it 108, and the band's first engine draw
@@ -329,8 +340,8 @@ constant kSuNoHarness = "artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbx
 -- 10 bold); the caption above the names already says where their tests run.
 -- Drawn on that engine; a desktop IDE's fonts need an OXT pass.
 constant kSuRowTop = 136
-constant kSuRowStep = 28
-constant kSuNoteStep = 16
+constant kSuRowStep = 26
+constant kSuNoteStep = 14
 constant kSuNoteColumns = 3
 -- Every control this script names, DERIVED by tools/check-demo-control-lists.py
 -- (--write regenerates it; the gate fails a stale copy). The boot self-check

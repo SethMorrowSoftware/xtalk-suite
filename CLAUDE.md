@@ -232,9 +232,10 @@ because a harness once ran against a stale in-memory library and reported failur
   row: it is a name in a three-column band under the rows (`suNoteCell`), so a new harness-less
   member costs a third of a line. Twelve names filled its four lines above the members caption
   once webpxt, barcodext and ShowControl's three had joined (2026-11-21); pdfxt's, the
-  thirteenth (2026-11-22), took the rows' pitch from 29 to 28, which leaves the band five lines,
-  room for fifteen (duckdbxt's and docxt's, both 2026-11-30, are the fourteenth and
-  fifteenth), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
+  thirteenth (2026-11-22), took the rows' pitch from 29 to 28, which left the band five lines,
+  room for fifteen, filled by duckdbxt's and docxt's (2026-11-30); on 2026-12-01 the pitch went
+  to 26 and the band's lines to 14 apart, seven lines, room for twenty-one (drawn on an
+  engine that day), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
   name that ends below the caption. A row's Run is a subsequence of Run
   all, never a reordering, and every block tallies into its row. The kit builds the scaffold's four report controls under their own
   names, so the report plumbing is the engine-run code. Held by `check-suite-selftest.py` checks
