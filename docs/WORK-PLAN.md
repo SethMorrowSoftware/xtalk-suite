@@ -1566,15 +1566,16 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   Mac. No IDE and no copy of Microsoft Word has opened its documents: verified statically;
   needs an OXT pass.
 - Binaries: none, ever; there is no `src/code/`. Its lce package carries the library alone.
-- Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30, for a
-  publish-members run to adopt (row 4).
+- Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30 and adopted on
+  2026-12-01 (publish-members run 46583870589 from 611cfb6: one commit, `9b123e8`); later
+  changes reach it when the suite gates go green on main.
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
 | 1 | The first IDE pass: install the package from the site, `docxVersion()`, then the self-test (`tests/engine-selftest.livecodescript`, saved into `tests/` and reopened) on Windows, Linux and a Mac | S1 | - | the self-test's SUMMARY shows no failure on each |
 | 2 | Microsoft Word opens every document the self-test writes, on Windows and a Mac, with no "unreadable content" message and no data source prompt, and the merge prints a page per letter | S1 + Word | - | each opens cleanly and reads as `tools/verify-output.py` expects |
 | 3 | A template made by a person in Word (not generated): an invoice with a table of items, filled and opened again in Word | S1 + Word | - | the result keeps the template's look and holds every value |
-| 4 | Adopt and publish `SethMorrowSoftware/docxt` (created empty by the owner, 2026-11-30) in a publish-members run | after the member reaches main | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 4 | DONE 2026-12-01: adopted and published `SethMorrowSoftware/docxt` (publish-members run 46583870589) | - | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 5 | A showcase demo: a form built from a template's fields (`docxFields`), filled and saved, and a merge from a list | coding | - | it carries the UI kit and the boot self-check, and its engine test passes |
 | 6 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's docxt row has a pill and a Run |
 | 7 | Pictures from data: a tag whose value is an image put where the tag was | coding | - | a filled template shows the picture in Word and LibreOffice |
