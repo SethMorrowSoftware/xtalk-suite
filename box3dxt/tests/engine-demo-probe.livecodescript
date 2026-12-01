@@ -499,9 +499,19 @@ end prRenderers
 -- G cycles the picture's quality: auto, smooth, fast, then the graphics
 -- card where a real one can draw (render3dxt 0.2.0 on: b3kGpuAvailable),
 -- then auto again. Without a real card the cycle is the three it always
--- was, and no card draws whichever is chosen.
+-- was, and no card draws whichever is chosen. Since 2.5 the game STARTS on
+-- the card where a real one can draw (nothing before this presses G), and
+-- reaching auto without one says why.
 command prGraphics pR3
-   local tSeen, tLabel, tWant, tI, tDraws
+   local tSeen, tLabel, tWant, tI, tDraws, tStart, tWhy
+   put word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" into tStart
+   if b3kGpuAvailable() then
+      put "gpu" into tWant
+   else
+      put "auto" into tWant
+   end if
+   prCheck "Graphics starts on the graphics card exactly where a real one can draw", tStart is tWant, tStart && "not" && tWant
+   prCheck "and the card draws from the start exactly then", b3kGpuDraws() is (tWant is "gpu"), b3kGpuDraws()
    repeat 4 times
       if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
       dispatch "keyDown" to stack "OrbIsland" with "g"
@@ -516,6 +526,7 @@ command prGraphics pR3
       put word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" into tLabel
       put tLabel & comma after tSeen
       put ((tLabel is "gpu") is b3kGpuDraws()) & comma after tDraws
+      if tLabel is "auto" then put prStatus() into tWhy
    end repeat
    if b3kGpuAvailable() then
       put "smooth,fast,gpu,auto," into tWant
@@ -525,12 +536,57 @@ command prGraphics pR3
    prInfo "Graphics cycle " & tSeen & " (a real graphics card: " & b3kGpuAvailable() & ")"
    prCheck "G cycles the quality, the graphics card only where a real one draws", tSeen is tWant, tSeen && "not" && tWant
    prCheck "and the card draws exactly while gpu is chosen", tDraws is "true,true,true,true,", tDraws
+   -- reaching auto: where render3dxt draws and no real card can, the line
+   -- says why (an older render3dxt has no GPU renderer; a newer one names
+   -- what it found or why it found nothing); everywhere else just "auto"
+   if b3kRenderer() is "render3dxt" and not b3kGpuAvailable() then
+      prCheck "reaching auto says why no graphics card draws", tWhy begins with "Graphics: auto. No " or \
+            tWhy is "Graphics: auto. This render3dxt has no GPU renderer (0.2.0 adds one).", tWhy
+   else
+      prCheck "reaching auto says only that", tWhy is "Graphics: auto.", tWhy
+   end if
+   prInfo "Graphics at auto: " & tWhy
+   prGpuWords
    repeat 4 times
       if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
       dispatch "keyDown" to stack "OrbIsland" with "g"
    end repeat
    prCheck "and back at auto, the processor draws", b3kGpuDraws() is false, b3kGpuDraws()
 end prGraphics
+
+-- What the game says while a graphics card draws: Under the hood's first
+-- line, and the words that name the card. Only a real card is chosen by
+-- the game, which no test machine has, so the card is asked for here as
+-- "gpu", which takes a processor standing in for one (Mesa's llvmpipe):
+-- the words are the game's either way. Skipped where no GPU at all can
+-- draw (box3dxt's renderer, a render3dxt before 0.2.0, RENDER3DXT_GPU=off).
+command prGpuWords
+   local tAny, tErr, tLine
+   put false into tAny
+   if b3kRenderer() is "render3dxt" then
+      try
+         put r3GpuIsAvailable() into tAny
+      catch tErr
+         put false into tAny
+      end try
+   end if
+   if tAny is not true then
+      prCheck "Under the hood says nothing of a GPU where none draws", not (line 1 of prField("oiStats") contains "GPU"), line 1 of prField("oiStats")
+      prInfo "no GPU at all here: the words while one draws were not shown"
+      exit prGpuWords
+   end if
+   b3kUseGpu "gpu"
+   oiHud
+   put line 1 of prField("oiStats") into tLine
+   prCheck "while a GPU draws, Under the hood says so", b3kGpuDraws() and tLine contains "render3dxt on the GPU", tLine
+   prCheck "and the words name the graphics card", oiRendererWords() begins with "The graphics card draws (" and \
+         not (oiRendererWords() contains "()"), oiRendererWords()
+   prInfo oiRendererWords()
+   b3kUseGpu "cpu"
+   oiHud
+   put line 1 of prField("oiStats") into tLine
+   prCheck "and not once the processor draws again", not b3kGpuDraws() and not (tLine contains "GPU"), tLine
+end prGpuWords
 
 command prButtonsAndKeys
    dispatch "mouseUp" to button "oiPause" of card 1 of stack "OrbIsland" with 1

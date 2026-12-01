@@ -109,6 +109,13 @@
 -- and the card lights every pixel and draws the sun's shadows. Nothing else
 -- changes, and where there is no such card the cycle is the one it was.
 --
+-- Version 2.5 (2026-12-01) starts on the graphics card where a real one can
+-- draw: 2.4 waited for G, so a player who never pressed it three times
+-- never saw the card draw. The first line under the picture says which
+-- draws, naming the card, or why none can (G reaching "auto" says it too),
+-- and Under the hood says "on the GPU" while one draws. Where there is no
+-- real card the game starts at "auto" and draws as it always did.
+--
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
 --   * the world and the loop: b3kSetup, b3kSetStepMode, b3kStart, b3kPause,
@@ -6991,13 +6998,81 @@ command oiNextQuality
    oiQualitySet
    if sOiQuality is "gpu" and not b3kGpuDraws() then
       uiStatus "Graphics: the graphics card would not draw; the processor draws.", "warn"
+   else if sOiQuality is "gpu" then
+      uiStatus "Graphics: gpu, drawn by the graphics card (" & oiGpuName() & ").", "ok"
+   else if sOiQuality is "auto" and oiGpuWhyNot() is not empty then
+      -- the cycle skipped the card: say why, so nobody wonders where it went
+      uiStatus "Graphics: auto. " & oiGpuWhyNot(), "ok"
    else
       uiStatus "Graphics: " & sOiQuality & ".", "ok"
    end if
 end oiNextQuality
 
+-- The graphics card's name, short enough for a line: a browser's ANGLE
+-- wraps it in its own words ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060
+-- (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)"), so the card is the
+-- second item, and the driver's codes after it are dropped. "a graphics
+-- card" where render3dxt names none.
+function oiGpuName
+   local tName, tAt, tErr
+   try
+      put line 2 of r3GpuInfo() into tName
+   catch tErr
+      put empty into tName
+   end try
+   if tName begins with "ANGLE (" then
+      delete char 1 to 7 of tName
+      set the itemDelimiter to comma
+      if the number of items of tName >= 2 then put word 1 to -1 of item 2 of tName into tName
+   end if
+   put offset(" (0x", tName) into tAt
+   if tAt > 0 then delete char tAt to -1 of tName
+   put offset(" Direct3D", tName) into tAt
+   if tAt > 0 then delete char tAt to -1 of tName
+   if the number of chars of tName > 60 then put char 1 to 57 of tName & "..." into tName
+   if tName is empty then put "a graphics card" into tName
+   return tName
+end oiGpuName
+
+-- Why no graphics card draws, as a sentence: empty where a real one can,
+-- and where render3dxt is not the renderer. Asking a render3dxt from
+-- before 0.2.0 for its card throws (it has no such call), and that is an
+-- answer too.
+function oiGpuWhyNot
+   local tInfo, tWhy, tErr
+   if b3kRenderer() is not "render3dxt" then return empty
+   try
+      put r3GpuInfo() into tInfo
+   catch tErr
+      return "This render3dxt has no GPU renderer (0.2.0 adds one)."
+   end try
+   if tInfo is empty then
+      put r3LastError() into tWhy
+      if tWhy begins with "render3dxt: " then delete char 1 to 12 of tWhy
+      if tWhy is empty then put "none was found" into tWhy
+      if the number of chars of tWhy > 110 then put char 1 to 107 of tWhy & "..." into tWhy
+      return "No graphics card to draw on: " & tWhy & "."
+   end if
+   if line 3 of tInfo is not "hardware" then
+      put line 2 of tInfo into tWhy
+      if the number of chars of tWhy > 60 then put char 1 to 57 of tWhy & "..." into tWhy
+      return "No real graphics card here: " & tWhy & " is a processor standing in for one."
+   end if
+   return empty
+end oiGpuWhyNot
+
 command oiQualitySet
-   if sOiQuality is empty then put "auto" into sOiQuality
+   -- the first choice: the graphics card where a real one can draw, since
+   -- 2.5 (it draws the same island, every pixel lit, with the sun's
+   -- shadows and smooth edges for almost nothing); the processor's "auto"
+   -- everywhere else, as before
+   if sOiQuality is empty then
+      if b3kGpuAvailable() then
+         put "gpu" into sOiQuality
+      else
+         put "auto" into sOiQuality
+      end if
+   end if
    put 2 into sOiSmoothNow
    if sOiQuality is "fast" then put 1 into sOiSmoothNow
    if oiOnWeb() and sOiQuality is not "smooth" and sOiQuality is not "gpu" then put 1 into sOiSmoothNow
@@ -8030,6 +8105,9 @@ end oiRendererLabel
 
 function oiRendererWords
    if b3kRenderer() is "render3dxt" then
+      if b3kGpuDraws() then
+         return "The graphics card draws (" & oiGpuName() & "): every pixel lit, the sun's shadows, smooth edges."
+      end if
       if oiOnWeb() then return "render3dxt draws: textured, lit and glowing."
       return "render3dxt draws: textured, lit and glowing, smooth edges."
    end if
@@ -8855,7 +8933,7 @@ end oiSound
 -- The HUD: written four times a second at most, and a field only when its
 -- text changed (a field write is the costliest thing a frame can do).
 command oiHud
-   local tScore, tTime, tLevel, tStats, tSound, tT, tLvl, tOrbs, tLife
+   local tScore, tTime, tLevel, tStats, tSound, tT, tLvl, tOrbs, tLife, tDrawn
    put sOiClockMS into sOiHudAt
    if there is no field "oiScore" then exit oiHud
    put "Orbs  " & sOiFound & " / " & sOiOrbCount into tScore
@@ -8911,7 +8989,9 @@ command oiHud
       end if
    end if
    put b3kStats() into tStats
-   put "renderer  " & item 4 of tStats & "   lamps  " & the number of lines of b3kLamps() & return & \
+   put item 4 of tStats into tDrawn
+   if b3kGpuDraws() then put " on the GPU" after tDrawn
+   put "renderer  " & tDrawn & "   lamps  " & the number of lines of b3kLamps() & return & \
          "pictures a second  " & item 1 of tStats & return & \
          "things  " & item 2 of tStats & "   scenery  " & b3kDecorCount() & "   awake  " & item 3 of tStats & return & \
          "gamepad  " & oiPadWords() & return & "sound  " & tSound into tStats
