@@ -109,6 +109,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prLook pR3
    prOrbBob
    prWalk
+   prOrbLamps pR3
    prOrbs
    prFall
    prPad
@@ -247,7 +248,13 @@ command prBuild pR3
    prCheck "a world runs", b3kWorld() is not empty and b3kIsRunning() is true, b3kWorld() && b3kIsRunning()
    if pR3 then
       prCheck "render3dxt draws", b3kRenderer() is "render3dxt", b3kRenderer()
-      prCheck "off the web it promises smooth edges", oiRendererWords() is "render3dxt draws: textured, lit and glowing, smooth edges.", oiRendererWords()
+      -- where a real graphics card draws from the start (2.5), the words
+      -- name it instead (prGpuWords checks them)
+      if b3kGpuDraws() then
+         prCheck "off the web it names the graphics card that draws", oiRendererWords() begins with "The graphics card draws (", oiRendererWords()
+      else
+         prCheck "off the web it promises smooth edges", oiRendererWords() is "render3dxt draws: textured, lit and glowing, smooth edges.", oiRendererWords()
+      end if
    else
       prCheck "box3dxt's own renderer draws", b3kRenderer() is "box3dxt", b3kRenderer()
    end if
@@ -330,15 +337,22 @@ command prWalk
    prCheck "walking north faces north", prNear(abs(b3kPlayerFacing()), 180, 20), b3kPlayerFacing()
 end prWalk
 
+-- the player put down on an orb, which a touch collects
+command prTouchOrb pLetter
+   local tOrb, tP
+   put b3kThingNamed("orb " & pLetter) into tOrb
+   put b3kPosition(tOrb) into tP
+   b3kPlayerRespawn item 1 of tP, item 2 of tP, item 3 of tP
+   prSteps 4
+   prCheck "touching orb " & pLetter & " collects it", tOrb is not empty and b3kThingNamed("orb " & pLetter) is empty, \
+         tOrb && tP && b3kPosition(b3kPlayer())
+end prTouchOrb
+
+-- orb B is collected by prOrbLamps, the same way, just before
 command prOrbs
-   local tLetter, tOrb, tP, tTime
-   repeat for each item tLetter in "B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"
-      put b3kThingNamed("orb " & tLetter) into tOrb
-      put b3kPosition(tOrb) into tP
-      b3kPlayerRespawn item 1 of tP, item 2 of tP, item 3 of tP
-      prSteps 4
-      prCheck "touching orb " & tLetter & " collects it", tOrb is not empty and b3kThingNamed("orb " & tLetter) is empty, \
-            tOrb && tP && b3kPosition(b3kPlayer())
+   local tLetter, tTime
+   repeat for each item tLetter in "C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"
+      prTouchOrb tLetter
    end repeat
    prCheck "the HUD shows all 26", prField("oiScore") is "Orbs  26 / 26", prField("oiScore")
    prCheck "the banner shows the time", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is true and \
@@ -348,6 +362,109 @@ command prOrbs
    prSteps 60
    prCheck "the clock stops at the last orb", prField("oiTime") is tTime, tTime && prField("oiTime")
 end prOrbs
+
+-- Version 2.5.1: while a graphics card draws with render3dxt 0.3.0 or
+-- later, the orbs nearest the player hang small warm lamps, and what
+-- shines glows (bloom). Only a real card is chosen by the game, which no
+-- test machine has, so the card is asked for here as "gpu" (Mesa's
+-- llvmpipe stands in for one) and the game's own look for it, oiGpuLook,
+-- is put on as oiQualitySet puts it on. Where render3dxt is older, or
+-- absent, or the processor draws, no orb hangs a lamp. Orb B is collected
+-- here in every case (prOrbs collects the rest), so a found orb's lamp is
+-- seen to leave it.
+command prOrbLamps pR3
+   local tAny, tErr, tWorld, tWant, tSeen, tN, tWas
+   -- where a real card draws from the start (2.5), the processor is asked
+   -- for first, and the card again at the end, as the game had it
+   put b3kGpuDraws() into tWas
+   if tWas is true then
+      b3kUseGpu "cpu"
+      prSteps 30
+   end if
+   put false into tAny
+   if pR3 is true and b3kRenderer() is "render3dxt" then
+      try
+         put r3GpuIsAvailable() into tAny
+      catch tErr
+         put false into tAny
+      end try
+   end if
+   prCheck "no orb hangs a lamp while the processor draws", oiOrbLamps() is empty and not b3kGpuDraws(), oiOrbLamps()
+   if tAny is not true then
+      prInfo "no GPU at all here: the orbs' lamps were not shown"
+      prTouchOrb "B"
+      prSteps 30
+      prCheck "and none once an orb is found", oiOrbLamps() is empty, oiOrbLamps()
+      exit prOrbLamps
+   end if
+   put the number of lines of b3kLamps() into tWorld
+   b3kUseGpu "gpu"
+   oiGpuLook
+   prCheck "the card's look asks for the halo", b3kBloom() is "2.2,0.12,1", b3kBloom()
+   prSteps 30
+   if b3kMaxLamps() <= 7 then
+      prCheck "with a render3dxt before 0.3.0 no orb hangs a lamp, even while a GPU draws", \
+            b3kGpuDraws() and oiOrbLamps() is empty, b3kGpuDraws() && oiOrbLamps()
+      prTouchOrb "B"
+   else
+      put prOrbsNearest() into tWant
+      put prOrbsLit() into tSeen
+      put the number of lines of oiOrbLamps() into tN
+      prInfo "orb lamps " & tN & " of " & b3kMaxLamps() & " (the world's own " & tWorld & "): " & prLine(tSeen)
+      prCheck "while a GPU draws, the nearest orbs hang lamps", b3kGpuDraws() and tN > 0 and tSeen is tWant, \
+            prLine(tSeen) && "not" && prLine(tWant)
+      prCheck "no more than eight, and the world's own lamps are all still there", \
+            tN <= 8 and the number of lines of b3kLamps() is tWorld + tN, tN && the number of lines of b3kLamps()
+      prCheck "render3dxt lights them all", item 6 of r3LiveCounts() is 1 + tWorld + tN, r3LiveCounts()
+      prTouchOrb "B"
+      put prOrbsNearest() into tWant
+      put prOrbsLit() into tSeen
+      prCheck "a found orb's lamp moves to the next nearest", tSeen is tWant and the number of lines of oiOrbLamps() > 0, \
+            prLine(tSeen) && "not" && prLine(tWant)
+   end if
+   b3kUseGpu "cpu"
+   prSteps 30
+   prCheck "and once the processor draws again, they go", oiOrbLamps() is empty and \
+         the number of lines of b3kLamps() is tWorld, oiOrbLamps() && the number of lines of b3kLamps()
+   if tWas is true then
+      b3kUseGpu "auto"
+      prSteps 30
+   end if
+end prOrbLamps
+
+-- the orbs still to find within 30 m of the player, at most eight, the
+-- nearest; one a line, sorted (what oiTickOrbLamps should choose)
+function prOrbsNearest
+   local tP, tLetter, tOrb, tQ, tD, tList, tOut, tLine, tN
+   put b3kPosition(b3kPlayer()) into tP
+   repeat for each item tLetter in "A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"
+      put b3kThingNamed("orb " & tLetter) into tOrb
+      if tOrb is empty then next repeat
+      put b3kPosition(tOrb) into tQ
+      put (item 1 of tQ - item 1 of tP) ^ 2 + (item 2 of tQ - item 2 of tP) ^ 2 + (item 3 of tQ - item 3 of tP) ^ 2 into tD
+      if tD > 900 then next repeat
+      put tD & comma & tOrb & return after tList
+   end repeat
+   sort lines of tList numeric by item 1 of each
+   put 0 into tN
+   repeat for each line tLine in tList
+      add 1 to tN
+      if tN > 8 then exit repeat
+      put item 2 of tLine & return after tOut
+   end repeat
+   sort lines of tOut
+   return tOut
+end prOrbsNearest
+
+-- the orbs the lamps light, one a line, sorted
+function prOrbsLit
+   local tLamp, tOut
+   repeat for each line tLamp in oiOrbLamps()
+      put oiOrbLampOrb(tLamp) & return after tOut
+   end repeat
+   sort lines of tOut
+   return tOut
+end prOrbsLit
 
 command prFall
    local tCrate
@@ -1015,9 +1132,12 @@ end prOrbBobSeen
 -- the late-afternoon look: lamps, glowing orbs that pulse, the sea
 command prLook pR3
    local tOrb, tGlow, tSea
-   prCheck "the island hangs six lamps", the number of lines of b3kLamps() is 6, b3kLamps()
+   -- (the orbs' own lamps, which only a real graphics card draws from the
+   -- start, version 2.5.1, are counted apart)
+   prCheck "the island hangs six lamps", the number of lines of b3kLamps() - the number of lines of oiOrbLamps() is 6, b3kLamps()
    if pR3 then
-      prCheck "render3dxt lights it with the sun and the six lamps", item 6 of r3LiveCounts() is 7, r3LiveCounts()
+      prCheck "render3dxt lights it with the sun and the six lamps", \
+            item 6 of r3LiveCounts() - the number of lines of oiOrbLamps() is 7, r3LiveCounts()
    end if
    put b3kThingNamed("orb B") into tOrb
    put b3kGlow(tOrb) into tGlow

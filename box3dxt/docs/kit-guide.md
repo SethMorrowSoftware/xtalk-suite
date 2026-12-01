@@ -298,9 +298,12 @@ A glow is added to a thing's own colour whatever the lights do; it lights
 the thing, not what is near it. A lamp lights what is within its range, more
 the nearer it is. Lighting is worked out at the corners of each shape, so a
 lamp shows best on rounded things and small boxes; a big flat box whose
-corners are all out of range is not lit by it. A world holds seven lamps
-beside the sun; `b3kLamps()` lists them, and they go with `b3kClear` and
-`b3kTeardown`. The sun's colour (the fourth argument of `b3kSetLight`) starts
+corners are all out of range is not lit by it. Where the graphics card draws
+(`b3kUseGpu`), every pixel is lit, so a small lamp shows on a big box too,
+and `b3kSetBloom` gives what shines a soft halo (render3dxt 0.3.0 or later).
+A world holds seven lamps beside the sun, 31 with render3dxt 0.3.0 or later
+(`b3kMaxLamps()` says which); `b3kLamps()` lists them, and they go with
+`b3kClear` and `b3kTeardown`. The sun's colour (the fourth argument of `b3kSetLight`) starts
 a warm white.
 
 **A model's look** (render3dxt only): `b3kSetLook` draws a 3D model (OBJ
