@@ -178,10 +178,14 @@ WINDOWS = collections.OrderedDict([('x86_64-win32', ('x64', 0x8664)), ('x86-win3
 # COM), all three in every Windows since 2000. Beyond's list gained the same
 # three for gamepadxt (its pull requests 612 and 620); gdi32.dll is GDI,
 # which PDFium's prebuilt pdfium.dll (pdfxt ships it beside its own library)
-# imports besides kernel32, user32 and advapi32, in every Windows there is
+# imports besides kernel32, user32 and advapi32, in every Windows there is;
+# rstrtmgr.dll is the Restart Manager, which DuckDB (inside duckdbxt) asks
+# which process holds a database file it cannot lock, in every Windows since
+# Vista (the first release dispatch of duckdbxt, run 46560231986, refused it)
 SYSTEM_DLLS = frozenset(('kernel32.dll', 'user32.dll', 'advapi32.dll', 'ws2_32.dll', 'winmm.dll',
                          'crypt32.dll', 'bcrypt.dll', 'iphlpapi.dll', 'mswsock.dll', 'msvcrt.dll',
-                         'secur32.dll', 'setupapi.dll', 'ole32.dll', 'shell32.dll', 'gdi32.dll'))
+                         'secur32.dll', 'setupapi.dll', 'ole32.dll', 'shell32.dll', 'gdi32.dll',
+                         'rstrtmgr.dll'))
 SYSTEM_DLL_PREFIXES = ('api-ms-win-crt-',)
 
 # The runtime DLLs copied next to the libraries that import them, as
@@ -241,6 +245,7 @@ VERSION_FROM = {
     'onionxt': ('src/onionxt.livecodescript', r'^\s*constant\s+kOxVersion\s*=\s*"([^"]+)"'),
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
+    'mailxt': ('src/mailxt.livecodescript', r'^\s*constant\s+kMailVersion\s*=\s*"([^"]+)"'),
 }
 
 # A member's licence files: (path in the member or OPENSSL, name in
@@ -299,6 +304,7 @@ LICENCES = {
     'onionxt': [('LICENSE', None, None)],
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
+    'mailxt': [('LICENSE', None, None)],
 }
 
 
@@ -479,6 +485,11 @@ PACKAGES = [
     # library and its licence; the probe is its version handler.
     P('lcs', 'docxt', 'docxt', 'src/docxt.livecodescript', 'docxt',
       'docxVersion()', '^docxt [0-9]', stack='docxt', title='docxt', author='Seth Morrow Software',
+      requires=[]),
+    # mailxt (2026-11-30): one script library over the engine's own sockets,
+    # so it needs no other package. mailVersion() opens no connection.
+    P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
+      'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
       requires=[]),
 ]
 

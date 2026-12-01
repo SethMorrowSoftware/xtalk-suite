@@ -9,7 +9,7 @@ lives in `docs/OXT-ENGINE-NOTES.md`, numbered and cited by number ("engine note 
 
 Extensions and apps for OpenXTalk (OXT) and the xTalk family, each a thin binding over a proven
 native library (or pure LiveCodeScript), developed together so they release and interoperate as a
-suite. Twenty-five members, all in `tools/member-registry.py` (the one table the split tooling
+suite. Twenty-seven members, all in `tools/member-registry.py` (the one table the split tooling
 reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` section 8):
 
 - **Native extensions:** sodiumxt (libsodium), torrentxt (libtorrent), enetxt (ENet),
@@ -39,8 +39,10 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   `freetds.<ext>`, because FreeTDS is LGPL and is never linked into the MIT shim; joined
   2026-11-30 with no committed library yet; no web build).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
-  and sodiumxt) and docxt (Word templates filled from script, one document or a mail merge;
-  joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine).
+  and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
+  joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and
+  mailxt (email: SMTP, IMAP, MIME and OAuth2 over the engine's own sockets; joined 2026-11-30,
+  with a native lane like artnetxt's: its tests run on an engine).
 - **Apps**, member-shaped so the same gates walk them: riptide (Riptide Social, implementing
   `docs/RIPTIDE-SOCIAL-SPEC.md`), nocloud (No Cloud Quick Share) and holde-em (serverless Hold'em,
   whose game and harness are ONE file).

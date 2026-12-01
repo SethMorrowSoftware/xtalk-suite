@@ -280,15 +280,15 @@ constant kStHeight = 640
 -- hand-copied number that let coin-wallet's controls of 2026-09-02..04 never
 -- appear in a stack that already existed. The "suite-board-" prefix keeps the
 -- `is` in suBuild a TEXT compare (engine note 2.11).
-constant kSuUiVersion = "suite-board-9d3d36108257"
+constant kSuUiVersion = "suite-board-a902249ae543"
 -- One entry per tools/member-registry.py member, IN ITS ORDER AND ITS SPELLING,
 -- then the cross-member row. check-suite-selftest.py holds all three lists to
 -- the registry, so a new member cannot be missing from the board.
-constant kSuKeys = "sodiumxt,torrentxt,enetxt,datachannelxt,box2dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,coinxt,xlsxt,duckdbxt,mssqlxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,onionxt,nostrxt,riptide,nocloud,holde-em,cross"
-constant kSuNames = "SodiumXT,TorrentXT,enetxt,DataChannelXT,Box2Dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,CoinXT,xlsxt,duckdbxt,mssqlxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,OnionXT,NostrXT,Riptide Social,No Cloud Quick Share,holde-em,Cross-member + teardown"
+constant kSuKeys = "sodiumxt,torrentxt,enetxt,datachannelxt,box2dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,coinxt,xlsxt,duckdbxt,mssqlxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,mailxt,onionxt,nostrxt,riptide,nocloud,holde-em,cross"
+constant kSuNames = "SodiumXT,TorrentXT,enetxt,DataChannelXT,Box2Dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,CoinXT,xlsxt,duckdbxt,mssqlxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,mailxt,OnionXT,NostrXT,Riptide Social,No Cloud Quick Share,holde-em,Cross-member + teardown"
 -- The members with no in-engine harness (tools/build-suite-selftest.py's
 -- NO_HARNESS): a name in the band under the rows, and no pill or Run.
-constant kSuNoHarness = "artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbxt,gamepadxt,midixt,mssqlxt,nocloud,oscxt,pdfxt,render3dxt,webpxt,xlsxt"
+constant kSuNoHarness = "artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbxt,gamepadxt,mailxt,midixt,mssqlxt,nocloud,oscxt,pdfxt,render3dxt,webpxt,xlsxt"
 -- Row geometry: the first row's top, and the pitch. The pitch was 34 until
 -- curlxt made the thirteenth row (2026-11-14): at 34 its last row ran into the
 -- members caption at 546; at 31 a row's controls (+5 to +30) still clear the
