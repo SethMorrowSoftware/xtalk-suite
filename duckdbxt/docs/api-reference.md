@@ -548,7 +548,7 @@ Adds the rows of a tab-delimited table to a table of a database.
 
 Returns: How many rows were added, or -1 if a row was refused (`duckLastError` names its line).
 
-DuckDB converts each field to its column's type. All the rows go in or none do (they are added in one transaction, unless you have one open yourself).
+DuckDB converts each field to its column's type. All the rows go in or none do: they are added in one transaction of their own. When you have a transaction open yourself (BEGIN TRANSACTION), they go in inside yours, and a -1 means some rows before the refused one may be in it: roll it back with duckExecute(pDatabase, "ROLLBACK").
 
 ```
 -- an Excel sheet into SQL, with xlsxt:

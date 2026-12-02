@@ -160,6 +160,12 @@ it is ready and -1 when it failed. `duckProgress` is a percentage, or -1 when Du
 tell. A Stop button calls `duckQueryCancel`; `duckInterrupt` stops whatever the database is
 running.
 
+A database runs ONE query at a time. Until `duckQueryFinish` or `duckQueryCancel` takes the
+stepped query, any other call that runs SQL on the same database is refused (`duckLastError`
+names the way out) rather than silently ending the query; reading a result you already hold,
+`duckProgress` and `duckInterrupt` still work. Disable the buttons that query while a report
+runs, or open the file a second time with `duckOpen` for queries alongside it.
+
 ## Rows in from a table, and from Excel
 
 `duckInsertText` adds a tab-delimited table to a table that exists, every row or none:
@@ -169,6 +175,10 @@ get duckExecute(sDB, "CREATE TABLE sales (region VARCHAR, month DATE, amount DOU
 put duckInsertText(sDB, "sales", field "sales", 1) into tAdded    -- 1: skip a heading line
 if tAdded < 0 then answer duckLastError()                         -- names the line refused
 ```
+
+Inside a transaction of your own (`duckExecute(sDB, "BEGIN TRANSACTION")`), the rows go in
+with the rest of your work and your `COMMIT` keeps them. A -1 there means some rows before
+the refused line may already be in your transaction: roll it back with `ROLLBACK`.
 
 Each field is converted to its column's type; an empty field is NULL unless flag 2 keeps it as
 empty text. With xlsxt, an Excel sheet becomes SQL rows in two calls:

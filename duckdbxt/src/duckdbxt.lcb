@@ -941,6 +941,14 @@ end stepReport
 Description: Call <duckQueryStep> from a timer until it answers 1, then take
 the result with <duckQueryFinish>. DuckDB's own threads keep working
 between your calls.
+
+A database runs one query at a time. Until <duckQueryFinish> or
+<duckQueryCancel> takes the running query, every other call that runs SQL
+on the same database (<duckExecute>, <duckQuery>, <duckQueryText>,
+<duckPrepare>, a statement's run, <duckInsertText>, a second
+<duckQueryStart>) is refused and <duckLastError> says why; reading a
+result you already have, <duckProgress> and <duckInterrupt> still work.
+For a second query at the same time, open the file again with <duckOpen>.
 */
 public handler duckQueryStart(in pDatabase as Integer, in pSQL as String) returns Integer
    variable tR as Integer
@@ -1025,8 +1033,10 @@ get duckExecute(sDB, "CREATE TABLE sales (region VARCHAR, month DATE, amount DOU
 get duckInsertText(sDB, "sales", xlReadGrid(tReader, 1, 1, 1, 0, 0), 1)
 
 Description: DuckDB converts each field to its column's type. All the rows
-go in or none do (they are added in one transaction, unless you have one
-open yourself).
+go in or none do: they are added in one transaction of their own. When you
+have a transaction open yourself (BEGIN TRANSACTION), they go in inside
+yours, and a -1 means some rows before the refused one may be in it: roll
+it back with duckExecute(pDatabase, "ROLLBACK").
 */
 public handler duckInsertText(in pDatabase as Integer, in pTable as String, in pText as String, in pFlags as Integer) returns Number
    variable tR as Number
