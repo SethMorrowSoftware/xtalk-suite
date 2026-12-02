@@ -295,7 +295,9 @@ pDatabase: The database to use, or empty for the login's default.
 pOptions: Settings, one "name=value" a line, or empty. encrypt is off,
 request, require (the default) or strict; port is a port number;
 login_timeout and query_timeout are seconds (15 and 0, which waits for
-ever); app is the name the server shows for the connection; read_only=true
+ever). query_timeout is this connection's own: a call that waits longer
+for the server is cancelled and fails, saying so, and the connection and
+its open transaction stay usable; app is the name the server shows for the connection; read_only=true
 asks for a read-only connection; language is a SQL Server language name.
 
 Returns: A connection handle, or 0 if it could not connect

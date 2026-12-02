@@ -1685,8 +1685,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   locally built libraries against the same server, 51 checks, none failed, both on x86_64 Linux,
   2026-11-30; its native lane repeats both on every change against a SQL Server service
   container. For everything beyond those runs it is verified statically; needs an OXT pass.
-- FreeTDS is built lean: no Kerberos, no iconv (its own converters), OpenSSL
-  required; `src/freetds/prepare.cmake` edits its build, never its code, and the five headers
+- FreeTDS is built lean: no Kerberos, OpenSSL required, and a real iconv (glibc's, the
+  system's on macOS, win-iconv on Windows, GNU libiconv on Android: since 2026-12-02, after the
+  audit found its own converters read every code page but 1252 as Latin-1); `src/freetds/prepare.cmake` edits its build, never its code, and the five headers
   it generates with Perl and gperf are committed and held to a regeneration
   (`tools/check-pins.py --source`).
 - Not in it: Windows integrated (Kerberos/SSPI) and Azure AD logins, bulk copy, a web build

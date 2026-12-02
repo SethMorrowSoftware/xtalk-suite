@@ -8,7 +8,13 @@
  *
  * Every text export returns a pointer the next call may overwrite, so each
  * is copied (dup) before the next call, as the binding's textOf() does. */
+#include <locale.h>
 #include <math.h>
+#if !defined(_WIN32)
+#include <signal.h>
+#include <sys/time.h>
+static void tick(int sig) { (void)sig; }
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,6 +156,50 @@ static void offline(void)
     CHECK(msx_close_all() == 0, "close all with nothing open");
 }
 
+/* The companion holds a REAL iconv: FreeTDS compiles its fallback
+ * converter (which knows only Latin-1, CP1252 and the Unicode forms, and
+ * read every other code page as Latin-1) only without one, and that
+ * fallback logs "Using trivial iconv". The file is read from the working
+ * folder, where ctest and the Android emulator run the test beside it. */
+static void companion_has_iconv(void)
+{
+#if defined(_WIN32)
+    const char *name = "freetds.dll";
+#elif defined(__APPLE__)
+    const char *name = "freetds.dylib";
+#else
+    const char *name = "freetds.so";
+#endif
+    FILE *f = fopen(name, "rb");
+    CHECK(f != NULL, "the companion is in the working folder");
+    if (!f) return;
+    static const char needle[] = "Using trivial iconv";
+    size_t nl = sizeof needle - 1, have = 0, got;
+    static char buf[1 << 16];
+    int found = 0;
+    while (!found && (got = fread(buf + have, 1, sizeof buf - have, f)) > 0) {
+        have += got;
+        for (size_t i = 0; i + nl <= have; i++)
+            if (memcmp(buf + i, needle, nl) == 0) { found = 1; break; }
+        if (have > nl) { memmove(buf, buf + have - nl, nl); have = nl; }
+    }
+    fclose(f);
+    CHECK(!found, "the companion links a real iconv, not FreeTDS's Latin-1 fallback");
+}
+
+/* A locale whose decimal mark is a comma, as an engine that leaves the
+ * user's locale in place has (oscxt's smoke test does the same). */
+static const char *enter_comma_locale(void)
+{
+    static const char *names[] = { "de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8",
+                                   "fr_FR.utf8", "German_Germany.1252", "French_France.1252", NULL };
+    for (int i = 0; names[i]; i++)
+        if (setlocale(LC_NUMERIC, names[i]) && localeconv()->decimal_point[0] == ',')
+            return names[i];
+    setlocale(LC_NUMERIC, "C");
+    return NULL;
+}
+
 static void live(const char *server, const char *user, const char *pass)
 {
     int c = msx_connect(server, user, pass, "master", "encrypt=request\nlogin_timeout=20\napp=mssqlxt smoke");
@@ -281,6 +331,109 @@ static void live(const char *server, const char *user, const char *pass)
     const char *big = msx_query_text(c, "select replicate(cast(N'x' as nvarchar(max)), 100000)", 0);
     CHECK(msx_text_length(big) == 100000, "and they all arrive");
 
+    /* char and varchar in a collation whose code page is not 1252 (the
+     * 2026-12-01 audit, finding 2): each comes back as the text it holds,
+     * and written back unchanged it stays unchanged. */
+    CHECK(msx_execute(c, "create table #cp (id int, ru varchar(20) collate Cyrillic_General_CI_AS, "
+                         "zh varchar(20) collate Chinese_PRC_CI_AS, pl char(6) collate Polish_CI_AS, "
+                         "w850 varchar(20) collate SQL_Latin1_General_CP850_CI_AS, "
+                         "jp text collate Japanese_CI_AS, el varchar(max) collate Greek_CI_AS)") >= 0,
+          "a table of code pages");
+    CHECK(msx_execute(c, "insert into #cp values (1, N'\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82', "
+                         "N'\xE4\xB8\xAD\xE6\x96\x87', N'\xC5\x82\xC3\xB3" "d\xC5\xBA', N'caf\xC3\xA9', "
+                         "N'\xE6\x97\xA5\xE6\x9C\xAC', N'\xCE\xB1\xCE\xB2\xCE\xB3')") == 1,
+          "Cyrillic, Chinese, Polish, CP850, Japanese and Greek in");
+    EQ(msx_query_text(c, "select ru, zh, pl, w850, jp, el from #cp", 0),
+       "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82\t\xE4\xB8\xAD\xE6\x96\x87\t\xC5\x82\xC3\xB3" "d\xC5\xBA  \t"
+       "caf\xC3\xA9\t\xE6\x97\xA5\xE6\x9C\xAC\t\xCE\xB1\xCE\xB2\xCE\xB3",
+       "each varchar, char and text comes back as UTF-8, whatever its code page");
+    {
+        int rr = msx_query(c, "select ru from #cp");
+        const char *ru = dup(msx_result_value(rr, 1, 1));
+        msx_result_free(rr);
+        int ws = msx_prepare(c, "update #cp set ru = @p1 where id = 1");
+        CHECK(ws != 0 && msx_bind_text(ws, 1, ru) == 1 && msx_stmt_execute(ws) == 1, "the read text written back");
+        msx_stmt_free(ws);
+        EQ(msx_query_text(c, "select convert(varchar(40), convert(varbinary(20), ru), 2) from #cp", 0),
+           "CFF0E8E2E5F2", "is the same CP1251 bytes");
+    }
+
+    /* Numbers under a decimal-comma locale (finding 8): the shim reads the
+     * server's "1.50" in the C locale whatever the process's is. */
+    {
+        const char *loc = enter_comma_locale();
+        if (!loc) {
+            printf("SKIP no comma-decimal locale installed: the locale checks did not run\n");
+        } else {
+            int nr = msx_query(c, "select cast(1.5 as decimal(5,2)), cast(12.345 as money), cast(0.1 as float), "
+                                  "cast(5 as decimal(5,2))");
+            CHECK(msx_result_number(nr, 1, 1) == 1.5, "a decimal is a number under a comma locale");
+            CHECK(msx_result_number(nr, 1, 2) == 12.345, "money too");
+            CHECK(msx_result_number(nr, 1, 3) == 0.1, "and a float");
+            CHECK(msx_result_number(nr, 1, 4) == 5, "a whole decimal too");
+            EQ(msx_result_value(nr, 1, 3), "0.1", "a float's text stays as short as reads back");
+            msx_result_free(nr);
+            setlocale(LC_NUMERIC, "C");
+        }
+    }
+
+    /* query_timeout (findings 4 and 5): it is the connection's own, a later
+     * connect does not change it, and a timed-out query is cancelled while
+     * the connection, and its open transaction, stay. */
+    {
+        int t1 = msx_connect(server, user, pass, "", "encrypt=request\nquery_timeout=2");
+        CHECK(t1 != 0, "a connection with query_timeout=2");
+        int t0 = msx_connect(server, user, pass, "", "encrypt=request");
+        CHECK(t0 != 0, "a later connection with no query_timeout");
+        CHECK(msx_execute(t1, "create table #tx (v int); begin transaction; insert into #tx values (1)") >= 0,
+              "a transaction opened");
+        CHECK(msx_execute(t1, "waitfor delay '00:00:05'") == -1 && has(msx_last_error(), "query_timeout"),
+              "a query past query_timeout fails and says why, after the later connect");
+        CHECK(msx_is_open(t1) == 1, "the connection stays open");
+        EQ(msx_query_text(t1, "select 1", 0), "1", "and answers");
+        EQ(msx_query_text(t1, "select @@trancount, (select count(*) from #tx)", 0), "1\t1",
+           "its transaction and its row are still there");
+        CHECK(msx_execute(t1, "rollback") >= 0, "rollback");
+#if !defined(_WIN32)
+        /* An engine's timers interrupt FreeTDS's one-second polls far more
+         * often than once a second, and FreeTDS gives every interrupted
+         * poll back, so its own count never ran out: in the engine a 2 s
+         * query_timeout let a 5 s WAITFOR finish. A timer signal every
+         * 50 ms here does what the engine does. */
+        {
+            struct sigaction sa, old;
+            struct itimerval it, off;
+            memset(&sa, 0, sizeof sa);
+            sa.sa_handler = tick;           /* no SA_RESTART: poll sees EINTR */
+            sigaction(SIGALRM, &sa, &old);
+            memset(&it, 0, sizeof it);
+            it.it_interval.tv_usec = 50000;
+            it.it_value.tv_usec = 50000;
+            memset(&off, 0, sizeof off);
+            setitimer(ITIMER_REAL, &it, NULL);
+            CHECK(msx_execute(t1, "waitfor delay '00:00:05'") == -1 && has(msx_last_error(), "query_timeout"),
+                  "query_timeout fires while a timer signal interrupts every wait");
+            setitimer(ITIMER_REAL, &off, NULL);
+            sigaction(SIGALRM, &old, NULL);
+            EQ(msx_query_text(t1, "select 5", 0), "5", "and the connection answers after it");
+        }
+#endif
+        CHECK(msx_execute(t0, "waitfor delay '00:00:03'; select 1") >= 0,
+              "the connection with no limit is not limited by the other");
+        int t5 = msx_connect(server, user, pass, "", "encrypt=request\nquery_timeout=1");
+        CHECK(t5 != 0, "a third connection with query_timeout=1");
+        CHECK(msx_execute(t0, "waitfor delay '00:00:03'") >= 0, "and still not after it");
+        /* A step never blocks, so only a finish called before the answer
+         * waits, and that wait is what query_timeout bounds. */
+        int q5 = msx_query_start(t1, "waitfor delay '00:00:05'; select 9");
+        CHECK(q5 != 0 && msx_query_finish(q5) == 0 && has(msx_last_error(), "query_timeout"),
+              "an early finish of a stepped query times out too");
+        EQ(msx_query_text(t1, "select 2", 0), "2", "and the connection answers after it");
+        msx_close(t5);
+        msx_close(t0);
+        msx_close(t1);
+    }
+
     /* Two connections, close all. The second takes the default, encrypt=require:
      * the login and everything after it go over TLS. */
     int c2 = msx_connect(server, user, pass, "", "");
@@ -297,6 +450,7 @@ static void live(const char *server, const char *user, const char *pass)
 int main(void)
 {
     offline();
+    companion_has_iconv();
     const char *server = getenv("MSSQLXT_TEST_SERVER");
     const char *req = getenv("MSSQLXT_REQUIRE_SERVER");
     if (server && server[0]) {

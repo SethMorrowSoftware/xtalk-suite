@@ -65,6 +65,28 @@ FetchContent_MakeAvailable(freetds)
 
 include(ExternalProject)
 
+# ---------------------------------------------------------------------------
+# A real iconv for FreeTDS where the platform has none (src/freetds/
+# prepare.cmake, edit 2, says why each platform gets which). Both go INSIDE
+# freetds.<ext>, the LGPL companion, never into the MIT shim.
+#
+#   win-iconv 0.0.11   public domain   Yukihiro Nakadaira   (Windows)
+#   GNU libiconv 1.18  LGPL 2.1+       Bruno Haible         (Android)
+# ---------------------------------------------------------------------------
+set(MSSQLXT_WINICONV_COMMIT "70a279dcfe6318bbe63e019e33b3230b55c19762")  # v0.0.11
+set(MSSQLXT_LIBICONV_VERSION "1.18")
+set(MSSQLXT_LIBICONV_SHA256 "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8")
+set(_msx_prepare_args "")
+if(WIN32 AND NOT MSSQLXT_FREETDS_BUILD)
+    FetchContent_Declare(winiconv
+        GIT_REPOSITORY https://github.com/win-iconv/win-iconv.git
+        GIT_TAG        ${MSSQLXT_WINICONV_COMMIT}
+        GIT_SHALLOW    FALSE
+        SOURCE_SUBDIR  mssqlxt-compiles-it-into-freetds)
+    FetchContent_MakeAvailable(winiconv)
+    set(_msx_prepare_args "-DWINICONV=${winiconv_SOURCE_DIR}")
+endif()
+
 get_property(_msx_multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(_msx_multi)
     set(_msx_cfg_dir "/Release")
@@ -131,11 +153,47 @@ if(NOT MSSQLXT_FREETDS_BUILD)
     if(_msx_archs)
         list(APPEND _msx_args "-DCMAKE_OSX_ARCHITECTURES=${_msx_archs}")
     endif()
+    # Android: GNU libiconv, static, built for this ABI by its own configure
+    # with the NDK's clang (the toolchain file's compiler and target).
+    if(ANDROID)
+        if(ANDROID_ABI STREQUAL "arm64-v8a")
+            set(_msx_host aarch64-linux-android)
+        elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+            set(_msx_host armv7a-linux-androideabi)
+        elseif(ANDROID_ABI STREQUAL "x86_64")
+            set(_msx_host x86_64-linux-android)
+        elseif(ANDROID_ABI STREQUAL "x86")
+            set(_msx_host i686-linux-android)
+        else()
+            message(FATAL_ERROR "mssqlxt: no libiconv host for the Android ABI '${ANDROID_ABI}'")
+        endif()
+        set(_msx_iconv "${CMAKE_CURRENT_BINARY_DIR}/libiconv")
+        set(_msx_cc "${CMAKE_C_COMPILER}")
+        if(CMAKE_C_COMPILER_TARGET)
+            string(APPEND _msx_cc " --target=${CMAKE_C_COMPILER_TARGET}")
+        endif()
+        ExternalProject_Add(libiconv_build
+            URL              https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${MSSQLXT_LIBICONV_VERSION}.tar.gz
+            URL_HASH         SHA256=${MSSQLXT_LIBICONV_SHA256}
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+            CONFIGURE_COMMAND <SOURCE_DIR>/configure --host=${_msx_host} --prefix=${_msx_iconv}
+                              --enable-static --disable-shared --disable-nls --with-pic
+                              "CC=${_msx_cc}" "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}"
+                              "CFLAGS=-O2 -fPIC"
+            BUILD_COMMAND    make -j4
+            INSTALL_COMMAND  make install
+            BUILD_BYPRODUCTS "${_msx_iconv}/lib/libiconv.a")
+        list(APPEND _msx_args
+            "-DIconv_INCLUDE_DIR=${_msx_iconv}/include"
+            "-DIconv_LIBRARY=${_msx_iconv}/lib/libiconv.a"
+            -DIconv_IS_BUILT_IN=OFF)
+    endif()
     ExternalProject_Add(freetds_build
         SOURCE_DIR       "${freetds_SOURCE_DIR}"
         BINARY_DIR       "${_msx_bin}"
         LIST_SEPARATOR   |
         PATCH_COMMAND    ${CMAKE_COMMAND} -DGENERATED=${CMAKE_CURRENT_SOURCE_DIR}/src/freetds/generated
+                         ${_msx_prepare_args}
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/src/freetds/prepare.cmake
         CMAKE_GENERATOR  "${CMAKE_GENERATOR}"
         CMAKE_GENERATOR_PLATFORM "${CMAKE_GENERATOR_PLATFORM}"
@@ -144,6 +202,9 @@ if(NOT MSSQLXT_FREETDS_BUILD)
         INSTALL_COMMAND  ""
         BUILD_BYPRODUCTS "${_msx_sybdb}"
         USES_TERMINAL_BUILD TRUE)
+    if(ANDROID)
+        add_dependencies(freetds_build libiconv_build)
+    endif()
 endif()
 
 # The companion, beside the shim under its shipping name. `copy` follows a

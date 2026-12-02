@@ -27,7 +27,12 @@ shape.
 2. **Never call script from a foreign thread.** The shim starts no thread; FreeTDS's error and
    message handlers run inside the DB-Library call that raised them, on the caller's thread,
    and only record text. The error handler returns `INT_CANCEL`, never `INT_EXIT` (which
-   would call `exit()` in the host). A long query is stepped from a SCRIPT timer
+   would call `exit()` in the host), bar the FIRST query timeout (SYBETIME) of a call, which
+   gets `INT_TIMEOUT` so FreeTDS cancels the query and keeps the connection (`INT_CANCEL`
+   there closed the socket; the 2026-12-01 audit). query_timeout is each connection's own
+   (`dbsetopt(DBSETTIME)`; `dbsettime` is process-wide and is never called), and is measured
+   by the clock in the interrupt check (`chk_interrupt`), because FreeTDS's own count gives
+   back every poll a signal interrupts and an engine's timers interrupt them all. A long query is stepped from a SCRIPT timer
    (`msx_query_start`, `msx_query_step`, `msx_query_finish`), with `select()` on the
    connection's socket, because FreeTDS does not implement `dbpoll`.
 3. **Nothing crosses the boundary but values.** The shim and FreeTDS are C: there is no
@@ -74,11 +79,15 @@ shape.
 ## As built
 
 - **FreeTDS's build is edited, not its code**: `src/freetds/prepare.cmake` (ExternalProject's
-  PATCH_COMMAND) changes four places of its `CMakeLists.txt` and copies in five generated
+  PATCH_COMMAND) changes four places of its `CMakeLists.txt` (and, on Windows, adds win-iconv to
+  `src/replacements/CMakeLists.txt`) and copies in five generated
   headers; each edit names its exact text and fails the build if that text moved. No
-  Kerberos (FreeTDS links `gssapi_krb5` on every Unix otherwise), no iconv (FreeTDS's own
-  converters on every platform, so the Linux tests run Windows' and Android's code path),
-  OpenSSL required, and a static OpenSSL's feature checks get the dynamic loader and threads.
+  Kerberos (FreeTDS links `gssapi_krb5` on every Unix otherwise), a REAL iconv on every
+  platform (glibc's on Linux, the system's libiconv on macOS, win-iconv compiled in on Windows,
+  GNU libiconv built static by this CMake on Android): FreeTDS's own fallback reads every code
+  page but 1252 as Latin-1, and varchar in a Cyrillic, CJK or CP850 collation came back as
+  mojibake (the 2026-12-01 audit; the smoke test checks the companion carries no fallback and
+  reads six code pages from the server), OpenSSL required, and a static OpenSSL's feature checks get the dynamic loader and threads.
   Only the `sybdb` target is built. On GNU ld `--exclude-libs,ALL` keeps the static OpenSSL
   and FreeTDS's internals out of `freetds.so`'s exports.
 - **Every connection** logs in at TDS 7.4 with the UTF-8 client charset and UTF-16 for
@@ -119,7 +128,11 @@ shape.
 Verified natively on x86_64 Linux against SQL Server 2022 in a container (the smoke test
 134/0, clean under ASan/UBSan with no leaks) and on the headless Linux server engine
 (`tests/engine-selftest.lc` 51/0 on OXT-Beyond's 9.7.1-OXT against the same server,
-2026-11-30, locally built libraries). Release run 46690429266 (2026-12-01) committed both files for the
+2026-11-30, locally built libraries). The 2026-12-01 audit's fixes (a real iconv, the
+per-connection query_timeout kept across a timeout and fired inside an engine, the C-locale
+number reading) took the smoke test to 161/0 (clean under ASan/UBSan) and the engine
+self-test to 54/0 against SQL Server 2022 on 2026-12-02, locally built; their release
+libraries follow in the next dispatch. Release run 46690429266 (2026-12-01) committed both files for the
 six desktop platforms and the four Android ABIs, and the committed `x86_64-linux` pair passed
 the engine self-test's offline half 15/0 that day; on every other
 platform, against Azure SQL, and in any IDE, it is verified statically; needs an OXT pass.
