@@ -269,6 +269,9 @@ static R3GL gl;
 
 static int s_gpuState = R3X_GPU_UNTRIED;
 static char s_gpuWhy[256] = "";        /* why the GPU is not used, or ""  */
+/* the smoke test's --canary fail-a-readback: the first begun picture's
+ * readback fails, as a lost context or a driver's failed map makes it */
+static int s_testFailReadback = 0;
 static char s_gpuApi[160] = "";        /* "OpenGL ES 3.2 Mesa ..."        */
 static char s_gpuDevice[160] = "";     /* "llvmpipe (LLVM ...)"           */
 static int s_gpuSoftware = 0;          /* a renderer that is the processor */
@@ -383,11 +386,15 @@ static void plat_end(void)
 
 static int plat_lost(void) { return s_webCtx && emscripten_is_webgl_context_lost(s_webCtx); }
 
+/* Called only from gpu_start, between its plat_begin and plat_end, so the
+ * context is current already. It began and ended its own pair until
+ * 2026-12-01, and the nested begin saved render3dxt's context as the one to
+ * put back: the host's WebGL context was never made current again after the
+ * GPU started (the audit of 2026-12-01; a page whose engine draws with
+ * WebGL of its own would then have drawn into render3dxt's canvas). */
 static void plat_device(char *buf, int cap)
 {
-    plat_begin();
     r3x_web_device(buf, cap);
-    plat_end();
 }
 
 #elif defined(_WIN32)
@@ -1193,13 +1200,37 @@ static int gpu_load_functions(void)
 
 static int gpu_canary(void);
 
+#if !defined(__EMSCRIPTEN__)
+/* An environment variable's value into t ("" when it is not set or too
+ * long). A Windows library with its own C runtime keeps its own copy of
+ * the environment, made when it loaded, so a value a stack sets after its
+ * first r3 call is seen only by asking the system there. Until 2026-12-01
+ * RENDER3DXT_GPU was read with getenv, and on Windows a stack that turned
+ * the GPU off after loading the library did not (the audit of
+ * 2026-12-01; the canary's setting had been read this way since it came). */
+static void gpu_env(const char *name, char *t, size_t cap)
+{
+    t[0] = 0;
+#if defined(_WIN32)
+    DWORD n = GetEnvironmentVariableA(name, t, (DWORD)cap);
+    if (n == 0 || n >= cap) t[0] = 0;
+#else
+    const char *e = getenv(name);
+    if (e && strlen(e) < cap) snprintf(t, cap, "%s", e);
+#endif
+}
+#endif
+
 static int gpu_start(void)
 {
 #if !defined(__EMSCRIPTEN__)
-    const char *off = getenv("RENDER3DXT_GPU");
-    if (off && (strcmp(off, "off") == 0 || strcmp(off, "0") == 0)) {
-        gpu_why("the GPU is turned off (RENDER3DXT_GPU=off)");
-        return 0;
+    {
+        char off[16];
+        gpu_env("RENDER3DXT_GPU", off, sizeof off);
+        if (strcmp(off, "off") == 0 || strcmp(off, "0") == 0) {
+            gpu_why("the GPU is turned off (RENDER3DXT_GPU=off)");
+            return 0;
+        }
     }
 #endif
     if (!plat_create()) return 0;
@@ -1356,6 +1387,27 @@ static void gpu_forget_scene(Scene *s)
     if (g->fence) R3X_TRASH(Sync, r3GLsync, g->fence);
     free(g);
     s->gpu = NULL;
+}
+
+/* A begun picture that will not be taken is dropped, its fence to the
+ * trash (emptied the next time the context is current): by any picture of
+ * the scene drawn in its place, on either renderer. Until 2026-12-01 only
+ * a GPU picture dropped one, deep in gpu_render, so a begun GPU picture
+ * came back at the next collect over a processor picture drawn since (a
+ * switch to "cpu", or "auto" on a software device), or over the next
+ * picture after one of gpu_render's early returns, and r3SceneRender handed
+ * out the old pixels at the new picture's length (the audit of 2026-12-01;
+ * a Kit game that switched renderers while its loop's picture was begun
+ * showed the old frame). */
+static void gpu_drop_pending(Scene *s)
+{
+    GpuScene *g = (GpuScene *)s->gpu;
+    if (!g) return;
+    g->pending = 0;
+    if (g->fence) {
+        R3X_TRASH(Sync, r3GLsync, g->fence);
+        g->fence = NULL;
+    }
 }
 
 static void gpu_empty_trash(void)
@@ -1911,17 +1963,12 @@ static int gpu_canary(void)
     {
         /* the test sets it in its own process, and a Windows library with
          * its own C runtime keeps its own copy of the environment, made
-         * when it loaded: so ask the system there */
-        char t[16] = "";
-#if defined(_WIN32)
-        DWORD n = GetEnvironmentVariableA("RENDER3DXT_GPU_CANARY", t, (DWORD)sizeof t);
-        if (n == 0 || n >= sizeof t) t[0] = 0;
-#else
-        const char *e = getenv("RENDER3DXT_GPU_CANARY");
-        if (e) snprintf(t, sizeof t, "%s", e);
-#endif
+         * when it loaded: gpu_env asks the system there */
+        char t[16];
+        gpu_env("RENDER3DXT_GPU_CANARY", t, sizeof t);
         if (strcmp(t, "drop-a-light") == 0) lights = 3;
         if (strcmp(t, "drop-a-triangle") == 0) oneTriangle = 1;
+        if (strcmp(t, "fail-a-readback") == 0) s_testFailReadback = 1;
     }
 #endif
     gpu_fallback_textures();
@@ -2340,6 +2387,13 @@ typedef struct GpuDraw {
     GpuMesh *g;            /* taken from gi only once every draw is gathered */
     int gi;                /* the mesh's place in s_gm */
     double centre[3], radius;
+    /* out of the view: drawn into the shadow map only. A field of its own
+     * since 2026-12-01: it was the radius made negative, and the casters'
+     * reorder made it positive again for gpu_shadow_view and wrote it back,
+     * so with a shadowing light the picture's pass drew (and counted) every
+     * caster out of view (the audit of 2026-12-01; the card clipped them,
+     * so no picture changed) */
+    int shadowOnly;
 } GpuDraw;
 
 static GpuDraw *s_draws = NULL;
@@ -2446,6 +2500,9 @@ static int gpu_render(Scene *s, int w, int h, int async)
     int samples = ss <= 1 ? 1 : ss * ss;
     if (samples > s_gpuMaxSamples) samples = s_gpuMaxSamples;
     if (samples < 2) samples = 1;
+    /* whatever this draws or does not, the picture begun before is not
+     * the scene's picture any more */
+    gpu_drop_pending(s);
     if (w > s_gpuMaxRB || h > s_gpuMaxRB) return 0;          /* too large for this card */
     size_t outBytes = (size_t)w * (size_t)h * 4;
     if (!frame_reserve(s, 0, outBytes)) return 0;
@@ -2459,9 +2516,6 @@ static int gpu_render(Scene *s, int w, int h, int async)
     plat_begin();
     gpu_empty_trash();
     while (gl.GetError() != R3GL_NO_ERROR) {}
-    /* a picture begun and never collected is dropped */
-    if (gs->fence) { gl.DeleteSync(gs->fence); gs->fence = NULL; }
-    gs->pending = 0;
     gpu_fallback_textures();
     int bloom = s->bloom[0] > 0 && gpu_bloom_levels(w, h, s->bloom[2]) > 0 && gpu_bloom_ready();
     if (!gpu_targets(w, h, samples, bloom)) {
@@ -2489,8 +2543,8 @@ static int gpu_render(Scene *s, int w, int h, int async)
         dw->nd = n; dw->m = m; dw->g = NULL;
         if (!isfinite(dw->radius)) continue;
         /* a node out of the picture still casts a shadow into it */
-        if (outside) dw->radius = -dw->radius - 1.0;   /* marked: shadow only */
-        else {
+        dw->shadowOnly = outside ? 1 : 0;
+        if (!outside) {
             double vz = (dw->centre[0] - cam.eye[0]) * cam.f[0] + (dw->centre[1] - cam.eye[1]) * cam.f[1] +
                         (dw->centre[2] - cam.eye[2]) * cam.f[2];
             if (vz + dw->radius > maxDepth) maxDepth = vz + dw->radius;
@@ -2543,7 +2597,6 @@ static int gpu_render(Scene *s, int w, int h, int async)
         int nCast = 0;
         for (int i = 0; i < nd; i++) if (!s_draws[i].nd->noShadow) {
             GpuDraw t = s_draws[i];
-            if (t.radius < 0) t.radius = -t.radius - 1.0;
             s_draws[i] = s_draws[nCast];
             s_draws[nCast++] = t;
         }
@@ -2627,7 +2680,7 @@ static int gpu_render(Scene *s, int w, int h, int async)
     gl.CullFace(R3GL_BACK);
     for (int i = 0; i < nd; i++) {
         GpuDraw *dw = &s_draws[i];
-        if (dw->radius < 0) continue;                       /* shadow only */
+        if (dw->shadowOnly) continue;
         double M[16];
         float Nm[9], f16[16];
         node_matrices(dw->nd, M, Nm);
@@ -2723,7 +2776,19 @@ static void gpu_collect(Scene *s)
     GpuScene *gs = (GpuScene *)s->gpu;
     if (!gs || !gs->pending) return;
     gs->pending = 0;
-    if (s_gpuState != R3X_GPU_READY) return;
+    if (s_gpuState != R3X_GPU_READY) {
+        /* the GPU failed after this picture was begun (another scene's
+         * picture met a GL error or a lost context): the processor draws
+         * it now. Until 2026-12-01 it was lost, an empty picture and no
+         * error, though a GPU that fails never makes a picture fail (the
+         * audit of 2026-12-01) */
+        if (gs->fence) {
+            R3X_TRASH(Sync, r3GLsync, gs->fence);
+            gs->fence = NULL;
+        }
+        render_cpu(s, 0, gs->w, gs->h, 0);
+        return;
+    }
     size_t bytes = (size_t)gs->w * (size_t)gs->h * 4;
     plat_begin();
 #if !defined(__EMSCRIPTEN__)
@@ -2751,9 +2816,14 @@ static void gpu_collect(Scene *s)
     gl.BindBuffer(R3GL_PIXEL_PACK_BUFFER, 0);
     r3GLenum err = gl.GetError();
     plat_end();
+    if (s_testFailReadback) {
+        s_testFailReadback = 0;
+        ok = 0;
+    }
     if (!ok || err != R3GL_NO_ERROR) {
         s_gpuState = R3X_GPU_FAILED;
         gpu_why("the GPU's picture could not be read back; drawing on the processor");
+        render_cpu(s, 0, gs->w, gs->h, 0);      /* this picture too (above) */
         return;
     }
     s->frameLen = (int)bytes;

@@ -312,6 +312,9 @@ typedef struct Scene {
 static void gpu_forget_mesh(int h);
 static void gpu_forget_texture(int h);
 static void gpu_forget_scene(Scene *s);
+/* and the processor's half of render_scene, which a begun GPU picture the
+ * GPU could not hand over is drawn by */
+static int render_cpu(Scene *s, int scene, int w, int h, int pBackground);
 
 DEFINE_TABLE(scenes, Scene *)
 DEFINE_TABLE(nodes, Node *)
@@ -3372,16 +3375,39 @@ static int render_scene(int scene, int w, int h, int pBackground)
     if (W * H > (size_t)R3X_MAX_PIXELS) {
         return fail("render3dxt: the picture times the supersampling is more than 4096 x 4096");
     }
-    size_t outBytes = (size_t)w * (size_t)h * 4;
     /* The GPU's picture, when the scene asks for it and a GPU is there.
      * Anything it cannot draw (a card that cannot make a picture that size,
      * or a failure, which turns it off for good) is drawn below, as every
      * picture was before the GPU renderer: the call is never refused. */
     if (s->renderer != R3X_RENDERER_CPU && gpu_wanted(s)) {
+#if defined(__EMSCRIPTEN__)
+        /* the web reads a begun GPU picture back at once, so it is ready
+         * before the begin returns, as every web picture is. Until
+         * 2026-12-01 it waited behind a fence, which WebGL 2 signals only
+         * once the browser's event loop has turned, so a script that asked
+         * r3SceneIsRenderReady in a loop would never have been answered
+         * (the audit of 2026-12-01); r3SceneFrame read it at once anyway */
+        int n = gpu_render(s, w, h, 0);
+#else
         int n = gpu_render(s, w, h, pBackground);
+#endif
         ok_clear();
         if (n > 0) return n;
     }
+    /* a begun GPU picture is not this scene's picture any more
+     * (gpu_drop_pending says why) */
+    gpu_drop_pending(s);
+    return render_cpu(s, scene, w, h, pBackground);
+}
+
+/* render_scene's processor half: the picture drawn by this library's own
+ * renderer, w and h already checked. A begun GPU picture the GPU could not
+ * hand over is drawn here too (gpu_collect), at once, with no handle. */
+static int render_cpu(Scene *s, int scene, int w, int h, int pBackground)
+{
+    int ss = s->ss;
+    size_t W = (size_t)w * (size_t)ss, H = (size_t)h * (size_t)ss;
+    size_t outBytes = (size_t)w * (size_t)h * 4;
     if (!frame_reserve(s, W * H, outBytes)) return 0;
     double t0 = now_ms();
 
