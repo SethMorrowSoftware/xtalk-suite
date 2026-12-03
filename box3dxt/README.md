@@ -165,6 +165,12 @@ Joined the suite on 2026-11-20. What has run, and where:
   full screen (called from script) covered the whole screen, 1821 by 960 as Windows reports it,
   with an 865 by 456 view scaled up and the readout in its corner. F11, Esc and Alt+Return from
   the keyboard there, and the isle's puzzles by hand: verified statically; needs an OXT pass.
+  Later that day the first ten isles were reworked to the same rules (each land furnished its
+  own way, landmarks at bends and ends, the ground isles' own puzzles: a ring gate, lamps, ice
+  switch blocks; hint lines for the pieces a player rides): on the same Linux server engine
+  `tests/engine-worlds.lc` won worlds 2 to 11 and reached every orb, and `tests/engine-demo.lc`
+  passed with box3dxt (474 checks) and with no extension. Played by hand: verified statically;
+  needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

@@ -1746,6 +1746,15 @@ command prWind
    prCheck "in it the player is lifted", b3kY(b3kPlayer()) > 64, b3kY(b3kPlayer())
    prSteps 120
    prCheck "to its top and no further", b3kY(b3kPlayer()) > 64 and b3kY(b3kPlayer()) < 70, b3kY(b3kPlayer())
+   -- beside one, a hint says what it does, the first times one is met, and
+   -- not for ever: about six seconds in a game (the audit of 2026-12-03)
+   prFloor
+   oiWorldBuild "wind,0,60,0,3,6,7"
+   prAt 3.4, 0
+   prSteps 30
+   prCheck "beside a column of wind a hint says what it does", oiHint() contains "column of wind", oiHint()
+   prSteps 420
+   prCheck "and goes once it has been up long enough to read", oiHint() is empty, oiHint()
 end prWind
 
 command prCannon

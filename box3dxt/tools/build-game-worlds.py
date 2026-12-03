@@ -98,6 +98,9 @@ class World:
         self.pave = 'stones'
         self.wall = block
         self.rings, self.switches, self.colours = 0, [], []
+        # which of the plan's places is put next: counted over the whole
+        # world, so no two lands of it are dressed alike (2026-12-03)
+        self.vign = 0
 
     # ---- where things are
     def at(self, fwd, side=0.0):
@@ -330,13 +333,52 @@ class World:
         """On the last platform's middle."""
         return self.orb(-self.cd / 2, side, up)
 
-    def item(self, kind, fwd, side=0.0, up=0.9, arg=''):
+    def item(self, kind, fwd, side=0.0, up=0.9, arg='', on=0.0):
+        """A thing to find, on the ground or `on` metres up (a block)."""
         px, pz = self.at(fwd, side)
-        self.line('i', kind, px, self.y + up + self.hill(px, pz), pz, arg)
+        self.line('i', kind, px, self.y + on + up + self.hill(px, pz), pz, arg)
         self.clear(px, pz, 1.4)
         if kind == 'key':
-            self.mark(fwd, side, 'c')
+            self.pend.append((fwd, px, self.y + on + self.hill(px, pz), pz, 'c'))
             self.keys += 1
+        return self
+
+    def landmark(self, model, fwd, side=0.0, scale=1.6, up=None):
+        """Something tall on the cliff tops, seen from far down the valley:
+        at a bend, straight ahead of the player walking up to it, and at the
+        end, over the arena (the audit of 2026-12-03: steer by sight, not
+        by the map)."""
+        px, pz = self.at(fwd, side)
+        self.decor_at(model, px, self.y + (self.CLIFF - 0.4 if up is None else up), pz, self.h + 180, scale)
+        return self
+
+    def centerpiece(self, block, size, models, up=-3.0, low=10.0):
+        """A sky world's landmark: one big isle where the way winds round
+        it, seen from nearly everywhere on it. Put as near the middle of the
+        way as leaves it `low` metres clear of every piece, so nobody lands
+        on it by mistake."""
+        xs = [p[0] for p in self.path]
+        zs = [p[2] for p in self.path]
+        mx, mz = sum(xs) / len(xs), sum(zs) / len(zs)
+        best, at, most = 1e9, None, -1.0
+        steps = 32
+        for i in range(steps + 1):
+            for j in range(steps + 1):
+                x = min(xs) + (max(xs) - min(xs)) * i / steps
+                z = min(zs) + (max(zs) - min(zs)) * j / steps
+                near = min(math.hypot(x - q[0], z - q[1]) - max(q[2], q[3]) / 2 for q in self.pieces) - size / 2
+                most = max(most, near)
+                if near >= low and math.hypot(x - mx, z - mz) < best:
+                    best, at = math.hypot(x - mx, z - mz), (x, z)
+        if at is None:
+            self.errors.append('%s: no room for a centrepiece (%.1f m clear at best)' % (self.name, most))
+            return self
+        x, z = at
+        y = sum(p[1] for p in self.path) / len(self.path) + up
+        self.lines.append('u,%s,%s,%s,%s,%s,%s,%s,%s' % (block, n(x), n(y - 1.5), n(z), n(size), '3', n(size), '20'))
+        for k, (model, scale, ds, df, rise) in enumerate(models):
+            self.decor_at(model, x + ds, y + rise, z + df, 40.0 * k + 15, scale)
+        self.put_piece((x, z, size, size, y, y - 3.0, 20.0, 'centrepiece'))
         return self
 
     def heart(self, fwd, side=0.0):
@@ -565,8 +607,12 @@ class World:
 
     def place(self, fwd, side):
         """One of the plan's places: what belongs together, in a horseshoe
-        open to the way, with an orb in its middle and a cracked crate by it."""
-        things = self.plan['places'][self.nook % 2]
+        open to the way, with an orb in its middle and a cracked crate by it.
+        They are dealt in turn over the world, not over each land, so the
+        beach and the fort's yard are not furnished the same."""
+        places = self.plan['places']
+        things = places[self.vign % len(places)]
+        self.vign += 1
         self.nook += 1
         out = 1 if side > 0 else -1
         for i, model in enumerate(things):
@@ -1241,6 +1287,17 @@ class World:
         self.node(px, py, pz, 'c')
         return self
 
+    def ring_gate(self, fwd, side, secs, coins):
+        """A ring of red coins whose finding opens the gate past the land:
+        the ring is the puzzle, not a prize beside it (2026-12-03, Castle
+        Heights' tilting yard, where rings are first met)."""
+        ch = self.channel()
+        self.ring(fwd, side, secs, coins)
+        self.source('ring', ch, fwd, side, self.rings)
+        self.flush()
+        self.gate(ch)
+        return self.wait_gate(ch)
+
     def rope_bridge(self, length):
         """A rope bridge from the turtle across what is ahead (a river put
         there first): planks on hinges that sag and sway, too long a way to
@@ -1532,25 +1589,35 @@ def overlap(a, b):
 # together: a camp, a market, an arcade ...), each round an orb.
 PLANS = {
     'bay': {'posts': 'p-flag', 'border': ['p-barrel', 'p-grass', 'p-crate', 'p-grass'],
-        'places': [['d-tent', 'y-logs', 'y-camp', 'y-logs', 'p-barrel'], ['p-crate', 'y-fish', 'p-chest', 'y-fish', 'p-barrel']]},
+        'places': [['d-tent', 'y-logs', 'y-camp', 'y-logs', 'p-barrel'], ['p-crate', 'y-fish', 'p-chest', 'y-fish', 'p-barrel'],
+                   ['p-barrel', 'p-ball', 'p-cannon', 'p-ball', 'p-barrel'], ['p-rocks', 'p-plank', 'p-boat', 'p-plank', 'p-rocks2']]},
     'castle': {'posts': 'c-lamp', 'border': ['c-hedge'],
-        'places': [['y-rack', 'y-banner', 'y-statue', 'y-banner', 'y-rack'], ['c-stall', 'p-crate', 'c-cart', 'p-barrel', 'c-stall2']]},
+        'places': [['y-rack', 'y-banner', 'y-statue', 'y-banner', 'y-rack'], ['c-stall', 'p-crate', 'c-cart', 'p-barrel', 'c-stall2'],
+                   ['c-ball', 'c-banner', 'c-flag', 'c-banner', 'c-ball'], ['c-hedge', 'c-lamp', 'c-round', 'c-lamp', 'c-hedge']]},
     'hollow': {'posts': 'g-lamp', 'border': ['g-fence'],
-        'places': [['g-stone', 'g-cross', 'y-statue', 'g-cross', 'g-stone'], ['g-pumpkin', 'g-candles', 'g-altar', 'g-candles', 'g-pumpkin2']]},
+        'places': [['g-stone', 'g-cross', 'y-statue', 'g-cross', 'g-stone'], ['g-pumpkin', 'g-candles', 'g-altar', 'g-candles', 'g-pumpkin2'],
+                   ['g-coffin', 'g-candles', 'g-trunk', 'g-candles', 'g-coffin'], ['g-rocks', 'g-broken', 'g-obelisk', 'g-decor', 'g-rocks']]},
     'peaks': {'posts': 'f-lantern', 'border': ['f-cane', 'f-pile', 'f-cane2', 'f-pile'],
-        'places': [['f-present', 'f-present2', 'f-xmas', 'f-present2', 'f-present'], ['y-logs', 'f-snowman', 'y-camp', 'f-snowman', 'f-sled']]},
+        'places': [['f-present', 'f-present2', 'f-xmas', 'f-present2', 'f-present'], ['y-logs', 'f-snowman', 'y-camp', 'f-snowman', 'f-sled'],
+                   ['f-pile', 'f-bench', 'f-reindeer', 'f-bench', 'f-pile'], ['f-rocks', 'f-lantern', 'f-snowman', 'f-lantern', 'f-rocks2']]},
     'sweets': {'posts': 's-lolly', 'border': ['s-cupcake', 's-straw', 's-muffin', 's-cherry'],
-        'places': [['y-gacha', 'y-bread', 'y-fruit', 'y-bread', 'y-cart'], ['s-soda', 's-fries', 's-sundae', 's-fries', 's-soda']]},
+        'places': [['y-gacha', 'y-bread', 'y-fruit', 'y-bread', 'y-cart'], ['s-soda', 's-fries', 's-sundae', 's-fries', 's-soda'],
+                   ['s-donut', 's-cream', 's-burger', 's-cream', 's-donut2'], ['s-melon', 's-apple', 's-banana', 's-orange', 's-pine']]},
     'works': {'posts': 'w-warn', 'border': ['w-cone', 'w-box'],
-        'places': [['w-hopper', 'w-machine', 'w-screen', 'w-machine2', 'w-hopper'], ['y-tank', 'y-container', 'y-open', 'y-container', 'y-tank']]},
+        'places': [['w-hopper', 'w-machine', 'w-screen', 'w-machine2', 'w-hopper'], ['y-tank', 'y-container', 'y-open', 'y-container', 'y-tank'],
+                   ['w-cog2', 'w-pipe', 'w-magnet', 'w-pipe', 'w-cog3'], ['w-cone', 'w-box', 'y-tractor', 'w-box', 'w-cone']]},
     'caverns': {'posts': 'd-column', 'border': ['d-crystal3', 'd-mush', 'd-stones', 'd-mush2'],
-        'places': [['d-barrel', 'y-logs', 'd-tent', 'y-logs', 'd-barrel'], ['d-crystal3', 'd-crystal2', 'd-chest', 'd-crystal2', 'd-crystal3']]},
+        'places': [['d-barrel', 'y-logs', 'd-tent', 'y-logs', 'd-barrel'], ['d-crystal3', 'd-crystal2', 'd-chest', 'd-crystal2', 'd-crystal3'],
+                   ['d-wood', 'd-support', 'd-table', 'd-support', 'd-ladder'], ['d-shield', 'd-sword', 'd-banner', 'd-sword', 'd-shield']]},
     'toys': {'posts': 't-flag', 'border': ['t-cone', 't-books'],
-        'places': [['t-arcade', 't-pinball', 't-claw', 't-vend', 't-arcade'], ['y-fan', 'y-board', 'y-box', 'y-board', 'y-fan2']]},
+        'places': [['t-arcade', 't-pinball', 't-claw', 't-vend', 't-arcade'], ['y-fan', 'y-board', 'y-box', 'y-board', 'y-fan2'],
+                   ['t-ball', 't-crayon', 't-dance', 't-crayon', 't-ball'], ['t-cone', 't-racer', 't-info', 't-racer', 't-cone']]},
     'station': {'posts': 'x-turret', 'border': ['x-barrel', 'x-planet'],
-        'places': [['x-comp', 'x-dish2', 'x-gen', 'x-dish2', 'x-comp'], ['y-tank', 'x-cont', 'x-barrel', 'x-cont', 'y-tank']]},
+        'places': [['x-comp', 'x-dish2', 'x-gen', 'x-dish2', 'x-comp'], ['y-tank', 'x-cont', 'x-barrel', 'x-cont', 'y-tank'],
+                   ['x-rock', 'x-crater', 'x-rover', 'x-crater', 'x-rock2'], ['x-turret', 'x-barrel', 'x-ring', 'x-barrel', 'x-turret']]},
     'ruins': {'posts': 'j-broken', 'border': ['j-bush', 'j-fern', 'j-bush2', 'j-fern'],
-        'places': [['j-broken', 'j-flower', 'j-head', 'j-flower', 'j-broken'], ['j-chest', 'j-planks', 'j-stand', 'j-planks', 'j-crate']]},
+        'places': [['j-broken', 'j-flower', 'j-head', 'j-flower', 'j-broken'], ['j-chest', 'j-planks', 'j-stand', 'j-planks', 'j-crate'],
+                   ['j-bamboo', 'j-fern', 'j-obelisk', 'j-fern', 'j-bamboo'], ['j-rock', 'j-stump', 'j-log', 'j-stump', 'j-rock']]},
 }
 
 
@@ -1743,13 +1810,17 @@ def bay():
     w.x, w.z = w.at(0, 0.0)
     w.cw, w.cd = 34.0, 8.0
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
-    # inland, through the palms: the pirates' camp
+    # inland, through the palms: the pirates' camp, and a wreck thrown up
+    # on the cliff ahead to steer by
+    w.landmark('p-wreck', 42, 7, 0.8)
     w.bend(-90)
     w.coast = 0
     for s, f in ((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5)):
         w.prop(w.trees[(int(s) + int(f)) % 4], f, s, 0, 40 * s, 1.0, (0.8, 4.0, 0.8))
     w.prop('y-camp', -19, 7).prop('d-tent', -21, 10, 0, -60).prop('p-chest', -17, 10, 0, -90, 1.2, (1.4, 1.2, 1.0)).prop('p-cannon', -12, -9, 0, 60)
     w.coins_ring(-17, 0, 5, 10).orb(-24, -12).walker('g-skeleton', 1.6, 2.0, True, -14).item('key', -24.5, 6).pet('cat', -7, 11)
+    # the crew's own treasure, cracked open by a throw or a stamp
+    w.crack(-13.5, 9.5, 4, 1)
     w.locked(3.4, 4.0)
     # the fort's yard, and its crates
     w.land(34, 28, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-25, 3.4).prop('p-cannon', -24, 12, 0, -60).prop('p-cannon', -24, -12, 0, 60).coins_row(4, -20, 2.4).two_crates()
@@ -1772,6 +1843,8 @@ def bay():
     # the captain's beach
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
     w.cap(34, 0.001)
+    # the captain's lookout over the beach, seen from the fort's yard on
+    w.landmark('p-tower', 7, 0, 1.1)
     w.pillars(('p-palm', 'p-barrel', 'p-palm2', 'p-flag'))
     w.boss('slam', 'g-skeleton', 3, 2.9, 1.8, 'Captain Bones')
     w.goal(-4)
@@ -1807,7 +1880,8 @@ def castle():
     # the meadow, and its knights
     w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4)
     k = w.foes
-    w.foe('walk', 'c-knight', 1.7, 2, -16, -7, -16, 7).foe('walk', 'c-knight', 1.7, 2.2, -8, 7, -8, -7).foe('walk', 'c-knight', 1.7, 2.0, -22, 5, -22, -9)
+    # two files of knights up and down the meadow, and one across them
+    w.foe('walk', 'c-knight', 1.7, 2.0, -25, -4, -8, -4).foe('walk', 'c-knight', 1.7, 2.0, -8, 4, -25, 4).foe('walk', 'c-knight', 1.7, 2.2, -16, -7, -16, 7)
     w.coins_ring(-12, 0, 4, 8).arena(k)
     # a stream, crossed on its stones
     w.field(36, 8, 0)
@@ -1818,15 +1892,23 @@ def castle():
     w.x, w.z = w.at(0, 0)
     w.cw, w.cd = 36.0, 8.0
     w.field(36, 16, 2).flag(-13, 3.4).orb(-8, 8).orb(-8, -9).heart(-4, 6)
-    # the valley turns through a wood; the key lies in it
+    # the valley turns through a wood, under a windmill on the hill ahead;
+    # the key lies in the wood
+    w.landmark('c-mill', 44, -7, 1.0)
     w.bend(90)
     for s, f in ((-11, -27), (-6, -30), (9, -30), (13, -24), (-13, -15), (12, -12), (-9, -6), (8, -5), (14, -17), (-14, -22)):
         w.prop(w.trees[(int(s) + int(f)) % 5], f, s, 0, 40 * s, 1.1, (0.9, 4.0, 0.9))
     w.coins_ring(-18, 0, 5, 10).orb(-26, -12).walker('c-knight', 1.7, 1.8, True, -14)
     w.item('key', -24, 11)
     w.locked(3.4, 4.0)
-    # the road to the castle
-    w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4).coins_row(5, -22, 2.4).prop('c-cat', -24, -11, 0, 160).prop('c-treb', -24, 12, 0, 200).two_crates()
+    # the tilting yard before the castle: its portcullis rises once every
+    # red coin about the yard is found in one run of the ring. The first
+    # ring in the game, so all its coins lie on the ground, in a loop
+    w.land(36, 30, 0, 0, plan).flag(-27, 3.4).prop('c-cat', -24, -12, 0, 160).prop('c-treb', -24, 12.5, 0, 200)
+    for f in (-21, -7):
+        for sd in (-3.2, 3.2):
+            w.prop('c-banner', f, sd)
+    w.ring_gate(-14, 0, 20, ((-20, -6, 0), (-14, -9.5, 0), (-8, -6, 0), (-6, 2, 0), (-12, 9, 0), (-20, 7, 0)))
     # the moat, and the bridge a crate raises
     w.land(36, 26, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).coins_row(4, -18, 2.4).bridge_up('c-bridge' if False else 'mv-wood')
     w.cw = 36.0
@@ -1839,6 +1921,8 @@ def castle():
     w.field(36, 8, 0).flag(-5, 3).heart(-5, -3).pet('pig', -4, 9)
     w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
     w.cap(36, 0.001)
+    # the keep, over the last field, seen from the tilting yard on
+    w.landmark('c-tower', 7, 0, 1.2).landmark('c-tower', 6, -11, 0.85).landmark('c-tower', 6, 11, 0.85)
     w.pillars(('c-banner', 'c-tower', 'c-banner', 'c-lamp'))
     w.boss('charge', 'c-knight', 3, 3.0, 1.8, 'Sir Grimwald')
     w.goal(-4)
@@ -1896,7 +1980,8 @@ def hollow():
     w.pend = [p for p in w.pend if p[0] > -11]
     w.route.append((ax, w.y, az, 'x', ''))
     w.flag(-6, 3.2).orb(-5, -8).orb(-5, 8)
-    # the valley turns; pumpkin beds
+    # the valley turns under a crooked pine; pumpkin beds
+    w.landmark('g-fall', 42, 7, 2.0)
     w.bend(-90)
     for i in range(12):
         s, f = -12 + 8 * (i % 4), -28 + 7.5 * (i // 4)
@@ -1913,12 +1998,17 @@ def hollow():
     w.move(18 - 4 * 3.8)
     w.cw, w.cd = 34.0, 8.0
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8)
-    # the old road, and its two crates
-    w.land(34, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).foe('walk', 'g-skeleton', 1.6, 2.2, -23, -5, -23, 5).coins_row(4, -20, 2.4).two_crates()
+    # the old road, and two of the graveyard's lamps by its gate: both must
+    # burn at once, so they are lit one after the other in one run (the
+    # first torches in the game; Emerald Ruins asks for four)
+    w.land(34, 30, 0, 0, plan).place(-21, 8.4).place(-21, -8.4).foe('walk', 'g-skeleton', 1.6, 2.2, -14, -5, -14, 5).coins_row(4, -20, 2.4)
+    w.torches(((-6, -9), (-6, 9)), 10)
     # the hall of the vampire
     w.field(34, 8, 0).flag(-5, 3).heart(-5, -3)
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
     w.cap(34, 0.001)
+    # the vampire's tomb on the hill, a purple light over it
+    w.landmark('g-crypt', 8, 0, 1.3).lamp(8, 0, 12, '#c070ff', 16)
     w.lamp(-17, 0, 6, '#c070ff', 18)
     w.pillars(('g-obelisk', 'g-column', 'g-obelisk', 'g-lamp'))
     w.boss('slam', 'g-vampire', 4, 3.0, 1.8, 'Count Nocturne')
@@ -1946,7 +2036,8 @@ def peaks():
     # the snowmen's field, and the nutcrackers
     w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4)
     k = w.foes
-    w.foe('walk', 'f-nut', 2.0, 2, -16, -7, -16, 7).foe('walk', 'f-man', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'f-nut', 2.0, 1.8, -22, 5, -22, -8)
+    # two that cross the field from corner to corner, and one across it
+    w.foe('walk', 'f-nut', 2.0, 2, -24, -6, -9, 6).foe('walk', 'f-man', 1.6, 2.2, -9, -6, -24, 6).foe('walk', 'f-nut', 2.0, 1.8, -16, -7, -16, 7)
     w.coins_ring(-12, 0, 4, 8).arena(k)
     # a frozen lake: a strip of ice, and snowflakes that cross it
     w.field(36, 8, 0)
@@ -1954,7 +2045,8 @@ def peaks():
     w.plat(4.4, 22, 0, 0, 0, None, 1.0, 'ice').hazard('f-flake', 1.6, 2.6, 3, -15.6, 0.9).hazard('f-flake', 1.6, 3.0, 3, -6.6, 0.9).coins_row(3, -19, 4.4).orb(-11, 0)
     w.cw, w.cd = 36.0, 8.0
     w.field(36, 14, 0).flag(-11, 3.4).heart(-11, -3.4)
-    # the valley turns: the fishers' camp
+    # the valley turns under a great snowy pine: the fishers' camp
+    w.landmark('f-tree2', 44, -7, 2.4)
     w.bend(90)
     w.prop('y-camp', -20, 9).prop('y-logs', -18, 11).prop('d-tent', -22, 12, 0, -60).prop('y-fish', -17, 7.6)
     for s, f in ((-11, -28), (-13, -20), (-9, -12), (12, -8), (10, -28), (-14, -7)):
@@ -1965,13 +2057,29 @@ def peaks():
     w.field(36, 12, 0).flag(-9, 3.4).orb(-5, 8)
     # the plateau, its two crates
     w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).prop('f-loco', -24, 13, 0, 90, 1.2, (2.4, 3, 5)).prop('f-wagon', -19, 14.6, 0, 90, 1.2).two_crates()
-    # the gorge, and the bridge a crate raises
-    w.land(36, 26, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).coins_row(4, -18, 2.4).bridge_up()
-    w.cw = 36.0
+    # the train's yard, then the gorge: blocks of ice, red and blue, and a
+    # switch on the near bank that swaps them. Every block is in sight
+    # before the first jump; the red stand at first and lead aside to an
+    # orb on a pillar of ice (the first switch blocks in the game)
+    w.land(36, 26, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).coins_row(4, -18, 2.4)
+    w.field(36, 8, 0).flag(-5, -3.4)
+    w.river(18)
+    w.pillar(10.8, 11.6, 3.4, 3.4)
+    w.branch()
+    w.sblock('r', 2.3, 6.4).sblock('r', 6.5, 9.4)
+    w.node(*w._p(10.8, 11.6)).orb(10.8, 11.6)
+    w.back()
+    w.switch(-3.0, 4.0, 'blue')
+    w.sblock('b', 2.3, 0).sblock('b', 6.9, -1.2).sblock('b', 11.5, 0)
+    w.coins_row(3, 2.3, 4.6, 0, 1.6)
+    w.move(18)
+    w.cw, w.cd = 36.0, 8.0
     w.field(36, 10, 0).flag(-7, 3).heart(-7, -3)
     # the general's parade ground
     w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
     w.cap(36, 0.001)
+    # the general's tree, over his parade ground
+    w.landmark('f-xmas', 7, 0, 2.4)
     w.pillars(('f-cane', 'f-xmas', 'f-cane2', 'f-lantern'))
     w.boss('storm', 'f-nut', 4, 3.4, 1.6, 'General Frostnut')
     w.goal(-4)
@@ -1990,11 +2098,11 @@ def sweets():
     w.coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4).prop('s-sundae', -12, 6, 0, 0, 1.4).prop('s-frappe', -12, -6, 0, 0, 1.4)
     w.land(28, 26, 1.8, 0.2, PLANS['sweets'], 'block-snow').place(-19, 8).place(-11.5, -9).foe('walk', 's-egg', 1.2, 2.2, -15, -6, -15, 6).timed(7, -11, 5)
     w.hops(4, 2.8, 1.9, 0.4, 0.6, block='s-cookie').orb_mid()
-    w.island(11, 10, 2, 0.4, pr, 8, so, 's-cake2').walker('f-man', 1.6, 1.8).orb_mid(1.1, 3).coins_ring(-5, 0, 2.4, 6)
+    w.island(11, 10, 2, 0.4, pr, 8, so, 's-cake2').walker('f-man', 1.6, 1.8).orb_mid(1.1, 3).coins_ring(-5, 0, 2.4, 6).flag(-2.2, -3)
     w.turner(1.5, 0.2, 30, 's-plate').turner(1.5, 0.3, -30, 's-plate').orb(-1.5, 0, 1.3)
     w.turn(45)
     w.island(10, 10, 1.6, 0.3, fr, 7, (), 's-pizza', 0.8).flag(-7, 2.6).orb(-3, -2.8).foe('walk', 's-egg', 1.2, 2.4, -5, -3, -5, 3)
-    w.spring(9, 9, 4.6, 1.0, kind='mush', island=(pr, 6, so, 's-pie')).orb_mid(1.2)
+    w.spring(9, 9, 4.6, 1.0, kind='mush', island=(pr, 6, so, 's-pie')).orb_mid(1.2).flag(-1.6, -2.6)
     w.branch().turn(-90)
     w.x, w.z = w.cx, w.cz
     w.move(4.5)
@@ -2033,6 +2141,9 @@ def sweets():
     w.pillars(('s-lolly', 's-cupcake', 's-popsicle', 's-icecream'))
     w.boss('charge', 'f-man', 4, 2.9, 1.8, 'Baron Gingersnap')
     w.goal(-2.6)
+    # a sundae on a cake in the middle of it all: the way winds round it
+    w.centerpiece('s-cake2', 14, (('s-sundae', 2.6, 0, 0, 0), ('s-lolly', 1.8, 4.5, 4.5, 0), ('s-lolly', 1.8, -4.5, -4.5, 0),
+                                  ('s-cupcake', 2.0, -4.5, 4.5, 0), ('s-cupcake', 2.0, 4.5, -4.5, 0)))
     w.vistas(13, 's-cake2', ('s-lolly', 's-icecream', 's-popsicle', 's-cupcake', 's-pine', 's-fries', 's-straw'), ('s-sundae', 's-donut', 's-donut2', 's-burger', 's-bread') + ('y-shop',))
     return w
 
@@ -2046,7 +2157,7 @@ def works():
     w.pave = 'w-piston'
     w.begin(16, 14, pr, 10, so)
     w.prop('w-crane', -10, 10, -3, 30).prop('w-arm', -6, -9.4, -2).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
-    w.land(28, 26, 1.8, 0.2, PLANS['works']).place(-19, 8).place(-11.5, -9).foe('walk', 'w-oopi', 1.5, 2, -17, -6, -17, 3).mirror_gate()
+    w.land(28, 26, 1.8, 0.2, PLANS['works']).place(-19, 8).place(-11.5, -9).flag(-23.5, -3).foe('walk', 'w-oopi', 1.5, 2, -17, -6, -17, 3).mirror_gate()
     w.belt(10, 2.2, 3).orb_mid()
     w.island(11, 10, 0, 0, pr, 6, so).walker('w-oopi', 1.5, 1.8).orb_mid(1.1, 3)
     w.turner(1.4, 0.2, 35, 'w-cog').turner(1.4, 0.3, -35, 'w-cog').turner(1.4, 0.3, 35, 'w-cog').orb(-1.5, 0, 1.3)
@@ -2093,6 +2204,8 @@ def works():
     w.pillars(('w-tall', 'w-cone', 'w-hopper', 'w-warn'))
     w.boss('storm', 'w-oopi', 4, 2.8, 1.9, 'The Foreman')
     w.goal(-2.6)
+    # the works' great crane, in the middle of it all
+    w.centerpiece('w-floor', 14, (('w-crane', 1.4, 0, 0, 0), ('w-tall', 1.2, 4.5, 4.5, 0), ('w-tall', 1.2, -4.5, -4.5, 0), ('w-hopper', 1.6, -4.5, 4.5, 0)))
     w.vistas(13, 'w-floor', ('w-box', 'w-hopper', 'w-cog2', 'w-cog3', 'w-warn', 'w-magnet', 'w-piston', 'pipe', 'w-lift'), ('w-tall', 'w-scan', 'w-pipe', 'w-arm2', 'w-crane', 'w-arm', 'mv-conveyor') + ('y-plant', 'y-water', 'y-turbine', 'y-chimney'))
     return w
 
@@ -2119,7 +2232,8 @@ def caverns():
     # the orcs' hall
     w.land(34, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4).lamp(-15, 0, 6, '#b080ff', 18)
     k = w.foes
-    w.foe('walk', 'y-orc', 1.7, 2, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'y-orc', 1.7, 1.8, -22, 5, -22, -8)
+    # two orcs across the hall, and a skeleton down the middle of it
+    w.foe('walk', 'y-orc', 1.7, 2, -21, -7, -21, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -25, 0, -6, 0).foe('walk', 'y-orc', 1.7, 1.8, -10, 7, -10, -7)
     w.arena(k)
     # the black river
     w.field(34, 8, 0).lamp(-3, 0, 4, '#78ffd0', 12)
@@ -2128,22 +2242,29 @@ def caverns():
     w.move(20 - 2 * 3.7 - 4.5 - 3.8)
     w.cw, w.cd = 34.0, 8.0
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
-    # the way turns by a lake of crystals; a key lies among them
+    # the way turns by a lake of crystals, under a great one that glows; a
+    # key lies among them, up on a ledge
+    w.landmark('d-crystal3', 42, 7, 3.6).lamp(42, 7, w.CLIFF + 4, '#78d8ff', 18)
     w.bend(-90)
     for i, (s, f) in enumerate(((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5))):
         w.prop(('d-crystal', 'd-crystal2', 'd-crystal3', 'd-mush2')[i % 4], f, s, 0, 50 * i, 1.2, (1.6, 2.0, 1.6))
     w.lamp(-24, 8, 4, '#78d8ff', 14).lamp(-9, -8, 4, '#ff90d0', 14)
-    w.coins_ring(-17, 0, 5, 10).orb(-24, -12).walker('g-skeleton', 1.6, 1.8, True, -13).item('key', -25, 6.5).pet('fox', -7, 11)
+    w.coins_ring(-17, 0, 5, 10).orb(-24, -12).walker('g-skeleton', 1.6, 1.8, True, -13).pet('fox', -7, 11)
+    w.plinth(-25, 7, 1.2, 2.4).item('key', -25, 7, 0.9, '', 1.2)
     w.locked(3.4, 4.0)
     # the hall of light
     w.land(34, 30, 0, 0, plan).place(-21.5, -9).flag(-27, 3.4).lamp(-16, 0, 6, '#b080ff', 16)
     w.foe('walk', 'y-orc', 1.7, 2.0, -20, 1, -20, 9).orb(-8, 9).mirror_gate()
-    # the old mine
-    w.land(34, 28, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).lamp(-14, 0, 6, '#78d8ff', 16).coins_row(4, -20, 2.4).two_crates()
+    # the old mine, dark: three of its lamps by the gate must burn at
+    # once, eight seconds each, so they are lit in one run without a stop
+    w.land(34, 28, 0, 0, plan).place(-22, 8.4).place(-22, -8.4).lamp(-14, 0, 6, '#78d8ff', 10).coins_row(3, -24, 2.4)
+    w.torches(((-12, 9), (-12, -9), (-3, -9)), 8)
     w.field(34, 8, 0).flag(-5, 3).heart(-5, -3)
     # the king's hall
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
     w.cap(34, 0.001)
+    # the king's crystal, over his hall
+    w.landmark('d-crystal2', 8, 0, 3.4).lamp(8, 0, 13, '#ff8060', 18)
     w.lamp(-17, 0, 7, '#ff8060', 20)
     w.pillars(('d-column', 'd-crystal2', 'd-column', 'd-crystal3'))
     w.boss('slam', 'y-orc', 4, 3.0, 1.9, 'King Marrow')
@@ -2207,6 +2328,8 @@ def toys():
     w.pillars(('t-flag', 't-cone', 't-tree', 't-lamp'))
     w.boss('charge', 't-truck', 5, 2.6, 1.7, 'Big Wheels')
     w.goal(-2.6)
+    # the toy castle, in the middle of it all
+    w.centerpiece('t-bricky', 14, (('t-castle', 2.0, 0, 0, 0), ('t-flag', 1.6, 5, 5, 0), ('t-flag', 1.6, -5, -5, 0)))
     w.vistas(13, 't-bricky', ('t-box', 't-banana', 't-ball', 't-crayon', 't-cone', 't-books', 't-radio', 'star', 'sign', 'jewel'), ('t-tank', 't-bullet', 't-hockey', 't-coaster', 't-tree', 't-stall', 't-lamp', 't-claw') + ('y-helix', 'y-bend', 'y-pipe', 'y-stand', 'y-fire', 'y-tractor', 'y-racer'))
     return w
 
@@ -2267,6 +2390,9 @@ def station():
     w.pillars(('x-gen', 'x-barrel', 'x-dish2', 'x-cont'))
     w.boss('mixed', 'x-ufoboss', 6, 2.6, 2.0, 'The Star Guardian')
     w.goal(-2.6)
+    # a rocket on its pad, in the middle of it all, taller than anything
+    w.centerpiece('x-floor', 14, (('x-rocket', 2.4, 0, 0, 0), ('x-rocket2', 2.4, 0, 0, 9.6), ('x-rocket3', 2.4, 0, 0, 19.2),
+                                  ('x-dish', 1.4, 5, 5, 0)))
     w.vistas(14, 'x-floor', ('x-rock', 'x-rock2', 'x-crater', 'x-barrel', 'x-gen', 'x-dish2', 'x-cont'), ('x-racer', 'x-miner', 'x-hangar', 'x-glass', 'x-dish', 'x-struct', 'x-rocket') + ('y-tunnel', 'y-tower', 'y-arch', 'y-lasers'), -10, 10).stars(150)
     return w
 
