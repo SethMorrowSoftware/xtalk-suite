@@ -159,8 +159,12 @@ Joined the suite on 2026-11-20. What has run, and where:
   only with the heavy crate on its high end (without the crate, and from on top of it, the
   cliff was out of reach); `tests/engine-demo.lc` passed with box3dxt and with no extension,
   its full-screen checks laying the window out as a 16:9 screen and a 4:3 one would have it
-  and putting it back. A real window filling a real screen: verified statically; needs an OXT
-  pass.
+  and putting it back. The same day in OXT-Beyond Experimental's IDE on 64-bit Windows
+  (9.7.1-BeyondEngine, the committed libraries, render3dxt drawing on the processor): the window
+  built, the map turned to the far isles, Emerald Ruins played at about 36 pictures a second, and
+  full screen (called from script) covered the whole screen, 1821 by 960 as Windows reports it,
+  with an 865 by 456 view scaled up and the readout in its corner. F11, Esc and Alt+Return from
+  the keyboard there, and the isle's puzzles by hand: verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
