@@ -56,6 +56,9 @@ CASES = [
     ("CROSS: a window-building stack contributing no dimension at all",
      lambda t: t.replace(CHROME, '-- ' + CHROME, 1),
      "contributes no measured dimension"),
+    ("LINE: a line excused in one file is still a miss in another",
+     lambda t: t.replace(CHROME, CHROME + "\n   set the width of this stack to tW", 1),
+     "measured by NOTHING"),
 ]
 
 
@@ -126,6 +129,16 @@ def main():
     finally:
         open(NOCLOUD, "w", encoding="utf-8").write(original)
 
+    # STALE: an excuse whose line has gone is a failure
+    GATE.LOOSE_LINE_EXEMPT[(GATE.ORB, "set the width of this stack to tGone")] = "a test"
+    try:
+        rc, out = run()
+        if rc == 0 or "a stale excuse" not in out:
+            bad += 1
+            print("  SURVIVED: STALE: an excuse for a line that is not there")
+    finally:
+        del GATE.LOOSE_LINE_EXEMPT[(GATE.ORB, "set the width of this stack to tGone")]
+
     if bad:
         print("test-stack-size: %d leg(s) not proven" % bad)
         return 1
@@ -134,7 +147,7 @@ def main():
         print("test-stack-size: nocloud was NOT restored")
         return 1
     print("test-stack-size: OK (%d leg(s), each fires and names its own reason, "
-          "tree restored)" % len(CASES))
+          "tree restored)" % (len(CASES) + 1))
     return 0
 
 

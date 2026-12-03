@@ -48,6 +48,15 @@ palette; `tools/build-game-models.py` lists them (`PACK` and `PETS`) with
 the name the game gives each and how it is fitted. `thumbs/` holds the
 map's pictures of the worlds, made from the game itself.
 
+Version 3.0's far isles add models from the same All-in-1 3.8.0, CC0 1.0
+as well: for Emerald Ruins, jungle trees, ferns, ruined columns, stone
+heads, an obelisk and a log bridge from the Nature Kit; a camp's tents,
+fire, chest, planks and workbench, and the old boards of the see-saw and
+the rope bridge, from the Survival Kit, which 3.0 adds to `kits.zip`;
+the poles of the rope bridge from the Platformer Kit; and a crab, a
+parrot and a monkey (the new hero) from Cube Pets. The torches are the
+Nature Kit's column with a flame of the game's own.
+
 The game is one paste-and-run file that also plays in a web page, so it
 cannot load these files. `tools/build-game-models.py` turns them into OBJ
 text with flat colours and writes that text into the game between the

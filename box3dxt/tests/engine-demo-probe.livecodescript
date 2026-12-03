@@ -171,11 +171,19 @@ command prBuild pR3
    -- the map greets the player, and the game waits behind it (version 2.0)
    prCheck "the map shows first, over a paused game", oiMapOn() and b3kIsPaused() and \
          the visible of group "oiMap" of card 1 of stack "OrbIsland", oiMapOn() && b3kIsPaused()
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       prCheck "the map names world " & tI, prField("oiMapText" & tI) contains oiWorldTitle(tI), prField("oiMapText" & tI)
    end repeat
-   prCheck "every level is open from the start", oiAllOpen() and prOpenWorlds() is 10 and not prMapHas("Locked"), prOpenWorlds()
-   prCheck "and every hero", prOpenHeroes() is 10, prOpenHeroes()
+   -- (3.0) the far isles have a page of their own, turned to by its button
+   prCheck "the map has two pages, the near isles shown first", oiMapPages() is 2 and oiMapPage() is 1 and \
+         the visible of button "oiMapGo1" of card 1 of stack "OrbIsland" and not the visible of button "oiMapGo11" of card 1 of stack "OrbIsland", oiMapPages() && oiMapPage()
+   dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+   prCheck "and its button turns to the far isles", oiMapPage() is 2 and the visible of button "oiMapGo11" of card 1 of stack "OrbIsland" and \
+         not the visible of button "oiMapGo1" of card 1 of stack "OrbIsland" and the visible of button "oiHeromonkey" of card 1 of stack "OrbIsland", oiMapPage()
+   dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+   prCheck "and back", oiMapPage() is 1 and the visible of button "oiMapGo1" of card 1 of stack "OrbIsland", oiMapPage()
+   prCheck "every level is open from the start", oiAllOpen() and prOpenWorlds() is 11 and not prMapHas("Locked"), prOpenWorlds()
+   prCheck "and every hero", prOpenHeroes() is 11, prOpenHeroes()
    -- the game can also be played the other way, each level and hero earned
    oiSetAllOpen false
    oiMapShow
@@ -205,7 +213,47 @@ command prBuild pR3
    prCheck "a world begins with its title card", the visible of field "oiBanner" of card 1 of stack "OrbIsland" and \
          line 1 of field "oiBanner" of card 1 of stack "OrbIsland" is "Orb Island", \
          the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 10, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 11, the uOiUIVersion of stack "OrbIsland"
+   -- (3.0) full screen: the window becomes the view, in the screen's shape,
+   -- the panel hidden and the orbs over the view's corner; and back
+   prCheck "button oiFull is built", there is a button "oiFull" of card 1 of stack "OrbIsland", empty
+   oiFullEnter "1920,1080"
+   prCheck "full screen makes the window the view, in a 16:9 screen's shape", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,811,456" and \
+         the width of stack "OrbIsland" is 811 and the height of stack "OrbIsland" is 456, \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" && the width of stack "OrbIsland" && the height of stack "OrbIsland"
+   prCheck "and hides the panel and the title band", the visible of field "oiScore" of card 1 of stack "OrbIsland" is false and \
+         the visible of field "uiTitle" of card 1 of stack "OrbIsland" is false and the visible of button "oiFull" of card 1 of stack "OrbIsland" is false, empty
+   prCheck "the orbs and hearts come over the view's corner", there is a field "oiFullHud" of card 1 of stack "OrbIsland" and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland" and line 1 of field "oiFullHud" of card 1 of stack "OrbIsland" begins with "Orbs", \
+         prField("oiFullHud")
+   prCheck "the map is centred on the view, its ground over all of it", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" is "646,14,774,54" and \
+         the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland" is "0,0,811,456", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland"
+   prCheck "the title card is centred on it too", the rect of field "oiBanner" of card 1 of stack "OrbIsland" is "165,168,645,288", \
+         the rect of field "oiBanner" of card 1 of stack "OrbIsland"
+   oiFullLeave
+   prCheck "leaving full screen puts the window back", the width of stack "OrbIsland" is 1104 and the height of stack "OrbIsland" is 640 and \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514" and \
+         the visible of field "oiScore" of card 1 of stack "OrbIsland" and the visible of button "oiFull" of card 1 of stack "OrbIsland" and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland" is false, \
+         the width of stack "OrbIsland" && the height of stack "OrbIsland" && the rect of image "b3kView" of card 1 of stack "OrbIsland"
+   prCheck "and the map and the title card where they were", the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" is "640,72,768,112" and \
+         the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland" is "16,58,784,514" and \
+         the rect of field "oiBanner" of card 1 of stack "OrbIsland" is "160,226,640,346", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of field "oiBanner" of card 1 of stack "OrbIsland"
+   -- a squarer screen: the view is the map's 768 wide and taller
+   oiFullEnter "1024,768"
+   prCheck "on a 4:3 screen the view is 768 by 576", the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,768,576", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland"
+   oiFullLeave
+   -- the keys: F11 fills the screen (the server engine's own, or 16:9), Esc leaves
+   dispatch "functionKey" to stack "OrbIsland" with 11
+   prCheck "F11 fills the screen", oiViewRect() begins with "0,0,", oiViewRect()
+   dispatch "escapeKey" to stack "OrbIsland"
+   prCheck "and Esc goes back to the window", oiViewRect() is "16,58,768,456" and \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514", oiViewRect()
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -279,7 +327,7 @@ end prBuild
 function prOpenWorlds
    local tI, tN
    put 0 into tN
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       if oiWorldOpen(tI) then add 1 to tN
    end repeat
    return tN
@@ -289,7 +337,7 @@ end prOpenWorlds
 function prOpenHeroes
    local tHero, tN
    put 0 into tN
-   repeat for each item tHero in "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig"
+   repeat for each item tHero in "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey"
       if the enabled of button ("oiHero" & tHero) of card 1 of stack "OrbIsland" and oiHeroOpen(tHero) then add 1 to tN
    end repeat
    return tN
@@ -297,7 +345,7 @@ end prOpenHeroes
 
 function prMapHas pText
    local tI
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       if prField("oiMapText" & tI) contains pText then return true
    end repeat
    return false

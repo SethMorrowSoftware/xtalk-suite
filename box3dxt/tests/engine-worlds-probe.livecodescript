@@ -1,7 +1,7 @@
 -- engine-worlds-probe.livecodescript - the checks of tests/engine-worlds.lc.
 --
 -- This is the script of a button on the card of the Orb Island stack, as
--- engine-demo-probe.livecodescript is. It PLAYS all ten worlds from their
+-- engine-demo-probe.livecodescript is. It PLAYS all eleven worlds from their
 -- start to their gate home with nothing but keys: W, A, S and D held to
 -- walk as the camera sees it, Q and E to turn the camera, Space to jump (all
 -- through b3kInputInject, which the Kit reads in place of the keyboard), and
@@ -9,8 +9,10 @@
 -- are never placed, aimed or pushed from here (until 2026-11-29's second
 -- draft this set the camera itself and called the pick-up). It goes along
 -- the way tests/orb-routes.txt gives: it walks, jumps, rides, climbs,
--- carries a crate, fetches keys, jumps on foes, waits for saws, and beats
--- the guardians. A world is winnable when the game itself says it is won.
+-- carries a crate, fetches keys, jumps on foes, waits for saws, steps on
+-- the switches of the switch blocks, lights torches, runs the rings of red
+-- coins, crosses rope bridges, sets a crate on a see-saw, and beats the
+-- guardians. A world is winnable when the game itself says it is won.
 --
 -- What it has that a person has not: it knows the way and where every foe
 -- and ferry is to the centimetre, it answers within a frame, and each frame
@@ -65,12 +67,17 @@ command prRunAll pR3, pB3
    -- comes; then the worlds are played the other way, each opening the next
    prHeroes
    if gPrWorlds is not empty and item 1 of gPrWorlds is not 1 then oiOpenAll 2
-   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10" into gPrWorlds
+   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10,11" into gPrWorlds
    repeat for each item tWorld in gPrWorlds
       if not oiWorldOpen(tWorld) then oiOpenAll tWorld
       prBuild tWorld
       prPlay tWorld
    end repeat
+   -- a far isle beaten: the code grows its second half, and reads back
+   if 11 is among the items of gPrWorlds then
+      put oiCode() into tErr
+      prCheck "a far isle beaten makes the code eleven letters, and it reads back", the number of chars of tErr is 11 and char 6 of tErr is "-" and oiCodeUse(tErr) is true, tErr
+   end if
    prCheck "no frame of the game threw", b3kFrameError() is empty, b3kFrameError()
    b3kInputInjectOff
    b3kTeardown
@@ -90,7 +97,9 @@ command prHeroes
    oiSetAllOpen true
    oiMapHide
    b3kPause
-   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,explorer"
+   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey,explorer"
+      -- the far isles' friends are on the map's second page
+      if (tHero is "monkey") is not (oiMapPage() is 2) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
       dispatch "mouseUp" to button ("oiHero" & tHero) of card 1 of stack "OrbIsland" with 1
       put oiHeroModel() into tModel
       b3kInputInject "w"
@@ -107,8 +116,11 @@ end prHeroes
 
 function prEveryLevel
    local tI
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       oiMapShow
+      -- the isle's page of the map turned to, as a player turns it
+      if oiMapPage() is not oiMapPageOf(tI) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+      if oiMapPage() is not oiMapPageOf(tI) or not the visible of button ("oiMapGo" & tI) of card 1 of stack "OrbIsland" then return false
       dispatch "mouseUp" to button ("oiMapGo" & tI) of card 1 of stack "OrbIsland" with 1
       if oiWorld() is not tI or b3kPlayer() is empty or b3kFrameError() is not empty then return false
       b3kPause
@@ -493,6 +505,17 @@ function prTo pLine, pNext
                next repeat
             end if
             prSteer tX, tY, tZ, empty
+            next repeat
+         case "p"
+            -- a switch of the switch blocks: stepped on until the colour
+            -- the way needs stands (already so after a fall, perhaps)
+            if oiTogState() is word 5 of pLine then return "ok"
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "i"
+            -- a ring of red coins: through it, and its coins come out
+            if item 1 of oiRingState() is not 0 or item 3 of oiRingState() >= word 5 of pLine then return "ok"
+            prSteer tX, tY, tZ, "nojump"
             next repeat
          case "v"
             if oiSourceOn(word 5 of pLine) then return "ok"

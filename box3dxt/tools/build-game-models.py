@@ -449,10 +449,50 @@ y-racer racing raceCarRed w 3
 y-arch racing overheadLights w 6
 y-fan people character-female-a h 1.7
 y-fan2 people character-male-a h 1.7
+# --- version 3.0: the far isles' puzzle pieces (2026-12-03)
+red platformer coin-gold c 0.75 #ff4433
+torch nature statue_column h 1.45
+saw-plank survival floor-old b 2.4,0.3,7
+saw-post nature statue_column h 1.8
+rope-plank survival floor b 2.4,0.2,1.2
+rope-post platformer poles h 1.5
+# --- emerald ruins (Nature Kit, Survival Kit and Cube Pets)
+j-stone nature cliff_block_stone u
+j-palm nature tree_palmTall h 6
+j-palm2 nature tree_palmBend h 5.4
+j-palm3 nature tree_palmDetailedTall h 6.6
+j-fat nature tree_fat_darkh h 5
+j-plateau nature tree_plateau_dark h 6.4
+j-tree nature tree_detailed_dark h 5.6
+j-bush nature plant_bushLarge w 2.4
+j-bush2 nature plant_bushDetailed w 2
+j-fern nature plant_flatTall w 1.6
+j-head nature statue_head h 3.4
+j-idol nature statue_head h 1.7 #3fc98e
+j-column nature statue_column h 3.8
+j-broken nature statue_columnDamaged h 2.6
+j-obelisk nature statue_obelisk h 4.6
+j-ring nature statue_ring h 3
+j-log nature log_large w 2.8
+j-stump nature stump_oldTall h 2.2
+j-bamboo nature crops_bambooStageB h 3.2
+j-flower nature flower_redA h 1.1
+j-rock nature rock_tallA h 3.6
+j-fire nature campfire_logs w 1.4
+j-tent nature tent_detailedOpen w 3.2
+j-bridge nature bridge_wood w 4
+j-crate survival box-large w 1.4
+j-canvas survival tent-canvas w 2.8
+j-stand survival campfire-stand w 1.8
+j-chest survival chest h 1.0
+j-planks survival resource-planks w 1.8
+j-bench survival workbench w 2.2
+j-crab pets animal-crab h 1.0
+j-parrot pets animal-parrot h 1.0
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one

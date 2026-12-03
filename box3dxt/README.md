@@ -150,6 +150,17 @@ Joined the suite on 2026-11-20. What has run, and where:
   was not loaded, a click knocked crates over and a drag turned the camera. Neither has run
   in an IDE: a real window, keyboard and mouse there are verified statically; needs an OXT
   pass (the game's header lists what to look at).
+- **Orb Island 3.0, the far isles' first stage** (2026-12-03; the Kit is unchanged): a second
+  page of the map, Emerald Ruins (world 11) with torches, switch blocks, a ring of red coins,
+  a rope bridge and a see-saw on Box3D's hinges, the monkey as a hero, an eleven-character
+  progress code, and full screen. On OXT-Beyond's Linux server engine with the committed
+  `x86_64-linux` library, on one build of the file: `tests/engine-worlds.lc` won all eleven
+  worlds and reached every orb with its keys-only player; the see-saw lifted it to its cliff
+  only with the heavy crate on its high end (without the crate, and from on top of it, the
+  cliff was out of reach); `tests/engine-demo.lc` passed with box3dxt and with no extension,
+  its full-screen checks laying the window out as a 16:9 screen and a 4:3 one would have it
+  and putting it back. A real window filling a real screen: verified statically; needs an OXT
+  pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

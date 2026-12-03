@@ -169,11 +169,11 @@ jobs:
             echo "Kit engine test: $(counts kit). Orb Island: $(counts demo); with no extension loaded: $(counts demo-bare)."
             grep '^INFO one frame' "$RUNNER_TEMP/demo.log" | sed 's/^INFO /- /'
           } >> "$GITHUB_STEP_SUMMARY"
-      # Orb Island's ten worlds, each played from start to gate home with
+      # Orb Island's eleven worlds, each played from start to gate home with
       # keys alone by a player made of script, in processes of their own. A
       # level that cannot be finished, or an orb nobody can reach, is a
       # failure here.
-      - name: Play Orb Island's ten worlds
+      - name: Play Orb Island's eleven worlds
         run: |
           set -o pipefail
           engine="$RUNNER_TEMP/oxt/engine/server-community"
@@ -182,14 +182,14 @@ jobs:
               "$PWD/examples/box3dxt-orb-island.livecodescript" "$PWD/tests/engine-worlds-probe.livecodescript" \
               "$PWD/tests/orb-routes.txt" "$1" > "$RUNNER_TEMP/world-$1.log" 2>&1 || true
           }
-          for world in 1 2 3 4 5 6 7 8 9 10; do
+          for world in 1 2 3 4 5 6 7 8 9 10 11; do
             play "$world" &
             # no more at once than there are processors
             while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do sleep 1; done
           done
           wait
           bad=0
-          for world in 1 2 3 4 5 6 7 8 9 10; do
+          for world in 1 2 3 4 5 6 7 8 9 10 11; do
             cat "$RUNNER_TEMP/world-$world.log"
             grep -qE '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/world-$world.log" || bad=1
             grep '^INFO .* s of play' "$RUNNER_TEMP/world-$world.log" | sed 's/^INFO /- /' >> "$GITHUB_STEP_SUMMARY" || true
