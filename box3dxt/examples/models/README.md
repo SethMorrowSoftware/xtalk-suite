@@ -57,6 +57,16 @@ the poles of the rope bridge from the Platformer Kit; and a crab, a
 parrot and a monkey (the new hero) from Cube Pets. The torches are the
 Nature Kit's column with a flame of the game's own.
 
+Version 3.1's Windmill Vale adds eighteen more files of the same pack to
+`kits.zip`: the great mill's hexagonal tower and its roof from the Castle
+Kit, under the Fantasy Town Kit's windmill sails (whose sails turn); a
+windmill from the Minigolf Kit and a mill and houses from the Hexagon Kit
+(the barn is the house, tinted red); hay bales from the Graveyard Kit;
+corn, wheat, a pumpkin and a flower from the Nature Kit, tinted the
+colours of a harvest; a fence, a tree, wooden posts, a bench and a
+wheel from the Fantasy Town Kit; and a cow (the new hero), a hog (Old
+Tusker and the farms' hogs) and a chick from Cube Pets.
+
 The game is one paste-and-run file that also plays in a web page, so it
 cannot load these files. `tools/build-game-models.py` turns them into OBJ
 text with flat colours and writes that text into the game between the

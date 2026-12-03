@@ -97,6 +97,7 @@ class World:
         self.goal_put = False
         self.pave = 'stones'
         self.wall = block
+        self.keep_off = []
         self.rings, self.switches, self.colours = 0, [], []
         # which of the plan's places is put next: counted over the whole
         # world, so no two lands of it are dressed alike (2026-12-03)
@@ -127,9 +128,13 @@ class World:
         return self
 
     def flush(self):
-        """The last piece's places, nearest first, go into the route."""
+        """The last piece's places, nearest first, go into the route; a way
+        mark (not an orb's, a flag's or a puzzle's place) that falls where
+        something may come to lie (keep_off: x, z, radius) is left out."""
         todo, self.pend = sorted(self.pend, key=lambda p: p[0]), []
         for _, x, y, z, kind in todo:
+            if kind == 'w' and any(math.hypot(x - kx, z - kz) < r for kx, kz, r in self.keep_off):
+                continue
             self.add_node(x, y, z, kind, '')
 
     def node(self, x, y, z, kind='w', arg=''):
@@ -1395,6 +1400,193 @@ class World:
         self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'cliff'))
         return self
 
+    # ---- 3.1: Windmill Vale's dominoes and its great mill
+    def dominoes(self, pts, plate=True, gap=None, loose=None, lane=None, spacing=1.45, w=1.4, h=2.4, d=0.45):
+        """A line of dominoes along `pts` ((fwd, side) on the piece just
+        put, in the order they fall), one every `spacing` metres, each
+        facing the next. With `plate` the last falls on a plate that opens
+        the gate put next (gate() and wait_gate(), as torches() does), and
+        the channel is returned in self.dch. `gap` (an index) leaves that
+        domino's place empty, an outline, and lays it at `loose` (fwd,
+        side) to be carried back (F). The test's player fetches the loose
+        one, sets it down by its outline, walks round behind the first and
+        into it, waits for the line to be down, and goes on by `lane`."""
+        self.flush()
+        world = [self.at(f, s) for f, s in pts]
+        # the line resampled along its length
+        lens = [0.0]
+        for (ax, az), (bx, bz) in zip(world, world[1:]):
+            lens.append(lens[-1] + math.hypot(bx - ax, bz - az))
+        total = lens[-1]
+        spots = []
+        k = int(total // spacing) + 1
+        for i in range(k):
+            u = min(total, i * spacing)
+            j = max(1, min(len(world) - 1, next((q for q in range(1, len(lens)) if lens[q] >= u - 1e-9), len(lens) - 1)))
+            seg = lens[j] - lens[j - 1]
+            t = (u - lens[j - 1]) / seg if seg else 0.0
+            (ax, az), (bx, bz) = world[j - 1], world[j]
+            spots.append((ax + (bx - ax) * t, az + (bz - az) * t, math.degrees(math.atan2(bx - ax, bz - az)) % 360))
+        self.dlines = getattr(self, 'dlines', 0) + 1
+        line = self.dlines
+        y = self.y
+        for x, z, yaw in spots:
+            if abs(self.hill(x, z)) > 0.04:
+                self.errors.append('%s: a domino on a hill at %.1f,%.1f' % (self.name, x, z))
+            self.clear(x, z, 1.3)
+        for i, (x, z, yaw) in enumerate(spots):
+            if i == gap:
+                lx, lz = self.at(*loose)
+                self.clear(lx, lz, 1.8)
+                self.line('dgap', line, x, y, z, float(yaw), w, h, d, 4.0, lx, y, lz, float((yaw + 90) % 360))
+            else:
+                self.line('dom', line, x, y, z, float(yaw), w, h, d, 4.0)
+        x, z, yaw = spots[-1]
+        a = math.radians(yaw)
+        tx, tz = x + math.sin(a) * (h + d) / 2, z + math.cos(a) * (h + d) / 2
+        self.line('dl', line, tx, y, tz)
+        self.dch = None
+        if plate:
+            ch = self.dch = self.channel()
+            self.clear(tx, tz, 2.6)
+            self.line('src', 'domino', ch, tx, y, tz, line, 0)
+            self.sources += 1
+            self.openers.append((self.sources, 'domino', ch, tx, tz))
+            self.opener_y[self.sources] = y
+        # the test's way: the loose one fetched and set by its outline
+        if gap is not None:
+            lx, lz = self.at(*loose)
+            self.add_node(lx, y, lz, 'g', '')
+            x, z, yaw = spots[gap]
+            a = math.radians(yaw)
+            # beside its place, on the side the way is
+            out = 1.0 if (math.cos(a) * (self.x - x) - math.sin(a) * (self.z - z)) > 0 else -1.0
+            self.add_node(x + out * math.cos(a) * 1.0, y, z - out * math.sin(a) * 1.0, 'e', line)
+        x, z, yaw = spots[0]
+        a = math.radians(yaw)
+        self.add_node(x - math.sin(a) * 2.2, y, z - math.cos(a) * 2.2, 'w')
+        self.add_node(x + math.sin(a) * 1.0, y, z + math.cos(a) * 1.0, 'z', line)
+        if lane:
+            self.node(*self._p(*lane))
+        self.dspots = spots
+        return self
+
+    def giant(self, length, w=2.6, d=0.6):
+        """A giant domino on the near bank of a stream put just before
+        (river()), facing across it: pushed from behind it falls, and lies
+        from bank to bank, a bridge (the game makes it fast there). The
+        turtle goes to the far bank."""
+        self.flush()
+        # its foot a metre back from the edge, so a slip of it in the fall
+        # does not take it into the water; it lies a metre on the far bank
+        h = length + 1.9
+        self.dlines = getattr(self, 'dlines', 0) + 1
+        line = self.dlines
+        x, z = self.at(-d / 2 - 0.9)
+        yaw = (self.h + 180.0) % 360
+        self.clear(x, z, 2.4)
+        self.line('dom', line, x, self.y, z, yaw, float(w), float(h), float(d), 2.0)
+        tx, tz = self.at(-0.9 + h / 2)
+        self.line('dl', line, tx, self.y, tz)
+        self.gaps.append((float(length), self.y))
+        bx, bz = self.at(-d / 2 - 3.4)
+        self.add_node(bx, self.y, bz, 'w')
+        px, pz = self.at(0.0)
+        self.add_node(px, self.y, pz, 'z', line)
+        for f in (1.2, length / 2, length - 0.6):
+            px, pz = self.at(f)
+            self.add_node(px, self.y + d, pz, 'w')
+        # off it onto the far bank, well past its end: where a fall leaves
+        # that end is not the same twice (to half a metre, seen 2026-12-03),
+        # and a way-mark on it is reached on top or beside, by chance. The
+        # next piece's marks keep off it too (flush)
+        ex, ez = self.at(-0.9 + h)
+        self.keep_off.append((ex, ez, 2.5))
+        mx, mz = self.at(length / 2)
+        self.move(length)
+        # a mark, so that an orb put on the domino after is visited first
+        self.mark(-0.9 + h + 2.8 - length)
+        self.put_piece((mx, mz, w, length, self.y + d, self.y, self.h, 'giant domino'))
+        return self
+
+    def mill(self, radius=6.0, count=4, rev=24.0, steps=16):
+        """The great mill, against a cliff across the valley: its sails
+        turn, and carry `count` platforms round on their tips, kept level.
+        One is boarded at the bottom and left at three o'clock, to the
+        right, onto a shelf of stone that runs up to the cliff's top,
+        `radius` + 0.5 above: the valley goes on there."""
+        w = self.cw
+        # the field's last mark would walk the test's player into the tower
+        self.pend = [p for p in self.pend if p[0] < -11.0 or p[4] != 'w']
+        self.flush()
+        y0 = self.y
+        hub = y0 + radius + 0.2
+        rise = radius + 0.5
+        sx, sz = math.cos(math.radians(self.h)), -math.sin(math.radians(self.h))
+        # the tower against the cliff, its cap above the hub; solid
+        tx, tz = self.at(-2.7)
+        self.line('d', 'v-tower', tx, y0, tz, float(self.h % 360), 1.0)
+        self.line('d', 'v-cap', tx, y0 + 7.3, tz, float(self.h % 360), 1.25)
+        self.line('n', tx, y0 + 3.7, tz, 4.4, 7.4, 4.4, float(self.h % 360))
+        # the platforms, a wheel of movers a quarter round apart. A wheel
+        # that never stops is boarded at a run; this one rests a step at
+        # every quarter, as a fair's wheel does to let people on, so each
+        # quarter point is written twice, and all `count` rest together
+        first = self.movers + 1
+        f0 = -7.4
+        secs = rev / steps
+        quarter = steps // 4
+        if steps % 4 or (steps // count) % quarter:
+            raise ValueError('mill: the platforms must sit on quarter points to rest together')
+        for k in range(count):
+            self.movers += 1
+            pts = []
+            for j in range(steps):
+                th = math.radians(360.0 * (j + k * steps / count) / steps)
+                px, pz = self.at(f0, radius * math.sin(th))
+                pts += [px, hub - radius * math.cos(th) - 0.3, pz]
+                if j % quarter == 0:
+                    pts += pts[-3:]
+            self.line('m', 'mv-wood', 2.6, 0.6, 2.4, float(secs), 0.0, *[float(v) for v in pts])
+        # the sails turn about their own x, which this turn points back
+        # along the way, so their angle grows to the LEFT: the way across
+        # is given left (seen in the engine's pictures, 2026-12-03; with it
+        # right they turned against the platforms). At rest the model's
+        # sails stand as an X, so 45 puts one at the bottom platform
+        hx, hz = self.at(-5.6)
+        self.line('sail', 'v-sails', hx, hub, hz, float((self.h + 90) % 360), round(radius / 1.56 * 1.06, 3), first, n(-sx), n(-sz), 45.0)
+        # the shelf, from beside three o'clock to the cliff
+        lw = 3.0
+        side = radius + 1.6 + lw / 2
+        cx, cz = self.at(f0 / 2 - 0.6, side)
+        self.line('b', self.wall, cx, y0 + rise / 2, cz, lw, float(rise), float(-f0 + 1.2), float(self.h % 360), '')
+        # the cliff, and the valley up on it
+        self.earth(w, 4.0, lambda s, f: max(self.cliff(abs(s) - w / 2) + (rise if f > 1 else 0.0), rise if f > 1 else 0.0), self.letter)
+        for s in (-1, 1):
+            self.side(2.0, s * (w / 2 + 1.4), 0.6, 4.0, 22.0)
+        # the test's way: in front, on at the bottom, off at three o'clock
+        bx, bz = self.at(f0 - 3.4)
+        self.add_node(bx, y0, bz, 'w')
+        bx, bz = self.at(f0)
+        self.add_node(bx, y0 + 0.2, bz, 'b', first)
+        rx, rz = self.at(f0, radius)
+        self.add_node(rx, y0 + rise, rz, 'r', first)
+        if not self.in_branch:
+            for q in (0.35, 0.7):
+                th = math.radians(90 * q)
+                px, pz = self.at(f0, radius * math.sin(th))
+                self.path.insert(len(self.path) - 1, (px, hub - radius * math.cos(th), pz))
+        for f in (f0, -1.0):
+            px, pz = self.at(f, side)
+            self.add_node(px, y0 + rise, pz, 'w')
+        self.put_piece((cx, cz, lw, -f0 + 1.2, y0 + rise, y0, self.h, 'mill shelf'))
+        self.y += rise
+        self.move(4.0)
+        x, z = self.at(-1.0, side)
+        self.add_node(x, self.y, z, 'w')
+        self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'mill cliff'))
+        return self
+
     def _p(self, fwd, side=0.0):
         px, pz = self.at(fwd, side)
         return (px, self.y, pz)
@@ -1632,6 +1824,9 @@ PLANS = {
     'ruins': {'posts': 'j-broken', 'border': ['j-bush', 'j-fern', 'j-bush2', 'j-fern'],
         'places': [['j-broken', 'j-flower', 'j-head', 'j-flower', 'j-broken'], ['j-chest', 'j-planks', 'j-stand', 'j-planks', 'j-crate'],
                    ['j-bamboo', 'j-fern', 'j-obelisk', 'j-fern', 'j-bamboo'], ['j-rock', 'j-stump', 'j-log', 'j-stump', 'j-rock']]},
+    'vale': {'posts': 'v-post', 'border': ['v-fence', 'v-flower', 'v-fence', 'v-wheat'],
+        'places': [['v-hay', 'v-hay2', 'c-cart', 'v-hay2', 'v-hay'], ['v-pumpkin', 'v-wheel', 'v-bench', 'v-wheel', 'v-pumpkin'],
+                   ['v-flower', 'v-chick', 'v-wheat', 'v-chick', 'v-flower'], ['v-fence', 'v-corn', 'v-hay2', 'v-corn', 'v-fence']]},
 }
 
 
@@ -2524,8 +2719,121 @@ def ruins():
     return w
 
 
+def vale():
+    """World 12 (3.1): a farming valley under windmills. Its new piece is
+    the domino, Box3D's own bodies falling one on the next: a short line
+    across the farmyard, met where nothing is at stake; a giant one that
+    falls across the brook as a bridge; a line that winds through the
+    orchard; and last a line with one domino gone, carried back to its
+    place before the line will fall. Between them the vale's great mill,
+    whose sails carry the player up its cliff, and the hogs of the farms.
+    Old Tusker keeps the barn."""
+    w = World('Windmill Vale', '#bfe3f5', '#3f8fc4', '#fff0c8', '#6a7e8e', (40, 110), (0.45, -0.8, -0.35), -2.6, -10, 16, 'none', 'block-grass', 12)
+    # turf for what stands on its own (stones in the pond, the plinths),
+    # warm sandstone for what is built: the ruins' cliff stone read as ice
+    # under this sky
+    w.pave, w.wall, w.ground, w.trees = 'c-stone', 'c-stone', 'farm', ('v-tree', 'v-tree2', 'c-tree', 'v-tree', 'tree', 'v-tree2')
+    plan = PLANS['vale']
+    # the farmyard: the farmhouse behind the start, the yard's beasts and
+    # its harvest about it. Its gate teaches dominoes: a short straight
+    # line by the way, its plate before the gate
+    w.opening(36, 40, 27, 4, [(s * 9, f) for s in (-1, 1) for f in (8, 16, 24, 32)])
+    w.prop('v-house', -35, -9, 0, 90, 1.0, (4.6, 4.0, 4.6)).prop('c-cart', -33, 5.5, 0, 100, 1.0, (2.6, 1.6, 1.6))
+    w.prop('y-tractor', -21, -12.5, 0, 30, 1.0, (2.4, 1.8, 1.6)).prop('c-water', -30, 13.5, 0, 90, 0.8)
+    for i, (f, s) in enumerate(((-28, -14.5), (-25, -14.5), (-22, -15), (-28, -11.5), (-25, -11.5))):
+        w.prop('v-corn', f, s, 0, 40 * i)
+    for i, (f, s) in enumerate(((-36, 9), (-26, 3.4), (-13, -4.8), (-30, -4))):
+        w.prop('v-chick', f, s, 0, 70 * i)
+    w.prop('v-hay2', -14, -12, 0, 0, 1.0, (2.2, 1.2, 1.2)).prop('v-hay', -14, -13.6, 1.2, 90, 1.0, (2.2, 1.1, 1.2))
+    w.prop('v-hay', -17.5, 12, 0, 20).prop('v-hay2', -36, -2, 0, 80)
+    w.orb(-14, -13.6, 1.1, 2.3).orb(-37, -14).orb(-31, 10.5)
+    w.coins_row(4, -24, 2.0, -2.4)
+    w.dominoes(((-21, 6.4), (-8.6, 6.4)), lane=(-19, 2.8))
+    w.gate(w.dch).wait_gate(w.dch)
+    # the orchard: a line that winds between its trees to the gate's plate
+    w.land(36, 30, 0, 0, plan).place(-21, -8.4).place(-11.5, -8.4).flag(-27, 3.4)
+    for f, s in ((-24, 12), (-17, 12.5), (-10, 12), (-20, 4.4), (-13, 9.4)):
+        w.prop('v-tree', f, s, 0, 30 * f, 0.8, (0.8, 3.0, 0.8))
+    w.foe('walk', 'v-hog', 1.2, 2.2, -16, -4, -16, 3).foe('walk', 'v-hog', 1.2, 2.0, -7, 3, -7, -4)
+    w.dominoes(((-27.5, 3.2), (-23, 7.4), (-17.5, 7.0), (-14.5, 3.6), (-9.5, 3.0), (-5.6, 6.6)), lane=(-26, 0))
+    w.orb(-27, 9).coins_row(3, -20, 3.0, 9.6)
+    w.gate(w.dch).wait_gate(w.dch)
+    # the brook, and the giant domino that crosses it
+    w.field(36, 8, 0).flag(-4, -3.4)
+    w.river(12)
+    w.giant(12)
+    w.orb(-6, 0, 1.1, 0.6)
+    w.cw, w.cd = 36.0, 8.0
+    w.field(36, 14, 0).flag(-11, 3.2).orb(-6, 9).heart(-11, -3)
+    w.prop('v-hay2', -8, -12, 0, 30).prop('v-bench', -12, -13, 0, 90)
+    # the vale turns under a windmill on the heights; the cow waits on a
+    # stack of hay in the corner of the bend
+    w.landmark('v-mill', 42, 7, 1.3, None, 7.0)
+    w.bend(-90)
+    for i, (s, f) in enumerate(((-11, -27), (-7, -30), (9, -29), (13, -22), (-13, -15), (13, -9), (-10, -6), (8, -5))):
+        w.prop(('v-tree', 'v-hay', 'v-tree2', 'v-hay2', 'v-tree', 'v-corn', 'v-tree2', 'v-hay')[i], f, s, 0, 50 * i, 1.0)
+    w.coins_ring(-17, 0, 5, 10).orb(-24, -11).walker('v-hog', 1.2, 2.2, True, -13)
+    w.plinth(-23, 11, 1.2, 2.4).pet('cow', -23, 11, 1.2)
+    w.prop('v-hay', -23, 11, 0.0, 90, 1.1)
+    # the millpond: stepping stones, a turning stone and two that crack;
+    # a side way over two pillars to an orb
+    w.field(36, 8, 0).flag(-5, -3.4)
+    w.river(24.8)
+    w.pillar(4.4, 7.4, 2.6, 2.6).pillar(9.6, 11.0, 3.0, 3.0)
+    w.branch()
+    w.node(*w._p(4.4, 7.4)).node(*w._p(9.6, 11.0)).orb(9.6, 11.0)
+    w.back()
+    w.hops(2, 2.8, 2.4)
+    w.turner(1.6)
+    w.crumble(2, 1.4)
+    w.move(2.2)
+    w.cw, w.cd = 36.0, 8.0
+    # the great mill's yard, and the mill at the foot of the cliff
+    w.field(36, 8, 0).flag(-4, 3.4).heart(-4, -3)
+    w.field(36, 20, 0)
+    w.place(-12, -9.4).prop('v-hay2', -5, -14, 0, 20).prop('v-hay', -3, -11.5, 0, 70).prop('c-cart', -16, 13, 0, 200, 1.0, (2.6, 1.6, 1.6))
+    w.mill(6.0)
+    w.orb(-5, 9.1)
+    # up on the heights: the cliff path, a mill on the next bend, and the
+    # key to the last farm on a stack of hay there
+    w.field(36, 16, 0).orb(-10, -9).orb(-4, 9).flag(-12, -3.2)
+    # a bench at the top of the climb, looking back down on the pond
+    w.prop('v-bench', -3, -13.5, 0, 0).prop('v-hay2', -13, 12.5, 0, 10).prop('v-hay', -10.5, 13.6, 0, 80)
+    w.prop('v-pumpkin', -7, -12.4, 0, 30).prop('v-pumpkin', -8.2, -13.4, 0, 110)
+    w.landmark('v-mill2', 44, -7, 1.6, None, 7.0)
+    w.bend(90)
+    # a field of wheat in the bend's far corner, in rows
+    for f in (-28.0, -30.0, -32.0):
+        for s in (2.5, 4.0, 5.5, 7.0):
+            w.prop('v-wheat', f, s, 0, 37 * f + 11 * s)
+    for i, (s, f) in enumerate(((-12, -27), (-8, -30), (10, -29), (13, -21), (-13, -14), (12, -10), (-9, -6), (9, -5))):
+        w.prop(('v-tree2', 'v-corn', 'v-tree', 'v-wheat', 'v-tree2', 'v-pumpkin', 'v-tree', 'v-corn')[i], f, s, 0, 40 * i, 1.0)
+    w.coins_ring(-17, 0, 5, 10).orb(-25, -11).walker('v-hog', 1.2, 2.4, True, -12)
+    w.plinth(-25, 11, 1.2, 2.4).item('key', -25, 11, 0.9, '', 1.2)
+    w.locked(3.4, 4.0)
+    # the last farm: a line with one domino gone, which lies in the pen
+    # across the way; set back in its place, the line falls to the plate
+    w.land(36, 34, 0, 0, plan).place(-11.5, 8.4).flag(-30, 3.4)
+    for f, s in ((-24, 12.2), (-17, 12.2)):
+        w.prop('v-fence', f, s, 0, 0, 1.0, (2.6, 1.2, 0.3))
+    w.prop('v-fence', -20.5, 13.6, 0, 90, 1.0, (2.6, 1.2, 0.3))
+    w.dominoes(((-28, -4.2), (-20, -6.4), (-12, -6.4), (-6.0, -4.2)), gap=6, loose=(-20.5, 9.6), lane=(-26, -0.8))
+    w.orb(-30, -9.4).orb(-20.5, 11.6)
+    w.gate(w.dch).wait_gate(w.dch)
+    # Old Tusker's yard, before the great barn
+    w.field(36, 8, 0).flag(-5, 3.4).heart(-5, -3)
+    w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
+    w.cap(36, 0.001)
+    w.landmark('v-barn', 8.5, 0, 1.5, None, 10.0, 180.0)
+    w.landmark('v-mill', 7.5, -12, 1.2).landmark('v-mill', 7.5, 12, 1.2)
+    w.pillars(('v-post', 'v-hay', 'v-tree', 'v-hay2'))
+    w.boss('charge', 'v-hog', 5, 2.8, 2.2, 'Old Tusker')
+    w.goal(-4)
+    return w
+
+
 def make_worlds():
-    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins()]
+    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale()]
 
 
 def packed(text):

@@ -489,10 +489,35 @@ j-planks survival resource-planks w 1.8
 j-bench survival workbench w 2.2
 j-crab pets animal-crab h 1.0
 j-parrot pets animal-parrot h 1.0
+# --- windmill vale (3.1: Fantasy Town, Hexagon, Minigolf, Graveyard,
+# Nature and Castle kits, and Cube Pets): the great mill's tower, cap and
+# the sails that turn on it (centred on their hub), the vale's mills,
+# farm, hay, crops and beasts
+v-sails fantasy windmill c 3.12
+v-tower castle tower-hexagon-base h 7.4
+v-cap castle tower-hexagon-roof h 4.2 #b85a3c
+v-mill golf structure-windmill h 9
+v-mill2 hexagon unit-mill h 7
+v-house hexagon unit-house h 5.6
+v-barn hexagon unit-house w 9 #c0482f
+v-hay graveyard hay-bale w 2.2
+v-hay2 graveyard hay-bale-bundled w 2.2
+v-corn nature crops_cornStageD h 2.6 #74b23c
+v-wheat nature crops_wheatStageB h 1.3 #e2b13c
+v-pumpkin nature crop_pumpkin w 1.1 #e98a2a
+v-flower nature flower_yellowA h 1.3
+v-fence fantasy fence w 2.6
+v-tree fantasy tree-high-round h 6.5
+v-tree2 fantasy tree h 5
+v-post fantasy pillar-wood h 3
+v-bench fantasy stall-bench w 2
+v-wheel fantasy wheel h 1.4
+v-hog pets animal-hog h 1.2
+v-chick pets animal-chick h 0.7
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig monkey'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey cow'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one

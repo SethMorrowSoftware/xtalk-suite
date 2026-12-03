@@ -171,6 +171,18 @@ Joined the suite on 2026-11-20. What has run, and where:
   `tests/engine-worlds.lc` won worlds 2 to 11 and reached every orb, and `tests/engine-demo.lc`
   passed with box3dxt (474 checks) and with no extension. Played by hand: verified statically;
   needs an OXT pass.
+- **Orb Island 3.1, the second far isle** (2026-12-03; the Kit is unchanged): Windmill Vale
+  (world 12), a farming valley whose puzzle is the domino, Box3D's own bodies falling one on
+  the next (a line by the farmyard's gate, a winding one in the orchard, a giant that falls
+  across the brook as a bridge, a line with one domino gone that the player carries back),
+  and a great mill whose turning sails carry four platforms up a cliff, resting at each
+  quarter; the cow as a hero, Old Tusker as the boss, and eighteen more of Kenney's models.
+  On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
+  `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
+  player (Windmill Vale with no falls), and `tests/engine-demo.lc` passed with box3dxt (474
+  checks) and with no extension. render3dxt's pictures of the vale, drawn on that engine,
+  showed the sails pointing at the platforms as they go round. Played by hand in an IDE:
+  verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

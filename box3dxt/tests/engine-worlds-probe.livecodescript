@@ -67,14 +67,14 @@ command prRunAll pR3, pB3
    -- comes; then the worlds are played the other way, each opening the next
    prHeroes
    if gPrWorlds is not empty and item 1 of gPrWorlds is not 1 then oiOpenAll 2
-   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10,11" into gPrWorlds
+   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10,11,12" into gPrWorlds
    repeat for each item tWorld in gPrWorlds
       if not oiWorldOpen(tWorld) then oiOpenAll tWorld
       prBuild tWorld
       prPlay tWorld
    end repeat
    -- a far isle beaten: the code grows its second half, and reads back
-   if 11 is among the items of gPrWorlds then
+   if 11 is among the items of gPrWorlds or 12 is among the items of gPrWorlds then
       put oiCode() into tErr
       prCheck "a far isle beaten makes the code eleven letters, and it reads back", the number of chars of tErr is 11 and char 6 of tErr is "-" and oiCodeUse(tErr) is true, tErr
    end if
@@ -97,9 +97,9 @@ command prHeroes
    oiSetAllOpen true
    oiMapHide
    b3kPause
-   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey,explorer"
+   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey,cow,explorer"
       -- the far isles' friends are on the map's second page
-      if (tHero is "monkey") is not (oiMapPage() is 2) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+      if (tHero is among the items of "monkey,cow") is not (oiMapPage() is 2) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
       dispatch "mouseUp" to button ("oiHero" & tHero) of card 1 of stack "OrbIsland" with 1
       put oiHeroModel() into tModel
       b3kInputInject "w"
@@ -241,7 +241,7 @@ end prShut
 -- The player
 -- ---------------------------------------------------------------------
 command prPlay pWorld
-   local tName, tDone, tLine, tFalls, tPet, tSecs
+   local tName, tDone, tLine, tFalls, tPet, tSecs, tDom
    put oiWorldTitle(pWorld) into tName
    put 0 into sFrames
    put 0 into sHold
@@ -256,6 +256,12 @@ command prPlay pWorld
    prInfo tName & ": " & tSecs & " s of play, " & oiState("found") & " of " & oiState("orbs") & " orbs, " & oiState("coins") & " of " & \
          oiState("coincount") & " coins, " & tFalls & " falls, hearts " & oiState("hearts")
    prCheck tName & ": every orb of it can be reached", oiState("found") is oiState("orbs"), oiState("found") & " of " & oiState("orbs") & ": " & prLeft()
+   -- 3.1's dominoes: every line was brought down on the way (each opens a
+   -- gate or is a bridge, so a win without one would be a way round it)
+   put oiState("dominoes") into tDom
+   if item 1 of tDom > 0 then
+      prCheck tName & ": every line of dominoes came down", item 2 of tDom is item 1 of tDom, item 2 of tDom & " of " & item 1 of tDom
+   end if
 end prPlay
 
 -- the orbs nobody reached, and where they are
@@ -413,6 +419,11 @@ function prTo pLine, pNext
                end if
                if sAway is false and (sFrames - sCameAt < 40 or not tGround) then
                   prSteer item 1 of tM, tY, item 3 of tM, empty
+               else if tDx * tDx + tDz * tDz > 0.09 then
+                  -- wait looking where it comes in, so the camera is round
+                  -- already when it does: a wheel's seat rests only a
+                  -- moment, and the keys walk only once the camera is round
+                  prHold empty, tDx / sqrt(tDx * tDx + tDz * tDz), tDz / sqrt(tDx * tDx + tDz * tDz), false
                else
                   prStand
                end if
@@ -557,6 +568,29 @@ function prTo pLine, pNext
                prPressF
                prFrames 60
                return "ok"
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "z"
+            -- 3.1's dominoes: walked into from behind until the first goes
+            -- over, then watched until the line is down where it is for
+            if item 3 of oiDominoState(word 5 of pLine) is true then return "ok"
+            if item 2 of oiDominoState(word 5 of pLine) > 0 then
+               prStand
+               next repeat
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "e"
+            -- a domino out of its line, carried here and put down by its
+            -- outline: it stands in its place
+            if oiDominoGapFilled(word 5 of pLine) then return "ok"
+            if tD < 0.3 and oiHeld() is not empty then
+               b3kInputInject empty
+               prFrames 12
+               prPressF
+               prFrames 30
+               if oiDominoGapFilled(word 5 of pLine) then return "ok"
             end if
             prSteer tX, tY, tZ, "nojump"
             next repeat
@@ -874,7 +908,7 @@ function prCrateNear pX, pZ
    local tThing, tP, tD, tNear, tBest
    put 64 into tNear
    repeat for each line tThing in b3kThings()
-      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" then next repeat
+      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" and b3kNameOf(tThing) is not "loose domino" then next repeat
       put b3kPosition(tThing) into tP
       put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
       if tD < tNear then
