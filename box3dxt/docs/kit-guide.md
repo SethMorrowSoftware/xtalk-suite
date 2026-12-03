@@ -279,6 +279,16 @@ b3kSetTexture tCrate, specialFolderPath("resources") & "/crate.png"   -- render3
 b3kSetVisible tZone, false               -- hide the picture; it still collides
 ```
 
+A model you give as text (`b3kSetLook`, `b3kAddLookPart`, `b3kDecorModel`)
+has no folder to find a picture in. Name the picture first, and a material
+that says `map_Kd grass.png` wears it, repeated by the model's texture
+coordinates and tinted by the material's `Kd`:
+
+```
+b3kTexture "grass.png", URL ("binfile:" & tFolder & "/grass.png")   -- render3dxt only
+b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
+```
+
 `b3kColor(tCrate)` reads a colour back and `b3kIsVisible(tZone)` whether a
 picture shows. What box3dxt's renderer cannot show, it skips: a checker or a
 texture keeps the thing's colour there (section 15).

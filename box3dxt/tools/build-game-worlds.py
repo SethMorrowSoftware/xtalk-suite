@@ -61,15 +61,25 @@ def n(v):
 
 
 # what is loose: its width and height, metres. The rest of a world's props
-# stand where they are.
+# stand where they are. ONE RULE (2026-12-03): what looks loose is loose,
+# wherever a player can get to it. Until then a model here was a thing to
+# pick up in one place and fixed scenery in the next (a land's borders, an
+# arena's rim, an island's props past the 34th toy), and the far isles had
+# nothing to pick up at all. decor_at() now makes every one of these a
+# toy, at the size its kind has here, unless it is put out of reach (far).
 TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-logs': (1.2, 0.5),
         'g-pumpkin': (1.0, 1.0), 'g-pumpkin2': (0.9, 1.1), 'f-present': (1.0, 1.1), 'f-present2': (1.0, 1.1),
         's-straw': (1.0, 1.2), 's-cherry': (1.1, 1.1), 's-cupcake': (1.1, 1.2), 's-muffin': (1.1, 1.0),
         's-apple': (1.0, 1.1), 's-orange': (1.0, 1.0), 's-tomato': (1.0, 1.0), 's-melon': (1.2, 1.1), 's-soda': (0.8, 1.2),
         's-fries': (0.9, 1.2), 'w-box': (1.1, 1.1), 'w-cone': (0.8, 0.9), 'y-open': (1.0, 1.2),
         'd-barrel': (1.0, 1.2), 'd-pot': (0.8, 1.0), 'd-potion': (0.7, 0.9), 't-books': (1.1, 0.8), 't-cone': (0.8, 0.9),
-        't-radio': (1.2, 0.9), 't-ball': (1.2, 1.2), 'y-board': (1.4, 0.5), 'x-planet': (1.0, 1.3)}
-TOYS_MOST = 34
+        't-radio': (1.2, 0.9), 't-ball': (1.2, 1.2), 'y-board': (1.4, 0.5), 'x-planet': (1.0, 1.3),
+        # 2026-12-03: what else looks loose in the worlds
+        's-cream': (1.2, 0.8), 's-mushroom': (1.1, 1.1), 't-banana': (1.2, 0.9), 't-tv': (1.6, 1.1),
+        'j-crate': (1.2, 0.6), 'j-barrel': (0.85, 1.2), 'v-pumpkin': (1.1, 0.8), 'v-hay': (1.5, 0.9), 'v-hay2': (1.5, 0.95)}
+# sleeping bodies cost a world little, and one loose thing a frame is asked
+# whether it is near enough to draw; still, a ceiling
+TOYS_MOST = 110
 
 
 class World:
@@ -98,6 +108,7 @@ class World:
         self.pave = 'stones'
         self.wall = block
         self.keep_off = []
+        self.far = set()
         self.rings, self.switches, self.colours = 0, [], []
         # which of the plan's places is put next: counted over the whole
         # world, so no two lands of it are dressed alike (2026-12-03)
@@ -269,7 +280,7 @@ class World:
             turn = 90.0 * ((r + len(self.pieces)) % 4)
             for s in (-edge, edge):
                 px, pz = self.at(f, s)
-                loose = name in TOYS and self.toys < TOYS_MOST
+                loose = name in TOYS
                 if loose:
                     self.toy_at(name, px, self.y, pz, self.h)
                 else:
@@ -288,9 +299,18 @@ class World:
         y += self.hill(x, z)
         self.line('toy', model, float(x), float(y), float(z), float(turn % 360), float(w), float(h))
 
-    def decor_at(self, model, x, y, z, turn=0.0, scale=1.0):
+    def decor_at(self, model, x, y, z, turn=0.0, scale=1.0, far=False):
         if model in self.trees and any(math.hypot(x - mx, z - mz) < self.MARK_ROOM for mx, mz in self.marks):
             return
+        if model in TOYS and not far:
+            # what looks loose is loose, and at the one size its kind has
+            # everywhere (TOYS), so a thing to pick up is known on sight
+            w, h = TOYS[model]
+            self.toys += 1
+            self.line('toy', model, float(x), float(y), float(z), float(turn % 360), float(w * scale), float(h * scale))
+            return
+        if far:
+            self.far.add(len(self.lines))
         self.line('d', model, float(x), float(y), float(z), float(turn % 360), float(scale))
 
     def prop(self, model, fwd, side, up=0.0, turn=0.0, scale=1.0, box=None):
@@ -299,14 +319,14 @@ class World:
         px, pz = self.at(fwd, side)
         up += self.hill(px, pz)
         self.decor_at(model, px, self.y + up, pz, self.h + turn, scale)
-        if box:
+        if box and model not in TOYS:
             bw, bh, bd = box
             self.line('n', px, self.y + up + bh / 2, pz, float(bw), float(bh), float(bd), float((self.h + turn) % 360))
         return self
 
     def sea_prop(self, model, fwd, side, turn=0.0, scale=1.0, up=0.0):
         px, pz = self.at(fwd, side)
-        self.decor_at(model, px, self.sea_y + up, pz, self.h + turn, scale)
+        self.decor_at(model, px, self.sea_y + up, pz, self.h + turn, scale, far=True)
         return self
 
     # ---- what there is to find
@@ -395,7 +415,7 @@ class World:
         y = sum(p[1] for p in self.path) / len(self.path) + up
         self.lines.append('u,%s,%s,%s,%s,%s,%s,%s,%s' % (block, n(x), n(y - 1.5), n(z), n(size), '3', n(size), '20'))
         for k, (model, scale, ds, df, rise) in enumerate(models):
-            self.decor_at(model, x + ds, y + rise, z + df, 40.0 * k + 15, scale)
+            self.decor_at(model, x + ds, y + rise, z + df, 40.0 * k + 15, scale, far=True)
         self.put_piece((x, z, size, size, y, y - 3.0, 20.0, 'centrepiece'))
         return self
 
@@ -1659,9 +1679,9 @@ class World:
                 self.lines.append('u,%s,%s,%s,%s,%s,%s,%s,%s' % (block, n(px), n(py - 1.5), n(pz), n(w), '3', n(w), n(turn)))
             for k in range(self.rng.randint(3, 5)):
                 b, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0.8, w / 2 - 1.1)
-                self.decor_at(self.rng.choice(sets), px + d * sin(b), py, pz + d * cos(b), self.rng.uniform(0, 360), self.rng.uniform(0.9, 1.3))
+                self.decor_at(self.rng.choice(sets), px + d * sin(b), py, pz + d * cos(b), self.rng.uniform(0, 360), self.rng.uniform(0.9, 1.3), far=True)
             if big and len(made) % 2:
-                self.decor_at(self.rng.choice(big), px, py, pz, self.rng.uniform(0, 360), self.rng.uniform(1.0, 1.4))
+                self.decor_at(self.rng.choice(big), px, py, pz, self.rng.uniform(0, 360), self.rng.uniform(1.0, 1.4), far=True)
         return self
 
     def stars(self, count):
@@ -1690,6 +1710,13 @@ class World:
         self.flush()
         if not self.goal_put:
             self.errors.append('%s: no gate home' % self.name)
+        # what looks loose is loose: none of TOYS stands as scenery within reach
+        for i, l in enumerate(self.lines):
+            v = l.split(',')
+            if v[0] == 'd' and v[1] in TOYS and i not in self.far:
+                self.errors.append('%s: a %s that cannot be picked up at %s,%s,%s' % (self.name, v[1], v[2], v[3], v[4]))
+        if self.toys > TOYS_MOST:
+            self.errors.append('%s: %d loose things, over %d' % (self.name, self.toys, TOYS_MOST))
         # nothing loose stands where it holds a plate or a button down
         for n, kind, _, sx, sz in self.openers:
             if kind not in ('plate', 'button'):
@@ -1817,7 +1844,7 @@ PLANS = {
                    ['d-wood', 'd-support', 'd-table', 'd-support', 'd-ladder'], ['d-shield', 'd-sword', 'd-banner', 'd-sword', 'd-shield']]},
     'toys': {'posts': 't-flag', 'border': ['t-cone', 't-books'],
         'places': [['t-arcade', 't-pinball', 't-claw', 't-vend', 't-arcade'], ['y-fan', 'y-board', 'y-box', 'y-board', 'y-fan2'],
-                   ['t-ball', 't-crayon', 't-dance', 't-crayon', 't-ball'], ['t-cone', 't-racer', 't-info', 't-racer', 't-cone']]},
+                   ['t-ball', 't-brickr', 't-dance', 't-bricky', 't-ball'], ['t-cone', 't-racer', 't-info', 't-racer', 't-cone']]},
     'station': {'posts': 'x-turret', 'border': ['x-barrel', 'x-planet'],
         'places': [['x-comp', 'x-dish2', 'x-gen', 'x-dish2', 'x-comp'], ['y-tank', 'x-cont', 'x-barrel', 'x-cont', 'y-tank'],
                    ['x-rock', 'x-crater', 'x-rover', 'x-crater', 'x-rock2'], ['x-turret', 'x-barrel', 'x-ring', 'x-barrel', 'x-turret']]},
@@ -2010,7 +2037,7 @@ def bay():
     w.land(34, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4)
     w.sea_prop('p-wreck', -14, 34, 40, 1, -1).sea_prop('p-rocks', -24, 28, 10)
     k = w.foes
-    w.foe('walk', 'g-skeleton', 1.6, 1.8, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'g-skeleton', 1.6, 1.8, -22, 5, -22, -8)
+    w.foe('walk', 'j-crab', 1.0, 1.8, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.2, -8, 7, -8, -7).foe('walk', 'j-crab', 1.0, 1.8, -22, 5, -22, -8)
     w.coins_ring(-12, 0, 4, 8).arena(k)
     # the lagoon, and its piers
     w.field(34, 8, 0)
@@ -2305,12 +2332,12 @@ def sweets():
     w.pave = 's-cookie'
     w.begin(15, 14, pr, 13, so)
     w.coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4).prop('s-sundae', -12, 6, 0, 0, 1.4).prop('s-frappe', -12, -6, 0, 0, 1.4)
-    w.land(28, 26, 1.8, 0.2, PLANS['sweets'], 'block-snow').place(-19, 8).place(-11.5, -9).foe('walk', 's-egg', 1.2, 2.2, -15, -6, -15, 6).timed(7, -11, 5)
+    w.land(28, 26, 1.8, 0.2, PLANS['sweets'], 'block-snow').place(-19, 8).place(-11.5, -9).foe('walk', 'f-man', 1.6, 2.2, -15, -6, -15, 6).timed(7, -11, 5)
     w.hops(4, 2.8, 1.9, 0.4, 0.6, block='s-cookie').orb_mid()
     w.island(11, 10, 2, 0.4, pr, 8, so, 's-cake2').walker('f-man', 1.6, 1.8).orb_mid(1.1, 3).coins_ring(-5, 0, 2.4, 6).flag(-2.2, -3)
     w.turner(1.5, 0.2, 30, 's-plate').turner(1.5, 0.3, -30, 's-plate').orb(-1.5, 0, 1.3)
     w.turn(45)
-    w.island(10, 10, 1.6, 0.3, fr, 7, (), 's-pizza', 0.8).flag(-7, 2.6).orb(-3, -2.8).foe('walk', 's-egg', 1.2, 2.4, -5, -3, -5, 3)
+    w.island(10, 10, 1.6, 0.3, fr, 7, (), 's-pizza', 0.8).flag(-7, 2.6).orb(-3, -2.8).foe('walk', 'f-man', 1.6, 2.4, -5, -3, -5, 3)
     w.spring(9, 9, 4.6, 1.0, kind='mush', island=(pr, 6, so, 's-pie')).orb_mid(1.2).flag(-1.6, -2.6)
     w.branch().turn(-90)
     w.x, w.z = w.cx, w.cz
@@ -2320,7 +2347,7 @@ def sweets():
     w.back()
     w.turn(-45)
     w.phase_hops(5)
-    w.island(11, 11, 1.6, 0.3, fr, 8, (), 's-cheese').orb(-9.4, 0).heart(-9.4, 3).foe('walk', 'f-man', 1.6, 2.2, -8, -3.6, -8, 3.6).foe('walk', 's-egg', 1.2, 2.6, -4, 3.6, -4, -3.6).orb(-6, 0, 1.2).flag(-1.8, 3)
+    w.island(11, 11, 1.6, 0.3, fr, 8, (), 's-cheese').orb(-9.4, 0).heart(-9.4, 3).foe('walk', 'f-man', 1.6, 2.2, -8, -3.6, -8, 3.6).foe('walk', 'f-man', 1.6, 2.6, -4, 3.6, -4, -3.6).orb(-6, 0, 1.2).flag(-1.8, 3)
     w.ferry(10, 2, model='s-plate', size=(3, 0.3, 3))
     w.island(9, 9, 0.35, 0, pr, 5, so, 's-cake2').orb_mid()
     w.turn(90)
@@ -2331,7 +2358,7 @@ def sweets():
     w.turn(90)
     w.spring(8, 8, 4.8, 1.0, kind='mush', island=(pr, 5, so, 's-cake')).orb_mid(1.2).foe('walk', 'f-man', 1.6, 2.2, -4, -2.4, -4, 2.4)
     w.turner(1.6, 0.2, 40, 's-plate').hops(4, 2, 2.5, 0.5, 0.7, block='s-cookie').orb_mid()
-    w.island(12, 11, 2, 0.4, fr, 9, (), 's-pie').foe('walk', 's-egg', 1.2, 2.8, -7.6, -4, -7.6, 4).foe('walk', 's-egg', 1.2, 2.8, -3.6, 4, -3.6, -4).orb(-5.6, 0, 1.2).flag(-1.6, -3).prop('s-hotdog', -6, 4.6, 0, 80).prop('s-taco', -6, -4.8, 0, 60)
+    w.island(12, 11, 2, 0.4, fr, 9, (), 's-pie').foe('walk', 'f-man', 1.6, 2.8, -7.6, -4, -7.6, 4).foe('walk', 'f-man', 1.6, 2.8, -3.6, 4, -3.6, -4).orb(-5.6, 0, 1.2).flag(-1.6, -3).prop('s-hotdog', -6, 4.6, 0, 80).prop('s-taco', -6, -4.8, 0, 60)
     w.branch().turn(90)
     w.x, w.z = w.cx, w.cz
     w.move(5.5)
@@ -2485,8 +2512,8 @@ def toys():
     """World 9: bricks, cars that cross the road, springs, a truck to beat."""
     w = World('The Toy Box', '#bfe6ff', '#f0d8a0', '#c4bca8', '#6a7284', (34, 92), (0.4, -0.8, -0.4), -11, -10, 17, -5, 't-brick', 9)
     cols = ('t-brick', 't-brickr', 't-bricky', 't-brickg')
-    pr = ('t-arcade', 't-claw', 't-wheel', 't-pinball', 't-vend', 't-bear', 't-books', 't-tv', 't-radio', 't-cone', 't-tree', 't-flag', 't-lamp')
-    so = ('t-arcade', 't-claw', 't-pinball', 't-vend', 't-bear', 't-tree')
+    pr = ('t-arcade', 't-claw', 't-wheel', 't-pinball', 't-vend', 't-ball', 't-books', 't-tv', 't-radio', 't-cone', 't-tree', 't-flag', 't-lamp')
+    so = ('t-arcade', 't-claw', 't-pinball', 't-vend', 't-tree')
     w.wall = 't-brickr'
     w.pave = 't-brickr'
     w.begin(16, 14, pr, 12, so)
@@ -2502,11 +2529,11 @@ def toys():
     w.x, w.z = w.cx, w.cz
     w.move(4.5)
     w.hops(3, 2.2, 2.2, 0.5, 0.6).orb_mid()
-    w.island(8, 8, 2, 0.4, ('t-bear', 't-books', 't-radio', 't-cone'), 5).orb(-4, 2.4).pet('panda', -4)
+    w.island(8, 8, 2, 0.4, ('t-ball', 't-books', 't-radio', 't-cone'), 5).orb(-4, 2.4).pet('panda', -4)
     w.back()
     w.turn(45)
     w.hops(5, 2.2, 2.3, 0.5, 0.7, block='t-brick4').orb_mid()
-    w.island(12, 11, 2, 0.3, pr, 8, so).foe('walk', 't-bear', 2.2, 1.6, -7.6, -4, -7.6, 4).foe('walk', 'f-nut', 2.0, 2, -3.6, 4, -3.6, -4).orb(-5.6, 0, 1.2).heart(-9, 4).flag(-1.6, 3)
+    w.island(12, 11, 2, 0.3, pr, 8, so).foe('walk', 't-loco', 1.1, 1.6, -7.6, -4, -7.6, 4, 0, 0.4).foe('walk', 'f-nut', 2.0, 2, -3.6, 4, -3.6, -4).orb(-5.6, 0, 1.2).heart(-9, 4).flag(-1.6, 3)
     w.turner(1.5, 0.2, 45).turner(1.5, 0.3, -45).orb(-1.5, 0, 1.3)
     w.turn(-45)
     w.portal(13, 2, 10, 10, pr, 5, so).orb_mid()
@@ -2519,7 +2546,7 @@ def toys():
     w.plat(5, 5, 1.6, 0.4).orb_mid(1.1, 1)
     w.spring(8, 8, 4.8, 1.0, island=(pr, 4, so)).orb_mid(1.2)
     w.hops(4, 2, 2.5, 0.6, 0.8).orb_mid()
-    w.island(12, 11, 2, 0.3, pr, 8, so).foe('walk', 'f-nut', 2.0, 2.4, -7.6, 4, -7.6, -4).foe('walk', 't-bear', 2.2, 1.8, -3.4, -4, -3.4, 4).orb(-5.6, 0, 1.2).flag(-1.6, -3)
+    w.island(12, 11, 2, 0.3, pr, 8, so).foe('walk', 'f-nut', 2.0, 2.4, -7.6, 4, -7.6, -4).foe('walk', 't-loco', 1.1, 1.8, -3.4, -4, -3.4, 4, 0, 0.4).orb(-5.6, 0, 1.2).flag(-1.6, -3)
     w.branch().turn(90)
     w.x, w.z = w.cx, w.cz
     w.move(5.5)
@@ -2539,7 +2566,7 @@ def toys():
     w.goal(-2.6)
     # the toy castle, in the middle of it all
     w.centerpiece('t-bricky', 14, (('t-castle', 2.0, 0, 0, 0), ('t-flag', 1.6, 5, 5, 0), ('t-flag', 1.6, -5, -5, 0)))
-    w.vistas(13, 't-bricky', ('t-box', 't-banana', 't-ball', 't-crayon', 't-cone', 't-books', 't-radio', 'star', 'sign', 'jewel'), ('t-tank', 't-bullet', 't-hockey', 't-coaster', 't-tree', 't-stall', 't-lamp', 't-claw') + ('y-helix', 'y-bend', 'y-pipe', 'y-stand', 'y-fire', 'y-tractor', 'y-racer'))
+    w.vistas(13, 't-bricky', ('t-box', 't-banana', 't-ball', 't-brickg', 't-cone', 't-books', 't-radio', 'star', 'sign', 'jewel'), ('t-tank', 't-bullet', 't-hockey', 't-coaster', 't-tree', 't-stall', 't-lamp', 't-claw') + ('y-helix', 'y-bend', 'y-pipe', 'y-stand', 'y-fire', 'y-tractor', 'y-racer'))
     return w
 
 
@@ -2744,9 +2771,9 @@ def vale():
         w.prop('v-corn', f, s, 0, 40 * i)
     for i, (f, s) in enumerate(((-36, 9), (-26, 3.4), (-13, -4.8), (-30, -4))):
         w.prop('v-chick', f, s, 0, 70 * i)
-    w.prop('v-hay2', -14, -12, 0, 0, 1.0, (2.2, 1.2, 1.2)).prop('v-hay', -14, -13.6, 1.2, 90, 1.0, (2.2, 1.1, 1.2))
+    w.prop('v-hay2', -14, -12, 0, 0).prop('v-hay', -16, -13.6, 0, 90)
     w.prop('v-hay', -17.5, 12, 0, 20).prop('v-hay2', -36, -2, 0, 80)
-    w.orb(-14, -13.6, 1.1, 2.3).orb(-37, -14).orb(-31, 10.5)
+    w.orb(-14, -14.2).orb(-37, -14).orb(-31, 10.5)
     w.coins_row(4, -24, 2.0, -2.4)
     w.dominoes(((-21, 6.4), (-8.6, 6.4)), lane=(-19, 2.8))
     w.gate(w.dch).wait_gate(w.dch)

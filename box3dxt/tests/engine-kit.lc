@@ -1216,6 +1216,57 @@ command testDecor
    check "a name given nothing is forgotten", decorMade("tri", 0, 0, 0) is empty, b3kDecorCount()
 end testDecor
 
+-- pictures on models given as text (b3kTexture): a material's map_Kd names
+-- one, and render3dxt draws the model wearing it; box3dxt's own renderer
+-- draws the model in its colour, as before
+command testTextures
+   local tObj, tPng, tA, tRgb, tCounts
+   freshWorld
+   b3kViewMake 0, 0, 160, 120
+   b3kSetBackground "0,0,0"
+   b3kCamLookAt 0, 1, 6, 0, 1, 0, 40
+   -- a 4 by 4 picture, all red
+   put base64Decode("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP4z8AARwzEcQCukw/xOF6MEQAAAABJRU5ErkJggg==") into tPng
+   check "no pictures to begin with", b3kTextures() is empty, b3kTextures()
+   b3kTexture "red.png", tPng, false
+   check "b3kTexture keeps a picture by its name", b3kTextures() is "red.png", b3kTextures()
+   put "mtllib m.mtl" & return & "v -2 0 0" & return & "v 2 0 0" & return & "v 0 3 0" & return & \
+         "vt 0 0" & return & "vt 1 0" & return & "vt 0.5 1" & return & "vn 0 0 1" & return & \
+         "usemtl c" & return & "f 1/1/1 2/2/1 3/3/1" & return into tObj
+   if sR3 then put item 5 of r3LiveCounts() into tCounts
+   b3kDecorModel "pic", tObj, "newmtl c" & return & "Kd 1 1 1" & return & "map_Kd red.png" & return
+   put decorMade("pic", 0, 0, 0) into tA
+   b3kDraw
+   noFrameError "a model with a picture"
+   put viewPixel(80, 60) into tRgb
+   if sR3 then
+      check "render3dxt draws the white model in its picture's red", item 1 of tRgb > 60 and \
+            item 2 of tRgb * 4 < item 1 of tRgb and item 3 of tRgb * 4 < item 1 of tRgb, tRgb
+      check "and holds one texture for it", item 5 of r3LiveCounts() is tCounts + 1, tCounts && r3LiveCounts()
+      put decorMade("pic", 5, 0, 0) into tA
+      check "a second of the model shares the picture", item 5 of r3LiveCounts() is tCounts + 1, tCounts && r3LiveCounts()
+      -- a material naming a picture nobody gave is its colour, as before
+      b3kDecorModel "plain", tObj, "newmtl c" & return & "Kd 1 1 1" & return & "map_Kd nobody.png" & return
+      b3kClear
+      b3kAddGround 20
+      get decorMade("plain", 0, 0, 0)
+      b3kDraw
+      put viewPixel(80, 60) into tRgb
+      check "a picture nobody gave leaves the model its colour", item 1 of tRgb > 60 and \
+            abs(item 1 of tRgb - item 2 of tRgb) < 12 and abs(item 1 of tRgb - item 3 of tRgb) < 12, tRgb
+      b3kDecorModel "plain", empty
+   else
+      check "box3dxt's renderer draws the model without its picture", b3kFrameError() is empty, b3kFrameError()
+   end if
+   -- forgotten while a scene still holds its texture: the scene's to free
+   -- (it leaked until this test counted, 2026-12-03)
+   b3kTexture "red.png", empty
+   check "a name given nothing is forgotten", b3kTextures() is empty, b3kTextures()
+   b3kDecorModel "pic", empty
+   b3kTeardown
+   if sR3 then check "teardown gives the textures back", r3LiveCounts() is "0,0,0,0,0,0", r3LiveCounts()
+end testTextures
+
 function decorMade pName, pX, pY, pZ
    b3kAddDecor pName, pX, pY, pZ
    return the result
@@ -1636,6 +1687,7 @@ try
       testLookParts
       testDetail
       testDecor
+      testTextures
       testLedgeHelp
       testPoseSkip
       testBrowserTurns

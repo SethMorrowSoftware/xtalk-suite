@@ -72,6 +72,7 @@
 --         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
 --         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
 --         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
+--         b3kTexture name,pictureBytes[,smooth,cutout] / b3kTextures()
 -- DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
 --         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
 --         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
@@ -185,6 +186,9 @@ local sSides
 -- materials and mesh key; [decor] -> its model, its place
 -- "x,y,z,qx,qy,qz,qw,sx,sy,sz", its node, and true while hidden
 local sDecorSrc, sDecorMtl, sDecorKey
+-- pictures a model's materials may name (b3kTexture): the bytes and what
+-- was asked of each, by name, and render3dxt's texture once one is drawn
+local sPicSrc, sPicAsk, sPicTex, sPicOld
 local sDecor, sDecorAt, sDecorNode, sDecorHid, sDecorLast
 -- the camera: a target, an orbit round it and a lens
 local sCamTarget, sCamYaw, sCamPitch, sCamDist, sCamFov
@@ -1471,6 +1475,13 @@ private command b3kSceneFree
             r3TextureDestroy tHandle
          end repeat
       end repeat
+      repeat for each element tHandle in sPicTex
+         if tHandle > 0 then r3TextureDestroy tHandle
+      end repeat
+      -- and those a name was given anew over, which models still wore
+      repeat for each item tHandle in sPicOld
+         if tHandle > 0 then r3TextureDestroy tHandle
+      end repeat
    end if
    put empty into sScene
    put empty into sSun
@@ -1483,6 +1494,10 @@ private command b3kSceneFree
    put empty into sOwnMesh
    put empty into sOwnMat
    put empty into sOwnTex
+   -- the named pictures' bytes are kept (b3kTexture): each is read again
+   -- when the next scene first draws a model that names it
+   put empty into sPicTex
+   put empty into sPicOld
    put false into sBegun
 end b3kSceneFree
 
@@ -2856,6 +2871,9 @@ private command b3kVisualMake pThing
       if sMeshes[tKey] is empty then
          if sLook[pThing] contains return then
             put r3MeshParseObj(sLook[pThing], sLookMtl[pThing]) into tMesh
+            if sLookMtl[pThing] contains "map_Kd" then
+               b3kMeshDress tMesh
+            end if
          else
             put r3MeshLoadObj(sLook[pThing]) into tMesh
          end if
@@ -2949,13 +2967,18 @@ end b3kVisualMake
 -- leave them alone: b3kPoseSync places them), listed in sNode as well so
 -- visibility and removal reach them
 private command b3kPartsMake pThing
-   local tPart, tKey, tNode
+   local tPart, tKey, tNode, tMesh
    repeat for each key tPart in sPartSrc[pThing]
       if sPartNode[pThing][tPart] is not empty then next repeat
       put sPartKey[pThing][tPart] into tKey
       if sMeshes[tKey] is empty then
          if sPartSrc[pThing][tPart] contains return then
             get r3MeshParseObj(sPartSrc[pThing][tPart], sPartMtl[pThing][tPart])
+            if sPartMtl[pThing][tPart] contains "map_Kd" then
+               put it into tMesh
+               b3kMeshDress tMesh
+               get tMesh
+            end if
          else
             get r3MeshLoadObj(sPartSrc[pThing][tPart])
          end if
@@ -4305,6 +4328,98 @@ private command b3kPoseSync pThing
 end b3kPoseSync
 
 /**
+Summary: Name a picture, for the materials of models given as text to wear (render3dxt only).
+
+pName: The name a material asks for: what follows map_Kd in the model's materials text.
+
+pData: The bytes of a PNG, JPEG, BMP or TGA picture; empty forgets the name.
+
+pSmooth: false draws its pixels hard-edged, as pixel art wants; empty means true.
+
+pCutout: true leaves out the parts of a PNG that are see-through (leaves, a fence, a sprite); empty means false.
+
+Example:
+b3kTexture "grass.png", url ("binfile:" & tFolder & "/grass.png")
+b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
+b3kAddDecor "lawn", 0, 0, 0
+
+Description:
+A model read from a file finds its own pictures beside it. A model given
+as TEXT (<b3kSetLook>, <b3kAddLookPart>, <b3kDecorModel>) has no folder to
+look in: a material of its that names a picture (map_Kd) wears the one
+given here under that name, repeated across the model by its texture
+coordinates (vt) and tinted by the material's colour (Kd). Name the
+picture before the first model that asks for it is drawn. The names are
+kept until they are set again or the stack closes, as <b3kDecorModel>'s
+are. box3dxt's own renderer draws the colour alone.
+
+References: b3kTextures (handler), b3kDecorModel (handler), b3kSetLook (handler), b3kSetTexture (handler)
+*/
+command b3kTexture pName, pData, pSmooth, pCutout
+   if pName is empty then exit b3kTexture
+   -- one already made for this scene is left to the models that wear it,
+   -- and goes with the scene (sPicOld); the next model to ask gets the new
+   -- picture
+   if sPicTex[pName] is a number then
+      if sPicTex[pName] > 0 then put sPicTex[pName] & comma after sPicOld
+   end if
+   delete variable sPicTex[pName]
+   if pData is empty then
+      delete variable sPicSrc[pName]
+      delete variable sPicAsk[pName]
+      exit b3kTexture
+   end if
+   put pData into sPicSrc[pName]
+   put (pSmooth is not false) & comma & (pCutout is true) into sPicAsk[pName]
+end b3kTexture
+
+/**
+Summary: The names of the pictures given with <b3kTexture>.
+
+Returns: The names, one a line.
+
+Example:
+if "grass.png" is not among the lines of b3kTextures() then b3kTexture "grass.png", tBytes
+
+References: b3kTexture (handler)
+*/
+function b3kTextures
+   if sPicSrc is not an array then return empty
+   return the keys of sPicSrc
+end b3kTextures
+
+-- a mesh just read from text: each of its materials that names a picture
+-- (map_Kd) is given the one of that name. The picture is read once a
+-- scene; one that cannot be read leaves the material its colour.
+private command b3kMeshDress pMesh
+   local tSlot, tName, tTex, tMat
+   if pMesh is not a number or pMesh <= 0 then exit b3kMeshDress
+   if sPicSrc is not an array then exit b3kMeshDress
+   set the itemDelimiter to comma
+   repeat with tSlot = 1 to r3MeshSlotCount(pMesh)
+      put r3MeshSlotTextureName(pMesh, tSlot) into tName
+      if tName is empty or sPicSrc[tName] is empty then next repeat
+      if sPicTex[tName] is empty then
+         put r3TextureDecode(sPicSrc[tName]) into tTex
+         if tTex is not a number or tTex <= 0 then
+            -- 0: not asked again this scene
+            put 0 into sPicTex[tName]
+         else
+            r3TextureSetRepeat tTex, true
+            r3TextureSetSmooth tTex, (item 1 of sPicAsk[tName] is not false)
+            put tTex into sPicTex[tName]
+         end if
+      end if
+      put sPicTex[tName] into tTex
+      if tTex <= 0 then next repeat
+      put r3MeshSlotMaterial(pMesh, tSlot) into tMat
+      if tMat <= 0 then next repeat
+      r3MaterialSetTexture tMat, tTex
+      if item 2 of sPicAsk[tName] is true then r3MaterialSetCutout tMat, true
+   end repeat
+end b3kMeshDress
+
+/**
 Summary: Name a model, for <b3kAddDecor> to place as often as it likes.
 
 pName: The name, any words.
@@ -4393,6 +4508,9 @@ private command b3kDecorMake pDecor
    if sMeshes[tKey] is empty then
       if sDecorSrc[sDecor[pDecor]] contains return then
          put r3MeshParseObj(sDecorSrc[sDecor[pDecor]], sDecorMtl[sDecor[pDecor]]) into tMesh
+         if sDecorMtl[sDecor[pDecor]] contains "map_Kd" then
+            b3kMeshDress tMesh
+         end if
       else
          put r3MeshLoadObj(sDecorSrc[sDecor[pDecor]]) into tMesh
       end if

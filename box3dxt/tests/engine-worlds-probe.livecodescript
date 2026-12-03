@@ -641,8 +641,20 @@ function prTo pLine, pNext
       prSteer tX, tY, tZ, empty
    end repeat
    prInfo "gave up on " & pLine & " at " & tP
+   -- a line of dominoes that stopped: where each stands, to see where
+   if tKind is "z" then prInfo "line " & word 5 of pLine & " (up,down,done) " & oiDominoState(word 5 of pLine) & ": " & prDominoes(word 5 of pLine)
    return "lost"
 end prTo
+
+-- a line's dominoes as "x z upright", in their order
+function prDominoes pLine
+   local tThing, tOut
+   repeat for each line tThing in oiDominoThings(pLine)
+      if not b3kIsThing(tThing) then next repeat
+      put format("%.1f %.1f %.2f; ", b3kX(tThing), b3kZ(tThing), oiUpright(tThing)) after tOut
+   end repeat
+   return tOut
+end prDominoes
 
 command prStand
    b3kInputInject empty

@@ -145,6 +145,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prCannon
    prPhases
    prGround
+   prOnward
    oiGoWorld 1
    b3kPause
    prLand
@@ -156,7 +157,7 @@ end prRunAll
 
 -- ---------------------------------------------------------------------
 command prBuild pR3
-   local tErr, tName, tI, tBad, tCount
+   local tErr, tName, tI, tBad, tCount, tOk
    -- audioxt's silent test device from the first moment: until 2026-11-30
    -- the game opened on the real one, and whoever ran the tests heard it
    oiSoundStart -1
@@ -211,9 +212,45 @@ command prBuild pR3
          the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514", \
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "a world begins with its title card", the visible of field "oiBanner" of card 1 of stack "OrbIsland" and \
-         line 1 of field "oiBanner" of card 1 of stack "OrbIsland" is "Orb Island", \
-         the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 11, the uOiUIVersion of stack "OrbIsland"
+         line 1 of oiCardText() is "Orb Island", \
+         the visible of field "oiBanner" of card 1 of stack "OrbIsland" && oiCardText()
+   -- (3.2) the card is Kenney's paper panel, its first line on the ribbon
+   -- across the top and the rest on the paper
+   prCheck "its name on the ribbon, the rest on the paper under it", \
+         prField("oiBannerTitle") is "Orb Island" and prField("oiBanner") begins with "Find " and \
+         the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and \
+         the visible of image "oiBannerCard" of card 1 of stack "OrbIsland" and the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland", \
+         prField("oiBannerTitle") && prField("oiBanner")
+   prCheck "the words lie over their pictures, and all of it under the map", \
+         the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" < the layer of image "oiBannerRibbon" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiBannerRibbon" of card 1 of stack "OrbIsland" < the layer of field "oiBannerTitle" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" < the layer of field "oiBanner" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiHintBar" of card 1 of stack "OrbIsland" < the layer of field "oiHint" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiBossPlate" of card 1 of stack "OrbIsland" < the layer of field "oiBossBar" of card 1 of stack "OrbIsland" and \
+         the layer of field "oiHint" of card 1 of stack "OrbIsland" < the layer of group "oiMap" of card 1 of stack "OrbIsland" and \
+         the layer of image "b3kView" of card 1 of stack "OrbIsland" < the layer of image "oiBannerCard" of card 1 of stack "OrbIsland", \
+         the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" && the layer of field "oiBanner" of card 1 of stack "OrbIsland" && \
+         the layer of group "oiMap" of card 1 of stack "OrbIsland"
+   put true into tOk
+   put empty into tBad
+   set the itemDelimiter to comma
+   repeat for each item tName in oiArtNames()
+      get oiArt(tName)
+      if it is empty or (tName ends with ".png" and byte 2 to 4 of it is not "PNG") then
+         put false into tOk
+         put tName & space after tBad
+      end if
+   end repeat
+   prCheck "every picture and font of the game's art unpacks (" & the number of items of oiArtNames() & ")", \
+         tOk and the number of items of oiArtNames() > 40, tBad
+   prCheck "a hint's keys are the words that are keys: F, then X", \
+         oiHintKeys("F puts it down. X throws it: at a foe, a crate, a lever or a dizzy boss!") is "key/f" & return & "key/x", \
+         oiHintKeys("F puts it down. X throws it: at a foe, a crate, a lever or a dizzy boss!")
+   prCheck "never a letter inside a word, and Jump is the space bar when there is room", \
+         oiHintKeys("A fox, a foe and an exit.") is empty and oiHintKeys("Jump over the wave!") is "key/space" and \
+         oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).") is "key/f" & return & "key/x", \
+         oiHintKeys("Jump over the wave!") && oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).")
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 12, the uOiUIVersion of stack "OrbIsland"
    -- (3.0) full screen: the window becomes the view, in the screen's shape,
    -- the panel hidden and the orbs over the view's corner; and back
    prCheck "button oiFull is built", there is a button "oiFull" of card 1 of stack "OrbIsland", empty
@@ -231,8 +268,8 @@ command prBuild pR3
          the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" is "646,14,774,54" and \
          the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland" is "0,0,811,456", \
          the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland"
-   prCheck "the title card is centred on it too", the rect of field "oiBanner" of card 1 of stack "OrbIsland" is "165,168,645,288", \
-         the rect of field "oiBanner" of card 1 of stack "OrbIsland"
+   prCheck "the title card is centred on it too", the rect of image "oiBannerCard" of card 1 of stack "OrbIsland" is "155,176,655,336", \
+         the rect of image "oiBannerCard" of card 1 of stack "OrbIsland"
    oiFullLeave
    prCheck "leaving full screen puts the window back", the width of stack "OrbIsland" is 1104 and the height of stack "OrbIsland" is 640 and \
          the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514" and \
@@ -241,8 +278,8 @@ command prBuild pR3
          the width of stack "OrbIsland" && the height of stack "OrbIsland" && the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "and the map and the title card where they were", the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" is "640,72,768,112" and \
          the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland" is "16,58,784,514" and \
-         the rect of field "oiBanner" of card 1 of stack "OrbIsland" is "160,226,640,346", \
-         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of field "oiBanner" of card 1 of stack "OrbIsland"
+         the rect of image "oiBannerCard" of card 1 of stack "OrbIsland" is "150,234,650,394", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of image "oiBannerCard" of card 1 of stack "OrbIsland"
    -- a squarer screen: the view is the map's 768 wide and taller
    oiFullEnter "1024,768"
    prCheck "on a 4:3 screen the view is 768 by 576", the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,768,576", \
@@ -390,7 +427,7 @@ command prOrbs
    end repeat
    prCheck "the HUD shows all 26", prField("oiScore") is "Orbs  26 / 26", prField("oiScore")
    prCheck "the banner shows the time", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is true and \
-         prField("oiBanner") begins with "All 26 orbs in", prField("oiBanner")
+         oiCardText() begins with "All 26 orbs in" and prField("oiBannerTitle") begins with "All 26 orbs in", oiCardText()
    prCheck "and the status line too", prStatus() begins with "Every orb found in", prStatus()
    put prField("oiTime") into tTime
    prSteps 60
@@ -774,7 +811,7 @@ end prLevels
 -- far above the island, drawn where it is by its pose.
 command prLife pAu
    local tThing, tOk, tAt, tNext, tYaw, tBad, tSong, tHome, tBest, tD, tI
-   local tShown, tHidden, tLeaps, tDrift, tMax, tCam
+   local tShown, tHidden, tLeaps, tDrift, tMax, tCam, tFlights
    prCheck "4 gulls, 5 songbirds, 5 butterflies and 2 fish", oiLifeCount("gull") is 4 and oiLifeCount("song") is 5 and \
          oiLifeCount("fly") is 5 and oiLifeCount("fish") is 2 and oiLifeCount() is 16, \
          oiLifeCount("gull") && oiLifeCount("song") && oiLifeCount("fly") && oiLifeCount("fish")
@@ -852,6 +889,7 @@ command prLife pAu
    prSteps 4
    prCheck "the player comes near and it flies off", oiSongMode(tSong) is "fly" and oiSongFlights() is tI + 1, \
          oiSongMode(tSong) && oiSongFlights()
+   put oiSongFlights() into tFlights
    prCheck "calling", "chirp" is among the lines of oiSoundsPlayed(), prLine(oiSoundsPlayed())
    put 0 into tI
    repeat while oiSongMode(tSong) is "fly" and tI < 400
@@ -877,14 +915,11 @@ command prLife pAu
    prCheck "once the player has gone it comes back down", oiSongMode(tSong) is "ground" and \
          sqrt((item 1 of tAt + 7) ^ 2 + (item 3 of tAt - 22.5) ^ 2) < 1.5 and prNear(item 2 of tAt, 0.05, 0.16), \
          oiSongMode(tSong) && tAt && tI
-   put true into tOk
-   repeat for each line tThing in oiLifeThings("song")
-      if tThing is not tSong and oiSongMode(tThing) is not "ground" then
-         put false into tOk
-         put tThing && oiSongMode(tThing) && oiLifeAt(tThing) into tBad
-      end if
-   end repeat
-   prCheck "and the birds the player never went near stayed on the ground", tOk, tBad
+   -- counted, not looked for: the summit's bird, sent up when the enemy
+   -- test before this stood beside it, comes down at a time of its own
+   -- choosing and was once caught in the air here (2026-12-03)
+   prCheck "and the birds the player never went near stayed on the ground", oiSongFlights() is tFlights, \
+         oiSongFlights() && tFlights
    -- the fish: two more leaps, with splashes
    put oiFishLeaps() into tLeaps
    put 0 into tI
@@ -1301,6 +1336,10 @@ command prSwitches
    prAt 0, -10.8
    prSteps 20
    prCheck "by a lever a hint says F", oiHint() contains "Press F", oiHint()
+   prCheck "on its panel, with the key drawn beside the words", the visible of image "oiHintBar" of card 1 of stack "OrbIsland" and \
+         the visible of image "oiHintKey1" of card 1 of stack "OrbIsland" and the visible of image "oiHintKey2" of card 1 of stack "OrbIsland" is false and \
+         prField("oiHint") is oiHint() and the right of image "oiHintKey1" of card 1 of stack "OrbIsland" <= the left of field "oiHint" of card 1 of stack "OrbIsland", \
+         the rect of image "oiHintKey1" of card 1 of stack "OrbIsland" && the rect of field "oiHint" of card 1 of stack "OrbIsland"
    prPress "f"
    prCheck "F by a lever pulls it", oiChannel(94), empty
    prPress "f"
@@ -1874,6 +1913,63 @@ command prGround
    b3kPause
 end prGround
 
+-- (3.2) an isle won leads on to the next one by itself, its card saying
+-- which; only the last isle's win brings up the map
+command prOnward
+   local tN, tLast
+   oiGoWorld 2
+   b3kPause
+   prSteps 20
+   oiBeatWorld
+   prCheck "an isle won says so, and names the next one", oiState("won") is true and \
+         line 1 of oiCardText() is oiWorldTitle(2) & " complete!" and oiCardText() contains ("Next: " & oiWorldTitle(3)) and \
+         prField("oiBannerTitle") is line 1 of oiCardText(), oiCardText()
+   put 0 into tN
+   repeat while oiWorld() is 2 and tN < 60
+      prSteps 10
+      -- the next isle is begun from a message of its own, not from inside
+      -- the frame that saw the time pass
+      wait 30 milliseconds with messages
+      add 1 to tN
+   end repeat
+   b3kPause
+   prCheck "and then the next isle begins by itself", oiWorld() is 3 and not oiMapOn() and oiState("won") is not true and \
+         line 1 of oiCardText() is oiWorldTitle(3), oiWorld() && oiMapOn() && tN && oiCardText()
+   -- a player who opened the map in those seconds is left there
+   oiGoWorld 2
+   b3kPause
+   prSteps 20
+   oiBeatWorld
+   oiMapShow
+   put 0 into tN
+   repeat while tN < 30
+      prSteps 10
+      wait 20 milliseconds with messages
+      add 1 to tN
+   end repeat
+   prCheck "but not from under the map", oiWorld() is 2 and oiMapOn(), oiWorld() && oiMapOn()
+   oiMapHide
+   -- the last isle: nothing follows it
+   put 1 into tLast
+   repeat while oiWorldTitle(tLast + 1) is not empty
+      add 1 to tLast
+   end repeat
+   oiGoWorld tLast
+   b3kPause
+   prSteps 20
+   oiBeatWorld
+   prCheck "the last isle's card thanks the player", line 1 of oiCardText() is "Every isle is lit!" and \
+         oiCardText() contains "Thank you for playing", oiCardText()
+   put 0 into tN
+   repeat while not oiMapOn() and tN < 60
+      prSteps 10
+      wait 20 milliseconds with messages
+      add 1 to tN
+   end repeat
+   prCheck "and the map comes up after it", oiMapOn() and oiWorld() is tLast, oiMapOn() && oiWorld() && tN
+   oiMapHide
+end prOnward
+
 -- the island's own: a crate on the plate raises the bridge, and its boss
 -- keeps the gate home shut
 command prIslandSouth
@@ -1916,6 +2012,11 @@ command prBossFight
       prAt 8, 0
       prCheck "and wakes (" & tStyle & ")", oiState("bossstate") is "wake", oiState("bossstate")
       prCheck "with its strength over the view (" & tStyle & ")", the visible of field "oiBossBar" of card 1 of stack "OrbIsland", empty
+      prCheck "its name on the plate and a pip for each blow it can take (" & tStyle & ")", prField("oiBossBar") is "The " & tStyle and \
+            the visible of image "oiBossPlate" of card 1 of stack "OrbIsland" and the visible of image "oiBossPip2" of card 1 of stack "OrbIsland" and \
+            the visible of image "oiBossPip3" of card 1 of stack "OrbIsland" is false and \
+            the uOiArt of image "oiBossPip1" of card 1 of stack "OrbIsland" is "ui/pip-on.png", \
+            prField("oiBossBar") && the uOiArt of image "oiBossPip1" of card 1 of stack "OrbIsland"
       put empty into tSeen
       put false into tTook
       put 0 into tN

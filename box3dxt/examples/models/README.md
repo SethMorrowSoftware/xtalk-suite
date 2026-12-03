@@ -67,6 +67,38 @@ colours of a harvest; a fence, a tree, wooden posts, a bench and a
 wheel from the Fantasy Town Kit; and a cow (the new hero), a hog (Old
 Tusker and the farms' hogs) and a chick from Cube Pets.
 
+Version 3.2 changes the cast and adds no kit: the knights are the Mini
+Arena's soldier (a graveyard keeper stood in before), Sweet Skies'
+walkers are gingerbread men where eggs walked, the Toy Box's are toy
+engines where a bear's head on a plaque did, and Buccaneer Bay has a
+skeleton pirate and the Survival Kit's barrel. The flat-coloured kits (Nature, Space, Furniture, Racing)
+keep the colours their files give: the builder had read them as linear
+light and lightened every one.
+
+## The game's art: `art.zip`
+
+Version 3.2's overlays, key pictures, title font and ground pictures are
+Kenney's too, from the same All-in-1 3.8.0 and CC0 1.0 like the models.
+`art.zip` holds them at the sizes the game shows them, and
+`tools/build-game-art.py` carries every file into the game between the
+`GAME ART` markers (gzipped and base64ed, as the sounds are); its `--check`
+is one of the member's gates.
+
+| Files | From | Made by |
+|---|---|---|
+| `ui/hint.png`, `ui/bar.png`, `ui/card.png`, `ui/chip.png` | UI Pack - Adventure, `PNG/Double`: `panel_grey_dark`, `panel_grey_bolts_dark`, `panel_brown`, `button_brown` | stretched to 640 x 46, 480 x 44, 500 x 160 and 132 x 40 with their corners kept (20, 20, 30 and 14 pixels) |
+| `ui/ribbon.png`, `ui/pip-on.png`, `ui/pip-off.png` | the same pack: `banner_hanging`, `progress_red_small`, `progress_transparent_small` | scaled to 400 x 100 and 24 x 24 |
+| `ui/star.png`, `ui/jewel.png` | the same pack: `minimap_icon_star_yellow`, `minimap_icon_jewel_red` | as they are |
+| `key/*.png` | Input Prompts, `Keyboard & Mouse/Default`: `keyboard_<key>`, and `mouse_left` as `mouse` | scaled to 32 x 32 |
+| `pad/*.png` | Input Prompts, `Xbox Series/Default`: `xbox_button_color_<button>` | scaled to 32 x 32 |
+| `font/future.ttf`, `font/narrow.ttf` | Kenney Fonts: Kenney Future, Kenney Future Narrow | as they are |
+| `tex/*.png` | Voxel Pack, `PNG/Tiles`, 128 x 128: `grass_top`, `dirt`, `sand`, `snow`, `stone`, `greystone` (as `rock`), `gravel_stone` (`gravel`), `gravel_dirt` (`track`), `water`, `ice`, `lava`, `wood`, `brick_grey` (`brick`), `redsand`, `redstone`, `greysand`, `leaves` | as they are |
+
+Scaling was done with Pillow's Lanczos filter in a script kept outside the
+repository (the tools here use only Python's standard library). The ground
+pictures are carried for the next step, textured ground; 3.2's first part
+draws none of them yet.
+
 The game is one paste-and-run file that also plays in a web page, so it
 cannot load these files. `tools/build-game-models.py` turns them into OBJ
 text with flat colours and writes that text into the game between the

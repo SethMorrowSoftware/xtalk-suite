@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 194 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 196 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -75,6 +75,7 @@ LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cel
         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
+        b3kTexture name,pictureBytes[,smooth,cutout] / b3kTextures()
 DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
@@ -1971,6 +1972,41 @@ b3kSetLookPose b3kPlayer(), 0, -0.1, 0, 0, 0, 0, 1.2, 0.8, 1.2
 ```
 
 See also: [`b3kSetLook`](#b3ksetlook), [`b3kPoseLookPart`](#b3kposelookpart)
+
+### `b3kTexture`
+
+`b3kTexture pName, pData, pSmooth, pCutout`
+
+Name a picture, for the materials of models given as text to wear (render3dxt only).
+
+- `pName`: The name a material asks for: what follows map_Kd in the model's materials text.
+- `pData`: The bytes of a PNG, JPEG, BMP or TGA picture; empty forgets the name.
+- `pSmooth`: false draws its pixels hard-edged, as pixel art wants; empty means true.
+- `pCutout`: true leaves out the parts of a PNG that are see-through (leaves, a fence, a sprite); empty means false.
+
+A model read from a file finds its own pictures beside it. A model given as TEXT ([`b3kSetLook`](#b3ksetlook), [`b3kAddLookPart`](#b3kaddlookpart), [`b3kDecorModel`](#b3kdecormodel)) has no folder to look in: a material of its that names a picture (map_Kd) wears the one given here under that name, repeated across the model by its texture coordinates (vt) and tinted by the material's colour (Kd). Name the picture before the first model that asks for it is drawn. The names are kept until they are set again or the stack closes, as [`b3kDecorModel`](#b3kdecormodel)'s are. box3dxt's own renderer draws the colour alone.
+
+```
+b3kTexture "grass.png", url ("binfile:" & tFolder & "/grass.png")
+b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
+b3kAddDecor "lawn", 0, 0, 0
+```
+
+See also: [`b3kTextures`](#b3ktextures), [`b3kDecorModel`](#b3kdecormodel), [`b3kSetLook`](#b3ksetlook), [`b3kSetTexture`](#b3ksettexture)
+
+### `b3kTextures`
+
+`b3kTextures()`
+
+The names of the pictures given with [`b3kTexture`](#b3ktexture).
+
+Returns: The names, one a line.
+
+```
+if "grass.png" is not among the lines of b3kTextures() then b3kTexture "grass.png", tBytes
+```
+
+See also: [`b3kTexture`](#b3ktexture)
 
 ### `b3kDecorModel`
 

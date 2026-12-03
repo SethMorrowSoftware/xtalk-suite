@@ -92,6 +92,8 @@ PARTED = [
 #   w   its longer side across made the size, its foot on y 0
 #   c   its longest side made the size, centred on the origin
 #   b   stretched to a box w,h,d centred on the origin: a moving platform
+#   k   size "s,x,y,z": scaled by s, the model's own point x,y,z made the
+#       origin (3.2's sky ships: the middle of the deck the game moves)
 # A last "#rrggbb" paints it in shades of that colour (a white toy brick).
 KITS = os.path.join(SRC, 'kits.zip')
 PACK = '''
@@ -183,7 +185,7 @@ c-fount fantasy fountain-round-detail w 5
 c-lamp fantasy lantern h 3
 c-hedge fantasy hedge-large w 2.4
 c-round fantasy tree-high-round h 6
-c-knight graveyard character-keeper h 1.7
+c-knight arena character-soldier h 1.7
 c-house hexagon building-house w 5
 c-wizard hexagon building-wizard-tower w 6
 # --- haunted
@@ -354,7 +356,6 @@ t-pinball arcade pinball h 2.4
 t-vend arcade vending-machine h 2.6
 t-hockey arcade air-hockey w 3
 t-dance arcade dance-machine w 3
-t-bear furniture bear h 2.2
 t-books furniture books h 1.4
 t-lamp furniture lampRoundFloor h 4
 t-tv furniture televisionVintage h 2
@@ -367,7 +368,6 @@ t-castle golf castle w 5
 t-flag golf flag-red h 4
 t-ball golf ball-red c 1.4
 t-mill golf windmill h 6
-t-crayon blaster target-large h 2.4
 # --- star station
 x-floor station floor-panel u
 x-struct space structure u
@@ -482,6 +482,7 @@ j-fire nature campfire_logs w 1.4
 j-tent nature tent_detailedOpen w 3.2
 j-bridge nature bridge_wood w 4
 j-crate survival box-large w 1.4
+j-barrel survival barrel h 1.2
 j-canvas survival tent-canvas w 2.8
 j-stand survival campfire-stand w 1.8
 j-chest survival chest h 1.0
@@ -502,9 +503,9 @@ v-house hexagon unit-house h 5.6
 v-barn hexagon unit-house w 9 #c0482f
 v-hay graveyard hay-bale w 2.2
 v-hay2 graveyard hay-bale-bundled w 2.2
-v-corn nature crops_cornStageD h 2.6 #74b23c
+v-corn nature crops_cornStageD h 2.6
 v-wheat nature crops_wheatStageB h 1.3 #e2b13c
-v-pumpkin nature crop_pumpkin w 1.1 #e98a2a
+v-pumpkin nature crop_pumpkin w 1.1
 v-flower nature flower_yellowA h 1.3
 v-fence fantasy fence w 2.6
 v-tree fantasy tree-high-round h 6.5
@@ -514,10 +515,24 @@ v-bench fantasy stall-bench w 2
 v-wheel fantasy wheel h 1.4
 v-hog pets animal-hog h 1.2
 v-chick pets animal-chick h 0.7
+# --- galleon skies (3.2: the Pirate Kit and Cube Pets): the sky ships, the
+# merchant galleon and the pirates' (fitted to the middle of the deck the
+# game moves, the waist behind the mainmast: see build-game-worlds.py's
+# ship()), the flagship over the last isle, docks, a lookout tower, the
+# swings' seats and the deck's cargo
+g-galleon pirate ship-large k 1.15,0,1.926,-2.2
+g-corsair pirate ship-pirate-large k 1.15,0,1.926,-2.2
+g-flagship pirate ship-pirate-large h 16
+g-pennant pirate flag-high-pennant h 5
+g-dock pirate structure-platform-dock-small w 3.2
+g-tower pirate tower-complete-large h 9
+g-crate pirate crate h 1.1
+g-cannon pirate cannon w 2.2
+g-seat pirate platform-planks b 2.4,0.35,1.5
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig monkey cow'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one
@@ -637,17 +652,21 @@ def node_matrix(node):
 
 
 def flat_color(doc, prim):
-    """The colour of a material without a picture (linear, made sRGB), or None."""
+    """The colour of a material without a picture, or None.
+
+    glTF calls baseColorFactor linear, but Kenney's kits of flat colours
+    (Nature, Space, Furniture, Racing) carry the colour as it is to be SEEN:
+    the Nature Kit's leaves are 0.16, 0.79, 0.67, the teal green of its own
+    Preview.png. Until 2026-12-03 this made them sRGB a second time, and
+    every such model was drawn washed out: pale cyan palms on peach trunks,
+    peach rocks, a pumpkin the colour of sand (three crops were tinted by
+    hand to hide it)."""
     if 'material' not in prim:
         return (255, 255, 255)
     pbr = doc['materials'][prim['material']].get('pbrMetallicRoughness', {})
     if 'baseColorTexture' in pbr:
         return None
-    out = []
-    for c in pbr.get('baseColorFactor', [1, 1, 1, 1])[:3]:
-        c = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
-        out.append(max(0, min(255, int(round(c * 255)))))
-    return tuple(out)
+    return tuple(max(0, min(255, int(round(c * 255)))) for c in pbr.get('baseColorFactor', [1, 1, 1, 1])[:3])
 
 
 def triangles(path, palette):
@@ -734,6 +753,10 @@ def fitted(mode, size, tris):
     elif mode == 'b':
         want = [float(v) for v in size.split(',')]
         scale = [want[a] / span[a] for a in range(3)]
+    elif mode == 'k':
+        want = [float(v) for v in size.split(',')]
+        scale = [want[0]] * 3
+        mid = want[1:4]
     else:
         across = {'h': span[1], 'w': max(span[0], span[2]), 'c': max(span)}[mode]
         scale = [float(size) / across] * 3

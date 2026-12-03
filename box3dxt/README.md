@@ -183,6 +183,22 @@ Joined the suite on 2026-11-20. What has run, and where:
   checks) and with no extension. render3dxt's pictures of the vale, drawn on that engine,
   showed the sails pointing at the platforms as they go round. Played by hand in an IDE:
   verified statically; needs an OXT pass.
+- **Orb Island 3.2, the look and the cast** (2026-12-03; the Kit gains `b3kTexture` and
+  `b3kTextures`, pictures by name for models given as text): the card, the boss's bar and the
+  hint are Kenney's interface art with the keys drawn as keys, carried in the file between
+  `GAME ART` markers (`tools/build-game-art.py` from `examples/models/art.zip`); an isle won
+  leads on to the next by itself; every scenery model of a loose kind is a toy to pick up, at
+  one size per kind, and the world builder refuses one left within reach as scenery; knights
+  are soldiers, gingerbread men walk where eggs did and toy engines where a bear's head on a
+  plaque did, and the bay has a skeleton pirate; the flat-coloured kits are drawn in their own
+  colours (the model builder had lightened them).
+  On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
+  `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
+  player, `tests/engine-demo.lc` passed with box3dxt (488 checks) and with no extension, and
+  `tests/engine-kit.lc` passed without render3dxt (264 checks) and with it (317), where a
+  model wore the picture its material named. The overlays were drawn on that engine as a
+  snapshot of the card, in the window's own font: Kenney's Future, the keys' pictures in a
+  window and everything played by hand in an IDE are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
