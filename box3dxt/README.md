@@ -204,9 +204,15 @@ Joined the suite on 2026-11-20. What has run, and where:
   player, `tests/engine-demo.lc` passed with box3dxt (504 checks), over render3dxt (515,
   where hiding the pictures changed the grass and left it as bright) and with no extension, and
   `tests/engine-kit.lc` passed without render3dxt (265 checks) and with it (323), where a
-  model wore the picture its material named and lost it and had it back. The overlays were drawn on that engine as a
-  snapshot of the card, in the window's own font: Kenney's Future, the keys' pictures in a
-  window and everything played by hand in an IDE are verified statically; needs an OXT pass.
+  model wore the picture its material named and lost it and had it back. The overlays were
+  drawn on that engine as a snapshot of the card, in the window's own font.
+  In OXT-Beyond's IDE on 64-bit Windows (9.7.1-BeyondEngine, 2026-12-03, driven from script
+  and looked at in pictures of the card): the opening card drew with its ribbon and title in
+  Kenney's Future, the hint with the F and X keys' pictures, and the first island and
+  Buccaneer Bay with their tiles, at 36 to 38 pictures a second with the processor drawing
+  (render3dxt 0.1.0), where the tiles cost 1.4 ms of a 26.9 ms frame. Everything played by
+  hand, and what "auto" does on a machine it finds slow: verified statically; needs an OXT
+  pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
@@ -227,8 +233,16 @@ Joined the suite on 2026-11-20. What has run, and where:
   (G), only where a real card can draw. `tests/engine-kit.lc` passed 317 checks over Mesa's
   llvmpipe through EGL with `RENDER3DXT_REQUIRE_GPU=1` (the shadow darkening the ground), 308
   with the GPU turned off, 306 with render3dxt 0.1 and 259 without it; `tests/engine-demo.lc`
-  passed with render3dxt and without. No real graphics card has drawn the Kit or the game:
-  verified statically; needs an OXT pass.
+  passed with render3dxt and without. A real graphics card first drew the game on
+  2026-12-03: in OXT-Beyond's IDE on 64-bit Windows (9.7.1-BeyondEngine, a screen scaled
+  2.25 times) with render3dxt 0.2.0 from the suite's v2026.12.01.5 package, Orb Island 3.2
+  began on Graphics: gpu by itself, named the card (NVIDIA GeForce GTX 1650 SUPER) in its
+  status line and drew the first island with the sun's shadows at 39 to 47 pictures a
+  second, against 33 to 36 with the processor drawing. A picture took the card 7.3 ms and
+  the processor 18.8; a whole frame 22.5 ms and 26.7, of which about 10 ms is the engine
+  setting and scaling the picture for that screen and 4.7 ms the game's own script. The
+  Kit's own GPU checks (`tests/engine-kit.lc`) have not run on a real card: verified
+  statically; needs an OXT pass.
 - **Orb Island 2.0 and the Kit's decor and ledge help** (2026-11-29): ten worlds, a crate that
   is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
   `b3kAddDecor` and the opt-in `ledgeHelp` knob. Every level and hero is open from the start
