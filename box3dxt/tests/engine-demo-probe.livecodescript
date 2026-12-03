@@ -645,7 +645,7 @@ end prGraphics
 -- pictures up, before the smooth edges, when a frame is too slow for them.
 -- prGraphics leaves the quality at auto and the processor drawing.
 command prPictures pR3
-   local tNames, tSea, tWith, tPlain, tI, tDiff, tSumA, tSumB, tLabel, tShown, tN, tEarlier, tNoise
+   local tNames, tSea, tWith, tPlain, tI, tDiff, tSumA, tSumB, tLabel, tShown, tN, tEarlier, tNoise, tCosts
    put b3kTextures() into tNames
    prCheck "the ground's pictures are named to the Kit", "tex/grass.png" is among the lines of tNames and "tex/water.png" is among the lines of tNames \
          and "tex/rock.png" is among the lines of tNames and the number of lines of tNames >= 12, prLine(tNames)
@@ -714,10 +714,55 @@ command prPictures pR3
    else
       prCheck "smooth shows the pictures, fast hides them, auto has them back", tShown is "smooth=true,fast=false,auto=true,", tShown
    end if
+   -- What "auto" may give up, it measures first: three pictures drawn
+   -- each way, and everything left as it was
+   oiQualityMeasure
+   put oiState("costs") into tCosts
+   prInfo "three pictures of the island with the pictures and smooth edges, without the pictures, without the smooth edges, ms: " & tCosts
+   prCheck "auto can measure what the pictures and the smooth edges cost", the number of items of tCosts is 3 and item 1 of tCosts >= 1 and \
+         item 2 of tCosts >= 1 and item 3 of tCosts >= 1 and b3kTexturesShown() is true and oiState("smooth") is 2, tCosts && b3kTexturesShown() && oiState("smooth")
+   -- A slow machine at auto. The game judges twice a second by its own
+   -- clock, which only a frame moves, so each frame stepped here is told
+   -- of three slower ones as well (prSlow); and the costs are given, where
+   -- the test's machine would measure its own. First a machine whose
+   -- frames are long for another reason (a big screen to fill): neither
+   -- costs much, and nothing is given up however slow the frames
+   oiQualityAssume "90,84,80"
+   prSteps 200
+   prSlow 60, 700, "pics"
+   prCheck "auto gives nothing up where little would be gained", b3kTexturesShown() is true and oiState("smooth") is 2 and oiState("picsgone") is false, \
+         b3kTexturesShown() && oiState("smooth") && oiState("picsgone")
+   -- a choice by hand starts afresh. A machine where the smooth edges
+   -- are what costs (the test's own is one): they go, the pictures stay
+   prAutoAgain
+   prCheck "a choice made by hand has auto measure afresh", oiState("costs") is empty, oiState("costs")
+   oiQualityAssume "90,80,45"
+   prSteps 200
+   prSlow 60, 400, "smooth"
+   prSlow 60, 400, "pics"
+   prCheck "where the smooth edges are what costs, they go and the pictures stay", oiState("smooth") is 1 and b3kTexturesShown() is true and \
+         oiState("picsgone") is false, oiState("smooth") && b3kTexturesShown() && oiState("picsgone")
+   -- and one where both cost a good part of a picture, the pictures
+   -- more: the pictures first, then the smooth edges
+   prAutoAgain
+   oiQualityAssume "90,60,66"
+   prSteps 200
+   prSlow 60, 400, "pics"
+   prCheck "auto gives the pictures up when frames stay slow and they cost the most", b3kTexturesShown() is false and oiState("picsgone") is true, \
+         b3kTexturesShown() && oiState("picsgone")
+   prCheck "before it gives up the smooth edges", oiState("smooth") is 2, oiState("smooth")
+   prSlow 60, 500, "smooth"
+   prCheck "which go next, if frames are still slow", oiState("smooth") is 1 and b3kTexturesShown() is false, oiState("smooth") && b3kTexturesShown()
+   -- a new world this launch keeps the pictures off
+   oiGoWorld 2
+   b3kPause
+   prCheck "and the next isle is begun without them", b3kTexturesShown() is false, b3kTexturesShown()
    -- an isle's ground is made a piece a frame, and its frames are long for
    -- that alone: slow frames while it is made, and for three seconds
    -- after, give nothing up
    if pR3 then
+      prAutoAgain
+      oiQualityAssume "90,60,66"
       oiGoWorld 3
       b3kPause
       put 0 into tN
@@ -729,57 +774,24 @@ command prPictures pR3
       -- frames in: three seconds' grace, three more of slow frames)
       prSlow 60, 300, "pics"
       prCheck "auto judges no frame while an isle's ground is being made", b3kTexturesShown() is true and tN > 30, b3kTexturesShown() && tN
-      -- and a trial cut short by a new isle proved nothing
       prSlow 60, 400, "pics"
       prCheck "(they do go once it is made and frames stay slow)", b3kTexturesShown() is false, b3kTexturesShown()
-      oiGoWorld 1
-      b3kPause
-      prCheck "pictures given up as a trial come back with a new isle", b3kTexturesShown() is true and oiState("picsgone") is false, b3kTexturesShown() && oiState("picsgone")
    end if
-   -- A slow machine at auto. The game judges twice a second by its own
-   -- clock, which only a frame moves, so each frame stepped here is told
-   -- of three slower ones as well (prSlow). Frames slow for three seconds
-   -- take the pictures first and leave the smooth edges
-   prSteps 200
-   prSlow 60, 400, "pics"
-   prCheck "auto gives the pictures up when frames stay slow", b3kTexturesShown() is false and oiState("picsgone") is true, b3kTexturesShown() && oiState("picsgone")
-   prCheck "before it gives up the smooth edges", oiState("smooth") is 2, oiState("smooth")
-   -- the frames no shorter for it (a machine slow for another reason):
-   -- the pictures come back and are left alone
-   prSlow 60, 300, "nopics"
-   prCheck "and has them back when that did not help", b3kTexturesShown() is true and oiState("picsgone") is false, b3kTexturesShown() && oiState("picsgone")
-   prSlow 60, 500, "smooth"
-   prCheck "then the smooth edges are tried the same way", oiState("smooth") is 1 and b3kTexturesShown() is true, oiState("smooth") && b3kTexturesShown()
-   prSlow 60, 300, "nosmooth"
-   prCheck "and come back the same way", oiState("smooth") is 2 and b3kTexturesShown() is true, oiState("smooth") && b3kTexturesShown()
-   prSlow 60, 700, "never"
-   prCheck "after which auto leaves both alone, however slow the frames", oiState("smooth") is 2 and b3kTexturesShown() is true, oiState("smooth") && b3kTexturesShown()
-   -- a choice by hand starts afresh; and now each thing given up helps
-   repeat 4 times
-      dispatch "keyDown" to stack "OrbIsland" with "g"
-      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
-   end repeat
-   prSteps 200
-   prSlow 60, 400, "pics"
-   prSlow 40, 300, "never"
-   prCheck "pictures given up that made the frames shorter stay away", b3kTexturesShown() is false and oiState("picsgone") is true, b3kTexturesShown() && oiState("picsgone")
-   prSlow 40, 400, "smooth"
-   prSlow 24, 300, "never"
-   prCheck "and so do the smooth edges, if frames are still slow", oiState("smooth") is 1 and b3kTexturesShown() is false, oiState("smooth") && b3kTexturesShown()
-   -- a new world this launch keeps them off; a choice by hand starts afresh
-   oiGoWorld 2
-   b3kPause
-   prCheck "and the next isle is begun without them", b3kTexturesShown() is false, b3kTexturesShown()
    oiGoWorld 1
    b3kPause
-   repeat 4 times
-      dispatch "keyDown" to stack "OrbIsland" with "g"
-      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
-   end repeat
+   prAutoAgain
    prCheck "a choice made by hand tries them again", b3kTexturesShown() is true and oiState("picsgone") is false and oiState("smooth") is 2, \
          b3kTexturesShown() && oiState("picsgone") && oiState("smooth")
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prPictures
+
+-- G until the quality is auto again: a choice made by hand
+command prAutoAgain
+   repeat 4 times
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
+   end repeat
+end prAutoAgain
 
 -- up to pFrames frames, each told of three of pMs as well, until pUntil:
 -- "pics" the pictures hidden, "nopics" shown again, "smooth" the smooth
