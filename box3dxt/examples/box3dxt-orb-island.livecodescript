@@ -179,8 +179,9 @@
 -- grass in two greens with rock down its sides to the sea (oiIsleLook),
 -- and its sea the disc the other isles have. They cost the processor a
 -- little for every pixel, so "fast" draws without them and "auto" gives
--- them up, before the smooth edges, when a frame takes too long
--- (b3kShowTextures; oiTickQuality), and tries them again when the player
+-- them up, before the smooth edges, when frames have been slow for three
+-- seconds (b3kShowTextures; oiTickQuality), has them back if that did not
+-- make the frames a tenth shorter, and tries afresh when the player
 -- chooses a quality by hand.
 --
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
@@ -1123,6 +1124,11 @@ local sOiHintKeyArt   -- [slot] -> the art its picture shows now
 local sOiBossPips     -- "strength,most" the bar's pips show now
 local sOiTexNamed     -- how the ground's pictures were named: smoothed (true) or not; empty, not yet
 local sOiPicGaveUp    -- true once "auto" hid the pictures to keep up: not shown again by it
+local sOiSlowRun      -- how many judgements in a row found the frames slow
+local sOiTried        -- "pics" or "smooth": what "auto" gave up three seconds ago, to see whether it helps
+local sOiTriedMs      -- the frame's averaged length when it did
+local sOiPicKeep      -- true once giving the pictures up did not help: "auto" leaves them
+local sOiSmoothKeep   -- the same for the smooth edges
 local sOiFireAt       -- the clock time of the next firework
 local sOiFireN
 local sOiHintAt       -- the clock time the hint is looked at again
@@ -8950,20 +8956,53 @@ end oiRailFind
 command oiTickQuality pMs
    if sOiQuality is not "auto" then exit oiTickQuality
    if oiOnWeb() then exit oiTickQuality
-   -- a slow average of the frame's length, judged twice a second
-   put b3kNum(sOiAvgMs, 20) * 0.96 + pMs * 0.04 into sOiAvgMs
+   -- a slow average of the frame's length, judged twice a second; one
+   -- stall (a dialog, another program) counts as 60 ms at most
+   put b3kNum(sOiAvgMs, 20) * 0.96 + min(pMs, 60) * 0.04 into sOiAvgMs
    if sOiClockMS < sOiQualityAt then exit oiTickQuality
    put sOiClockMS + 500 into sOiQualityAt
-   if b3kTexturesShown() and sOiAvgMs > 31 then
+   if sOiTried is not empty then
+      -- 3.2: something was given up three seconds ago. Did it help? On a
+      -- machine whose frames are long for another reason (a big screen to
+      -- fill, measured 2026-12-03: 27 ms a frame with the pictures and the
+      -- smooth edges, 24.5 without either) it did not: it comes back, and
+      -- "auto" leaves it alone for the rest of this launch
+      if sOiAvgMs > 0.9 * sOiTriedMs then
+         if sOiTried is "pics" then
+            put true into sOiPicKeep
+            put false into sOiPicGaveUp
+            b3kShowTextures true
+         else
+            put true into sOiSmoothKeep
+            put 2 into sOiSmoothNow
+            b3kSetSmooth 2
+         end if
+         put sOiClockMS + 3000 into sOiQualityAt
+      end if
+      put empty into sOiTried
+      put 0 into sOiSlowRun
+      exit oiTickQuality
+   end if
+   -- slow means slow for three seconds on end, not one bad moment
+   if sOiAvgMs > 31 then
+      add 1 to sOiSlowRun
+   else
+      put 0 into sOiSlowRun
+   end if
+   if sOiSlowRun >= 6 and b3kTexturesShown() and sOiPicKeep is not true then
       -- 3.2: the ground's pictures go first (smooth edges are worth more
-      -- to the eye), and are not tried again by "auto" this launch
+      -- to the eye); gone for good this launch if that helped
       put true into sOiPicGaveUp
       b3kShowTextures false
-      put 22 into sOiAvgMs
+      put "pics" into sOiTried
+      put sOiAvgMs into sOiTriedMs
       put sOiClockMS + 3000 into sOiQualityAt
-   else if sOiSmoothNow is 2 and sOiAvgMs > 31 then
+   else if sOiSlowRun >= 6 and sOiSmoothNow is 2 and sOiSmoothKeep is not true then
       put 1 into sOiSmoothNow
       b3kSetSmooth 1
+      put "smooth" into sOiTried
+      put sOiAvgMs into sOiTriedMs
+      put sOiClockMS + 3000 into sOiQualityAt
       -- tried again only after a good while, so the edges never flicker
       put sOiClockMS + 30000 into sOiSmoothAt
    else if sOiSmoothNow is 1 and sOiAvgMs < 21 and sOiClockMS > sOiSmoothAt and sOiSmoothTries < 2 then
@@ -8996,6 +9035,8 @@ command oiNextQuality
    -- a choice made by hand starts "auto" afresh: the pictures it gave up
    -- on (oiTickQuality) are tried again
    put false into sOiPicGaveUp
+   put false into sOiPicKeep
+   put false into sOiSmoothKeep
    oiQualitySet
    if sOiQuality is "gpu" and not b3kGpuDraws() then
       uiStatus "Graphics: the graphics card would not draw; the processor draws.", "warn"
@@ -9104,6 +9145,8 @@ command oiQualitySet
    put sOiClockMS + 3000 into sOiQualityAt
    put 0 into sOiSmoothAt
    put 0 into sOiSmoothTries
+   put 0 into sOiSlowRun
+   put empty into sOiTried
    if there is a button "oiGfx" then set the label of button "oiGfx" to "Graphics: " & sOiQuality & " (G)"
 end oiQualitySet
 

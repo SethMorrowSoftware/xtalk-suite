@@ -195,10 +195,11 @@ Joined the suite on 2026-11-20. What has run, and where:
   colours (the model builder had lightened them). Where render3dxt draws, the ground and the
   water of every isle wear tiles of Kenney's Voxel Pack, kept as patterns over each material's
   own colour, and the first island has rock down its sides to a sea of tiles; "fast" draws
-  without them, and "auto" gives them up before the smooth edges when frames are slow.
+  without them, and "auto" gives them up before the smooth edges when frames have been slow
+  for three seconds, and has either back if the frames were not a tenth shorter without it.
   On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
   `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
-  player, `tests/engine-demo.lc` passed with box3dxt (500 checks), over render3dxt (509,
+  player, `tests/engine-demo.lc` passed with box3dxt (505 checks), over render3dxt (514,
   where hiding the pictures changed the grass and left it as bright) and with no extension, and
   `tests/engine-kit.lc` passed without render3dxt (265 checks) and with it (323), where a
   model wore the picture its material named and lost it and had it back. The overlays were drawn on that engine as a

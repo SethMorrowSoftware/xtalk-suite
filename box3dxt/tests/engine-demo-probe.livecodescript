@@ -714,28 +714,36 @@ command prPictures pR3
    else
       prCheck "smooth shows the pictures, fast hides them, auto has them back", tShown is "smooth=true,fast=false,auto=true,", tShown
    end if
-   -- a slow machine at auto: after the three seconds a choice is given,
-   -- slow frames take the pictures first and leave the smooth edges. The
-   -- game judges twice a second by its own clock, which only a frame
-   -- moves, so each frame stepped here is told of three slow ones as well
+   -- A slow machine at auto. The game judges twice a second by its own
+   -- clock, which only a frame moves, so each frame stepped here is told
+   -- of three slower ones as well (prSlow). Frames slow for three seconds
+   -- take the pictures first and leave the smooth edges
    prSteps 200
-   repeat 90 times
-      oiTickQuality 100
-      oiTickQuality 100
-      oiTickQuality 100
-      prSteps 1
-      if not b3kTexturesShown() then exit repeat
-   end repeat
-   prCheck "auto gives the pictures up when frames are slow", b3kTexturesShown() is false and oiState("picsgone") is true, b3kTexturesShown() && oiState("picsgone")
+   prSlow 60, 400, "pics"
+   prCheck "auto gives the pictures up when frames stay slow", b3kTexturesShown() is false and oiState("picsgone") is true, b3kTexturesShown() && oiState("picsgone")
    prCheck "before it gives up the smooth edges", oiState("smooth") is 2, oiState("smooth")
-   repeat 300 times
-      oiTickQuality 100
-      oiTickQuality 100
-      oiTickQuality 100
-      prSteps 1
-      if oiState("smooth") is 1 then exit repeat
+   -- the frames no shorter for it (a machine slow for another reason):
+   -- the pictures come back and are left alone
+   prSlow 60, 300, "nopics"
+   prCheck "and has them back when that did not help", b3kTexturesShown() is true and oiState("picsgone") is false, b3kTexturesShown() && oiState("picsgone")
+   prSlow 60, 500, "smooth"
+   prCheck "then the smooth edges are tried the same way", oiState("smooth") is 1 and b3kTexturesShown() is true, oiState("smooth") && b3kTexturesShown()
+   prSlow 60, 300, "nosmooth"
+   prCheck "and come back the same way", oiState("smooth") is 2 and b3kTexturesShown() is true, oiState("smooth") && b3kTexturesShown()
+   prSlow 60, 700, "never"
+   prCheck "after which auto leaves both alone, however slow the frames", oiState("smooth") is 2 and b3kTexturesShown() is true, oiState("smooth") && b3kTexturesShown()
+   -- a choice by hand starts afresh; and now each thing given up helps
+   repeat 4 times
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
    end repeat
-   prCheck "which go next, if frames are still slow", oiState("smooth") is 1 and b3kTexturesShown() is false, oiState("smooth") && b3kTexturesShown()
+   prSteps 200
+   prSlow 60, 400, "pics"
+   prSlow 40, 300, "never"
+   prCheck "pictures given up that made the frames shorter stay away", b3kTexturesShown() is false and oiState("picsgone") is true, b3kTexturesShown() && oiState("picsgone")
+   prSlow 40, 400, "smooth"
+   prSlow 24, 300, "never"
+   prCheck "and so do the smooth edges, if frames are still slow", oiState("smooth") is 1 and b3kTexturesShown() is false, oiState("smooth") && b3kTexturesShown()
    -- a new world this launch keeps them off; a choice by hand starts afresh
    oiGoWorld 2
    b3kPause
@@ -750,6 +758,22 @@ command prPictures pR3
          b3kTexturesShown() && oiState("picsgone") && oiState("smooth")
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prPictures
+
+-- up to pFrames frames, each told of three of pMs as well, until pUntil:
+-- "pics" the pictures hidden, "nopics" shown again, "smooth" the smooth
+-- edges gone, "nosmooth" back; anything else runs every frame
+command prSlow pMs, pFrames, pUntil
+   repeat pFrames times
+      oiTickQuality pMs
+      oiTickQuality pMs
+      oiTickQuality pMs
+      prSteps 1
+      if pUntil is "pics" and not b3kTexturesShown() then exit repeat
+      if pUntil is "nopics" and b3kTexturesShown() then exit repeat
+      if pUntil is "smooth" and oiState("smooth") is 1 then exit repeat
+      if pUntil is "nosmooth" and oiState("smooth") is 2 then exit repeat
+   end repeat
+end prSlow
 
 -- What the game says while a graphics card draws: Under the hood's first
 -- line, and the words that name the card. Only a real card is chosen by
