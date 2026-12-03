@@ -101,6 +101,7 @@ class World:
         # which of the plan's places is put next: counted over the whole
         # world, so no two lands of it are dressed alike (2026-12-03)
         self.vign = 0
+        self.marks, self.eyes = [], []
 
     # ---- where things are
     def at(self, fwd, side=0.0):
@@ -283,6 +284,8 @@ class World:
         self.line('toy', model, float(x), float(y), float(z), float(turn % 360), float(w), float(h))
 
     def decor_at(self, model, x, y, z, turn=0.0, scale=1.0):
+        if model in self.trees and any(math.hypot(x - mx, z - mz) < self.MARK_ROOM for mx, mz in self.marks):
+            return
         self.line('d', model, float(x), float(y), float(z), float(turn % 360), float(scale))
 
     def prop(self, model, fwd, side, up=0.0, turn=0.0, scale=1.0, box=None):
@@ -343,13 +346,23 @@ class World:
             self.keys += 1
         return self
 
-    def landmark(self, model, fwd, side=0.0, scale=1.6, up=None):
+    def landmark(self, model, fwd, side=0.0, scale=1.6, up=None, room=None, turn=180.0):
         """Something tall on the cliff tops, seen from far down the valley:
         at a bend, straight ahead of the player walking up to it, and at the
         end, over the arena (the audit of 2026-12-03: steer by sight, not
         by the map)."""
         px, pz = self.at(fwd, side)
-        self.decor_at(model, px, self.y + (self.CLIFF - 0.4 if up is None else up), pz, self.h + 180, scale)
+        # the cliff tops' trees keep out of its way, those put already and
+        # those put after (a bend's are put after the landmark before it)
+        for i, l in enumerate(self.lines):
+            v = l.split(',')
+            if v[0] == 'd' and v[1] in self.trees and math.hypot(float(v[2]) - px, float(v[4]) - pz) < (room or self.MARK_ROOM):
+                self.lines[i] = ''
+        self.marks.append((px, pz))
+        ex, ez = self.at(min(fwd - 30.0, -6.0), 0.0)
+        self.eyes.append((ex, self.y + 2.4, ez, px, self.y + self.CLIFF + 3.0, pz))
+        # (not by decor_at, which would keep a tree-shaped landmark out)
+        self.line('d', model, float(px), float(self.y + (self.CLIFF - 0.4 if up is None else up)), float(pz), float((self.h + turn) % 360), float(scale))
         return self
 
     def centerpiece(self, block, size, models, up=-3.0, low=10.0):
@@ -817,6 +830,7 @@ class World:
 
     # ---- 2.3: real ground
     CELL, CLIFF, RIM = 2.0, 6.0, 10.0
+    MARK_ROOM = 5.0
 
     def earth(self, w, d, height, letter, cell=None):
         """A piece of ground `w` wide between its cliffs and `d` deep, from
@@ -1812,7 +1826,7 @@ def bay():
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
     # inland, through the palms: the pirates' camp, and a wreck thrown up
     # on the cliff ahead to steer by
-    w.landmark('p-wreck', 42, 7, 0.8)
+    w.landmark('p-wreck', 42, 7, 1.2, None, 7.0)
     w.bend(-90)
     w.coast = 0
     for s, f in ((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5)):
@@ -1894,7 +1908,7 @@ def castle():
     w.field(36, 16, 2).flag(-13, 3.4).orb(-8, 8).orb(-8, -9).heart(-4, 6)
     # the valley turns through a wood, under a windmill on the hill ahead;
     # the key lies in the wood
-    w.landmark('c-mill', 44, -7, 1.0)
+    w.landmark('c-wizard', 44, -7, 1.7, None, 7.0)
     w.bend(90)
     for s, f in ((-11, -27), (-6, -30), (9, -30), (13, -24), (-13, -15), (12, -12), (-9, -6), (8, -5), (14, -17), (-14, -22)):
         w.prop(w.trees[(int(s) + int(f)) % 5], f, s, 0, 40 * s, 1.1, (0.9, 4.0, 0.9))
@@ -1981,7 +1995,7 @@ def hollow():
     w.route.append((ax, w.y, az, 'x', ''))
     w.flag(-6, 3.2).orb(-5, -8).orb(-5, 8)
     # the valley turns under a crooked pine; pumpkin beds
-    w.landmark('g-fall', 42, 7, 2.0)
+    w.landmark('g-fall', 42, 7, 3.0, None, 6.0)
     w.bend(-90)
     for i in range(12):
         s, f = -12 + 8 * (i % 4), -28 + 7.5 * (i // 4)
@@ -2008,7 +2022,7 @@ def hollow():
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
     w.cap(34, 0.001)
     # the vampire's tomb on the hill, a purple light over it
-    w.landmark('g-crypt', 8, 0, 1.3).lamp(8, 0, 12, '#c070ff', 16)
+    w.landmark('g-crypt', 7.5, 0, 1.6, None, 8.5, 0).landmark('g-obelisk', 6.5, -7.5, 1.5).landmark('g-obelisk', 6.5, 7.5, 1.5).lamp(7, 0, 12, '#c070ff', 16)
     w.lamp(-17, 0, 6, '#c070ff', 18)
     w.pillars(('g-obelisk', 'g-column', 'g-obelisk', 'g-lamp'))
     w.boss('slam', 'g-vampire', 4, 3.0, 1.8, 'Count Nocturne')
@@ -2046,7 +2060,7 @@ def peaks():
     w.cw, w.cd = 36.0, 8.0
     w.field(36, 14, 0).flag(-11, 3.4).heart(-11, -3.4)
     # the valley turns under a great snowy pine: the fishers' camp
-    w.landmark('f-tree2', 44, -7, 2.4)
+    w.landmark('f-tree2', 44, -7, 3.4, None, 6.0)
     w.bend(90)
     w.prop('y-camp', -20, 9).prop('y-logs', -18, 11).prop('d-tent', -22, 12, 0, -60).prop('y-fish', -17, 7.6)
     for s, f in ((-11, -28), (-13, -20), (-9, -12), (12, -8), (10, -28), (-14, -7)):
@@ -2244,7 +2258,7 @@ def caverns():
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
     # the way turns by a lake of crystals, under a great one that glows; a
     # key lies among them, up on a ledge
-    w.landmark('d-crystal3', 42, 7, 3.6).lamp(42, 7, w.CLIFF + 4, '#78d8ff', 18)
+    w.landmark('d-crystal3', 42, 7, 5.0, None, 7.0).lamp(42, 7, w.CLIFF + 4, '#78d8ff', 18)
     w.bend(-90)
     for i, (s, f) in enumerate(((-11, -27), (-7, -29), (9, -28), (12, -22), (-13, -15), (13, -9), (-10, -6), (9, -5))):
         w.prop(('d-crystal', 'd-crystal2', 'd-crystal3', 'd-mush2')[i % 4], f, s, 0, 50 * i, 1.2, (1.6, 2.0, 1.6))
