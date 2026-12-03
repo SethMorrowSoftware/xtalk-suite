@@ -8959,6 +8959,15 @@ command oiTickQuality pMs
    -- a slow average of the frame's length, judged twice a second; one
    -- stall (a dialog, another program) counts as 60 ms at most
    put b3kNum(sOiAvgMs, 20) * 0.96 + min(pMs, 60) * 0.04 into sOiAvgMs
+   -- while an isle's ground is still being made, a piece a frame, frames
+   -- are long for that reason alone: nothing is judged until three seconds
+   -- after the last piece (on the Windows IDE the bay began at 25 pictures
+   -- a second and played at 38, 2026-12-03)
+   if sOiGroundJobs is not empty then
+      put 0 into sOiSlowRun
+      put sOiClockMS + 3000 into sOiQualityAt
+      exit oiTickQuality
+   end if
    if sOiClockMS < sOiQualityAt then exit oiTickQuality
    put sOiClockMS + 500 into sOiQualityAt
    if sOiTried is not empty then
@@ -9115,6 +9124,10 @@ command oiQualitySet
          put "auto" into sOiQuality
       end if
    end if
+   -- pictures "auto" had given up to see whether that helps, and a new
+   -- isle begun before it could tell: nothing was proved
+   if sOiTried is "pics" then put false into sOiPicGaveUp
+   put empty into sOiTried
    put 2 into sOiSmoothNow
    if sOiQuality is "fast" then put 1 into sOiSmoothNow
    if oiOnWeb() and sOiQuality is not "smooth" and sOiQuality is not "gpu" then put 1 into sOiSmoothNow

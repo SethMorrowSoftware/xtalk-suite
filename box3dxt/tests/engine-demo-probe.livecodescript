@@ -714,6 +714,28 @@ command prPictures pR3
    else
       prCheck "smooth shows the pictures, fast hides them, auto has them back", tShown is "smooth=true,fast=false,auto=true,", tShown
    end if
+   -- an isle's ground is made a piece a frame, and its frames are long for
+   -- that alone: slow frames while it is made, and for three seconds
+   -- after, give nothing up
+   if pR3 then
+      oiGoWorld 3
+      b3kPause
+      put 0 into tN
+      repeat while oiGroundLeft() > 0 and tN < 3000
+         prSlow 60, 1, "never"
+         add 1 to tN
+      end repeat
+      -- (judged from the isle's first frame, they would go some 330
+      -- frames in: three seconds' grace, three more of slow frames)
+      prSlow 60, 300, "pics"
+      prCheck "auto judges no frame while an isle's ground is being made", b3kTexturesShown() is true and tN > 30, b3kTexturesShown() && tN
+      -- and a trial cut short by a new isle proved nothing
+      prSlow 60, 400, "pics"
+      prCheck "(they do go once it is made and frames stay slow)", b3kTexturesShown() is false, b3kTexturesShown()
+      oiGoWorld 1
+      b3kPause
+      prCheck "pictures given up as a trial come back with a new isle", b3kTexturesShown() is true and oiState("picsgone") is false, b3kTexturesShown() && oiState("picsgone")
+   end if
    -- A slow machine at auto. The game judges twice a second by its own
    -- clock, which only a frame moves, so each frame stepped here is told
    -- of three slower ones as well (prSlow). Frames slow for three seconds
