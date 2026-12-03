@@ -72,7 +72,8 @@
 --         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
 --         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
 --         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
---         b3kTexture name,pictureBytes[,smooth,cutout] / b3kTextures()
+--         b3kTexture name,pictureBytes[,smooth,cutout,mean] / b3kTextures() /
+--         b3kShowTextures flag / b3kTexturesShown()
 -- DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
 --         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
 --         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
@@ -188,7 +189,7 @@ local sSides
 local sDecorSrc, sDecorMtl, sDecorKey
 -- pictures a model's materials may name (b3kTexture): the bytes and what
 -- was asked of each, by name, and render3dxt's texture once one is drawn
-local sPicSrc, sPicAsk, sPicTex, sPicOld
+local sPicSrc, sPicAsk, sPicTex, sPicOld, sPicWorn, sPicHide
 local sDecor, sDecorAt, sDecorNode, sDecorHid, sDecorLast
 -- the camera: a target, an orbit round it and a lens
 local sCamTarget, sCamYaw, sCamPitch, sCamDist, sCamFov
@@ -1498,6 +1499,7 @@ private command b3kSceneFree
    -- when the next scene first draws a model that names it
    put empty into sPicTex
    put empty into sPicOld
+   put empty into sPicWorn
    put false into sBegun
 end b3kSceneFree
 
@@ -4338,6 +4340,8 @@ pSmooth: false draws its pixels hard-edged, as pixel art wants; empty means true
 
 pCutout: true leaves out the parts of a PNG that are see-through (leaves, a fence, a sprite); empty means false.
 
+pMean: For a picture that is a pattern in light greys laid over a material's colour: its mean brightness, above 0 and under 1. A material wearing it is lightened by that much (to white at most), so the model is as light as its colour says, with the picture shown or hidden. Empty leaves the colour as it is.
+
 Example:
 b3kTexture "grass.png", url ("binfile:" & tFolder & "/grass.png")
 b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
@@ -4351,11 +4355,12 @@ given here under that name, repeated across the model by its texture
 coordinates (vt) and tinted by the material's colour (Kd). Name the
 picture before the first model that asks for it is drawn. The names are
 kept until they are set again or the stack closes, as <b3kDecorModel>'s
-are. box3dxt's own renderer draws the colour alone.
+are. box3dxt's own renderer draws the colour alone, and so does
+render3dxt while <b3kShowTextures> has them hidden.
 
-References: b3kTextures (handler), b3kDecorModel (handler), b3kSetLook (handler), b3kSetTexture (handler)
+References: b3kTextures (handler), b3kShowTextures (handler), b3kDecorModel (handler), b3kSetLook (handler), b3kSetTexture (handler)
 */
-command b3kTexture pName, pData, pSmooth, pCutout
+command b3kTexture pName, pData, pSmooth, pCutout, pMean
    if pName is empty then exit b3kTexture
    -- one already made for this scene is left to the models that wear it,
    -- and goes with the scene (sPicOld); the next model to ask gets the new
@@ -4370,8 +4375,78 @@ command b3kTexture pName, pData, pSmooth, pCutout
       exit b3kTexture
    end if
    put pData into sPicSrc[pName]
-   put (pSmooth is not false) & comma & (pCutout is true) into sPicAsk[pName]
+   if pMean is not a number or pMean <= 0 or pMean >= 1 then put 1 into pMean
+   put (pSmooth is not false) & comma & (pCutout is true) & comma & pMean into sPicAsk[pName]
 end b3kTexture
+
+/**
+Summary: Show or hide the pictures named with <b3kTexture>, on every model that wears one.
+
+pFlag: false hides them; anything else shows them.
+
+Example:
+-- a slow machine: the ground keeps its colours and loses its pattern
+if b3kFrameMS() > 30 then b3kShowTextures false
+
+Description:
+A picture costs the processor a little for every pixel it covers, so a
+game on a slow machine may want its models plain. Hidden, each material
+is its colour alone; shown again, it wears its picture as before. It
+works at once, on the models already made and on those made later, and
+is kept until it is set again. Pictures a model read from its own folder
+are not touched.
+
+References: b3kTexturesShown (handler), b3kTexture (handler)
+*/
+command b3kShowTextures pFlag
+   local tLine, tKept
+   put (pFlag is false) into pFlag
+   if pFlag is (sPicHide is true) then exit b3kShowTextures
+   put pFlag into sPicHide
+   if sPicWorn is empty or not b3kHasRender3d() then exit b3kShowTextures
+   set the itemDelimiter to comma
+   put empty into tKept
+   repeat for each line tLine in sPicWorn
+      -- a model that has gone took its materials with it
+      if not r3MaterialIsValid(item 1 of tLine) then next repeat
+      put tLine & return after tKept
+      b3kPicWear tLine
+   end repeat
+   put tKept into sPicWorn
+   put true into sStale
+end b3kShowTextures
+
+/**
+Summary: Whether the pictures named with <b3kTexture> are shown.
+
+Returns: true or false; true until <b3kShowTextures> hides them.
+
+Example:
+b3kShowTextures not b3kTexturesShown()
+
+References: b3kShowTextures (handler)
+*/
+function b3kTexturesShown
+   return (sPicHide is not true)
+end b3kTexturesShown
+
+-- one worn picture put on or taken off: pLine is "material,texture,r,g,b,
+-- mean", the colour the one its model gave it
+private command b3kPicWear pLine
+   local tMat, tMean
+   set the itemDelimiter to comma
+   put item 1 of pLine into tMat
+   put item 6 of pLine into tMean
+   if sPicHide is true then
+      r3MaterialSetTexture tMat, 0
+      r3MaterialSetColor tMat, item 3 of pLine, item 4 of pLine, item 5 of pLine
+   else
+      r3MaterialSetTexture tMat, item 2 of pLine
+      if tMean < 1 then
+         r3MaterialSetColor tMat, min(255, item 3 of pLine / tMean), min(255, item 4 of pLine / tMean), min(255, item 5 of pLine / tMean)
+      end if
+   end if
+end b3kPicWear
 
 /**
 Summary: The names of the pictures given with <b3kTexture>.
@@ -4392,7 +4467,7 @@ end b3kTextures
 -- (map_Kd) is given the one of that name. The picture is read once a
 -- scene; one that cannot be read leaves the material its colour.
 private command b3kMeshDress pMesh
-   local tSlot, tName, tTex, tMat
+   local tSlot, tName, tTex, tMat, tWorn
    if pMesh is not a number or pMesh <= 0 then exit b3kMeshDress
    if sPicSrc is not an array then exit b3kMeshDress
    set the itemDelimiter to comma
@@ -4414,7 +4489,10 @@ private command b3kMeshDress pMesh
       if tTex <= 0 then next repeat
       put r3MeshSlotMaterial(pMesh, tSlot) into tMat
       if tMat <= 0 then next repeat
-      r3MaterialSetTexture tMat, tTex
+      -- remembered with the colour its model gave it, for b3kShowTextures
+      put tMat & comma & tTex & comma & r3MaterialColor(tMat) & comma & item 3 of sPicAsk[tName] into tWorn
+      put tWorn & return after sPicWorn
+      b3kPicWear tWorn
       if item 2 of sPicAsk[tName] is true then r3MaterialSetCutout tMat, true
    end repeat
 end b3kMeshDress

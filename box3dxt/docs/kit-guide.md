@@ -289,6 +289,20 @@ b3kTexture "grass.png", URL ("binfile:" & tFolder & "/grass.png")   -- render3dx
 b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
 ```
 
+A picture costs the processor a little for every pixel it covers.
+`b3kShowTextures false` takes the named pictures off every model at once,
+each material left its colour alone, and `b3kShowTextures true` puts them
+back; `b3kTexturesShown()` says which. A picture that is a pattern and not
+a colour (grey, say, about 0.9 of white) can say so: give its mean
+brightness as `b3kTexture`'s fifth parameter and the Kit lightens the
+material's colour by it while the picture is worn, so a model is as bright
+with its pictures as without:
+
+```
+b3kTexture "pattern.png", tPatternBytes, false, false, 0.9   -- sharp, no cutout, mean 0.9
+if b3kFrameMS() > 30 then b3kShowTextures false              -- a slow machine goes plain
+```
+
 `b3kColor(tCrate)` reads a colour back and `b3kIsVisible(tZone)` whether a
 picture shows. What box3dxt's renderer cannot show, it skips: a checker or a
 texture keeps the thing's colour there (section 15).

@@ -1220,7 +1220,7 @@ end testDecor
 -- one, and render3dxt draws the model wearing it; box3dxt's own renderer
 -- draws the model in its colour, as before
 command testTextures
-   local tObj, tPng, tA, tRgb, tCounts
+   local tObj, tPng, tA, tRgb, tCounts, tLit
    freshWorld
    b3kViewMake 0, 0, 160, 120
    b3kSetBackground "0,0,0"
@@ -1245,6 +1245,46 @@ command testTextures
       check "and holds one texture for it", item 5 of r3LiveCounts() is tCounts + 1, tCounts && r3LiveCounts()
       put decorMade("pic", 5, 0, 0) into tA
       check "a second of the model shares the picture", item 5 of r3LiveCounts() is tCounts + 1, tCounts && r3LiveCounts()
+      -- hidden and shown again (b3kShowTextures), on the models already made
+      check "the pictures are shown until they are hidden", b3kTexturesShown(), b3kTexturesShown()
+      b3kShowTextures false
+      b3kDraw
+      put viewPixel(80, 60) into tRgb
+      check "hidden, the model is its colour alone", b3kTexturesShown() is false and item 1 of tRgb > 60 and \
+            abs(item 1 of tRgb - item 2 of tRgb) < 12 and abs(item 1 of tRgb - item 3 of tRgb) < 12, tRgb
+      b3kShowTextures true
+      b3kDraw
+      put viewPixel(80, 60) into tRgb
+      check "shown again, it wears its picture", b3kTexturesShown() and item 1 of tRgb > 60 and item 2 of tRgb * 4 < item 1 of tRgb, tRgb
+      -- a picture with a mean: the colour is lightened by it while the
+      -- picture is worn, and is the model's own while it is hidden
+      b3kTexture "half.png", tPng, false, false, 0.5
+      b3kDecorModel "dim", tObj, "newmtl c" & return & "Kd 0.4 0.4 0.4" & return & "map_Kd half.png" & return
+      b3kClear
+      b3kAddGround 20
+      get decorMade("dim", 0, 0, 0)
+      b3kDraw
+      put item 1 of viewPixel(80, 60) into tLit
+      b3kShowTextures false
+      b3kDraw
+      put viewPixel(80, 60) into tRgb
+      check "a picture's mean lightens the colour under it, and hiding it gives the colour back", \
+            item 1 of tRgb > 20 and tLit > 1.7 * item 1 of tRgb and tLit < 2.3 * item 1 of tRgb and abs(item 1 of tRgb - item 2 of tRgb) < 8, tLit && tRgb
+      -- hidden when a model is made: it is made plain, and dressed when shown
+      b3kDecorModel "late", tObj, "newmtl c" & return & "Kd 1 1 1" & return & "map_Kd red.png" & return
+      b3kClear
+      b3kAddGround 20
+      get decorMade("late", 0, 0, 0)
+      b3kDraw
+      put viewPixel(80, 60) into tRgb
+      check "a model made while they are hidden is plain", abs(item 1 of tRgb - item 2 of tRgb) < 12 and item 1 of tRgb > 60, tRgb
+      b3kShowTextures true
+      b3kDraw
+      put viewPixel(80, 60) into tRgb
+      check "and wears its picture when they are shown", item 2 of tRgb * 4 < item 1 of tRgb and item 1 of tRgb > 60, tRgb
+      b3kDecorModel "dim", empty
+      b3kDecorModel "late", empty
+      b3kTexture "half.png", empty
       -- a material naming a picture nobody gave is its colour, as before
       b3kDecorModel "plain", tObj, "newmtl c" & return & "Kd 1 1 1" & return & "map_Kd nobody.png" & return
       b3kClear
@@ -1257,6 +1297,9 @@ command testTextures
       b3kDecorModel "plain", empty
    else
       check "box3dxt's renderer draws the model without its picture", b3kFrameError() is empty, b3kFrameError()
+      b3kShowTextures false
+      check "hiding pictures there is harmless", b3kTexturesShown() is false and b3kFrameError() is empty, b3kFrameError()
+      b3kShowTextures true
    end if
    -- forgotten while a scene still holds its texture: the scene's to free
    -- (it leaked until this test counted, 2026-12-03)

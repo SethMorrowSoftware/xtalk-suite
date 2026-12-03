@@ -123,6 +123,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prSoundsHeard pAu
    prRenderers pR3
    prGraphics pR3
+   prPictures pR3
    prButtonsAndKeys
    prGamepad pGp
    prPlatformer
@@ -242,7 +243,7 @@ command prBuild pR3
       end if
    end repeat
    prCheck "every picture and font of the game's art unpacks (" & the number of items of oiArtNames() & ")", \
-         tOk and the number of items of oiArtNames() > 40, tBad
+         tOk and the number of items of oiArtNames() > 30 and "tex/grass.png" is among the items of oiArtNames(), tBad
    prCheck "a hint's keys are the words that are keys: F, then X", \
          oiHintKeys("F puts it down. X throws it: at a foe, a crate, a lever or a dizzy boss!") is "key/f" & return & "key/x", \
          oiHintKeys("F puts it down. X throws it: at a foe, a crate, a lever or a dizzy boss!")
@@ -638,6 +639,117 @@ command prGraphics pR3
    end repeat
    prCheck "and back at auto, the processor draws", b3kGpuDraws() is false, b3kGpuDraws()
 end prGraphics
+
+-- (3.2) The ground and the water wear Kenney's pictures: the first island
+-- a look of its own and the other isles' sea, and "auto" gives the
+-- pictures up, before the smooth edges, when a frame is too slow for them.
+-- prGraphics leaves the quality at auto and the processor drawing.
+command prPictures pR3
+   local tNames, tSea, tWith, tPlain, tI, tDiff, tSumA, tSumB, tLabel, tShown, tN, tEarlier, tNoise
+   put b3kTextures() into tNames
+   prCheck "the ground's pictures are named to the Kit", "tex/grass.png" is among the lines of tNames and "tex/water.png" is among the lines of tNames \
+         and "tex/rock.png" is among the lines of tNames and the number of lines of tNames >= 12, prLine(tNames)
+   prCheck "auto shows them on a desktop", b3kTexturesShown() is true, b3kTexturesShown()
+   prCheck "the first island's sea is the disc the other isles have", oiState("sea") is not empty, oiState("sea")
+   put b3kThingNamed("sea north") into tSea
+   prCheck "and its strips are seen only in box3dxt's own picture", tSea is not empty and b3kIsVisible(tSea) is (b3kRenderer() is not "render3dxt"), tSea && b3kIsVisible(tSea)
+   -- the picture with them and without: a different picture where
+   -- render3dxt draws, and as bright (the Kit lightens a colour by its
+   -- picture's mean); the same picture where box3dxt's renderer does
+   -- (the camera is given the time to come to rest first)
+   b3kPlayerRespawn 0, 0.9, 20
+   b3kCamOrbit 0, 30, 14
+   prSteps 90
+   b3kPause
+   prSteps 3
+   -- what moves by itself in three frames (a crate still rocking, a spark)
+   -- is counted first, from two pictures taken the same way
+   put the imageData of image "b3kView" of card 1 of stack "OrbIsland" into tEarlier
+   prSteps 3
+   put the imageData of image "b3kView" of card 1 of stack "OrbIsland" into tWith
+   b3kShowTextures false
+   -- (render3dxt draws behind the game: the frame after a change may be
+   -- one begun before it)
+   prSteps 3
+   put the imageData of image "b3kView" of card 1 of stack "OrbIsland" into tPlain
+   b3kShowTextures true
+   put 0 into tDiff
+   put 0 into tNoise
+   put 0 into tSumA
+   put 0 into tSumB
+   put 0 into tN
+   -- every 37th pixel of the lowest quarter, where there is only grass
+   -- (higher up, orbs bob and clouds drift from one frame to the next)
+   put 768 * 342 * 4 + 1 into tI
+   repeat while tI < 768 * 456 * 4 - 4
+      add 1 to tN
+      add byteToNum(byte tI + 2 of tWith) to tSumA
+      add byteToNum(byte tI + 2 of tPlain) to tSumB
+      if abs(byteToNum(byte tI + 2 of tWith) - byteToNum(byte tI + 2 of tPlain)) > 3 then add 1 to tDiff
+      if abs(byteToNum(byte tI + 2 of tWith) - byteToNum(byte tI + 2 of tEarlier)) > 3 then add 1 to tNoise
+      add 148 to tI
+   end repeat
+   prInfo "the island with its pictures and without, " & b3kRenderer() & ": " & tDiff & " of " & tN & " pixels differ (" & tNoise & \
+         " between two pictures with them), green " & round(tSumA / tN, 1) & " and " & round(tSumB / tN, 1)
+   if pR3 then
+      -- (the picture is a pattern a few levels either side of the colour:
+      -- about a sixth of the pixels are more than three levels off it)
+      prCheck "the grass wears a picture where render3dxt draws", tDiff > tNoise + tN / 12, tDiff && tNoise && tN
+      prCheck "and is as bright with it as without", abs(tSumA - tSumB) < 0.06 * tSumB, round(tSumA / tN, 1) && round(tSumB / tN, 1)
+   else
+      -- its picture never had them: hiding them changes no grass
+      prCheck "box3dxt's own renderer draws the same grass either way", tDiff <= 2 * tNoise + tN / 50, tDiff && tNoise && tN
+   end if
+   b3kPause
+   -- G: smooth keeps them, fast drops them, auto has them back
+   put empty into tShown
+   repeat 4 times
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      put word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" into tLabel
+      put tLabel & "=" & b3kTexturesShown() & comma after tShown
+      if tLabel is "auto" then exit repeat
+   end repeat
+   if b3kGpuAvailable() then
+      prCheck "smooth and the graphics card show the pictures, fast hides them", tShown is "smooth=true,fast=false,gpu=true,auto=true,", tShown
+   else
+      prCheck "smooth shows the pictures, fast hides them, auto has them back", tShown is "smooth=true,fast=false,auto=true,", tShown
+   end if
+   -- a slow machine at auto: after the three seconds a choice is given,
+   -- slow frames take the pictures first and leave the smooth edges. The
+   -- game judges twice a second by its own clock, which only a frame
+   -- moves, so each frame stepped here is told of three slow ones as well
+   prSteps 200
+   repeat 90 times
+      oiTickQuality 100
+      oiTickQuality 100
+      oiTickQuality 100
+      prSteps 1
+      if not b3kTexturesShown() then exit repeat
+   end repeat
+   prCheck "auto gives the pictures up when frames are slow", b3kTexturesShown() is false and oiState("picsgone") is true, b3kTexturesShown() && oiState("picsgone")
+   prCheck "before it gives up the smooth edges", oiState("smooth") is 2, oiState("smooth")
+   repeat 300 times
+      oiTickQuality 100
+      oiTickQuality 100
+      oiTickQuality 100
+      prSteps 1
+      if oiState("smooth") is 1 then exit repeat
+   end repeat
+   prCheck "which go next, if frames are still slow", oiState("smooth") is 1 and b3kTexturesShown() is false, oiState("smooth") && b3kTexturesShown()
+   -- a new world this launch keeps them off; a choice by hand starts afresh
+   oiGoWorld 2
+   b3kPause
+   prCheck "and the next isle is begun without them", b3kTexturesShown() is false, b3kTexturesShown()
+   oiGoWorld 1
+   b3kPause
+   repeat 4 times
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
+   end repeat
+   prCheck "a choice made by hand tries them again", b3kTexturesShown() is true and oiState("picsgone") is false and oiState("smooth") is 2, \
+         b3kTexturesShown() && oiState("picsgone") && oiState("smooth")
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prPictures
 
 -- What the game says while a graphics card draws: Under the hood's first
 -- line, and the words that name the card. Only a real card is chosen by
@@ -1108,7 +1220,8 @@ command prLook pR3
    prSteps 16
    prCheck "and its glow pulses", b3kGlow(tOrb) is not empty and b3kGlow(tOrb) is not tGlow, tGlow && b3kGlow(tOrb)
    put b3kThingNamed("sea north") into tSea
-   prCheck "the sea is a sensor, so a fall passes through it", b3kKind(tSea) is "sensor" and b3kIsVisible(tSea) is true, b3kKind(tSea)
+   -- (3.2) seen only in box3dxt's own picture: render3dxt draws the disc
+   prCheck "the sea is a sensor, so a fall passes through it", b3kKind(tSea) is "sensor" and b3kIsVisible(tSea) is (b3kRenderer() is not "render3dxt"), b3kKind(tSea) && b3kIsVisible(tSea)
    prCheck "the kill floor is below the sea", b3kY(tSea) > -6, b3kY(tSea)
 end prLook
 

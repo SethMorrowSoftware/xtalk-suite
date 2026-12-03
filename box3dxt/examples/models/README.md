@@ -92,12 +92,16 @@ is one of the member's gates.
 | `key/*.png` | Input Prompts, `Keyboard & Mouse/Default`: `keyboard_<key>`, and `mouse_left` as `mouse` | scaled to 32 x 32 |
 | `pad/*.png` | Input Prompts, `Xbox Series/Default`: `xbox_button_color_<button>` | scaled to 32 x 32 |
 | `font/future.ttf`, `font/narrow.ttf` | Kenney Fonts: Kenney Future, Kenney Future Narrow | as they are |
-| `tex/*.png` | Voxel Pack, `PNG/Tiles`, 128 x 128: `grass_top`, `dirt`, `sand`, `snow`, `stone`, `greystone` (as `rock`), `gravel_stone` (`gravel`), `gravel_dirt` (`track`), `water`, `ice`, `lava`, `wood`, `brick_grey` (`brick`), `redsand`, `redstone`, `greysand`, `leaves` | as they are |
+| `tex/*.png` | Voxel Pack, `PNG/Tiles`, 128 x 128: `grass_top` (as `grass`), `leaves`, `dirt`, `sand`, `snow`, `stone`, `greystone` (`rock`), `gravel_stone` (`gravel`), `gravel_dirt` (`track`), `brick_grey` (`brick`), `ice`, `water` | made patterns: every pixel divided by its tile's mean colour and scaled to 0.9, then held in a palette of 32 colours |
 
 Scaling was done with Pillow's Lanczos filter in a script kept outside the
 repository (the tools here use only Python's standard library). The ground
-pictures are carried for the next step, textured ground; 3.2's first part
-draws none of them yet.
+pictures are patterns and not colours because the game's ground already
+has its colours, a set to each kind of isle: a tile's mean is 0.9 of white
+in every channel, the game names each to the Kit with that mean
+(`b3kTexture`'s fifth parameter), and a material wearing one draws the
+colour it always drew, patterned. Hidden (`b3kShowTextures false`, the
+game's "fast"), the same material is its colour alone.
 
 The game is one paste-and-run file that also plays in a web page, so it
 cannot load these files. `tools/build-game-models.py` turns them into OBJ

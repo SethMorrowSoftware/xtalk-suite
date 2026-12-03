@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 196 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 198 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -75,7 +75,8 @@ LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cel
         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
-        b3kTexture name,pictureBytes[,smooth,cutout] / b3kTextures()
+        b3kTexture name,pictureBytes[,smooth,cutout,mean] / b3kTextures() /
+        b3kShowTextures flag / b3kTexturesShown()
 DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
@@ -1975,7 +1976,7 @@ See also: [`b3kSetLook`](#b3ksetlook), [`b3kPoseLookPart`](#b3kposelookpart)
 
 ### `b3kTexture`
 
-`b3kTexture pName, pData, pSmooth, pCutout`
+`b3kTexture pName, pData, pSmooth, pCutout, pMean`
 
 Name a picture, for the materials of models given as text to wear (render3dxt only).
 
@@ -1983,8 +1984,9 @@ Name a picture, for the materials of models given as text to wear (render3dxt on
 - `pData`: The bytes of a PNG, JPEG, BMP or TGA picture; empty forgets the name.
 - `pSmooth`: false draws its pixels hard-edged, as pixel art wants; empty means true.
 - `pCutout`: true leaves out the parts of a PNG that are see-through (leaves, a fence, a sprite); empty means false.
+- `pMean`: For a picture that is a pattern in light greys laid over a material's colour: its mean brightness, above 0 and under 1. A material wearing it is lightened by that much (to white at most), so the model is as light as its colour says, with the picture shown or hidden. Empty leaves the colour as it is.
 
-A model read from a file finds its own pictures beside it. A model given as TEXT ([`b3kSetLook`](#b3ksetlook), [`b3kAddLookPart`](#b3kaddlookpart), [`b3kDecorModel`](#b3kdecormodel)) has no folder to look in: a material of its that names a picture (map_Kd) wears the one given here under that name, repeated across the model by its texture coordinates (vt) and tinted by the material's colour (Kd). Name the picture before the first model that asks for it is drawn. The names are kept until they are set again or the stack closes, as [`b3kDecorModel`](#b3kdecormodel)'s are. box3dxt's own renderer draws the colour alone.
+A model read from a file finds its own pictures beside it. A model given as TEXT ([`b3kSetLook`](#b3ksetlook), [`b3kAddLookPart`](#b3kaddlookpart), [`b3kDecorModel`](#b3kdecormodel)) has no folder to look in: a material of its that names a picture (map_Kd) wears the one given here under that name, repeated across the model by its texture coordinates (vt) and tinted by the material's colour (Kd). Name the picture before the first model that asks for it is drawn. The names are kept until they are set again or the stack closes, as [`b3kDecorModel`](#b3kdecormodel)'s are. box3dxt's own renderer draws the colour alone, and so does render3dxt while [`b3kShowTextures`](#b3kshowtextures) has them hidden.
 
 ```
 b3kTexture "grass.png", url ("binfile:" & tFolder & "/grass.png")
@@ -1992,7 +1994,38 @@ b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "
 b3kAddDecor "lawn", 0, 0, 0
 ```
 
-See also: [`b3kTextures`](#b3ktextures), [`b3kDecorModel`](#b3kdecormodel), [`b3kSetLook`](#b3ksetlook), [`b3kSetTexture`](#b3ksettexture)
+See also: [`b3kTextures`](#b3ktextures), [`b3kShowTextures`](#b3kshowtextures), [`b3kDecorModel`](#b3kdecormodel), [`b3kSetLook`](#b3ksetlook), [`b3kSetTexture`](#b3ksettexture)
+
+### `b3kShowTextures`
+
+`b3kShowTextures pFlag`
+
+Show or hide the pictures named with [`b3kTexture`](#b3ktexture), on every model that wears one.
+
+- `pFlag`: false hides them; anything else shows them.
+
+A picture costs the processor a little for every pixel it covers, so a game on a slow machine may want its models plain. Hidden, each material is its colour alone; shown again, it wears its picture as before. It works at once, on the models already made and on those made later, and is kept until it is set again. Pictures a model read from its own folder are not touched.
+
+```
+-- a slow machine: the ground keeps its colours and loses its pattern
+if b3kFrameMS() > 30 then b3kShowTextures false
+```
+
+See also: [`b3kTexturesShown`](#b3ktexturesshown), [`b3kTexture`](#b3ktexture)
+
+### `b3kTexturesShown`
+
+`b3kTexturesShown()`
+
+Whether the pictures named with [`b3kTexture`](#b3ktexture) are shown.
+
+Returns: true or false; true until [`b3kShowTextures`](#b3kshowtextures) hides them.
+
+```
+b3kShowTextures not b3kTexturesShown()
+```
+
+See also: [`b3kShowTextures`](#b3kshowtextures)
 
 ### `b3kTextures`
 

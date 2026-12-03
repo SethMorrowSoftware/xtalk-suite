@@ -184,19 +184,24 @@ Joined the suite on 2026-11-20. What has run, and where:
   showed the sails pointing at the platforms as they go round. Played by hand in an IDE:
   verified statically; needs an OXT pass.
 - **Orb Island 3.2, the look and the cast** (2026-12-03; the Kit gains `b3kTexture` and
-  `b3kTextures`, pictures by name for models given as text): the card, the boss's bar and the
+  `b3kTextures`, pictures by name for models given as text, and `b3kShowTextures` and
+  `b3kTexturesShown`, which hide and show them at once): the card, the boss's bar and the
   hint are Kenney's interface art with the keys drawn as keys, carried in the file between
   `GAME ART` markers (`tools/build-game-art.py` from `examples/models/art.zip`); an isle won
   leads on to the next by itself; every scenery model of a loose kind is a toy to pick up, at
   one size per kind, and the world builder refuses one left within reach as scenery; knights
   are soldiers, gingerbread men walk where eggs did and toy engines where a bear's head on a
   plaque did, and the bay has a skeleton pirate; the flat-coloured kits are drawn in their own
-  colours (the model builder had lightened them).
+  colours (the model builder had lightened them). Where render3dxt draws, the ground and the
+  water of every isle wear tiles of Kenney's Voxel Pack, kept as patterns over each material's
+  own colour, and the first island has rock down its sides to a sea of tiles; "fast" draws
+  without them, and "auto" gives them up before the smooth edges when frames are slow.
   On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
   `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
-  player, `tests/engine-demo.lc` passed with box3dxt (488 checks) and with no extension, and
-  `tests/engine-kit.lc` passed without render3dxt (264 checks) and with it (317), where a
-  model wore the picture its material named. The overlays were drawn on that engine as a
+  player, `tests/engine-demo.lc` passed with box3dxt (500 checks), over render3dxt (509,
+  where hiding the pictures changed the grass and left it as bright) and with no extension, and
+  `tests/engine-kit.lc` passed without render3dxt (265 checks) and with it (323), where a
+  model wore the picture its material named and lost it and had it back. The overlays were drawn on that engine as a
   snapshot of the card, in the window's own font: Kenney's Future, the keys' pictures in a
   window and everything played by hand in an IDE are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
