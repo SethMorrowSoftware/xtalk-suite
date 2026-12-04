@@ -219,9 +219,14 @@ Joined the suite on 2026-11-20. What has run, and where:
   and looked at in pictures of the card): the opening card drew with its ribbon and title in
   Kenney's Future, the hint with the F and X keys' pictures, and the first island and
   Buccaneer Bay with their tiles, at 36 to 38 pictures a second with the processor drawing
-  (render3dxt 0.1.0), where the tiles cost 1.4 ms of a 26.9 ms frame. Everything played by
-  hand, and what "auto" does on a machine it finds slow: verified statically; needs an OXT
-  pass.
+  (render3dxt 0.1.0), where the tiles cost 1.4 ms of a 26.9 ms frame. The same evening, with
+  render3dxt 0.2.0 drawing on the graphics card, the first island's tour was stepped from
+  script and looked at in pictures: its name on the ribbon along the top of the view in
+  Kenney's Future, the hero close, the gate home, each shot's words at the foot of the view
+  beside the Space key's picture, and the clock at 0.0 s; and "Clockwork Works complete!" drew
+  on its one line at size 16, 333 of the ribbon's 344 pixels. Everything played by
+  hand, a tour in its own time and ended by a key, and what "auto" does on a machine it finds
+  slow: verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
