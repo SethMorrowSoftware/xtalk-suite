@@ -207,6 +207,9 @@ SHIP_PARTS = (
 RAIL_S = 3.0
 RAIL_UP = 0.12
 BEND = 12.0
+# 3.5: a hill's rails are laid in lengths of this (Kenney's coaster track, a
+# unit of it at RAIL_S)
+HILL_UNIT = 3.0
 ARC = BEND * math.pi / 2
 CAR_DECK = 0.46
 CAR_SLAB = (3.0, 0.5, 7.5)
@@ -220,6 +223,31 @@ CAR_UP = CAR_DECK * RAIL_S
 # first and beside the second
 PLAT_A = (0.4, 1.9)
 PLAT_B = (-0.3, 2.5)
+# 3.5, Starlight Pier: Kenney's Coaster Kit at the railway's three times. A
+# cart is ridden on its top: the slab is a hand wider than the cart, its
+# top the cart's own, 0.6 of the kit's units over what its wheels run on.
+# A station's edge is nearer than a railway's (a cart is 2.1 m wide)
+CART = (2.4, 0.5, 3.9)
+CART_TOP = 0.6 * RAIL_S
+CART_PITCH = 4.2
+CART_A = (0.4, 1.5)
+CART_B = (-0.3, 1.6)
+COASTERS = {'wood': ('a-rail', 'a-bend', 'a-hill'), 'steel': ('a-rail2', 'a-bend2', 'a-hill2')}
+# what a hill may ask of who stands on a cart: the deck drops from under
+# them no faster than this share of the world's gravity
+HILL_SHARE = 0.55
+# the big wheel's gondola (the kit's fenced walk at 2.8), and how far
+# under the wheel's pin the middle of its floor's slab hangs
+GONDOLA = (2.8, 0.5, 2.8)
+HANG = 2.49
+# a bar across a coaster's track, to jump: Kenney's striped barrier, as
+# long as the cart is wide and a little more, BAR_UP over the carts' tops;
+# two bars BAR_GAP apart are one jump
+BAR = (3.2, 0.45, 0.45)
+BAR_UP = 0.15
+BAR_GAP = 2.6
+# a bumper car (the Car Kit's kart at twice its size): what bumps
+KART = (2.0, 1.2, 2.9)
 _STAKES = ((-0.6, -0.4, 0.6, 1.0, 1.16), (0.4, 0.6, 0.6, 1.0, 1.16), (-0.6, -0.4, -1.0, -0.6, 1.16), (0.4, 0.6, -1.0, -0.6, 1.16))
 _BOX = ((-0.5, 0.5, -1.25, 1.25, 1.36),)
 CARS = {
@@ -248,29 +276,41 @@ def seg_at(x, z, yaw, r, t):
 
 class Track:
     """A track as the game keeps it (oiTrackMake, oiTrackAt): `segs` are
-    ('s', metres) and ('c', 90 or -90), a quarter turn of BEND with yaw
-    counting up or down."""
+    ('s', metres), ('c', 90 or -90), a quarter turn of BEND with yaw
+    counting up or down, and (3.5) ('h', (metres, rise)): a straight that
+    climbs `rise` over its length (less than 0: falls), level at both its
+    ends, half a wave of a cosine between them."""
     def __init__(self, number, x, y, z, yaw, segs):
         self.number, self.y, self.segs = number, y, []
-        at = 0.0
+        at, up = 0.0, 0.0
         for kind, val in segs:
+            rise = 0.0
             if kind == 's':
                 r, length = 0.0, float(val)
+            elif kind == 'h':
+                r, length, rise = 0.0, float(val[0]), float(val[1])
             else:
-                r, length = (BEND if val > 0 else -BEND), BEND * abs(val) * math.pi / 180
-            self.segs.append((at, length, x, z, yaw, r))
+                # a quarter turn of BEND, or (3.5) (degrees, radius)
+                deg, rad = val if isinstance(val, tuple) else (val, BEND)
+                r, length = (rad if deg > 0 else -rad), rad * abs(deg) * math.pi / 180
+            self.segs.append((at, length, x, z, yaw, r, up, rise))
             x, z, yaw = seg_at(x, z, yaw, r, length)
             at += length
-        self.length = at
+            up += rise
+        self.length, self.rise, self.end = at, up, (x, z, yaw % 360)
+        # half of what runs on it, and a hand: a railway car's 1.5 m
+        self.wide, self.kit = 1.7, ()
+
+    def hit(self, d):
+        for s in self.segs:
+            if d <= s[0] + s[1]:
+                return s
+        return self.segs[-1]
 
     def at(self, d):
         """x, z and yaw at d metres: straight on before its beginning and
         past its end, as a train's tail needs."""
-        hit = self.segs[-1]
-        for s in self.segs:
-            if d <= s[0] + s[1]:
-                hit = s
-                break
+        hit = self.hit(d)
         t = d - hit[0]
         if t > hit[1]:
             x, z, yaw = seg_at(hit[2], hit[3], hit[4], hit[5], hit[1])
@@ -278,6 +318,18 @@ class Track:
         if t < 0:
             return seg_at(hit[2], hit[3], hit[4], 0, t)
         return seg_at(hit[2], hit[3], hit[4], hit[5], t)
+
+    def up(self, d):
+        """How high the top of the rails is at d metres, and how much the
+        track rises there in a metre along the ground (oiTrackAt's)."""
+        hit = self.hit(d)
+        t = d - hit[0]
+        if t > hit[1]:
+            return self.y + hit[6] + hit[7], 0.0
+        if t < 0 or not hit[7]:
+            return self.y + hit[6], 0.0
+        u = math.pi * t / hit[1]
+        return self.y + hit[6] + hit[7] * (1 - cos(u)) / 2, hit[7] * math.pi / (2 * hit[1]) * sin(u)
 
     def beside(self, d, across, along=0.0):
         """A place `across` metres to the right of the way a train runs at
@@ -330,6 +382,8 @@ class World:
         self.lanes = []
         # 3.4: the railway's tracks (Track), and how many bells there are
         self.tracks, self.bells = [], 0
+        # 3.5: where an orb is ridden through
+        self.rode = []
 
     # ---- where things are
     def at(self, fwd, side=0.0):
@@ -441,13 +495,17 @@ class World:
     # its top `rise` above it, and leaves the turtle at its far edge.
     def plat(self, w, d, gap=0.0, rise=0.0, side=0.0, block=None, thick=None, flag='', route=True, jump=True):
         thick = thick or self.thick
+        if self.isle == 'pier':
+            thick = min(thick, 1.0)
         self.flush()
         if jump:
             self.check_jump(gap, rise, max(0.0, abs(side) - w / 2))
         self.y += rise
         cx, cz = self.at(gap + d / 2, side)
         # (a butte may be a pillar: 3.4's hoodoos are hopped along)
-        if self.isle and (block or self.block) == self.block and min(w, d) >= (2.5 if self.isle == 'mesa' else 6) and thick >= 2 and not flag:
+        # (3.5: a pier's decks are planks on piles, its boardwalks too)
+        least = {'mesa': (2.5, 2.0), 'pier': (2.5, 0.4)}.get(self.isle, (6.0, 2.0))
+        if self.isle and (block or self.block) == self.block and min(w, d) >= least[0] and thick >= least[1] and not flag:
             self.line('isle', self.isle, cx, self.y - thick / 2, cz, float(w), float(thick), float(d), float(self.h % 360),
                       *self.under(cx, cz, min(w, d), self.y - thick), 0)
         else:
@@ -476,6 +534,9 @@ class World:
         deep, seed = self.isle_under(x, z, across)
         if self.isle == 'mesa':
             deep = round(bottom - self.sea_y + 2.0, 1)
+        if self.isle == 'pier':
+            # (its piles go down into the sea)
+            deep = round(bottom - self.sea_y + 1.5, 1)
         return deep, seed
 
     def hops(self, count, size=2.6, gap=2.4, rise=0.0, zig=0.0, coins=True, block=None, thick=0.8, flag=''):
@@ -2197,34 +2258,57 @@ class World:
     # ---- 3.4: the railway (Copper Canyon). A track is laid in the world's
     # own places, not from the turtle: the pieces below (crossing, ride,
     # trestle_walk, siding) work those out from where the turtle stands.
-    def rails(self, x, y, z, yaw, segs, after='loop', bare=()):
+    def rails(self, x, y, z, yaw, segs, after='loop', bare=(), kit=('r-rail', 'r-bend', None)):
         """A track from x,z, the top of its rails at y, heading the game's
         yaw; Kenney's rails are laid along it, a straight's stretched to
         fit and a quarter turn's as they are. `bare` are stretches (from,
-        to, in metres) nobody sees, inside a butte: they are laid without."""
+        to, in metres) nobody sees, inside a butte: they are laid without.
+        `kit` names the straight, the quarter turn and (3.5) the short
+        length a hill is laid in, each tipped to its own slope."""
         t = Track(len(self.tracks) + 1, x, y, z, yaw % 360, segs)
         t.bare = tuple(bare)
         self.tracks.append(t)
-        self.line('track', float(x), float(y), float(z), float(yaw % 360), after,
-                  *[('s' + n(v)) if k == 's' else ('c%s:%d' % (n(BEND), v)) for k, v in segs])
+
+        def word(k, v):
+            if k == 's':
+                return 's' + n(v)
+            if k == 'h':
+                return 'h%s:%s' % (n(v[0]), n(v[1]))
+            return 'c%s:%d' % ((n(v[1]), v[0]) if isinstance(v, tuple) else (n(BEND), v))
+        self.line('track', float(x), float(y), float(z), float(yaw % 360), after, *[word(k, v) for k, v in segs])
 
         def seen(a, b):
             return not any(lo <= (a + b) / 2 <= hi for lo, hi in bare)
-        for at, length, sx, sz, syaw, r in t.segs:
-            if r == 0:
+        t.kit = kit
+        for at, length, sx, sz, syaw, r, up, rise in t.segs:
+            if kit is None:
+                pass
+            elif rise:
+                if not kit[2]:
+                    raise ValueError('rails: this kit has no piece for a hill')
+                # a hill in lengths of about three metres, each along its
+                # own chord: tipped (less than 0 is nose up) and stretched
+                # to reach from one to the next
+                k = max(1, int(round(length / HILL_UNIT)))
+                for i in range(k):
+                    y0, y1 = t.up(at + length * i / k)[0], t.up(at + length * (i + 1) / k)[0]
+                    px, pz, _ = seg_at(sx, sz, syaw, 0, length * (i + 0.5) / k)
+                    self.lines.append('u,%s,%s,%s,%s,1,1,%s,%s,%s' % (kit[2], n(px), n((y0 + y1) / 2), n(pz),
+                        '%.3f' % (math.hypot(length / k, y1 - y0) / HILL_UNIT), n(syaw % 360), n(-math.degrees(math.atan2(y1 - y0, length / k)))))
+            elif r == 0:
                 k = max(1, int(round(length / 12.0)))
                 for i in range(k):
                     if seen(at + length * i / k, at + length * (i + 1) / k):
                         px, pz, _ = seg_at(sx, sz, syaw, 0, length * i / k)
-                        self.lines.append('u,r-rail,%s,%s,%s,1,1,%s,%s' % (n(px), n(y), n(pz), n(length / k / 12.0), n(syaw % 360)))
+                        self.lines.append('u,%s,%s,%s,%s,1,1,%s,%s' % (kit[0], n(px), n(y + up), n(pz), n(length / k / 12.0), n(syaw % 360)))
             elif seen(at, at + length):
                 # the kit's corner turns one way: a turn the other way is
                 # the same piece laid from its far end
                 if r < 0:
-                    self.line('d', 'r-bend', float(sx), float(y), float(sz), float(syaw % 360), 1.0)
+                    self.line('d', kit[1], float(sx), float(y + up), float(sz), float(syaw % 360), 1.0)
                 else:
                     ex, ez, _ = seg_at(sx, sz, syaw, r, length)
-                    self.line('d', 'r-bend', float(ex), float(y), float(ez), float((syaw + 270) % 360), 1.0)
+                    self.line('d', kit[1], float(ex), float(y + up), float(ez), float((syaw + 270) % 360), 1.0)
             k = max(1, int(math.ceil(length / 8.0)))
             for i in range(k):
                 a, b = seg_at(sx, sz, syaw, r, length * i / k), seg_at(sx, sz, syaw, r, length * (i + 1) / k)
@@ -2301,15 +2385,26 @@ class World:
         """Timber bents under every track where it is over the deep: laid
         last, when all the land is known."""
         for t in self.tracks:
-            d = step / 2
+            if t.kit is None:
+                continue
+            posts = t.kit == COASTERS['steel']
+            gap = 6.0 if posts else step
+            d = gap / 2
             while d < t.length:
                 x, z, yaw = t.at(d)
-                if not self.on_land(x, z, t.y, 0.0, False):
-                    self.line('trestle', float(x), float(t.y), float(z), float(yaw % 360), round(2 * (t.y - self.sea_y + 1.0)) / 2.0)
-                d += step
+                ty = round(t.up(d)[0], 2)
+                if not self.on_land(x, z, ty, 0.0, False):
+                    if posts:
+                        # Kenney's steel post, stretched from the sea to
+                        # under the rails
+                        high = ty - 0.4 - (self.sea_y - 1.0)
+                        self.lines.append('u,a-post,%s,%s,%s,0.9,%s,0.9,%s' % (n(x), n(ty - 0.4 - high / 2), n(z), n(high), n(yaw % 360)))
+                    else:
+                        self.line('trestle', float(x), float(ty), float(z), float(yaw % 360), round(2 * (ty - self.sea_y + 1.0)) / 2.0)
+                d += gap
         return self
 
-    def station(self, length, top_over, edge, track, metres, side, lamps=True):
+    def station(self, length, top_over, edge, track, metres, side, lamps=True, up=CAR_UP):
         """A platform of planks beside a track, its middle abeam of
         `metres` of it, on the track's left (side 1) or right; the turtle
         is put at its near end and left at its far end, heading as the
@@ -2319,7 +2414,7 @@ class World:
         self.h = yaw - 180
         self.x, self.z = px, pz
         self.move(-length / 2)
-        self.y = track.y + CAR_UP + top_over
+        self.y = track.up(metres)[0] + up + top_over
         self.plat(4.0, length, 0.0, 0.0, 0, 'p-dock', 0.5, route=False, jump=False)
         if lamps:
             for f in (-length + 0.5, -0.5):
@@ -2688,6 +2783,306 @@ class World:
     # game's oiDoorsMove), and a lamp's light is a ray that anything solid
     # stops: so a switch wall can stand in the light, a crate can, and one
     # gate can want a crystal lit, a plate held down and torches burning.
+    # ---- 3.5, Starlight Pier: a coaster, a big wheel and bumper cars
+    def carts(self, track, metres, speed, models, kind='coaster', slab=CART, pitch=CART_PITCH, up=CART_TOP - CART[1] / 2):
+        """A coaster's train with its head at `metres` of a track: carts
+        ridden on their tops, each a mover with a number. (A bumper car is
+        a train of one, of the kind "kart".)"""
+        self.line('train', track.number, float(metres), float(speed), kind)
+        first = self.movers + 1
+        for k, model in enumerate(models):
+            self.movers += 1
+            self.line('car', model, slab[0], slab[1], slab[2], slab[2] / 2 + pitch * k, float(up))
+        return {'track': track, 'first': first, 'cars': models}
+
+    def coaster(self, run, style='wood', carts=('a-cart1', 'a-cart', 'a-cart'), board=1, side=1, speed=7.0,
+                lead=16.0, tail=16.0, plat=14.0, coins=True, name='coaster', orbs=()):
+        """A coaster to ride: a ring of track beside the way, on the
+        `side` (1: the right). A boardwalk goes out `lead` metres to its
+        station; the train stands there until the player is on the top of
+        cart `board`, runs `run`, and stops at a second station for as
+        long as the player is aboard; then it goes on round and comes to
+        the first again. `run` is straights ('s', metres), hills ('h',
+        (metres, rise)), at most one quarter turn ('c', toward the side:
+        the way turns with it), and ('v', top): from there on the train
+        may run that fast (it is slow up a lift and fast down a drop, and
+        is down to a slower top before it reaches it). The ring is closed
+        here: the way back is as long as the way out, and climbs or falls
+        what the run did not. The turtle is left at the end of a
+        boardwalk `tail` metres past the second station. (`lead` and
+        `tail` are longer than a turn is wide, so the ring's ends clear
+        the land before and after.) `orbs` are places along the run, 0 to
+        1, with an orb where a rider's middle passes. ('x', count) in a
+        run is bars across the track there, just over the carts' tops,
+        to jump: one, or `count` of them BAR_GAP apart, taken in one
+        jump. Who touches one loses a heart (a strip of spikes, as wide
+        as the cart, at the height of its top) and stays aboard. ('a',
+        0) is an arch of lights over the track there."""
+        self.pier(lead, False, False)
+        self.pier(plat, False, True)
+        self.cd = plat
+        ty = self.y - CART_A[0] - CART_TOP
+        off = side * (2.0 + CART_A[1])
+        back = CART[2] / 2 + CART_PITCH * board
+        bend = -90 * side
+        pre = 1.0
+        sx, sz = self.at(-plat - pre, off)
+        yaw = self.h + 180
+        legs, speeds, at, net, bars, arches = [[('s', pre + plat + 2.0)]], [], pre + plat + 2.0, 0.0, [], []
+        run_from = at
+
+        def lay(kind, val):
+            # (straights that follow one another are one straight)
+            if kind == 's' and legs[-1] and legs[-1][-1][0] == 's':
+                legs[-1][-1] = ('s', legs[-1][-1][1] + val)
+            else:
+                legs[-1].append((kind, val))
+        for kind, val in run:
+            if kind == 'v':
+                speeds.append((at, float(val)))
+            elif kind == 'x':
+                bars.append((at, int(val)))
+            elif kind == 'a':
+                arches.append(at)
+            elif kind == 'c':
+                if len(legs) > 1 or val != bend:
+                    raise ValueError('coaster: one quarter turn, toward its side')
+                legs.append([])
+                at += ARC
+            else:
+                lay(kind, val)
+                at += val[0] if kind == 'h' else val
+                net += val[1] if kind == 'h' else 0.0
+        run_to = at
+        lay('s', 2.0 + plat + 2.0)
+        m_a = pre + plat / 2 + back
+        m_b = run_to + 2.0 + plat / 2 + back
+        speeds.append((run_to + plat + 4.0, float(speed)))
+        long1 = sum(v[0] if k == 'h' else v for k, v in legs[0])
+        long2 = sum(v[0] if k == 'h' else v for k, v in legs[1]) if len(legs) > 1 else 0.0
+        # the way back: what the run climbed it comes down, on a hill of
+        # its own in the middle of the long side (a lift, if the run fell)
+        home = [('s', long1)]
+        if abs(net) > 0.01:
+            hill = min(long1 - 4.0, max(12.0, 3.2 * abs(net)))
+            if hill < 2.2 * abs(net):
+                self.errors.append('%s: the %s has no room to come back %.1f m' % (self.name, name, -net))
+            home = [('s', (long1 - hill) / 2), ('h', (hill, -net)), ('s', (long1 - hill) / 2)]
+            if net < 0:
+                # a lift: slow up it, and its own speed again at the top
+                h0 = run_to + plat + 4.0 + (ARC if long2 else 2 * ARC) + (long1 - hill) / 2
+                speeds += [(h0 - 1.0, 4.0), (h0 + hill, float(speed))]
+        if long2:
+            segs = legs[0] + [('c', bend)] + legs[1] + [('c', bend)] + home + [('c', bend), ('s', long2), ('c', bend)]
+        else:
+            segs = legs[0] + [('c', bend), ('c', bend)] + home + [('c', bend), ('c', bend)]
+        t = self.rails(sx, ty, sz, yaw, segs, 'loop', (), COASTERS[style])
+        t.wide = CART[0] / 2 + 0.2
+        if math.hypot(t.end[0] - sx, t.end[1] - sz) > 0.02 or abs(t.rise) > 0.001 or abs((t.end[2] - yaw + 180) % 360 - 180) > 0.01:
+            self.errors.append('%s: the %s does not come round to where it began' % (self.name, name))
+        tr = self.carts(t, m_a, speed, carts)
+        self.halt(t, m_a, 'b', 'bars' if bars else '')
+        # an arch of lights over the track, on two steel posts of its own
+        # (it is low enough that the camera of who rides goes over it)
+        for d in arches:
+            gx, gz, gyaw = t.at(d)
+            foot = t.up(d)[0] - 0.4
+            if t.hit(d)[5] or t.up(d - 1.0)[1] or t.up(d + 1.0)[1]:
+                self.errors.append('%s: the %s has an arch at %.1f m where its track is not straight and level' % (self.name, name, d))
+            self.line('d', 'a-arch', gx, float(foot), gz, float(gyaw % 360), 1.0)
+            for sd in (-1, 1):
+                px, pz = t.beside(d, sd * 4.0)
+                self.post_under(px, pz, foot, 0.9)
+        self.halt(t, m_b, 'a', 2.0)
+        speeds.sort()
+        for d, top in speeds:
+            self.line('speed', t.number, float(d), float(top))
+
+        def top_at(d):
+            tops = [top for m, top in speeds if m <= d]
+            return tops[-1] if tops else speed
+        # no hill drops the deck from under who stands on it
+        for a, length, _, _, _, _, _, rise in t.segs:
+            if rise:
+                fast = max([top_at(a)] + [top for m, top in speeds if a < m < a + length])
+                if fast * fast * abs(rise) * math.pi ** 2 / (2 * length * length) > HILL_SHARE * -self.gravity:
+                    self.errors.append('%s: the %s takes a hill of %.1f m in %.1f at %.1f m/s, too fast to stand on'
+                                       % (self.name, name, rise, length, fast))
+        k = tr['first'] + board
+        ax, az, _ = t.at(m_a - back)
+        self.flush()
+        self.add_node(*self._p(-plat / 2))
+        self.add_node(ax, ty + CART_TOP, az, 'b', k)
+        # the bars: each on level track, a strip that hurts at the carts'
+        # tops under it, a coin over it to show the jump, and for the test
+        # the place its cart is at when it is time to jump
+        for d, count in bars:
+            fast = top_at(d)
+            for j in range(count):
+                dj = d + j * BAR_GAP
+                cx, cz, cyaw = t.at(dj)
+                if t.hit(dj - 2.0)[5] or t.hit(dj + 2.0)[5] or t.up(dj - 2.0)[1] or t.up(dj + 2.0)[1]:
+                    self.errors.append('%s: the %s has a bar at %.1f m where its track is not straight and level' % (self.name, name, dj))
+                top = t.up(dj)[0] + CART_TOP
+                wd = (BAR[0] - 0.2, 1.0) if round(cyaw) % 180 == 0 else (1.0, BAR[0] - 0.2)
+                self.line('z', cx, float(top), cz, float(wd[0]), float(wd[1]))
+                self.lines.append('u,a-bar,%s,%s,%s,%s,%s,%s,%s' % (n(cx), n(top + BAR_UP + BAR[1] / 2), n(cz), n(BAR[0]), n(BAR[1]), n(BAR[2]), n(cyaw % 360)))
+                for sd in (-1, 1):
+                    px, pz = t.beside(dj, sd * (BAR[0] / 2 + 0.1))
+                    high = CART_TOP + BAR_UP + BAR[1] + 0.3 + 0.9
+                    self.lines.append('u,a-post,%s,%s,%s,0.34,%s,0.34,0' % (n(px), n(top - CART_TOP - 0.9 + high / 2), n(pz), n(high)))
+            # one jump clears them: up before the first, still up past the
+            # last, at the speed the train has there
+            lead = 3.0 - 0.5 * (count - 1)
+            t1, t2 = (lead - 0.7) / fast, (lead + (count - 1) * BAR_GAP + 0.7) / fast
+            g = -self.gravity
+            if min(JUMP * t1 - g * t1 * t1 / 2, JUMP * t2 - g * t2 * t2 / 2) < 0.75:
+                self.errors.append('%s: the %s has %d bars at %.1f m that one jump at %.1f m/s does not clear' % (self.name, name, count, d, fast))
+            mid = d + (count - 1) * BAR_GAP / 2
+            cx, cz, _ = t.at(mid)
+            self.line('i', 'coin', cx, t.up(mid)[0] + CART_TOP + 2.2, cz)
+            self.coins += 1
+            jx, jz, _ = t.at(d - lead)
+            # (a place of the ride, not of the way's line on the map: the
+            # ride's own places are put on that below)
+            self.route.append((jx, t.up(d - lead)[0] + CART_TOP, jz, 'rj', k))
+        ride = m_b - m_a
+        for i in range(1, int(ride / 9.0)):
+            d = m_a - back + ride * i / int(ride / 9.0)
+            cx, cz, _ = t.at(d)
+            self.path.append((cx, t.up(d)[0] + CART_TOP + 1.0, cz))
+        if coins:
+            # over the middle cart's way, in threes: every third is a jump
+            i, d = 0, run_from + 6.0
+            while d < run_to - 4.0:
+                # (none near a bar: its own coin is the one to read there)
+                if not any(b - 5.5 < d < b + (c - 1) * BAR_GAP + 5.5 for b, c in bars):
+                    cx, cz = t.beside(d, (0.0, 0.6, 0.0, -0.6)[i % 4])
+                    self.line('i', 'coin', cx, t.up(d)[0] + CART_TOP + (2.3 if i % 3 == 2 else 1.0), cz)
+                    self.coins += 1
+                    i += 1
+                d += 4.5
+        for q in orbs:
+            d = m_a - back + q * ride
+            cx, cz, _ = t.at(d)
+            self.line('o', cx, t.up(d)[0] + CART_TOP + 1.1, cz)
+            self.orbs += 1
+            self.rode.append((cx, cz))
+        bx, bz, _ = t.at(m_b - back)
+        self.station(plat, CART_B[0], CART_B[1], t, m_b - back, side, True, CART_TOP)
+        self.add_node(bx, t.up(m_b - back)[0] + CART_TOP, bz, 'r', k)
+        self.add_node(*self._p(-plat / 2))
+        self.pier(tail, False, False)
+        return {'track': t, 'train': tr, 'mover': k, 'a': m_a, 'b': m_b}
+
+    def wheel(self, radius=10.0, count=8, rev=40.0, side=1, pause=2, deck=14.0, top=None, gantry=(4.0, 5.0)):
+        """The big wheel. It turns in a plane along the way, on the `side`
+        (1: the right) of a deck that runs past its foot; `count`
+        gondolas hang between its two rims and stop a moment at every
+        place one stood. A gondola is boarded at the bottom, sideways,
+        from the deck (the frame's near legs stand on the deck's edge),
+        and left a quarter of the way round, forward, on a gantry
+        (`gantry` wide and long) `radius` up, where the turtle is left. `top` lays what is at the
+        very top, 2 x radius up: it is called with the turtle at the
+        gondola's outer edge there, heading away from the deck, and what
+        it lays is a side way (out by the gondola, and back by it)."""
+        self.plat(8.0, deck, 0.0, 0.0, 0, None, 1.0, jump=False)
+        for f in (-deck + 0.6, -0.6):
+            self.prop('c-lamp', f, -side * 3.6, 0, 0, 0.8)
+        y0 = self.y
+        fc, sw = -deck / 2, side * (4.0 + 0.2 + GONDOLA[0] / 2)
+        hub = y0 + 0.2 - GONDOLA[1] / 2 + HANG + radius
+        steps = 2 * count
+        secs = rev / (steps + count * pause)
+        first = self.movers + 1
+        turn = float(self.h % 360)
+        for k in range(count):
+            self.movers += 1
+            pts = []
+            for j in range(steps):
+                th = math.radians(360.0 * (j + 2 * k) / steps)
+                px, pz = self.at(fc + radius * math.sin(th), sw)
+                pts += [px, hub - radius * math.cos(th) - HANG, pz]
+                if j % 2 == 0:
+                    pts += pts[-3:] * pause
+            self.line('ship', 'a-gondola', GONDOLA[0], GONDOLA[1], GONDOLA[2], turn, float(secs), 0.0, *[float(v) for v in pts])
+        hx, hz = self.at(fc, sw)
+        a = math.radians(self.h)
+        self.line('wheel', hx, float(hub), hz, turn, float(radius), count, first, n(-sin(a)), n(-cos(a)), HANG, round(hub - self.sea_y + 1.0, 1))
+        self.lanes.append(self.at(fc - radius - 2.0, sw) + self.at(fc + radius + 2.0, sw) + (10.0,))
+        # the test's way: beside it on the deck, on at the bottom, off a
+        # quarter round. Whichever gondola comes is taken: the test's
+        # "b" and "r" read a count after the first mover's number
+        any_of = '%d %d' % (first, count)
+        self.flush()
+        bx, bz = self.at(fc, side * 2.9)
+        self.add_node(bx, y0, bz, 'w')
+        gx, gz = self.at(fc, sw)
+        if top:
+            self.branch()
+            self.add_node(gx, y0 + 0.2, gz, 'b', any_of)
+            self.add_node(gx, y0 + 0.2 + 2 * radius, gz, 'r', any_of)
+            self.x, self.z, self.y = gx, gz, y0 + 2 * radius
+            self.turn(90 * side)
+            self.move(GONDOLA[0] / 2)
+            top(self)
+            self.back()
+        self.add_node(gx, y0 + 0.2, gz, 'b', any_of)
+        qx, qz = self.at(fc + radius, sw)
+        self.add_node(qx, y0 + 0.2 + radius, qz, 'r', any_of)
+        if not self.in_branch:
+            for q in (0.35, 0.7):
+                th = math.radians(90 * q)
+                px, pz = self.at(fc + radius * math.sin(th), sw)
+                self.path.insert(len(self.path) - 1, (px, y0 + 0.2 + radius * (1 - math.cos(th)), pz))
+        # the gantry: planks on a steel post, a step under the gondola's
+        # floor
+        self.move(0.0, sw)
+        self.y = y0 + radius
+        self.plat(gantry[0], gantry[1], fc + radius + GONDOLA[2] / 2 + 0.3, 0.0, 0, 'p-plank', 0.4, jump=False)
+        self.post_under(self.cx, self.cz, self.y - 0.4)
+        return self
+
+    def post_under(self, x, z, top, wide=1.3):
+        """Kenney's steel post, stretched from the sea to `top`."""
+        high = top - (self.sea_y - 1.0)
+        self.lines.append('u,a-post,%s,%s,%s,%s,%s,%s,0' % (n(x), n(top - high / 2), n(z), n(wide), n(high), n(wide)))
+        return self
+
+    def dodgems(self, rings=3, radius=5.0, speeds=(4.0, 5.0, 6.0), w=16.0, karts=('a-kart', 'a-kart2', 'a-kart3'), secs=1.3):
+        """The bumper cars: a floor the way crosses, and `rings` karts on
+        it, each driving a ring of its own that the way goes through the
+        middle of, by turns one way round and the other, each faster than
+        the last. There is an orb in the middle of every ring: inside a
+        ring is safe. Nothing rings for a kart (they are seen coming);
+        the test's player is told by a quiet bell at every place the way
+        crosses a ring, `secs` before a kart is there."""
+        d = rings * (2 * radius + 2.0) + 4.0
+        self.plat(w, d, 0.0, 0.0, 0, None, 1.0, route=False)
+        y0 = self.y
+        self.flush()
+        self.add_node(*self._p(-d + 1.0))
+        for i in range(rings):
+            fc = -d + 3.0 + radius + i * (2 * radius + 2.0)
+            way = 1 if i % 2 == 0 else -1
+            sx, sz = self.at(fc - radius, 0.0)
+            # heading across the way, the ring's middle on the side it
+            # turns to
+            t = self.rails(sx, y0, sz, self.h + 180 - 90 * way, [('c', (90 * way, radius))] * 4, 'loop', (), None)
+            t.wide = KART[0] / 2 + 0.2
+            self.carts(t, 0.5 * math.pi * radius * (1 + 2 * (i % 2)), speeds[i % len(speeds)], (karts[i % len(karts)],), 'kart', KART, 0.0, 0.1 + KART[1] / 2)
+            for m, f in ((0.0, fc - radius), (math.pi * radius, fc + radius)):
+                bx, bz = self.at(f, 0.0)
+                self.bells += 1
+                self.line('bell', bx, float(y0), bz, 0.0, t.number, float(m), 'quiet', float(secs))
+                self.add_node(*(self._p(f - KART[0] / 2 - 1.3) + ('bell', self.bells)))
+                self.add_node(*self._p(f + KART[0] / 2 + 1.3))
+                if m == 0.0:
+                    self.orb(fc, 0.0)
+                    self.flush()
+        self.add_node(*self._p(-1.0))
+        return self
+
     def taper(self, w_to, d=6.0):
         """The valley widens, or narrows, to `w_to` over `d` metres: the
         cliffs of the one width run into those of the other, and walls
@@ -3206,7 +3601,9 @@ class World:
                     self.errors.append('%s: a %s that something loose holds down from the start' % (self.name, kind))
         # the test's player is taken to every orb, so each is shown to be
         # reachable: one it is never led to is a mistake here
-        places = [(x, z) for r in [self.route] + self.side_routes for x, _, z, _, _ in r]
+        # (3.5: an orb over a coaster's rails is where a rider's middle
+        # passes: the ride is its visit)
+        places = [(x, z) for r in [self.route] + self.side_routes for x, _, z, _, _ in r] + self.rode
         for l in self.lines:
             v = l.split(',')
             if v[0] in ('o', 'ro') and min(math.hypot(float(v[1]) - x, float(v[3]) - z) for x, z in places) > 0.6:
@@ -3281,12 +3678,13 @@ class World:
             d = 1.0
             while d < t.length:
                 x, z, _ = t.at(d)
+                ty = t.up(d)[0]
                 for px, pz, pw, pd, top, bottom, ph, what in self.pieces:
-                    if top <= t.y + 0.5 or bottom >= t.y + 6.0 or any(lo <= d <= hi + 4.0 for lo, hi in t.bare) or any(lo - 4.0 <= d <= hi for lo, hi in t.bare):
+                    if top <= ty + 0.5 or bottom >= ty + 6.0 or any(lo <= d <= hi + 4.0 for lo, hi in t.bare) or any(lo - 4.0 <= d <= hi for lo, hi in t.bare):
                         continue
                     a = math.radians(ph)
                     dx, dz = x - px, z - pz
-                    if abs(-sin(a) * dx - cos(a) * dz) <= pd / 2 + 1.7 and abs(cos(a) * dx - sin(a) * dz) <= pw / 2 + 1.7:
+                    if abs(-sin(a) * dx - cos(a) * dz) <= pd / 2 + t.wide and abs(cos(a) * dx - sin(a) * dz) <= pw / 2 + t.wide:
                         self.errors.append('%s: track %d runs into a %s at %.1f,%.1f' % (self.name, t.number, what, x, z))
                         break
                 d += 2.0
@@ -4753,8 +5151,108 @@ def canyon():
     return w
 
 
+def fair():
+    """World 15 (3.5), Starlight Pier: a funfair at night on a pier out
+    over the sea, built of Kenney's Coaster Kit. Its new thing is the
+    ride. A prize crate is carried through the bumper cars, three karts
+    that each drive a ring the way goes through, to the plate that opens
+    the rides. The Little Dipper is a wooden coaster ridden on its carts'
+    tops: drawn slowly up its lift, then down the drop and over a hill.
+    The fun house is belts that run the wrong way, floors that turn, fall
+    and come and go. A striker throws the player up to the big wheel,
+    whose gondolas are boarded from the deck: a quarter of the way round
+    is the gantry the way goes on from, and at the very top the lion is
+    waiting. The Comet, of steel, falls from the gantry to the sea's edge
+    round a banked turn. And in the Big Top the Dodgem King."""
+    w = World('Starlight Pier', '#1b2350', '#1a2b5c', '#e4e8ff', '#6c6a94', (46, 140), (0.4, -0.7, -0.5), -10.5, -10, 18, -7.5, 'p-dock', 15)
+    w.pave, w.wall, w.isle = None, 'p-dock', 'pier'
+    pr = ('a-bench', 'a-tree', 'a-trash', 'a-flowers', 'a-tree', 'p-barrel')
+    so = ('a-tree',)
+    # the Gate: the park's arch, its ticket machines and the first stalls
+    w.begin(24, 24, pr, 6, so)
+    w.prop('a-gate', -4.5, 0, 0, 0, 1.0).prop('a-ticket', -9.5, -6.0, 0, 90, 1.0, (0.9, 2.4, 0.9)).prop('a-ticket', -9.5, 6.0, 0, -90, 1.0, (0.9, 2.4, 0.9))
+    w.prop('a-drinks', -17.5, -8.4, 0, 90, 1.0, (2.6, 3.0, 2.6)).prop('t-stall', -17.5, 8.4, 0, -90, 1.0, (2.2, 3.0, 2.2))
+    w.prop('a-light', -22, -10, 0, 45, 1.0).prop('a-light', -22, 10, 0, -45, 1.0)
+    w.coins_row(4, -15, 2.6).orb(-20.5, 0).orb(-12.5, 8.6).orb(-12.5, -8.6)
+    w.lamp(-12, 0, 5.0, '#ffd9a0', 14)
+    # the Midway: games down both sides, crabs up from the sea, gulls
+    # (the tents stand well back: nearer the middle their roofs were
+    # between the camera and the player)
+    w.island(18, 30, 0.0, 0.0, (), 0, ()).flag(-27, 2.6)
+    for i, (m, box) in enumerate((('a-hoops', (2.0, 2.6, 3.0)), ('a-slots', (1.5, 2.4, 1.5)), ('a-prizes', (2.8, 2.6, 1.4)), ('t-claw', (1.4, 2.6, 1.4)))):
+        for sd in (-1, 1):
+            f = -24.0 + 6.4 * i + (0 if sd < 0 else 3.2)
+            w.prop('a-tent' if (i + (sd > 0)) % 2 else 'a-tent2', f, sd * 6.8, 0, 90 * sd, 1.0)
+            w.prop(m if sd < 0 else ('t-pinball', 'a-prizes', 'a-hoops', 'a-slots')[i], f, sd * 7.2, 0, -90 * sd, 1.0, box)
+    w.walker('j-crab', 1.0, 1.9, True, -19).walker('j-crab', 1.0, 2.3, True, -9)
+    w.foe('fly', 'a-gull', 1.0, 2.6, -14, -5, -14, 5, 1.4)
+    w.coins_row(6, -24, 3.4).orb(-14, 0, 1.1).orb(-27.5, -5.6).orb(-1.4, -5.6).heart(-4.5, 2.4)
+    w.lamp(-22, 0, 5.0, '#ffb0d0', 12).lamp(-8, 0, 5.0, '#a0e0ff', 12)
+    w.crate_here(-3.2, -2.6)
+    # the bumper cars
+    w.dodgems(3)
+    for f in (-37.5, -25, -12.5, -0.5):
+        for sd in (-1, 1):
+            w.prop('a-barrier' if (f + sd) % 2 else 'a-barrier2', f, sd * 7.3, 0, 90, 1.0)
+    w.prop('a-light', -38.5, -7.2, 0, 45, 1.0).prop('a-light', -38.5, 7.2, 0, -45, 1.0).prop('a-light', -1.5, -7.2, 0, 135, 1.0).prop('a-light', -1.5, 7.2, 0, -135, 1.0)
+    w.lamp(-32, 0, 6.0, '#ffe2a8', 14).lamp(-20, 0, 6.0, '#ffe2a8', 14).lamp(-8, 0, 6.0, '#ffe2a8', 14)
+    # the plate the prize is for, and the gate to the rides
+    w.island(16, 14, 0.0, 0.0, pr, 4, so).flag(-11, 2.6).orb(-8, -5.6)
+    ch = w.channel()
+    w.plate_here(ch, -5.0, 5.0)
+    w.gate(ch)
+    w.wait_gate(ch)
+    # the Little Dipper
+    w.coaster([('s', 4.0), ('v', 3.5), ('h', (26.0, 8.0)), ('s', 1.5), ('a', 0), ('s', 1.5), ('v', 9.0), ('h', (26.0, -8.0)), ('h', (14.0, 2.5)), ('h', (14.0, -2.5)), ('s', 6.0)],
+              'wood', ('a-cart1', 'a-cart', 'a-cart'), 1, 1, name='Little Dipper', orbs=(0.36,))
+    # the fun house: belts the wrong way, floors that turn, fall, and
+    # come and go
+    w.island(12, 12, 0.0, 0.0, pr, 2, so).flag(-9, 2.6).orb(-5, -3.6).prop('a-ride', -6, 4.4, 0, -90, 1.0, (2.6, 3.4, 2.6))
+    w.belt(9, -2.2, 3.0, 0.0, 0.0, 2)
+    w.turner(1.4, 0.4).turner(1.5, 0.4, -40)
+    w.crumble(3, 1.4, 0.3)
+    # (a deck to stand on and watch the next floors come and go: a floor
+    # that falls does not wait for one that is not there yet)
+    w.plat(3.2, 3.2, 1.4, 0.3)
+    w.phase_hops(3, 2.8, 1.5, 0.3)
+    w.island(12, 12, 1.5, 0.3, pr, 2, so).flag(-9, 2.6).orb(-5, 3.6).orb(-2.5, -3.6).heart(-5, -3.6)
+    # the high striker: up to the wheel's deck
+    w.spring(8, 8, 5.0, 1.0)
+    w.orb(-4, 2.4).orb(-4, -2.4)
+
+    def mast(m):
+        # the mast: a crow's nest at the top of the wheel, and the lion
+        m.plat(3.6, 3.6, 0.6, 0.0, 0, 'p-plank', 0.4)
+        m.post_under(m.cx, m.cz, m.y - 0.4)
+        m.orb(-2.7, 0).pet('lion', -1.1)
+    w.wheel(10.0, 8, 40.0, 1, top=mast, gantry=(6.0, 6.0))
+    # the Comet (a flag first: who runs out of hearts on it rides the
+    # Comet again, not the wheel)
+    w.flag(-3.2, 2.0).orb(-3.2, -1.6)
+    # (the Comet has what the Dipper has not: bars across its track to
+    # jump, two alone first, then two in one jump, then both in a row)
+    w.coaster([('s', 2.0), ('a', 0), ('s', 2.0), ('v', 9.0), ('h', (30.0, -10.0)),
+               ('s', 9.0), ('x', 1), ('s', 14.0), ('x', 1), ('s', 9.0),
+               ('h', (18.0, 3.5)), ('h', (18.0, -3.5)),
+               ('s', 9.0), ('x', 2), ('s', 16.0), ('x', 1), ('s', 7.0),
+               ('c', -90), ('h', (18.0, -4.3)),
+               ('s', 9.0), ('x', 1), ('s', 14.0), ('x', 2), ('s', 12.0)],
+              'steel', ('a-cart2', 'a-cart2', 'a-cart2'), 1, 1, name='Comet', orbs=(0.33,))
+    # the Big Top
+    w.island(16, 14, 0.0, 0.0, pr, 4, so).flag(-11, 2.6).heart(-11, -2.6).orb(-6, 5.6).orb(-6, -5.6)
+    # (the circus's elephant, by the way in)
+    w.prop('a-jumbo', -2.6, -5.0, 0, 60, 1.0, (1.8, 2.6, 2.6))
+    w.island(34, 34, 1.6, 0.2, (), 0, ()).orb(-30, 9).orb(-30, -9).coins_ring(-17, 0, 12, 14)
+    w.pillars(('a-tent', 'a-light', 'a-banner', 'a-tent2'))
+    w.boss('mixed', 'a-king', 7, 5.2, 1.0, 'The Dodgem King', oval=(1.9, 2.8), hover=0.0)
+    w.goal(-3)
+    w.trestles()
+    w.stars(60)
+    return w
+
+
 def make_worlds():
-    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale(), skies(), canyon()]
+    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale(), skies(), canyon(), fair()]
 
 
 def packed(text):

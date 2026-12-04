@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 202 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 203 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -82,7 +82,8 @@ LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cel
 DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
-        b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount()
+        b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount() /
+        b3kDecorPose(decor)
 LAMPS   b3kAddLamp x,y,z[,color,range,intensity] (-> lamp) / b3kMoveLamp lamp,x,y,z /
         b3kRemoveLamp lamp / b3kLamps() / b3kMaxLamps()
 MATERIAL b3kSetBounce thing,0..1 / b3kSetFriction thing,f / b3kSetDensity thing,d
@@ -2235,6 +2236,24 @@ put b3kDecorCount() into field "Decor"
 ```
 
 See also: [`b3kAddDecor`](#b3kadddecor)
+
+### `b3kDecorPose`
+
+`b3kDecorPose(pDecor)`
+
+Say where a decor is.
+
+- `pDecor`: The decor.
+
+Returns: Ten numbers, "x,y,z,qx,qy,qz,qw,sx,sy,sz": its place, its turn as a quaternion and its stretch along each of its own axes. Empty when there is no such decor.
+
+What b3kAddDecor or b3kPlaceDecor last gave it. A decor has no body, so nothing else in the world can say where it is.
+
+```
+put item 1 to 3 of b3kDecorPose(tCoin) into tPlace
+```
+
+See also: [`b3kPlaceDecor`](#b3kplacedecor), [`b3kAddDecor`](#b3kadddecor)
 
 ### `b3kSetDetail`
 

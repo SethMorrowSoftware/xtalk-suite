@@ -380,6 +380,25 @@ function prMover pName
    return b3kThingNamed(pName)
 end prMover
 
+-- the mover a "b" or an "r" line means: the one it names or, with a count
+-- after the name (3.5: a big wheel's gondolas, where whichever comes is
+-- taken), the one of that many from it on that is nearest a place
+function prMoverNear pLine, pX, pY, pZ
+   local tI, tM, tAt, tD, tBest, tNear
+   if word 6 of pLine is not an integer then return prMover(word 5 of pLine)
+   put 1e9 into tNear
+   repeat with tI = word 5 of pLine to word 5 of pLine + word 6 of pLine - 1
+      put prMover(tI) into tM
+      put b3kPosition(tM) into tAt
+      put (item 1 of tAt - pX) ^ 2 + (item 2 of tAt - pY) ^ 2 + (item 3 of tAt - pZ) ^ 2 into tD
+      if tD < tNear then
+         put tD into tNear
+         put tM into tBest
+      end if
+   end repeat
+   return tBest
+end prMoverNear
+
 -- play until one place is reached: "ok", "fell" or "lost"
 function prTo pLine, pNext
    local tKind, tX, tY, tZ, tFalls, tMax, tN, tP, tDx, tDz, tD, tMover, tM, tGo, tOut, tV, tGround, tFoe
@@ -400,7 +419,7 @@ function prTo pLine, pNext
       if tMax is not a number or tMax < 3 then put 3 into tMax
       multiply tMax by 1400
    end if
-   if tKind is "b" or tKind is "r" then put 2400 into tMax
+   if tKind is "b" or tKind is "r" or tKind is "rj" then put 2400 into tMax
    put empty into sAway
    put empty into sLastX
    put 0 into sCameAt
@@ -408,7 +427,7 @@ function prTo pLine, pNext
    put sFrames into sStuckAt
    put empty into sStuckX
    set the itemDelimiter to comma
-   if tKind is "b" or tKind is "r" then put prMover(word 5 of pLine) into tMover
+   if tKind is "b" or tKind is "r" or tKind is "rj" then put prMover(word 5 of pLine) into tMover
    repeat with tN = 1 to tMax
       if oiState("falls") > tFalls then
          prInfo "fell going to " & pLine & ", last at " & tP
@@ -423,6 +442,7 @@ function prTo pLine, pNext
       switch tKind
          case "b"
             -- wait until it is here, then step or jump on, and stand on it
+            if word 6 of pLine is an integer then put prMoverNear(pLine, tX, tY, tZ) into tMover
             put b3kPosition(tMover) into tM
             put sqrt((item 1 of tM - item 1 of tP) ^ 2 + (item 3 of tM - item 3 of tP) ^ 2) into tD
             if tD < 0.5 and tGround and item 2 of tP > item 2 of tM then return "ok"
@@ -455,8 +475,20 @@ function prTo pLine, pNext
             end if
             next repeat
          case "r"
+            if word 6 of pLine is an integer then put prMoverNear(pLine, item 1 of tP, item 2 of tP - 0.8, item 3 of tP) into tMover
             put b3kPosition(tMover) into tM
             if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.45 and tGround then return "ok"
+            prSteer item 1 of tM, item 2 of tM, item 3 of tM, "ride"
+            next repeat
+         case "rj"
+            -- 3.5: riding, a bar across the track is coming: when the
+            -- cart is here it is time to jump, and Space is held so the
+            -- jump is a whole one
+            put b3kPosition(tMover) into tM
+            if sqrt((item 1 of tM - tX) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.5 and tGround then
+               put 24 into sHold
+               return "ok"
+            end if
             prSteer item 1 of tM, item 2 of tM, item 3 of tM, "ride"
             next repeat
          case "j"
@@ -751,14 +783,14 @@ end prSlip
 -- one frame with keys held: pWay "w" to go along pFx,pFz, "s" to go the
 -- other way, empty to stay; pSpace holds the jump. The walking keys are the
 -- pair nearest to that way as the camera sees it, and Q or E is held until
--- the camera looks along it.
-command prHold pWay, pFx, pFz, pSpace
+-- the camera looks along it (not with pStill: the camera is left alone).
+command prHold pWay, pFx, pFz, pSpace, pStill
    local tKeys, tOff
    put empty into tKeys
    if pFx is not 0 or pFz is not 0 then
       put prOff(pFx, pFz) into tOff
-      if tOff > 1.5 then put "q," into tKeys
-      if tOff < -1.5 then put "e," into tKeys
+      if tOff > 1.5 and pStill is not true then put "q," into tKeys
+      if tOff < -1.5 and pStill is not true then put "e," into tKeys
       if pWay is not empty then
          put round(tOff / 45) into tOff
          if pWay is "s" then add 4 to tOff
@@ -784,7 +816,7 @@ end prFrames
 -- one frame of going to a place: the camera turned toward it, the walking
 -- keys held, Space when the ground ahead ends or steps up. pHow: "nojump", "jump", "ride".
 command prSteer pX, pY, pZ, pHow
-   local tP, tDx, tDz, tD, tWay, tV, tSpeed, tFeet, tFx, tFz, tAhead, tGround, tJump, tTo, tT, tOver, tTrue
+   local tP, tDx, tDz, tD, tWay, tV, tSpeed, tFeet, tFx, tFz, tAhead, tGround, tJump, tTo, tT, tOver, tTrue, tStill
    set the itemDelimiter to comma
    put b3kPosition(b3kPlayer()) into tP
    put b3kVelocity(b3kPlayer()) into tV
@@ -803,9 +835,11 @@ command prSteer pX, pY, pZ, pHow
    end if
    put item 1 of tV * tFx + item 3 of tV * tFz into tSpeed
    if pHow is "ride" then
-      -- keep to the middle of what carries
+      -- keep to the middle of what carries (and jump on it where the way
+      -- said to: an "rj" place leaves Space to be held)
       if tD > 0.35 then put "w" into tWay
-      prHold tWay, tFx, tFz, false
+      prHold tWay, tFx, tFz, (sHold > 0)
+      if sHold > 0 then subtract 1 from sHold
       exit prSteer
    end if
    if tGround then
@@ -871,11 +905,18 @@ command prSteer pX, pY, pZ, pHow
       put b3kZ(b3kPlayer()) into sStuckZ
       put sFrames into sStuckAt
    end if
+   -- (3.5) coming down on the place, the camera is left as it is: the way
+   -- to a place half a metre off swings right round as it is passed, and a
+   -- camera turned after it looked sideways at the landing. The player
+   -- then stood a quarter of a second and more bringing it back before it
+   -- could walk on, which a floor that crumbles does not wait for: it fell
+   -- from the fun house's about one time in three, and from isle 1's
+   put (not tGround and tD < 0.7) into tStill
    if sHold > 0 then
       subtract 1 from sHold
-      prHold tWay, tFx, tFz, true
+      prHold tWay, tFx, tFz, true, tStill
    else
-      prHold tWay, tFx, tFz, false
+      prHold tWay, tFx, tFz, false, tStill
    end if
 end prSteer
 

@@ -626,10 +626,55 @@ r-fence survival fence w 3
 r-pick survival tool-pickaxe h 1.3
 r-bucket survival bucket h 0.7
 r-bedroll survival bedroll w 0.9
+# --- starlight pier (3.5: the Coaster Kit, with the Racing Kit's tents and
+# floodlights, more of the Mini Arcade and the Car Kit's karts). The
+# coaster is laid at three times the kit's size, as the railway is. A
+# track's y 0 is what a cart's wheels stand on (the board down the middle
+# of the wooden one, the rails of the steel one) and it begins at the
+# origin, heading +z; a hill is laid in single units of it, each with its
+# two ties, the origin at its middle. A cart, a gondola and a kart are
+# moved by the middle of the slab that is stood on (or bumps): see
+# build-game-worlds.py's CART, GONDOLA and KART
+a-rail coaster coaster-wood-straight k 3,0,-0.9,0
+a-bend coaster coaster-wood-corner-large k 3,0,-0.9,0
+a-hill coaster =woodhill k 3,0,0.1,0
+a-rail2 coaster coaster-steel-straight k 3,0,-0.71,0
+a-bend2 coaster coaster-steel-corner-large k 3,0,-0.71,0
+a-hill2 coaster =steelhill k 3,0,0.29,0
+a-cart1 coaster coaster-train-front k 3,0,0.516667,0
+a-cart coaster coaster-train k 3,0,0.516667,0
+a-cart2 coaster coaster-train-safety k 3,0,0.516667,0
+a-gondola coaster =gondola k 2.8,0,0.010714,0
+a-post coaster support-large u
+a-gate coaster park-entrance w 15
+a-ride coaster ride-entrance h 4.5
+a-drinks coaster stall-drinks h 5
+a-bench coaster bench w 2.2
+a-trash coaster trash h 1.2
+a-tree coaster tree h 3.4
+a-flowers coaster flowers w 1.6
+a-tent racing tent w 5
+a-tent2 racing tentClosed w 5
+a-light racing lightPostLarge h 7
+a-banner racing bannerTowerRed h 7
+a-barrier racing barrierRed w 2.4
+a-barrier2 racing barrierWhite w 2.4
+a-bar racing barrierWall u
+a-arch racing overheadRoundColored w 9
+a-hoops arcade basketball-game h 2.8
+a-ticket arcade ticket-machine h 2.6
+a-prizes arcade prizes h 2.8
+a-slots arcade gambling-machine h 2.6
+a-kart cars kart-oobi k 2,0,0.35,0.115
+a-kart2 cars kart-oodi k 2,0,0.35,0.115
+a-kart3 cars kart-ooli k 2,0,0.35,0.115
+a-king cars kart-oozi h 5.2
+a-jumbo pets animal-elephant h 3
+a-gull pets animal-parrot h 1.0 #f2f2f6
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot deer'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot deer lion'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one
@@ -691,6 +736,17 @@ BUILT = {
     # A piece may end with its scale, "x,y,z" of its own size
     'galleon': [('ship-large', 0.0, 0.0, 0.0, 0)] + CARGO,
     'corsair': [('ship-pirate-large', 0.0, 0.0, 0.0, 0)] + CARGO,
+    # starlight pier: a unit of coaster track with the two ties a unit of
+    # the kit's own straight has under it
+    'woodhill': [('coaster-wood-track', 0.0, 0.0, 0.0, 0), ('coaster-wood-segment', 0.0, 0.0, -0.25, 0),
+                 ('coaster-wood-segment', 0.0, 0.0, 0.25, 0)],
+    'steelhill': [('coaster-steel-track', 0.0, 0.0, 0.0, 0), ('coaster-steel-segment', 0.0, 0.0, -0.25, 0),
+                  ('coaster-steel-segment', 0.0, 0.0, 0.25, 0)],
+    # the big wheel's gondola: the kit's fenced walk, its fences turned
+    # to the two ends it swings by, and a handle over it (two of the
+    # kit's posts and a bar) that the wheel's pin goes through
+    'gondola': [('queue-straight', 0.0, 0.0, 0.0, 90), ('support-small', 0.0, 0.1, -0.46, 0, (0.3, 0.8, 0.3)),
+                ('support-small', 0.0, 0.1, 0.46, 0, (0.3, 0.8, 0.3)), ('support-small-horizontal', 0.0, 0.84, 0.0, 0, (0.5, 0.5, 1.0))],
 }
 
 
