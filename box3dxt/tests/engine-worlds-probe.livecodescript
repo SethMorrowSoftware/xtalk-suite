@@ -34,6 +34,7 @@ local sWhere          -- the place the player is after, for the report
 local sAway, sCameAt  -- whether a ferry was seen away, and when it came in
 local sLastX, sLastZ  -- where the player was a frame ago, at a portal
 local sHold           -- frames Space is still to be held
+local sFight          -- frames of the fight with the boss, every try of it
 
 command prCheck pName, pOk, pDetail
    if pOk is true then
@@ -389,7 +390,16 @@ function prTo pLine, pNext
    put pLine into sWhere
    put oiState("falls") into tFalls
    put 1500 into tMax
-   if tKind is "q" then put 4200 into tMax
+   -- a boss is given 23 seconds for each blow it can take: the first
+   -- bosses take three, in the 4200 frames every boss once had, and Old
+   -- Tusker, who takes five and tires only at every other charge once he is
+   -- angry, was beaten in 2800 to 3300 frames of them here and in more
+   -- than 4200 in CI (2026-12-04)
+   if tKind is "q" then
+      put oiState("bossmax") into tMax
+      if tMax is not a number or tMax < 3 then put 3 into tMax
+      multiply tMax by 1400
+   end if
    if tKind is "b" or tKind is "r" then put 2400 into tMax
    put empty into sAway
    put empty into sLastX
@@ -463,7 +473,13 @@ function prTo pLine, pNext
             end if
             break
          case "q"
-            if oiState("boss") is true then return "ok"
+            -- (the fight's length is printed, every try of it added up: a
+            -- player knocked out comes back to a boss as hurt as it was)
+            if oiState("boss") is true then
+               prInfo oiState("bossname") & " was beaten in " & round(sFight / 60) & " s of fighting; the test gives " & round(tMax / 60) & " s a try"
+               return "ok"
+            end if
+            add 1 to sFight
             prBoss word 2 of pLine, word 4 of pLine
             next repeat
          case "m"

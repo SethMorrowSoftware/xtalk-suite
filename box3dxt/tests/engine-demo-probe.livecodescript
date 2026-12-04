@@ -35,6 +35,22 @@ command prInfo pText
    put "INFO " & pText & return after gPrOut
 end prInfo
 
+-- how many tiles the map has, counted off the window, and a count in a
+-- word as the footer writes it
+function prTiles
+   local tN
+   put 0 into tN
+   repeat while there is a field ("oiMapText" & (tN + 1)) of card 1 of stack "OrbIsland"
+      add 1 to tN
+   end repeat
+   return tN
+end prTiles
+
+function prCountWord pN
+   set the itemDelimiter to comma
+   return item pN of "One,Two,Three,Four,Five,Six,Seven,Eight,Nine,Ten,Eleven,Twelve,Thirteen,Fourteen,Fifteen,Sixteen,Seventeen,Eighteen,Nineteen,Twenty"
+end prCountWord
+
 function prNear pA, pB, pTolerance
    if pA is not a number or pB is not a number then return false
    return abs(pA - pB) <= pTolerance
@@ -135,6 +151,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prSwitches
    prToysThrown
    prBossFight
+   prBossReach
    prBossThrown
    prBossJump
    prIslandSouth
@@ -276,7 +293,13 @@ command prBuild pR3
          oiHintKeys("A fox, a foe and an exit.") is empty and oiHintKeys("Jump over the wave!") is "key/space" and \
          oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).") is "key/f" & return & "key/x", \
          oiHintKeys("Jump over the wave!") && oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).")
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 12, the uOiUIVersion of stack "OrbIsland"
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 13, the uOiUIVersion of stack "OrbIsland"
+   -- (the footer said "Twelve isles" over a map of thirteen: the Windows
+   -- IDE, 2026-12-04. The word is asked of the game's own count now, and
+   -- the count is asked of the map here)
+   prCheck "the footer counts the isles the map has", prTiles() >= 13 and \
+         the text of field "uiFooter" of card 1 of stack "OrbIsland" contains " " & prCountWord(prTiles()) & " isles of orbs", \
+         prTiles() && oiIslesWord() && the text of field "uiFooter" of card 1 of stack "OrbIsland"
    -- (3.0) full screen: the window becomes the view, in the screen's shape,
    -- the panel hidden and the orbs over the view's corner; and back
    prCheck "button oiFull is built", there is a button "oiFull" of card 1 of stack "OrbIsland", empty
@@ -2715,6 +2738,20 @@ command prMapPictures
    prCheck "a window that has the file's pictures is left alone", the text of image "oiMapPic11" of card 1 of stack "OrbIsland" is tOther, empty
    set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOwn
    set the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" to tRect
+   -- a window kept from a file with fewer isles has no tile for the newest
+   -- one, whatever its stamp says: it is not this file's, and is built
+   -- again (the map of thirteen isles threw in a window of twelve, in the
+   -- Windows IDE on 2026-12-04; the tile is only renamed here, and put back)
+   prCheck "the window the file built is its own", oiWindowBuilt() is true, oiWindowBuilt()
+   set the name of field "oiMapText13" of card 1 of stack "OrbIsland" to "oiMapTextAway"
+   prCheck "a window with no tile for the last isle is not this file's", oiWindowBuilt() is false, oiWindowBuilt()
+   set the name of field "oiMapTextAway" of card 1 of stack "OrbIsland" to "oiMapText13"
+   set the uOiUIVersion of stack "OrbIsland" to "12"
+   prCheck "nor is one with an older stamp", oiWindowBuilt() is false, oiWindowBuilt()
+   set the uOiUIVersion of stack "OrbIsland" to "13"
+   prCheck "put back, it is", oiWindowBuilt() is true, oiWindowBuilt()
+   prCheck "the map has a picture for the newest isle too", the text of image "oiMapPic13" of card 1 of stack "OrbIsland" is not empty and \
+         the text of image "oiMapPic13" of card 1 of stack "OrbIsland" is not tOwn, the number of chars of the text of image "oiMapPic13" of card 1 of stack "OrbIsland"
 end prMapPictures
 
 command prPortal
@@ -3023,6 +3060,54 @@ command prBossFight
    end repeat
 end prBossFight
 
+-- (3.3) a boss that tires stays dizzy long enough to be run to: its own
+-- time when the player is near, the run at 6 m/s and a second when that
+-- is longer, and never more than two seconds over its own time. Asked
+-- first, then watched: a charge that ends beside the player, and one that
+-- ends a yard's width away. (Old Tusker's yard is 38 m across; his three
+-- and a half seconds were over before the run to him was.)
+command prBossReach
+   local tN, tS, tPx, tRound, tCount, tAsked
+   prFloor
+   oiWorldLook "w,Test,#a8dcf0,#2f8fc4,#cfc3a4,#66788e,34,92,0.4,-0.7,-0.5,-9,-10,0,none"
+   oiBossMake "boss,charge,g-skeleton,0,60,0,40,5,2.9,1.8,The far one"
+   prAt 8, 0
+   prCheck "a boss of five blows, the player 8 m off, would be dizzy 3.55 s, as it was", oiState("bossstate") is "wake" and oiBossDizzyMs() is 3550, \
+         oiState("bossstate") && oiBossDizzyMs()
+   b3kPlayerRespawn 24, 66, 0
+   prSteps 2
+   prCheck "24 m off, the 4 s of the run and a second to jump", prNear(oiBossDizzyMs(), 5000, 20), oiBossDizzyMs()
+   b3kPlayerRespawn 36, 66, 0
+   prSteps 2
+   prCheck "and 36 m off, two seconds over its own time and no more", oiBossDizzyMs() is 5550, oiBossDizzyMs()
+   -- the fight: the player is kept over its head, where it cannot be hurt.
+   -- The first charge ends past the player; as the second begins the
+   -- player is gone to the far side
+   put 24 into tPx
+   put 1 into tRound
+   put 0 into tCount[1]
+   put 0 into tCount[2]
+   put 0 into tN
+   repeat until tRound > 2 or tN > 3000
+      add 1 to tN
+      put oiState("bossstate") into tS
+      if tS is "charge" and tRound is 2 then put -36 into tPx
+      b3kPlayerRespawn tPx, 66, 0
+      prSteps 1
+      if oiState("bossstate") is "dizzy" then
+         add 1 to tCount[tRound]
+         put oiState("bossdizzy") into tAsked[tRound]
+      else if tCount[tRound] > 0 then
+         add 1 to tRound
+      end if
+   end repeat
+   prCheck "a charge that ends by the player leaves it dizzy for its own time", tAsked[1] is 3550 and abs(tCount[1] - 3550 / (1000 / 60)) <= 3, \
+         tAsked[1] && tCount[1]
+   prCheck "one that ends a yard's width away, for two seconds more", tAsked[2] is 5550 and abs(tCount[2] - 5550 / (1000 / 60)) <= 3, \
+         tAsked[2] && tCount[2]
+   prCheck "and nobody was hurt or struck the while", oiState("bosshp") is 5 and b3kFrameError() is empty, oiState("bosshp") && b3kFrameError()
+end prBossReach
+
 command prKeys
    local tTop, tX, tKey, tBox
    b3kPlayerRespawn 10, 0.9, 5
@@ -3239,7 +3324,46 @@ command prSoundsHeard pAu
    dispatch "mouseUp" to button "oiSound" of card 1 of stack "OrbIsland" with 1
    prCheck "and the Sound button on again", the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: on (M)", \
          the label of button "oiSound" of card 1 of stack "OrbIsland"
+   prSoundKept
 end prSoundsHeard
+
+-- (3.3) M's and N's choices are kept with the stack: a new script has
+-- empty locals (the Windows IDE, 2026-12-04: a muted game played again
+-- when a newer file was set as its script), so the sound's start reads
+-- them from the stack, here as a stack saved quiet would hold them
+command prSoundKept
+   local tStack
+   put the long id of stack "OrbIsland" into tStack
+   prCheck "a stack that never chose keeps no choice, or one of sound on", the uOiSoundOff of tStack is not true and \
+         the uOiMusicOff of tStack is not true, the uOiSoundOff of tStack && the uOiMusicOff of tStack
+   dispatch "keyDown" to stack "OrbIsland" with "m"
+   dispatch "keyDown" to stack "OrbIsland" with "n"
+   prCheck "M and N write their choices on the stack", the uOiSoundOff of tStack is true and the uOiMusicOff of tStack is true, \
+         the uOiSoundOff of tStack && the uOiMusicOff of tStack
+   oiSoundStart -1
+   prCheck "sound started in a quiet stack is silent", auEngineVolume(auSoundEngine(oiMusicSound())) is 0 and \
+         the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: off (M)", \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the label of button "oiSound" of card 1 of stack "OrbIsland"
+   prCheck "and its tune is made and not played", oiMusicSound() > 0 and auSoundIsPlaying(oiMusicSound()) is false and \
+         the label of button "oiMusic" of card 1 of stack "OrbIsland" is "Music: off (N)", \
+         oiMusicSound() && the label of button "oiMusic" of card 1 of stack "OrbIsland"
+   -- the choices as a saved stack hands them to a script that has none of
+   -- its own: only the stack says quiet here
+   set the uOiSoundOff of tStack to false
+   set the uOiMusicOff of tStack to false
+   oiSoundStart -1
+   prCheck "a stack that says sound on plays", auEngineVolume(auSoundEngine(oiMusicSound())) is 1 and auSoundIsPlaying(oiMusicSound()) is true and \
+         the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: on (M)", \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the label of button "oiSound" of card 1 of stack "OrbIsland"
+   set the uOiSoundOff of tStack to true
+   oiSoundStart -1
+   prCheck "one that says sound off does not, though nobody pressed M", auEngineVolume(auSoundEngine(oiMusicSound())) is 0 and \
+         the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: off (M)", \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the label of button "oiSound" of card 1 of stack "OrbIsland"
+   dispatch "keyDown" to stack "OrbIsland" with "m"
+   prCheck "M turns it on, and says so on the stack", auEngineVolume(auSoundEngine(oiMusicSound())) is 1 and the uOiSoundOff of tStack is false, \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the uOiSoundOff of tStack
+end prSoundKept
 
 -- the gamepad: a virtual pad of gamepadxt's, when it is loaded
 command prGamepad pGp

@@ -340,7 +340,34 @@ Joined the suite on 2026-11-20. What has run, and where:
   two models having shared a name, which `tools/build-game-models.py` now refuses. No IDE
   has run this isle: its swings and ships by hand, the guns' timing for a person, and the
   halo and the orbs' lamps over it on a graphics card are verified statically; needs an
-  OXT pass.
+  OXT pass. Four things were put right the same day, after that build. The Windows IDE
+  (OXT-Beyond with render3dxt 0.2.0) was handed the file as the script of a stack saved by
+  3.2: the window's stamp had not been bumped with the thirteenth isle, so the window of
+  twelve tiles was kept and the map threw for want of the thirteenth; setting the script
+  emptied its locals, so a game that had been muted played again; and the footer said
+  "Twelve isles". A window is now this file's only with a tile for every isle
+  (`oiWindowBuilt`), M's and N's choices are kept with the stack and read each time the
+  sound starts (`oiSoundKept`), and the footer asks the game how many isles it has. And
+  CI's first run of the thirteen worlds lost Windmill Vale: its player ran out of the 70 s
+  every boss fight was given, Old Tusker's charges ending the width of his yard away and
+  his three and a half seconds of dizziness being over before the run to him was (six
+  plays here: the four with no fall took 47 to 55 s of fighting, and three of the six left
+  the player one heart). Every boss, on every isle, now stays dizzy for the run to it at
+  6 m/s and a second where that is longer than its own time, and never more than two
+  seconds longer (`oiBossDizzyMs`); the test gives a boss 23 s for each blow it can take
+  and prints how long each fight was. On the Linux server engine, on the build that
+  carries all four: all thirteen worlds won again (with the boss's change in, Old Tusker
+  fell in 42 to 51 s in each of eight plays, none with a fall); `tests/engine-demo.lc`
+  passed with box3dxt (636 checks), over render3dxt (650), with no extension (6) and, for
+  the sound's checks, which no CI lane runs, with render3dxt, gamepadxt and audioxt loaded
+  together, audioxt on its silent device (700); ten of the new checks' reasons were put
+  wrong one at a time and each was seen to fail. The Windows IDE then took the build
+  before the footer's fix and this one after it, from script and with no game started: the
+  sound engine freed first and none left alive; the window of twelve tiles found not to be
+  the file's and built again in 0.6 s; and on this build the map shown on the Far Isles
+  with Galleon Skies' picture and the parrot, the footer reading "Thirteen isles". Nobody
+  has played the build there: the kept sound choices, a boss's longer dizziness and the
+  isle itself by hand are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

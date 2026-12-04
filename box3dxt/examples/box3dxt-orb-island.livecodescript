@@ -251,7 +251,12 @@
 -- as it turns) and may float. The land itself is new: an isle is a rock
 -- with grass over it, earth down its sides and stone drawing in to a
 -- point underneath (oiIsleMake), and the mist under the world is a sea
--- of Kenney's clouds. The parrot is rescued here.
+-- of Kenney's clouds. The parrot is rescued here. Every boss, on every
+-- isle, now stays dizzy long enough to be run to (oiBossDizzyMs): a
+-- charge can end the width of a yard away. Two things for a stack
+-- that is kept and pasted into again: sound off (M) and music off (N) are
+-- remembered with the stack (oiSoundKept), and a window built by a file
+-- with fewer isles is built again (oiWindowBuilt).
 --
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
@@ -852,8 +857,15 @@ end uiMenuSource
 -- the Kit (below) or the UI kit (above) uses.
 -- =====================================================================
 -- bump when the built chrome changes, so a newer paste rebuilds it once
-constant kOiUIVersion = "12"
+-- (a new isle is a new tile on the map: oiWindowBuilt asks for it as well,
+-- since 3.3's thirteenth was added and this was left at "12")
+constant kOiUIVersion = "13"
 constant kOiBossPips = 10
+-- (3.3) a dizzy boss waits for the run to it: the player's pace it counts
+-- on, a little under the 6.5 m/s they run at, and the most it waits over
+-- its own time, in milliseconds
+constant kOiBossRun = 6
+constant kOiBossWait = 2000
 -- 3.2's ground pictures: the tiles (GAME ART's tex/), how many metres one
 -- covers, and the mean of each as a part of white (tools: the art's recipe)
 constant kOiTexNames = "grass,leaves,sand,snow,stone,rock,gravel,dirt,track,brick,ice,water"
@@ -8881,8 +8893,9 @@ command oiTickBoss pMs
             b3kShowDecor sOiBoss["star" & tI], true
             b3kPlaceDecor sOiBoss["star" & tI], sOiBoss["x"] + 0.9 * cos(tA), sOiBoss["y"] + 0.5 * sOiBoss["tall"] + 0.6, sOiBoss["z"] + 0.9 * sin(tA), 0, tF / 4, 0
          end repeat
-         -- long for the first bosses, shorter for those with more strength
-         if tF > (5800 - 450 * sOiBoss["max"]) / sqrt(tFast) then
+         -- long for the first bosses, shorter for those with more strength,
+         -- and long enough to be run to (oiBossDizzyMs, asked as it tired)
+         if tF > sOiBoss["dizzy"] then
             oiBossUnstar
             oiBossState "stalk"
          end if
@@ -8977,8 +8990,27 @@ command oiBossTired
       oiBossState "stalk"
    else
       oiBossState "dizzy"
+      put oiBossDizzyMs() into sOiBoss["dizzy"]
    end if
 end oiBossTired
+
+-- How long a boss that tires now stays dizzy, in milliseconds: long for
+-- the first bosses and shorter for those with more strength, as it was,
+-- and since 3.3 never too short to be reached. A charge ends at the rim
+-- of the yard, and Old Tusker's yard is 38 m across: his three and a half
+-- seconds were over before a run of 25 m was, so whoever ran to him came
+-- as he woke, and was hurt for it (the test's player lost two hearts of
+-- three that way in half its fights, 2026-12-04). The time is now at
+-- least the run from where the player stands, at kOiBossRun metres a
+-- second, and a second to jump; it is never more than kOiBossWait over
+-- what it was, so standing far off is no way to rest.
+function oiBossDizzyMs
+   local tMs, tAway
+   put 5800 - 450 * sOiBoss["max"] into tMs
+   if oiBossAngry() then put tMs / sqrt(1.25) into tMs
+   put sqrt((sOiPx - sOiBoss["x"]) ^ 2 + (sOiPz - sOiBoss["z"]) ^ 2) into tAway
+   return min(tMs + kOiBossWait, max(tMs, 1000 * tAway / kOiBossRun + 1000))
+end oiBossDizzyMs
 
 command oiBossUnstar
    local tI
@@ -10815,6 +10847,10 @@ function oiState pName
          return sOiBoss["hp"]
       case "bosslift"
          return sOiBoss["lift"]
+      case "bossmax"
+         return sOiBoss["max"]
+      case "bossdizzy"
+         return sOiBoss["dizzy"]
       case "bossat"
          if sOiBoss is not an array then return empty
          return sOiBoss["x"] & comma & (sOiBoss["y"] + sOiBoss["up"]) & comma & sOiBoss["z"] & comma & sOiBoss["tall"]
@@ -11854,6 +11890,18 @@ function oiWebBufferAsk
    return "window.audioxtWebBuffer = " & kOiWebBuffer
 end oiWebBufferAsk
 
+-- (3.3) M's and N's choices are kept with the stack, and read here each
+-- time the sound starts: a stack saved quiet opens quiet, and a newer file
+-- pasted into a quiet stack stays quiet. Before, they lived in this
+-- script's locals alone, which a new script empties: in the Windows IDE on
+-- 2026-12-04 a muted game's sound came back with the file that carried the
+-- thirteenth isle. A stack that never chose has neither property, and
+-- plays, as every stack did.
+command oiSoundKept
+   put (the uOiSoundOff of this stack is true) into sOiMuted
+   put (the uOiMusicOff of this stack is true) into sOiMusicOff
+end oiSoundKept
+
 command oiSoundStart pDevice
    local tEngine, tErr
    if pDevice is an integer then put pDevice into sOiAudioDevice
@@ -11876,6 +11924,7 @@ command oiSoundStart pDevice
    end if
    put tEngine into sOiAudio
    put empty into sOiVoices
+   oiSoundKept
    if sOiMuted is true then auEngineSetVolume sOiAudio, 0
    -- the sea: soft pink noise that swells and falls every four seconds
    put auSoundNoise(sOiAudio, "pink", 0.05) into sOiSea
@@ -12110,6 +12159,7 @@ command oiToggleMusic
       exit oiToggleMusic
    end if
    put sOiMusicOff is not true into sOiMusicOff
+   set the uOiMusicOff of this stack to sOiMusicOff
    if sOiMusic > 0 then
       if sOiMusicOff then
          auSoundStop sOiMusic
@@ -12197,6 +12247,7 @@ command oiToggleSound
       exit oiToggleSound
    end if
    put sOiMuted is not true into sOiMuted
+   set the uOiSoundOff of this stack to sOiMuted
    if sOiMuted then
       auEngineSetVolume sOiAudio, 0
       uiStatus "Sound off. M turns it on.", "ok"
@@ -12752,10 +12803,32 @@ end oiFullHud
 -- =====================================================================
 -- The window (built once; rebuilt when kOiUIVersion changes)
 -- =====================================================================
+-- Is the window this file's? It carries this version's stamp, and it has
+-- a tile on the map for every isle. A stack saved by a file with fewer
+-- isles keeps that file's window: when the stamp was not bumped with the
+-- thirteenth isle, such a window was kept, and the map threw for want of
+-- the tile (in the Windows IDE, 2026-12-04, before that file went out).
+function oiWindowBuilt
+   if the uOiUIVersion of this stack is not kOiUIVersion then return false
+   if there is no field "oiScore" then return false
+   return (there is a field ("oiMapText" & kOiWorldCount) and there is an image ("oiMapPic" & kOiWorldCount))
+end oiWindowBuilt
+
+-- How many isles the game has, in a word, for the window's footer: it is
+-- asked of kOiWorldCount, since the footer said "Twelve isles" over a map
+-- of thirteen (seen in the Windows IDE, 2026-12-04)
+function oiIslesWord
+   local tWords
+   put "One,Two,Three,Four,Five,Six,Seven,Eight,Nine,Ten,Eleven,Twelve,Thirteen,Fourteen,Fifteen,Sixteen,Seventeen,Eighteen,Nineteen,Twenty" into tWords
+   set the itemDelimiter to comma
+   if kOiWorldCount <= the number of items of tWords then return item kOiWorldCount of tWords
+   return kOiWorldCount
+end oiIslesWord
+
 command oiBuildUI
    local tL, tR, tI, tName
    oiFontsStart
-   if the uOiUIVersion of this stack is kOiUIVersion and there is a field "oiScore" then
+   if oiWindowBuilt() then
       oiMapPicsFresh
       exit oiBuildUI
    end if
@@ -12868,7 +12941,7 @@ command oiBuildUI
    -- 3.0: the game alone, filling the screen (oiFullEnter)
    oiButton "oiFull", "Full screen (F11)", "944,5,1088,25", false
    uiFooter "Orb Island: a demo of the b3k Kit, carried below its game code from box3dxt/src/box3dxt-kit.livecodescript. " & \
-         "Twelve isles of orbs, coins, foes and hidden friends, made with models by Kenney (kenney.nl, CC0); gamepadxt and audioxt are used when they are loaded.", \
+         oiIslesWord() & " isles of orbs, coins, foes and hidden friends, made with models by Kenney (kenney.nl, CC0); gamepadxt and audioxt are used when they are loaded.", \
          "16,524,784,600"
    oiBuildMap
    set the uOiThumbs of this stack to oiThumbsSum()
