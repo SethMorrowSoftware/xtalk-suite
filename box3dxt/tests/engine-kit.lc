@@ -923,6 +923,149 @@ command testGlideTurns
    noFrameError "glide turns"
 end testGlideTurns
 
+-- the airCarry knob (2026-12-04): a jump from a moving platform. Without
+-- it the air steers the platform's speed away, as it always did, and the
+-- player comes down well behind where it stood; with it the player comes
+-- down where it stood, and follows the platform when its way changes in
+-- mid jump (a train's car on a curve); other ground forgets the platform,
+-- so a jump from the ground beside it is carried nowhere; and with the
+-- knob put back the first is true again. And carry 2 (the same day): a
+-- platform that turns takes who stands off its middle round with it, on
+-- the ground and through a jump; with carry 1 it does not, as before.
+command testAirCarry
+   local tHero, tPlat, tOff, tX, tZ
+   freshWorld
+   b3kCamOrbit 0, 25, 12, 0, 0, 0
+   b3kAddPlatform -14, 0.3, 0, 30, 0.2, 4
+   put the result into tPlat
+   b3kPlayerMake -14, 1.3, 0
+   put the result into tHero
+   b3kInputInject empty
+   stepN 20
+   check "airCarry is off unless it is asked for", b3kPlayerGet("airCarry") is 0, b3kPlayerGet("airCarry")
+   b3kSetVelocity tPlat, 6, 0, 0
+   stepN 30
+   put b3kX(tHero) - b3kX(tPlat) into tOff
+   b3kInputInject "space"
+   stepN 80
+   b3kInputInject empty
+   check "without airCarry a jump on a moving platform is left behind, as before", b3kX(tHero) - b3kX(tPlat) < tOff - 3 and b3kPlayerOnGround() is true, \
+         (b3kX(tHero) - b3kX(tPlat)) && tOff && b3kPosition(tHero)
+   -- the same jump with the knob
+   b3kPlayerSet "airCarry", 1
+   b3kSetVelocity tPlat, 0, 0, 0
+   b3kMoveTo tPlat, -14, 0.3, 0
+   b3kPlayerRespawn -14, 1.3, 0
+   stepN 20
+   b3kSetVelocity tPlat, 6, 0, 0
+   stepN 30
+   put b3kX(tHero) - b3kX(tPlat) into tOff
+   b3kInputInject "space"
+   stepN 80
+   b3kInputInject empty
+   check "with airCarry it comes down where it stood on the platform", abs(b3kX(tHero) - b3kX(tPlat) - tOff) < 0.25 and b3kPlayerOnGround() is true, \
+         (b3kX(tHero) - b3kX(tPlat)) && tOff && b3kPosition(tHero)
+   -- the platform turns a sixth of the way round under the jump
+   b3kSetVelocity tPlat, 0, 0, 0
+   b3kMoveTo tPlat, -10, 0.3, -6
+   b3kPlayerRespawn -10, 1.3, -6
+   stepN 20
+   b3kSetVelocity tPlat, 6, 0, 0
+   stepN 30
+   put b3kX(tHero) - b3kX(tPlat) into tX
+   put b3kZ(tHero) - b3kZ(tPlat) into tZ
+   b3kInputInject "space"
+   stepN 8
+   b3kSetVelocity tPlat, 5.2, 0, 3
+   stepN 72
+   b3kInputInject empty
+   check "and follows the platform when its way changes under the jump", abs(b3kX(tHero) - b3kX(tPlat) - tX) < 0.6 and abs(b3kZ(tHero) - b3kZ(tPlat) - tZ) < 0.9 and b3kPlayerOnGround() is true, \
+         (b3kX(tHero) - b3kX(tPlat) - tX) && (b3kZ(tHero) - b3kZ(tPlat) - tZ) && b3kPosition(tHero)
+   -- other ground forgets it: the player walks off the platform's side
+   -- as it runs (a respawn would forget it too, and prove nothing), and
+   -- a jump from the ground there goes straight up and comes straight
+   -- down while the platform runs on
+   b3kSetVelocity tPlat, 0, 0, 0
+   b3kMoveTo tPlat, -3, 0.3, 0
+   b3kPlayerRespawn -3, 1.3, 1.2
+   stepN 20
+   b3kSetVelocity tPlat, 3, 0, 0
+   stepN 10
+   b3kInputInject "down"
+   stepN 40
+   b3kInputInject empty
+   stepN 30
+   put b3kX(tHero) into tX
+   put b3kZ(tHero) into tZ
+   check "it walked off onto the ground", tZ > 2.3 and b3kY(tHero) < 1 and b3kPlayerOnGround() is true and b3kSpeed(tHero) < 0.05, b3kPosition(tHero) && b3kSpeed(tHero)
+   b3kInputInject "space"
+   stepN 80
+   b3kInputInject empty
+   check "a jump from other ground is carried nowhere", abs(b3kX(tHero) - tX) < 0.05 and abs(b3kZ(tHero) - tZ) < 0.05 and b3kPlayerOnGround() is true and b3kSpeed(tPlat) > 2.5, \
+         b3kPosition(tHero) && tX && tZ && b3kSpeed(tPlat)
+   -- a platform that TURNS, the player 3 m from its middle: 40 degrees a
+   -- second for a second and a half is a sixth of the way round. With
+   -- carry 1 the player is not taken round, as before; with carry 2 it
+   -- is, and (airCarry) a jump there comes down where it left the deck
+   b3kSetVelocity tPlat, 0, 0, 0
+   b3kMoveTo tPlat, 0, 0.3, 0
+   b3kPlayerRespawn 3, 1.3, 0
+   stepN 20
+   b3kSetSpin tPlat, 0, 40, 0
+   stepN 90
+   check "with carry 1 a platform that turns leaves the player where it stood, as before", abs(b3kX(tHero) - 3) < 0.5 and abs(b3kZ(tHero)) < 0.5 and near(b3kYaw(tPlat), 60, 2), \
+         b3kPosition(tHero) && b3kYaw(tPlat)
+   b3kSetSpin tPlat, 0, 0, 0
+   b3kSetRotation tPlat, 0, 0, 0
+   b3kPlayerSet "carry", 2
+   b3kPlayerRespawn 3, 1.3, 0
+   stepN 20
+   b3kSetSpin tPlat, 0, 40, 0
+   stepN 90
+   put b3kYaw(tPlat) * pi / 180 into tOff
+   check "with carry 2 it goes round with the platform", abs(b3kX(tHero) - 3 * cos(tOff)) < 0.35 and abs(b3kZ(tHero) + 3 * sin(tOff)) < 0.35 and near(b3kYaw(tPlat), 60, 2), \
+         b3kPosition(tHero) && b3kYaw(tPlat)
+   put b3kX(tHero) * cos(tOff) - b3kZ(tHero) * sin(tOff) into tX
+   put b3kX(tHero) * sin(tOff) + b3kZ(tHero) * cos(tOff) into tZ
+   b3kInputInject "space"
+   stepN 80
+   b3kInputInject empty
+   put b3kYaw(tPlat) * pi / 180 into tOff
+   check "and a jump on it comes down where it left the deck", abs(b3kX(tHero) * cos(tOff) - b3kZ(tHero) * sin(tOff) - tX) < 0.4 and abs(b3kX(tHero) * sin(tOff) + b3kZ(tHero) * cos(tOff) - tZ) < 0.4 and \
+         b3kPlayerOnGround() is true and b3kYaw(tPlat) > 100, (b3kX(tHero) * cos(tOff) - b3kZ(tHero) * sin(tOff)) && (b3kX(tHero) * sin(tOff) + b3kZ(tHero) * cos(tOff)) && tX && tZ && b3kYaw(tPlat)
+   b3kSetSpin tPlat, 0, 0, 0
+   b3kSetRotation tPlat, 0, 0, 0
+   b3kPlayerSet "carry", empty
+   check "carry put back is 1", b3kPlayerGet("carry") is 1, b3kPlayerGet("carry")
+   -- a platform that is removed under a jump lends nothing more
+   b3kSetVelocity tPlat, 0, 0, 0
+   b3kMoveTo tPlat, -14, 0.3, 0
+   b3kPlayerRespawn -14, 1.3, 0
+   stepN 20
+   b3kSetVelocity tPlat, 6, 0, 0
+   stepN 30
+   b3kInputInject "space"
+   stepN 6
+   b3kRemove tPlat
+   stepN 90
+   b3kInputInject empty
+   check "a platform removed under a jump lends nothing more", abs(item 1 of b3kVelocity(tHero)) < 0.05 and b3kPlayerOnGround() is true and b3kFrameError() is empty, b3kVelocity(tHero) && b3kFrameError()
+   -- the knob put back
+   b3kPlayerSet "airCarry", empty
+   b3kAddPlatform -14, 0.3, 0, 30, 0.2, 4
+   put the result into tPlat
+   b3kPlayerRespawn -14, 1.3, 0
+   stepN 20
+   b3kSetVelocity tPlat, 6, 0, 0
+   stepN 30
+   put b3kX(tHero) - b3kX(tPlat) into tOff
+   b3kInputInject "space"
+   stepN 80
+   b3kInputInject empty
+   check "the knob put back, a jump is left behind again", b3kX(tHero) - b3kX(tPlat) < tOff - 3, (b3kX(tHero) - b3kX(tPlat)) && tOff
+   noFrameError "air carry"
+end testAirCarry
+
 command testRenderers
    local tCounts, tBox
    if not sR3 then
@@ -1877,6 +2020,7 @@ try
       testGlideAndMore
       testParts
       testGlideTurns
+      testAirCarry
       testRenderers
       testLampsAndGlow
       testLook

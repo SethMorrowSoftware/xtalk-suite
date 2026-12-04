@@ -209,7 +209,7 @@ local sKeyActions, sKeyActionsC, sAxisNeg, sAxisPos, sAxisNegC, sAxisPosC
 -- the player
 local sPlayer, sPlayKind, sPlayCtl, sPlay, sPlayGround, sPlayGroundAt
 local sPlayJumpAt, sPlayWantAt, sPlayFacing, sPlayHalf, sPlayRadius
-local sPlayT, sPlayOn, sPlayCut, sPlayAirLeft, sPlaySteer, sPlayOld
+local sPlayT, sPlayOn, sPlayCut, sPlayAirLeft, sPlaySteer, sPlayOld, sPlayRode
 
 /**
 Title: Box3Dxt Kit
@@ -6966,6 +6966,7 @@ private command b3kPlayerForget pFull
    put empty into sPlayJumpAt
    put empty into sPlayWantAt
    put empty into sPlayOn
+   put empty into sPlayRode
    put true into sPlayCut
    put 0 into sPlayAirLeft
    put empty into sPlaySteer
@@ -6997,7 +6998,7 @@ Summary: Set one of the player's knobs.
 
 pKey: The knob (case does not matter): moveSpeed, accel, airAccel,
 jumpSpeed, jumpCut, airJumps, coyoteMs, bufferMs, maxSlopeDeg, turnSpeed,
-maxFall, carry or ledgeHelp. Any other name is kept for your own use.
+maxFall, carry, airCarry or ledgeHelp. Any other name is kept for your own use.
 
 pValue: The new value; empty puts the default back.
 
@@ -7014,7 +7015,11 @@ still counts this long after walking off an edge), bufferMs 120 (a jump
 pressed this long before landing still happens), maxSlopeDeg 50 (steeper
 is a wall, not ground), turnSpeed 720 (degrees a second the player turns
 to face its way), maxFall 40 (m/s), carry 1 (ride moving platforms; 0
-not) and ledgeHelp 0 (metres: a walking player in the air, pushing
+not; 2 also goes round with one that turns, wherever on it the player
+stands), airCarry 0 (1: a jump from a moving platform keeps the platform's
+speed, as it changes, until the player lands on something else, so a
+jump on a train's deck comes down on the deck; 0: the air steers that
+speed away) and ledgeHelp 0 (metres: a walking player in the air, pushing
 against an edge no higher than this above its feet, is lifted onto it,
 so a jump that falls a little short still lands). A change takes effect from the next frame. <b3kClear> keeps the
 knobs; <b3kTeardown> and <b3kPlayerRemove> put the defaults back.
@@ -7075,6 +7080,8 @@ private function b3kPlayerDefault pKey
          return 40
       case "carry"
          return 1
+      case "aircarry"
+         return 0
       case "ledgehelp"
          return 0
    end switch
@@ -7084,7 +7091,7 @@ end b3kPlayerDefault
 -- the knobs, resolved once per change: the tick reads them every frame
 private command b3kPlayerTune
    local tKey
-   repeat for each item tKey in "movespeed,accel,airaccel,jumpspeed,jumpcut,airjumps,coyotems,bufferms,turnspeed,maxfall,carry,ledgehelp"
+   repeat for each item tKey in "movespeed,accel,airaccel,jumpspeed,jumpcut,airjumps,coyotems,bufferms,turnspeed,maxfall,carry,aircarry,ledgehelp"
       put b3kPlayerGet(tKey) into sPlayT[tKey]
    end repeat
    put cos(b3kPlayerGet("maxSlopeDeg") * pi / 180) into sPlayT["cosslope"]
@@ -7251,10 +7258,27 @@ command b3kPlayerRespawn pX, pY, pZ
    put empty into sPlayGroundAt
    put empty into sPlayJumpAt
    put empty into sPlayWantAt
+   put empty into sPlayRode
    put true into sPlayCut
    put sPlayT["airjumps"] into sPlayAirLeft
    put true into sPlayCtl
 end b3kPlayerRespawn
+
+-- the speed along the ground, "x,z", that a platform lends who stands on
+-- it: its own, and with the carry knob at 2 what its turning adds where
+-- the player is (w x r for a turn about the vertical: a train's car on a
+-- curve turns under whoever stands off its middle)
+private function b3kPlayerLent pThing
+   local tC, tW, tP, tQ
+   set the itemDelimiter to comma
+   put b3BodyVelocity(pThing) into tC
+   if sPlayT["carry"] < 2 then return item 1 of tC & comma & item 3 of tC
+   put b3BodyAngularVelocity(pThing) into tW
+   if b3kNum(item 2 of tW, 0) is 0 then return item 1 of tC & comma & item 3 of tC
+   put b3BodyPosition(pThing) into tP
+   put b3BodyPosition(sPlayer) into tQ
+   return (item 1 of tC + item 2 of tW * (item 3 of tQ - item 3 of tP)) & comma & (item 3 of tC - item 2 of tW * (item 1 of tQ - item 1 of tP))
+end b3kPlayerLent
 
 -- once a frame, before the physics steps
 private command b3kPlayerTick
@@ -7298,12 +7322,29 @@ private command b3kPlayerTick
       end if
       put tDx * sPlayT["movespeed"] into tTx
       put tDz * sPlayT["movespeed"] into tTz
-      -- riding: a moving platform's own speed is part of standing still
-      if sPlayGround is true and sPlayT["carry"] is not 0 and sPlayOn is not empty then
-         if b3BodyType(sPlayOn) is 1 then
-            put b3BodyVelocity(sPlayOn) into tC
+      -- riding: a moving platform's own speed is part of standing still.
+      -- With the airCarry knob it stays so through a jump: the platform
+      -- last stood on goes on lending its speed, as it is now, until the
+      -- feet find other ground (so a jump on a train's deck comes down
+      -- on the deck, round a curve as well; without the knob the air
+      -- steers that speed away, as it always did)
+      if sPlayGround is true then
+         put empty into sPlayRode
+         if sPlayT["carry"] is not 0 and sPlayOn is not empty then
+            if b3BodyType(sPlayOn) is 1 then
+               put b3kPlayerLent(sPlayOn) into tC
+               add item 1 of tC to tTx
+               add item 2 of tC to tTz
+               put sPlayOn into sPlayRode
+            end if
+         end if
+      else if sPlayRode is not empty and sPlayT["aircarry"] is not 0 and sPlayT["carry"] is not 0 then
+         if sKind[sPlayRode] is empty then
+            put empty into sPlayRode
+         else
+            put b3kPlayerLent(sPlayRode) into tC
             add item 1 of tC to tTx
-            add item 3 of tC to tTz
+            add item 2 of tC to tTz
          end if
       end if
       -- steer the horizontal velocity toward the wanted one, no faster

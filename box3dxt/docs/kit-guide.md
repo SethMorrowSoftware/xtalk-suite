@@ -618,7 +618,8 @@ empty value puts the default back:
 | maxSlopeDeg | 50 | steeper than this is a wall, not ground |
 | turnSpeed | 720 | degrees a second it turns to face its way |
 | maxFall | 40 | the fastest it falls, metres a second |
-| carry | 1 | it rides moving platforms (0: it does not) |
+| carry | 1 | it rides moving platforms (0: it does not; 2: it also goes round with one that turns, wherever on it it stands) |
+| airCarry | 0 | 1: a jump from a moving platform keeps the platform's speed, as it changes, until the player lands on something else (0: the air steers that speed away) |
 | ledgeHelp | 0 | metres: in the air and pushing against an edge no higher than this above its feet, it is lifted over it (0: it is not) |
 
 ```
