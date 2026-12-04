@@ -32,6 +32,21 @@ pillars too, is rock that goes down into the river, and its planks are
 not; a line that runs into a butte it was not given, a butte that stands
 in the way's own land, and a plate that is not the one its crate was sent
 to are refused.
+
+And 3.5's (Starlight Pier): a track's hills are where the engine test pins
+the game's own, and as steep; the bumper cars, a coaster with a lift, a
+drop, an arch and bars to jump, and a big wheel with a nest at its top are
+let through as they are laid: every kart with its ring and its two quiet
+bells, the coaster's rails climbing what its track climbs, a strip that
+hurts under every bar at the height of the carts' tops, a coin over every
+jump and a place for the test to jump from, an orb that is ridden through
+counted as visited, every gondola hung on the wheel's rim and the test's
+way taking whichever comes; a pier's land is decks on piles that go down
+into the sea, its boardwalks too; a steel coaster stands on posts and a
+wooden one on timber; and a hill too fast to stand on, a bar or an arch
+where the track is not straight and level, bars one jump does not clear, a
+second turn or one the wrong way, a ring with no room to come back down,
+and one laid into the land behind it are refused.
 """
 import base64
 import gzip
@@ -416,6 +431,263 @@ def canyon_faults():
     return faults
 
 
+# 3.5: a coaster's run with all a run may hold: a lift taken slowly, an arch
+# on the level at its top, a drop taken fast, a bar alone and two in one jump
+FAIR_RUN = (('s', 4.0), ('v', 3.5), ('h', (26.0, 8.0)), ('s', 1.5), ('a', 0), ('s', 1.5), ('v', 9.0), ('h', (26.0, -8.0)),
+            ('s', 9.0), ('x', 1), ('s', 14.0), ('x', 2), ('s', 9.0))
+
+
+def boards():
+    """The first deck of a pier: planks on piles over the sea."""
+    w = NS['World']('Fixture', '#000000', '#000000', '#ffffff', '#808080', (30, 90), (0, -1, 0), -10.5, -10, 1, -7.5, 'p-dock', 1)
+    w.pave, w.wall, w.isle = None, 'p-dock', 'pier'
+    return w.begin(12, 12).orb(-4)
+
+
+def fair_small(run=FAIR_RUN, style='wood', **more):
+    """The bumper cars, a coaster and the big wheel with a nest at its
+    top: 3.5's pieces."""
+    w = boards()
+    w.dodgems(2)
+    w.island(12, 12, 0.0, 0.0)
+    w.coaster(list(run), style, ('a-cart1', 'a-cart'), 1, 1, name='ride', orbs=(0.5,), **more)
+    w.island(12, 12, 0.0, 0.0)
+
+    def nest(m):
+        m.plat(3.6, 3.6, 0.6, 0.0, 0, 'p-plank', 0.4)
+        m.post_under(m.cx, m.cz, m.y - 0.4)
+        m.orb(-2.7, 0)
+    w.wheel(10.0, 8, 40.0, 1, top=nest)
+    w.island(12, 12, 0.0, 0.0)
+    w.goal(-3)
+    return w.trestles()
+
+
+def fair_faults():
+    faults = []
+    CART, CART_TOP, KART, GONDOLA, HANG, BAR, BAR_UP, BAR_GAP = [NS[k] for k in ('CART', 'CART_TOP', 'KART', 'GONDOLA', 'HANG', 'BAR', 'BAR_UP', 'BAR_GAP')]
+    # a track's hills: the numbers tests/engine-demo-probe.livecodescript
+    # pins for the game's oiTrackAt (x, y, z, yaw and the slope), so the two
+    # cannot drift apart unseen
+    hills = NS['Track'](1, 0.0, 60.3, -40.0, 0.0, [('s', 10.0), ('h', (20.0, 6.0)), ('s', 10.0), ('h', (24.0, -6.0)), ('s', 46.0), ('c', 90), ('s', 10.0)])
+    for d, want in ((5.0, (0, 60.3, -35, 0, 0)), (15.0, (0, 61.178680, -25, 0, 0.333216)), (20.0, (0, 63.3, -20, 0, 0.471239)),
+                    (30.0, (0, 66.3, -10, 0, 0)), (35.0, (0, 66.3, -5, 0, 0)), (52.0, (0, 63.3, 12, 0, -0.392699)), (64.0, (0, 60.3, 24, 0, 0))):
+        x, z, yaw = hills.at(d)
+        y, slope = hills.up(d)
+        if max(abs(a - b) for a, b in zip((x, y, z, yaw, slope), want)) > 0.001:
+            faults.append('a track with hills is at %s at %.0f m, and the game has it at %s' % ((x, y, z, yaw, slope), d, want))
+    if abs(hills.up(200.0)[0] - 60.3) > 0.001 or hills.up(200.0)[1] or hills.up(-3.0) != (60.3, 0.0) or abs(hills.rise) > 1e-9:
+        faults.append('a track with hills is not level before its beginning and past its end')
+    w = fair_small()
+    errors = w.check()
+    if errors:
+        faults.append('a fair as it is laid was refused: %s' % errors)
+    rows = [line.split(',') for line in w.lines]
+    kinds = [r[0] for r in rows]
+    tracks = [r for r in rows if r[0] == 'track']
+    # the bumper cars: a ring of four quarter turns for each kart, by turns
+    # one way round and the other; a kart is a train of one, of its own
+    # kind; two quiet bells to a ring, and the way waits only at bells
+    # there are; an orb in the middle of every ring
+    trains = [(r, rows[i + 1]) for i, r in enumerate(rows) if r[0] == 'train']
+    if [t[4] for t, _ in trains] != ['kart', 'kart', 'coaster']:
+        faults.append('two karts and a coaster are trains of the kinds %s' % [t[4] for t, _ in trains])
+    for i, (t, car) in enumerate(trains[:2]):
+        ring = tracks[int(t[1]) - 1]
+        turn = 'c5:%d' % (90 if i % 2 == 0 else -90)
+        if ring[5:] != ['loop'] + [turn] * 4:
+            faults.append('kart %d drives %s, not a ring of four quarter turns its own way round' % (i + 1, ring[5:]))
+        if car[:5] != ['car', car[1]] + [NS['n'](v) for v in KART] or not car[1].startswith('a-kart'):
+            faults.append('a kart is not a kart\'s slab: %s' % car)
+        if kinds[rows.index(t) + 2] == 'car':
+            faults.append('a kart is a train of more than one')
+    bells = [r for r in rows if r[0] == 'bell']
+    if len(bells) != 4 or w.bells != 4 or any(r[7:] != ['quiet', '1.3'] for r in bells) or sorted(r[5] for r in bells) != ['1', '1', '2', '2']:
+        faults.append('two rings of bumper cars with the bells %s' % [r[5:] for r in bells])
+    for r in bells:
+        # (a bell stands where its ring is at the metres it listens for)
+        x, z, _ = w.tracks[int(r[5]) - 1].at(float(r[6]))
+        if abs(x - float(r[1])) > 0.01 or abs(z - float(r[3])) > 0.01:
+            faults.append('the bell at %s,%s listens for a kart at %s m, which is at %.2f,%.2f' % (r[1], r[3], r[6], x, z))
+    waits = [node[4] for node in w.route if len(node) > 4 and node[3] == 'bell']
+    if waits != [1, 2, 3, 4]:
+        faults.append('the way through two rings waits at the bells %s' % waits)
+    for r in tracks[:2]:
+        # (a ring begins where the way goes into it, heading across it)
+        mid = (float(r[1]), float(r[3]) - 5.0)
+        if not any(o[0] == 'o' and abs(float(o[1]) - mid[0]) < 0.01 and abs(float(o[3]) - mid[1]) < 0.01 for o in rows):
+            faults.append('no orb in the middle of the ring at %s,%s' % mid)
+    # the coaster: a ring that climbs and falls the same, slow before its
+    # lift and fast only from the top; boarded where it says to jump the
+    # bars, then left
+    ride = tracks[2]
+    t = w.tracks[2]
+    if ride[5] != 'loop' or [s for s in ride[6:] if s.startswith('h')] != ['h26:8', 'h26:-8'] or abs(t.rise) > 0.001:
+        faults.append('a coaster\'s track is %s' % ride[5:])
+    lift = [s for s in t.segs if s[7] > 0][0]
+    marks = [(float(r[2]), float(r[3])) for r in rows if r[0] == 'speed' and r[1] == '3']
+    if marks != sorted(marks) or len(marks) != 3 or marks[0][0] > lift[0] or marks[0][1] != 3.5 or marks[1][0] < lift[0] + lift[1] or marks[1][1] != 9.0:
+        faults.append('a coaster with a lift from %.0f to %.0f m is told how fast at %s' % (lift[0], lift[0] + lift[1], marks))
+    halts = [r for r in rows if r[0] == 'halt']
+    if [r[1:2] + r[3:] for r in halts] != [['3', 'b', 'bars'], ['3', 'a', '2']] or not float(halts[0][2]) < lift[0] < marks[2][0] < float(halts[1][2]) + 20:
+        faults.append('a coaster\'s halts: %s' % halts)
+    if [c[:5] for tr, c in trains[2:]] != [['car', 'a-cart1'] + [NS['n'](v) for v in CART]]:
+        faults.append('a coaster\'s first cart is not a cart\'s slab: %s' % trains[2][1])
+    if kinds.count('car') + kinds.count('ship') != w.movers:
+        faults.append('%d cars and %d gondolas for %d movers' % (kinds.count('car'), kinds.count('ship'), w.movers))
+    # its rails on a hill climb what the track climbs, each length tipped
+    # nose up (less than 0) where it climbs
+    climbed, along = 0.0, 0.0
+    for r in rows:
+        if r[0] == 'u' and r[1] == 'a-hill':
+            ahead = float(ride[3]) - float(r[4])
+            if lift[0] < ahead < lift[0] + lift[1]:
+                tip = math.radians(float(r[9]))
+                climbed -= float(r[7]) * NS['HILL_UNIT'] * math.sin(tip)
+                along += float(r[7]) * NS['HILL_UNIT'] * math.cos(tip)
+                if tip >= 0 or abs(float(r[3]) - t.up(ahead)[0]) > 0.12:
+                    faults.append('a rail %.1f m up a lift is at %s, tipped %s' % (ahead - lift[0], r[3], r[9]))
+    if abs(climbed - 8.0) > 0.05 or abs(along - 26.0) > 0.05:
+        faults.append('the rails of a lift of 8 m in 26 climb %.2f m in %.2f' % (climbed, along))
+    if sum(1 for r in rows if r[0] == 'd' and r[1] == 'a-arch') != 1:
+        faults.append('a coaster with an arch in its run has none over its track')
+    # the bars: a strip that hurts at the height of the carts' tops under
+    # every one, as wide as the cart; two posts each; a coin over every
+    # jump and no other near; and the test jumps before each jump's first
+    strips = [r for r in rows if r[0] == 'z']
+    bars = [r for r in rows if r[0] == 'u' and r[1] == 'a-bar']
+    top = t.y + CART_TOP
+    if len(strips) != 3 or len(bars) != 3:
+        faults.append('three bars in a run are %d strips and %d bars' % (len(strips), len(bars)))
+    for strip, bar in zip(strips, bars):
+        if strip[1] != bar[2] or strip[3] != bar[4] or abs(float(strip[2]) - top) > 0.001 or strip[4:] != [NS['n'](BAR[0] - 0.2), '1']:
+            faults.append('the strip %s is not under the bar %s, at the carts\' tops and as wide as a cart' % (strip, bar))
+        if abs(float(bar[3]) - (top + BAR_UP + BAR[1] / 2)) > 0.006 or bar[5:8] != [NS['n'](v) for v in BAR]:
+            faults.append('a bar is not just over the carts\' tops, or not its size: %s' % bar)
+    if len(bars) == 3 and abs(abs(float(bars[2][4]) - float(bars[1][4])) - BAR_GAP) > 0.001:
+        faults.append('two bars of one jump are not %s m apart' % BAR_GAP)
+    posts = [r for r in rows if r[0] == 'u' and r[1] == 'a-post']
+    if len(posts) != 2 * len(bars) + 2 + 2:
+        faults.append('%d posts for three bars, an arch, a gantry and a nest' % len(posts))
+    coins = [(float(r[2]), float(r[3]), float(r[4])) for r in rows if r[0] == 'i' and r[1] == 'coin']
+    jumps = [(float(bars[0][4]), 3.0), ((float(bars[1][4]) + float(bars[2][4])) / 2, 2.5 + BAR_GAP / 2)] if len(bars) == 3 else []
+    for z, lead in jumps:
+        over = [c for c in coins if abs(c[0] - float(bars[0][2])) < 1.0 and abs(c[2] - z) < 5.4]
+        if len(over) != 1 or abs(over[0][1] - (top + 2.2)) > 0.001 or abs(over[0][2] - z) > 0.001:
+            faults.append('the coins near the jump at %.1f are %s' % (z, over))
+        # (the train runs toward lesser z here)
+        if not any(len(node) > 4 and node[3] == 'rj' and node[4] == w.movers - 8 and abs(node[2] - (z + lead)) < 0.001 and abs(node[1] - top) < 0.001 for node in w.route):
+            faults.append('the test is not told to jump %.1f m before the jump at %.1f' % (lead, z))
+    if sum(1 for node in w.route if len(node) > 4 and node[3] == 'rj') != 2:
+        faults.append('three bars in two jumps are not two places to jump from')
+    if [node[3:] for node in w.route if len(node) > 4 and node[3] in ('b', 'r')][:2] != [('b', w.movers - 8), ('r', w.movers - 8)]:
+        faults.append('the test does not board the coaster\'s second cart and leave it')
+    # an orb that is ridden through: over the track, and counted as visited
+    if len(w.rode) != 1 or not any(r[0] == 'o' and abs(float(r[1]) - w.rode[0][0]) < 0.01 and abs(float(r[3]) - w.rode[0][1]) < 0.01
+                                   and abs(float(r[2]) - (t.up(float(ride[3]) - w.rode[0][1])[0] + CART_TOP + 1.1)) < 0.01 for r in rows):
+        faults.append('a ridden orb is not over the track where a rider passes: %s' % w.rode)
+    # the big wheel: its gondolas, then the wheel that names the first of
+    # them; every place a gondola stops is on the rim, HANG under its pin;
+    # each begins a place further round; the lowest is boarded from the deck
+    ships = [i for i, k in enumerate(kinds) if k == 'ship']
+    wheel = [r for r in rows if r[0] == 'wheel']
+    if len(ships) != 8 or len(wheel) != 1 or kinds[ships[-1] + 1] != 'wheel' or ships != list(range(ships[0], ships[0] + 8)):
+        faults.append('a wheel of eight is %d gondolas and %d wheels, or they are not together' % (len(ships), len(wheel)))
+    else:
+        wl = wheel[0]
+        first = w.movers - 7
+        if wl[5:8] != ['10', '8', str(first)] or wl[10] != NS['n'](HANG):
+            faults.append('the wheel\'s line does not name its size, its gondolas and their hang: %s' % wl)
+        hub = (float(wl[1]), float(wl[2]), float(wl[3]))
+        deck = [r for r in rows if r[0] == 'isle' and r[5:8] == ['8', '1', '14']][0]
+        floor = float(deck[3]) + 0.5
+        for k, i in enumerate(ships):
+            r = rows[i]
+            if r[1:5] != ['a-gondola'] + [NS['n'](v) for v in GONDOLA] or len(r) != 8 + 3 * 32:
+                faults.append('a gondola\'s line is %s... of %d' % (r[:8], len(r)))
+                break
+            # (sixteen places, and at every other one it stops: three of the same)
+            pts = [tuple(float(v) for v in r[8 + 3 * j:11 + 3 * j]) for j in range(32)]
+            if any(abs(math.hypot(p[2] - hub[2], p[1] + HANG - hub[1]) - 10.0) > 0.011 or abs(p[0] - hub[0]) > 0.001 for p in pts):
+                faults.append('gondola %d stops off the rim' % (k + 1))
+            low = min(pts, key=lambda p: p[1])
+            if abs(low[1] + GONDOLA[1] / 2 - (floor + 0.2)) > 0.011:
+                faults.append('gondola %d is lowest at %.2f, and the deck is at %.2f' % (k + 1, low[1], floor))
+            want = math.radians(360.0 * k / 8)
+            if abs(pts[0][1] + HANG - (hub[1] - 10.0 * math.cos(want))) > 0.011 or pts[0] != pts[1] or pts[0] != pts[2] or pts[2] == pts[3]:
+                faults.append('gondola %d does not begin %d places round, or does not stop there' % (k + 1, k))
+        # the test takes whichever gondola comes: on at the bottom, off a
+        # quarter round at the gantry, or (the side way) at the very top
+        want = '%d 8' % first
+        main = [node for node in w.route if len(node) > 4 and node[4] == want]
+        side = [node for r in w.side_routes for node in r if len(node) > 4 and node[4] == want]
+        if [node[3] for node in main] != ['b', 'r'] or [node[3] for node in side] != ['b', 'r']:
+            faults.append('the way and its side way do not each board whichever gondola comes and leave it: %s, %s' % (main, side))
+        elif abs(main[1][1] - main[0][1] - 10.0) > 0.001 or abs(side[1][1] - side[0][1] - 20.0) > 0.001:
+            faults.append('the gantry is not a quarter of the way round, or the nest not at the top')
+    # land: decks on piles that go down into the sea, boardwalks too; what
+    # is asked for in planks is planks
+    isles = [r for r in rows if r[0] == 'isle']
+    if any(r[1] != 'pier' or r[-1] != '0' for r in isles) or len([r for r in isles if r[5] == '4' and r[6] == '0.5']) < 6:
+        faults.append('a pier whose decks, or whose boardwalks, are not decks on piles')
+    for r in isles:
+        foot = float(r[3]) - float(r[6]) / 2 - float(r[9])
+        if abs(foot - (w.sea_y - 1.5)) > 0.06:
+            faults.append('a deck whose piles end at %.1f, not in the sea at %.1f' % (foot, w.sea_y - 1.5))
+            break
+    if sum(1 for r in rows if r[0] == 'b' and r[1] == 'p-plank') != 2:
+        faults.append('a gantry and a nest of planks were made decks on piles')
+    # a wooden coaster stands on timber, a steel one on posts
+    steel = [line.split(',') for line in fair_small(style='steel').lines]
+    wide = [r for r in steel if r[0] == 'u' and r[1] == 'a-post' and r[5] == '0.9' and r[7] == '0.9']
+    if kinds.count('trestle') < 40 or any(r[0] == 'trestle' for r in steel) or len(wide) < 30 + 2:
+        faults.append('%d trestles under a wooden coaster; %d trestles and %d posts under a steel one'
+                      % (kinds.count('trestle'), sum(1 for r in steel if r[0] == 'trestle'), len(wide)))
+    if not any(r[0] == 'u' and r[1] == 'a-hill2' for r in steel) or any(r[0] == 'u' and r[1] == 'a-hill' for r in steel):
+        faults.append('a steel coaster is not laid in its own rails')
+    # refusals, each with a run that is good but for the one thing
+    lift = (('s', 4.0), ('v', 3.5), ('h', (26.0, 8.0)))
+    for what, lay, want in (
+            ('a hill taken too fast to stand on', lambda: fair_small(lift + (('s', 3.0), ('v', 9.0), ('h', (12.0, -8.0)), ('s', 20.0))), 'too fast to stand on'),
+            ('a bar a metre before a drop', lambda: fair_small(lift + (('s', 3.0), ('x', 1), ('s', 1.0), ('v', 9.0), ('h', (26.0, -8.0)), ('s', 9.0))), 'has a bar at'),
+            ('a bar a metre past a drop', lambda: fair_small(lift + (('s', 3.0), ('v', 9.0), ('h', (26.0, -8.0)), ('s', 1.0), ('x', 1), ('s', 12.0))), 'has a bar at'),
+            ('a bar a metre before the turn', lambda: fair_small(FAIR_RUN + (('x', 1), ('s', 1.0), ('c', -90), ('s', 12.0))), 'has a bar at'),
+            ('a bar a metre past the turn', lambda: fair_small(FAIR_RUN + (('c', -90), ('s', 1.0), ('x', 1), ('s', 12.0))), 'has a bar at'),
+            ('an arch where a hill ends', lambda: fair_small(lift + (('a', 0), ('s', 3.0), ('v', 9.0), ('h', (26.0, -8.0)), ('s', 9.0))), 'has an arch at'),
+            ('an arch where a hill begins', lambda: fair_small(lift + (('s', 3.0), ('a', 0), ('v', 9.0), ('h', (26.0, -8.0)), ('s', 9.0))), 'has an arch at'),
+            ('an arch where the turn ends', lambda: fair_small(FAIR_RUN + (('c', -90), ('a', 0), ('s', 12.0))), 'has an arch at'),
+            ('two bars taken too slowly for one jump', lambda: fair_small(lift + (('s', 3.0), ('v', 4.0), ('h', (26.0, -8.0)), ('s', 9.0), ('x', 2), ('s', 9.0))), 'does not clear'),
+            ('three bars in one jump', lambda: fair_small(lift + (('s', 3.0), ('v', 9.0), ('h', (26.0, -8.0)), ('s', 9.0), ('x', 4), ('s', 12.0))), 'does not clear'),
+            ('a ring with no room to come back down', lambda: fair_small((('s', 2.0), ('v', 3.0), ('h', (20.0, 20.0)), ('s', 2.0)), plat=6.0), 'no room to come back'),
+            ('a ring laid into the land behind it', lambda: fair_small(lead=4.0), 'runs into'),
+            ('a second quarter turn', lambda: fair_small(FAIR_RUN + (('c', -90), ('s', 8.0), ('c', -90), ('s', 8.0))), 'one quarter turn'),
+            ('a turn away from its side', lambda: fair_small(FAIR_RUN + (('c', 90), ('s', 8.0))), 'one quarter turn')):
+        try:
+            got = '; '.join(lay().check())
+        except ValueError as e:
+            got = str(e)
+        if want not in got:
+            faults.append('%s was let through (%s)' % (what, got))
+    # (and the same runs' good twins: one turn toward its side, a bar and an
+    # arch on the level, two bars at speed)
+    for what, lay in (('one quarter turn toward its side', lambda: fair_small(FAIR_RUN + (('c', -90), ('s', 8.0)))),
+                      ('a bar and an arch three metres from a turn', lambda: fair_small(FAIR_RUN + (('x', 1), ('s', 3.0), ('c', -90), ('s', 3.0), ('a', 0), ('x', 1), ('s', 12.0)))),
+                      ('a run that ends lower than it began', lambda: fair_small(lift + (('s', 3.0), ('v', 9.0), ('h', (30.0, -10.0)), ('s', 9.0), ('x', 2), ('s', 9.0))))):
+        w = lay()
+        errors = w.check()
+        if errors:
+            faults.append('%s was refused: %s' % (what, errors))
+    # (the last one's way back is a lift of its own, taken slowly, and the
+    # train has its own speed again at the top of it)
+    back = [s for s in w.tracks[2].segs if s[7] > 0][-1]
+    marks = [(float(r[2]), float(r[3])) for r in (line.split(',') for line in w.lines) if r[0] == 'speed' and r[1] == '3']
+    slow = any(abs(m - (back[0] - 1.0)) < 0.01 and v == 4.0 for m, v in marks)
+    again = any(abs(m - (back[0] + back[1])) < 0.01 and v == 7.0 for m, v in marks)
+    if abs(back[7] - 2.0) > 0.001 or not slow or not again:
+        faults.append('a run that ends 2 m lower comes back up %.1f m from %.1f to %.1f m, told how fast at %s' % (back[7], back[0], back[0] + back[1], marks))
+    return faults
+
+
 def repack(text, change):
     out, data = [], []
 
@@ -498,7 +770,7 @@ def main():
         if want is not None and not any(want in e for e in errors):
             print('  FAIL %s was let through (%s)' % (name, errors))
             fails += 1
-    for fault in skies_faults() + canyon_faults():
+    for fault in skies_faults() + canyon_faults() + fair_faults():
         print('  FAIL %s' % fault)
         fails += 1
     made = NS['block'](NS['make_worlds']())
@@ -518,7 +790,7 @@ def main():
     if fails:
         print('test-build-game-worlds: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; repacked worlds match; a changed one is refused)')
+    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; repacked worlds match; a changed one is refused)')
     return 0
 
 

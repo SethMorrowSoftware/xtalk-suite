@@ -867,6 +867,7 @@ Each part of the Kit carries part of the game:
 | the vault's gate and its pressure plate, the turning platform | `b3kAddPlatform` with `b3kGlideTo`, and `b3kSetSpin` |
 | the galleons of Galleon Skies, every deck, stair and rail solid, and the swings' seats | `b3kAddPlatform` with `b3kAddPartBox`, `b3kSetRotation` and `b3kGlideTo` |
 | the trains of Copper Canyon, each car carrying who stands on it round a curve | `b3kAddPlatform` with `b3kAddPartBox`, and `b3kGlideTo` with a heading, a glide a frame; `b3kMoveTo` where a car goes into one tunnel and comes out of another |
+| the coasters and the bumper cars of Starlight Pier, a cart tipped to the hill it is on and leaning into its turn; the big wheel's gondolas | the same platforms and glides, with `b3kSetLookPose` for a cart's tip and lean; a coaster's rails on a hill are scenery tipped by `b3kPlaceDecor`, and the wheel is scenery turned by it a frame at a time |
 | crumbling platforms that fall and come back | `b3kAddStaticBox`, then `b3kSetType "dynamic"` and `b3kSetDensity` |
 | the flags, platforms, gate, clouds, trees, grass, round isles, lifts and vault walls as Kenney's models | `b3kSetLook` |
 | the player's idle, walk and jump, his squash, lean and the orbs' bob | `b3kAddLookPart`, `b3kPoseLookPart`, `b3kSetLookPose` |

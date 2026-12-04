@@ -1397,7 +1397,7 @@ end testDetail
 
 -- decor: models with no body, for scenery in quantity
 command testDecor
-   local tObj, tA, tB, tThings, tCounts, tPic, tBase
+   local tObj, tA, tB, tThings, tCounts, tPic, tBase, tPose
    freshWorld
    b3kViewMake 0, 0, 160, 120
    b3kSetBackground "0,0,0"
@@ -1414,6 +1414,16 @@ command testDecor
    check "decor is counted", b3kDecorCount() is 1, b3kDecorCount()
    check "and is not a thing", b3kThingCount() is tThings and b3kIsThing(tA) is false, b3kThingCount() && tThings
    check "no ray meets it", b3kRayHit(0, 0.6, 5, 0, 0, -8) is empty, b3kRayHit(0, 0.6, 5, 0, 0, -8)
+   -- where it is: its place, its turn (a quaternion) and its stretch
+   put b3kDecorPose(tA) into tPose
+   check "b3kDecorPose says where it stands, unturned and unstretched", the number of items of tPose is 10 and item 1 to 3 of tPose is "0,0,0" and \
+         abs(item 4 of tPose) + abs(item 5 of tPose) + abs(item 6 of tPose) < 0.0001 and abs(item 7 of tPose - 1) < 0.0001 and item 8 to 10 of tPose is "1,1,1", tPose
+   b3kPlaceDecor tA, 1, 2, 3, 90, 0, 0, 2, 3, 4
+   put b3kDecorPose(tA) into tPose
+   check "and where b3kPlaceDecor put it: tipped a quarter turn about x, stretched", item 1 to 3 of tPose is "1,2,3" and abs(item 4 of tPose - sqrt(0.5)) < 0.0001 and \
+         abs(item 5 of tPose) + abs(item 6 of tPose) < 0.0001 and abs(item 7 of tPose - sqrt(0.5)) < 0.0001 and item 8 to 10 of tPose is "2,3,4", tPose
+   b3kPlaceDecor tA, 0, 0, 0, 0, 0, 0, 1, 1, 1
+   check "no decor, no pose", b3kDecorPose(tA + 999) is empty and b3kDecorPose(empty) is empty, b3kDecorPose(tA + 999)
    if sR3 then
       b3kDraw
       put the imageData of image "b3kView" of stack "B3kHost" into tPic
@@ -1445,7 +1455,7 @@ command testDecor
       b3kRemoveDecor tB
    end if
    b3kRemoveDecor tA
-   check "b3kRemoveDecor takes it away", b3kDecorCount() is 0, b3kDecorCount()
+   check "b3kRemoveDecor takes it away", b3kDecorCount() is 0 and b3kDecorPose(tA) is empty, b3kDecorCount() && b3kDecorPose(tA)
    b3kRemoveDecor tA
    b3kShowDecor tA, true
    b3kPlaceDecor tA, 1, 1, 1

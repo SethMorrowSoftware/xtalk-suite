@@ -164,6 +164,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prChain
    prSkies
    prRailway
+   prFair
    prMapPictures
    prPortal
    prWind
@@ -2835,6 +2836,218 @@ command prRailway
    end repeat
    prCheck "a train too far off to see is still where its line says, near enough", tStray < 2.5 and tJump > 20, tStray && tJump && tS && tWas
 end prRailway
+
+-- a vector "x,y,z" turned by a quaternion "x,y,z,w"
+function prQuatTurn pQ, pV
+   local tX, tY, tZ, tW, tVx, tVy, tVz, tCx, tCy, tCz, tDx, tDy, tDz
+   set the itemDelimiter to comma
+   put item 1 of pQ into tX
+   put item 2 of pQ into tY
+   put item 3 of pQ into tZ
+   put item 4 of pQ into tW
+   put item 1 of pV into tVx
+   put item 2 of pV into tVy
+   put item 3 of pV into tVz
+   put tY * tVz - tZ * tVy into tCx
+   put tZ * tVx - tX * tVz into tCy
+   put tX * tVy - tY * tVx into tCz
+   put tY * tCz - tZ * tCy into tDx
+   put tZ * tCx - tX * tCz into tDy
+   put tX * tCy - tY * tCx into tDz
+   return (tVx + 2 * tW * tCx + 2 * tDx) & comma & (tVy + 2 * tW * tCy + 2 * tDy) & comma & (tVz + 2 * tW * tCz + 2 * tDz)
+end prQuatTurn
+
+-- 3.5, Starlight Pier: a track's hills, the speeds a coaster is given, its
+-- cart's height and lean, who rides it, the bars across its track, a
+-- bumper car and the quiet bell where the way crosses its ring, a pier,
+-- the big wheel's pins over its gondolas, and a rail tipped to its slope
+command prFair
+   local tAt, tOk, tN, tP, tQ, tS, tD, tCar, tKart, tHearts, tSlow, tFast, tLate, tOff, tUp, tDown, tRoll, tOut, tAir, tHit, tJumped, tBells, tThings, tDecor
+   local tOn, tV, tFirst, tK, tI, tA, tLine, tWorld, tPose, tNose, tWorst, tNear, tG, tPin, tTurned, tWas, tWant
+   prFloor
+   set the itemDelimiter to comma
+   -- a line north along the floor: level, up 6 m in 20, level, down 6 m in
+   -- 24, level, and a quarter turn to the left
+   oiWorldBuild "track,0,60.3,-40,0,stop,s10,h20:6,s10,h24:-6,s46,c12:90,s10"
+   put oiTrackAt(1, 5) && oiTrackAt(1, 15) && oiTrackAt(1, 20) && oiTrackAt(1, 30) && oiTrackAt(1, 35) && oiTrackAt(1, 52) && oiTrackAt(1, 64) && oiTrackAt(1, 200) into tAt
+   put "0,60.3,-35,0,0 0,61.178680,-25,0,0.333216 0,63.3,-20,0,0.471239 0,66.3,-10,0,0 0,66.3,-5,0,0 0,63.3,12,0,-0.392699 0,60.3,24,0,0" into tWant
+   put (the number of words of tAt is 8) into tOk
+   repeat with tN = 1 to 7
+      put word tN of tAt into tP
+      put word tN of tWant into tQ
+      repeat with tI = 1 to 5
+         if abs(item tI of tP - item tI of tQ) > 0.001 then put false into tOk
+      end repeat
+   end repeat
+   put word 8 of tAt into tP
+   if abs(item 2 of tP - 60.3) > 0.001 or abs(item 5 of tP) > 0.001 then put false into tOk
+   prCheck "a track's hills: half a wave each, level where they begin and end, steepest half way, and level past its end", tOk, tAt
+   -- a coaster's train of one cart: 3 m/s from 8 m on (the lift), 9 from
+   -- 32 (the drop), 6 from 66; boarded at 4, left at 104; two bars across
+   -- the track where it runs at 6, at the height of the cart's top
+   oiWorldBuild "speed,1,8,3" & return & "speed,1,32,9" & return & "speed,1,66,6" & return & "halt,1,4,b,bars" & return & "halt,1,104,a,2" & return & \
+         "train,1,4,7,coaster" & return & "car,a-cart,2.4,0.5,3.9,1.95,1.55" & return & "z,0,62.1,38,3,1" & return & "z,0,62.1,52,3,1"
+   put b3kThingNamed("mover " & oiMoverCount()) into tCar
+   prSteps 30
+   put b3kPosition(tCar) into tP
+   prCheck "a coaster's train waits where it is boarded, its cart on the track", item 4 of oiTrainState(1) is "b" and abs(item 1 of tP) < 0.05 and \
+         abs(item 3 of tP + 37.95) < 0.05 and abs(item 2 of tP - 61.85) < 0.03, oiTrainState(1) && tP
+   put the number of lines of oiSoundsPlayed() into tBells
+   b3kPlayerRespawn 0, 63.5, item 3 of tP
+   prSteps 40
+   prCheck "it rings its bell for who comes aboard, and says what its ride asks", prStatus() begins with "Hold on tight, and jump the bars" and \
+         "bell" is among the lines of line tBells + 1 to -1 of oiSoundsPlayed(), prStatus() && prLine(line tBells + 1 to -1 of oiSoundsPlayed())
+   put oiState("hearts") into tHearts
+   put 0 into tSlow
+   put 0 into tFast
+   put 0 into tLate
+   put 0 into tOff
+   put 0 into tUp
+   put 0 into tDown
+   put 0 into tAir
+   put empty into tHit
+   put false into tJumped
+   repeat with tN = 1 to 3000
+      prSteps 1
+      put oiTrainState(1) into tS
+      put item 2 of tS into tD
+      put b3kPosition(tCar) into tP
+      put oiTrackAt(1, tD - 1.95) into tAt
+      put max(tOff, abs(item 2 of tP - item 2 of tAt - 1.55)) into tOff
+      if tD >= 8 and tD < 32 then put max(tSlow, item 3 of tS) into tSlow
+      if tD >= 66 then put max(tLate, item 3 of tS) into tLate
+      put max(tFast, item 3 of tS) into tFast
+      put min(tUp, item 1 of oiCarLean(tCar)) into tUp
+      put max(tDown, item 1 of oiCarLean(tCar)) into tDown
+      -- (over the hills, before the bars: is the cart under their feet?)
+      if tD < 70 and not b3kPlayerOnGround() then add 1 to tAir
+      -- the first bar is ridden into; the second is jumped, 2.5 m before it
+      if tHit is empty and tD - 1.95 > 80.5 then put oiState("hearts") & comma & prInCar(tCar) into tHit
+      if not tJumped and tD - 1.95 >= 89.5 then
+         b3kPlayerJump
+         put true into tJumped
+      end if
+      if item 4 of tS is "a" then exit repeat
+   end repeat
+   -- (down to a speed by its place, to within what one frame's braking
+   -- takes off: 0.04 m/s)
+   prCheck "it runs slowly up its lift and fast down the drop, and is down to each speed by the place that asks for it", tN < 3000 and abs(tSlow - 3) < 0.05 and \
+         abs(tFast - 9) < 0.01 and abs(tLate - 6) < 0.05, tN && tSlow && tFast && tLate
+   prCheck "its cart keeps to the height of its track over the hills", tOff < 0.03, tOff
+   prCheck "and its look tips with the slope: nose up on the rise, nose down on the fall", tUp < -23 and tUp > -25.5 and tDown > 19.5 and tDown < 21.6, tUp && tDown
+   put prInCar(tCar) into tQ
+   prCheck "who stands on a cart is carried over the hills, the cart under their feet", tAir < 12 and abs(item 1 of tQ) < 1.9 and abs(item 2 of tQ) < 1.2 and \
+         item 3 of tQ > 0.5, tAir && tQ
+   prCheck "a bar across the track costs who rides into it a heart, and the knock leaves them on the cart", item 1 of tHit is tHearts - 1 and \
+         abs(item 2 of tHit) < 1.9 and abs(item 3 of tHit) < 1.2 and item 4 of tHit > 0.5, tHearts && tHit
+   prCheck "a jump clears the next", tJumped and oiState("hearts") is tHearts - 1, oiState("hearts")
+   -- left, it goes on round the turn at 6 m/s: 0.33 of atan(36 / 120)
+   b3kPlayerRespawn 0, 61, 0
+   put 0 into tRoll
+   put 0 into tOut
+   repeat with tN = 1 to 1200
+      prSteps 1
+      put min(tRoll, item 2 of oiCarLean(tCar)) into tRoll
+      put max(tOut, item 2 of oiCarLean(tCar)) into tOut
+      if item 4 of oiTrainState(1) is "x" then exit repeat
+   end repeat
+   prCheck "round a turn to the left its cart leans to the left, into the turn", tN < 1200 and tRoll < -5.2 and tRoll > -5.6 and tOut < 0.01, tN && tRoll && tOut
+   -- a bumper car: a train of the kind "kart" on a ring of 5 m, and a
+   -- quiet bell where the way crosses the ring
+   put b3kThingCount() into tThings
+   put b3kDecorCount() into tDecor
+   oiWorldBuild "track,-15,60.02,-10,90,loop,c5:90,c5:90,c5:90,c5:90" & return & "bell,-15,60,-10,0,2,0,quiet,1.3"
+   prCheck "a quiet bell is no post and no lamps", b3kThingCount() is tThings and b3kDecorCount() is tDecor, (b3kThingCount() - tThings) && (b3kDecorCount() - tDecor)
+   oiWorldBuild "train,2,7.85,4,kart" & return & "car,a-kart,2,1.2,2.9,1.45,0.7"
+   put b3kThingNamed("mover " & oiMoverCount()) into tKart
+   prSteps 150
+   put the number of lines of oiSoundsPlayed() into tBells
+   put 0 into tOn
+   put 0 into tSlow
+   put 9 into tFast
+   put true into tOk
+   -- (two laps: 31.4 m at 4 m/s is 471 frames)
+   repeat with tN = 1 to 942
+      prSteps 1
+      if oiBellOn(1) then add 1 to tOn
+      put item 3 of oiTrainState(2) into tV
+      put max(tSlow, tV) into tSlow
+      put min(tFast, tV) into tFast
+      if item 4 of oiTrainState(2) is not empty then put false into tOk
+      put b3kPosition(tKart) into tP
+      if abs(sqrt((item 1 of tP + 15) ^ 2 + (item 3 of tP + 15) ^ 2) - 5) > 0.2 then put false into tOk
+   end repeat
+   prCheck "a kart drives its ring round and round at its speed, and stops for nothing", tOk and abs(tSlow - 4) < 0.01 and abs(tFast - 4) < 0.01, tOk && tSlow && tFast
+   -- (coming: within 1.3 s, 5.2 m; over it: until its 2.9 m and 3 m more
+   -- are past. 11.1 m of 31.4)
+   prCheck "a quiet bell says when one is coming, 1.3 seconds before, and makes no sound", abs(tOn / 942 - 0.353) < 0.03 and \
+         "bell" is not among the lines of line tBells + 1 to -1 of oiSoundsPlayed(), tOn && prLine(line tBells + 1 to -1 of oiSoundsPlayed())
+   put oiState("hearts") into tHearts
+   b3kPlayerRespawn -15, 60.9, -20
+   repeat with tN = 1 to 600
+      prSteps 1
+      if oiState("hearts") < tHearts then exit repeat
+   end repeat
+   prCheck "a kart knocks who stands in its way", tN <= 600 and oiState("hearts") is tHearts - 1, tN && oiState("hearts")
+   b3kPlayerRespawn 0, 61, 0
+   prSteps 30
+   -- a pier: a deck on piles
+   put b3kThingCount() into tThings
+   put b3kDecorCount() into tDecor
+   oiWorldBuild "isle,pier,20,64,10,6,1,8,0,6,5,0"
+   put b3kRayHit(20, 70, 10, 0, -12, 0) into tHit
+   prCheck "a pier is a deck to stand on, with its planks and its piles", b3kThingCount() is tThings + 1 and b3kDecorCount() is tDecor + 2 and tHit is not empty and \
+         b3kNameOf(tHit) is "isle" and abs(item 2 of b3kHitPoint() - 64.5) < 0.01, (b3kThingCount() - tThings) && (b3kDecorCount() - tDecor) && b3kNameOf(tHit) && b3kHitPoint()
+   oiWorldBuild "isle,pier,20,64,24,6,1,8,0,6,5,1"
+   prCheck "one nobody reaches is only its look", b3kThingCount() is tThings + 1 and b3kDecorCount() is tDecor + 4 and b3kRayHit(20, 70, 24, 0, -4, 0) is empty, \
+         (b3kThingCount() - tThings) && (b3kDecorCount() - tDecor)
+   -- the big wheel: four gondolas on a ring of 5 m round a hub, turning in
+   -- a plane along x (its turn is 90), each hanging 2.49 m under its pin
+   put oiMoverCount() + 1 into tFirst
+   put b3kDecorCount() into tDecor
+   put empty into tWorld
+   repeat with tK = 0 to 3
+      put "ship,a-gondola,2.8,0.5,2.8,90,0.5,0" into tLine
+      repeat with tI = 0 to 7
+         put (tI + 2 * tK) * pi / 4 into tA
+         put comma & (15 - 5 * sin(tA)) & comma & (75 - 5 * cos(tA) - 2.49) & comma & -20 after tLine
+      end repeat
+      put tLine & return after tWorld
+   end repeat
+   oiWorldBuild tWorld & "wheel,15,75,-20,90,5,4," & tFirst & ",-1,0,2.49,12"
+   prCheck "a big wheel is its gondolas, its wheel and the frame that carries it", oiMoverCount() is tFirst + 3 and b3kDecorCount() is tDecor + 2 and \
+         oiSailDecor(-1) is not empty, oiMoverCount() - tFirst && (b3kDecorCount() - tDecor)
+   put 0 into tWorst
+   put empty into tWas
+   put true into tTurned
+   repeat for each item tN in "45,55,70"
+      prSteps tN
+      put b3kDecorPose(oiSailDecor(-1)) into tPose
+      if item 4 to 7 of tPose is tWas then put false into tTurned
+      put item 4 to 7 of tPose into tWas
+      repeat with tK = 0 to 3
+         put b3kPosition(b3kThingNamed("mover " & (tFirst + tK))) into tG
+         -- the pin nearest over this gondola: in the wheel's own frame
+         -- pin i is at (0, -5 cos, 5 sin) of i quarter turns
+         put 1e9 into tNear
+         repeat with tI = 0 to 3
+            put prQuatTurn(item 4 to 7 of tPose, "0," & (0 - 5 * cos(tI * pi / 2)) & comma & (5 * sin(tI * pi / 2))) into tPin
+            put min(tNear, sqrt((15 + item 1 of tPin - item 1 of tG) ^ 2 + (75 + item 2 of tPin - item 2 of tG - 2.49) ^ 2 + (-20 + item 3 of tPin - item 3 of tG) ^ 2)) into tNear
+         end repeat
+         put max(tWorst, tNear) into tWorst
+      end repeat
+   end repeat
+   -- (a gondola goes from stop to stop along a chord: half way it is
+   -- 0.38 m inside the ring its pin goes round)
+   prCheck "the wheel turns with its gondolas: over every one there is a pin, wherever they are", tTurned and tWorst < 0.45, tTurned && tWorst
+   -- a rail going up a hill: tipped 20 degrees nose up, then turned east
+   oiWorldBuild "u,a-hill,5,61,5,1,1,1.05,90,-20"
+   put b3kDecorPose(oiDecorLast()) into tPose
+   put prQuatTurn(item 4 to 7 of tPose, "0,0,1") into tNose
+   prCheck "a rail on a hill is tipped to its slope and then turned: its nose points up the hill", item 1 to 3 of tPose is "5,61,5" and \
+         abs(item 1 of tNose - cos(pi / 9)) < 0.001 and abs(item 2 of tNose - sin(pi / 9)) < 0.001 and abs(item 3 of tNose) < 0.001 and \
+         item 8 to 10 of tPose is "1,1,1.05", tPose && tNose
+end prFair
 
 command prShipSpot pShip, pX, pZ, pTop, pWhat
    local tAt, tGot

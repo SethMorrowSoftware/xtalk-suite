@@ -145,6 +145,34 @@ posts are no files: the game makes them (`oiIsleObj`'s "mesa",
 wearing `art.zip`'s sand, dirt and rock. The dock planks, barrels, crates,
 lanterns, the water tower and the hog are models earlier isles brought.
 
+Version 3.5's Starlight Pier is built of the Coaster Kit, with more of its
+files than the Toy Box took. The two coasters' rails are its wooden and
+its steel track: the straight, stretched to the straight it lies on; the
+large corner, a quarter turn of 12 m laid from its far end where the turn
+is the other way; and for a hill a short length the builder puts together
+(`BUILT`) of the kit's bare track and two of its segments, tipped to its
+own slope. The carts are the front car, the car, and for the Comet the
+car with its safety bar, each carried with its origin at the middle of
+its top, at three times the kit's size (the `PACK` mode `k`), because
+the top is what is ridden. A gondola of the big wheel is `BUILT` too: the
+kit's fenced walk, with two of its small supports and a crosspiece as the
+hanger. Its large support, stretched, is every steel post: under the
+Comet, the gantry, the arches and beside the bars. And the park's gate,
+the ride's entrance, a drinks stall, a bench, a bin, a tree and a bed of
+flowers. From the Racing Kit: two tents, the tall light, a banner tower,
+a red and a white barrier, the round overhead sign (the arches of lights
+over the coasters) and the striped barrier wall (the bars the Comet's
+riders jump). From the Mini Arcade: a basketball game, a ticket machine,
+a prize stand and a slot machine. From the Toy Car Kit three more karts:
+with the one the Toy Box had, the three bumper cars, and at more than
+twice their size the Dodgem King. From Cube Pets: the lion, who is
+rescued here, an elephant, and the parrot again, tinted white, as the
+gulls. The pier's decks and piles and the big wheel's rims, spokes and
+frame are no files: the game makes them (`oiPierMake`, `oiWheelMake`),
+the decks wearing `art.zip`'s `tex/wood.png`, which 3.5 adds. The claw
+machine, the pinball table, the food stall, the lamps, the barrel and
+the crab are models earlier isles brought.
+
 ## The game's art: `art.zip`
 
 Version 3.2's overlays, key pictures, title font and ground pictures are
@@ -162,7 +190,7 @@ is one of the member's gates.
 | `key/*.png` | Input Prompts, `Keyboard & Mouse/Default`: `keyboard_<key>`, and `mouse_left` as `mouse` | scaled to 32 x 32 |
 | `pad/*.png` | Input Prompts, `Xbox Series/Default`: `xbox_button_color_<button>` | scaled to 32 x 32 |
 | `font/future.ttf`, `font/narrow.ttf` | Kenney Fonts: Kenney Future, Kenney Future Narrow | as they are |
-| `tex/*.png` | Voxel Pack, `PNG/Tiles`, 128 x 128: `grass_top` (as `grass`), `leaves`, `dirt`, `sand`, `snow`, `stone`, `greystone` (`rock`), `gravel_stone` (`gravel`), `gravel_dirt` (`track`), `brick_grey` (`brick`), `ice`, `water` | made patterns: every pixel divided by its tile's mean colour and scaled to 0.9, then held in a palette of 32 colours |
+| `tex/*.png` | Voxel Pack, `PNG/Tiles`, 128 x 128: `grass_top` (as `grass`), `leaves`, `dirt`, `sand`, `snow`, `stone`, `greystone` (`rock`), `gravel_stone` (`gravel`), `gravel_dirt` (`track`), `brick_grey` (`brick`), `ice`, `water`, `wood` (since 3.5) | made patterns: every pixel divided by its tile's mean colour and scaled to 0.9, then held in a palette of 32 colours |
 
 Scaling was done with Pillow's Lanczos filter in a script kept outside the
 repository (the tools here use only Python's standard library). The ground

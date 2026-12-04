@@ -14,12 +14,21 @@ ship of the Pirate Kit with its cargo hatch battened down): straight down
 through the middle of the hatch the first thing met is the cover, not the
 pit the kit's ship has there; a ship without the cover is seen not to.
 
+And 3.5's, of the Coaster Kit: a hill's length of track is a unit of the
+kit's own straight, as wide, its rails as high, and as long as the worlds'
+builder lays it (HILL_UNIT), so lengths laid end to end meet each other
+and the straights; one with its track a hand higher is seen not to be. The
+big wheel's gondola has its hanger's bar over the middle of its floor,
+where the pin the game hangs it by goes through (HANG), on two posts that
+stand on the floor; one with the bar lower is seen not to.
+
 And no two models share a name (the game would draw the first for both):
 a second row under a name the table has is refused, by name.
 """
 import base64
 import gzip
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +81,61 @@ def built_faults(name):
     return faults
 
 
+def extent(tris, axis):
+    vals = [p[axis] for t in tris for p in t[0]]
+    return min(vals), max(vals)
+
+
+def pack_row(model):
+    """The PACK row that carries a kit's file (or "=name", a BUILT one)."""
+    return [line.split() for line in NS['PACK'].split('\n') if len(line.split()) > 3 and line.split()[2] == model][0]
+
+
+def worlds_number(name):
+    """A measure the worlds' builder lays these models by."""
+    text = open(os.path.join(HERE, 'build-game-worlds.py'), encoding='utf-8').read()
+    return float(re.search(r'^%s = ([0-9.]+)$' % name, text, re.M).group(1))
+
+
+RIDES = {'woodhill': 'coaster-wood-straight', 'steelhill': 'coaster-steel-straight', 'gondola': None}
+
+
+def ride_faults(name):
+    """What is wrong with a BUILT piece of the Coaster Kit, as the game
+    gets it (fitted as its PACK row says): a hill's length of track, or
+    the big wheel's gondola."""
+    pal = NS['kit_palette']('coaster', {})
+    recipe = NS['BUILT'][name]
+    whole = NS['pack_triangles']('coaster', '=' + name, pal)
+    parts = [NS['triangles'](os.path.join(NS['SRC'], 'kits', 'coaster', r[0] + '.glb'), pal) for r in recipe]
+    faults = []
+    if len(whole) != sum(len(p) for p in parts):
+        faults.append('pieces left out')
+    row = pack_row('=' + name)
+    fit = NS['fitted'](row[3], row[4], whole)
+    if RIDES[name]:
+        # as wide as the kit's straight, its rails as high, and a unit long
+        line = pack_row(RIDES[name])
+        straight = NS['fitted'](line[3], line[4], NS['pack_triangles']('coaster', line[2], pal))
+        for axis, what in ((0, 'as wide as'), (1, 'as high as')):
+            if max(abs(a - b) for a, b in zip(extent(fit, axis), extent(straight, axis))) > 0.01:
+                faults.append('not %s the straight (%s, %s)' % (what, extent(fit, axis), extent(straight, axis)))
+        unit = worlds_number('HILL_UNIT')
+        if max(abs(a - b) for a, b in zip(extent(fit, 2), (-unit / 2, unit / 2))) > 0.01:
+            faults.append('not the %s m the worlds lay it in (%s)' % (unit, extent(fit, 2)))
+    else:
+        floor, posts, bar = fit[:len(parts[0])], fit[len(parts[0]):-len(parts[-1])], fit[-len(parts[-1]):]
+        hang = worlds_number('HANG')
+        if not extent(bar, 1)[0] + 0.05 < hang < extent(bar, 1)[1] - 0.05:
+            faults.append('the pin, %s m over the floor\'s middle, does not go through the bar (%s)' % (hang, extent(bar, 1)))
+        if abs(sum(extent(bar, 0))) > 0.02 or extent(bar, 2)[0] > extent(floor, 2)[0] + 0.1 or extent(bar, 2)[1] < extent(floor, 2)[1] - 0.1:
+            faults.append('the bar is not over the floor from end to end')
+        each = [posts[:len(parts[1])], posts[len(parts[1]):]]
+        if len(posts) != 2 * len(parts[1]) or any(extent(post, 1)[0] > extent(floor, 1)[1] or extent(post, 1)[1] < extent(bar, 1)[0] for post in each):
+            faults.append('the posts do not stand on the floor and reach the bar')
+    return faults
+
+
 def top_at(tris, x, z):
     """The highest point of a model straight over (or under) x,z."""
     best = None
@@ -115,8 +179,22 @@ def main():
     if not ship_faults('galleon'):
         print('  FAIL a ship with its hatch open was let through'); fails += 1
     NS['BUILT']['galleon'] = real
+    for name in sorted(RIDES):
+        faults = ride_faults(name)
+        if faults:
+            print('  FAIL the built ride %s: %s' % (name, ', '.join(faults))); fails += 1
+    real = NS['BUILT']['woodhill']
+    NS['BUILT']['woodhill'] = [(f, x, y + (0.1 if 'track' in f else 0.0), z, turn) for f, x, y, z, turn in real]
+    if not any('as high as' in f for f in ride_faults('woodhill')):
+        print('  FAIL a hill whose rails are a hand over the straight\'s was let through'); fails += 1
+    NS['BUILT']['woodhill'] = real
+    real = NS['BUILT']['gondola']
+    NS['BUILT']['gondola'] = real[:-1] + [(real[-1][0], real[-1][1], real[-1][2] - 0.15) + tuple(real[-1][3:])]
+    if not any('the pin' in f for f in ride_faults('gondola')):
+        print('  FAIL a gondola whose bar hangs under its pin was let through'); fails += 1
+    NS['BUILT']['gondola'] = real
     for name in sorted(NS['BUILT']):
-        if name in ships:
+        if name in ships or name in RIDES:
             continue
         faults = built_faults(name)
         if faults:
@@ -150,7 +228,7 @@ def main():
     if fails:
         print('test-build-game-models: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-models: OK (repacked models match; a changed model is refused; built houses stand as their recipes say; the hatch of a ship is closed; no name is used twice)')
+    print('test-build-game-models: OK (repacked models match; a changed model is refused; built houses stand as their recipes say; the hatch of a ship is closed; a hill is a unit of its coaster and a gondola hangs by its bar; no name is used twice)')
     return 0
 
 

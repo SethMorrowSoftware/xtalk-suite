@@ -448,6 +448,59 @@ Joined the suite on 2026-11-20. What has run, and where:
   there at the train's full speed, each seen to fail with its knob taken out of the game;
   and `tests/engine-worlds.lc` won all fourteen worlds with its keys-only player. No
   desktop IDE has played it: verified statically; needs an OXT pass.
+- **Orb Island 3.5, Starlight Pier** (2026-12-04; the Kit gains `b3kDecorPose`, which says
+  where a piece of scenery is, and nothing it did before changes): the fifth far isle (world
+  15) is a funfair at night on a pier out over the sea, built of Kenney's Coaster Kit. Its new
+  thing is the ride. A track may have hills, each a straight that climbs half a wave of a
+  cosine and is level at both its ends, and marks that say how fast a train may run from there
+  on: a coaster is drawn up its lift at 3.5 m/s and runs down its drop at 9. Its carts are
+  ridden standing on their tops; they tip with the slope and lean into a turn. The Little
+  Dipper, of wood, is only ridden. The Comet, of steel, falls from the big wheel's gantry to
+  the sea's edge round a turn, and has striped bars across its track just over the carts: six
+  jumps, two of them over two bars at once. A bar that is touched costs a heart and leaves the
+  rider aboard, because who is hurt on a deck that moves is now knocked with the deck and not
+  off it. The bumper cars are three karts that each drive a ring the way goes through, by turns
+  one way round and the other, each faster than the last; a kart knocks whoever stands in its
+  way, and a prize crate is carried through them to the plate that opens the rides. The fun
+  house is belts that run the wrong way, floors that turn, floors that fall and floors that
+  come and go. A striker throws the player up to the big wheel, whose eight gondolas hang from
+  pins on its rim and stop a moment at every place: one is boarded from the deck and left a
+  quarter of the way round at a gantry, or ridden to the very top, where the lion is rescued,
+  and is a hero. The land is a pier: decks of planks on piles that go down into the sea. The
+  Dodgem King keeps the Big Top. On OXT-Beyond's Linux server engine with the committed
+  `x86_64-linux` libraries, on one build of the file: `tests/engine-worlds.lc` won all fifteen
+  worlds and reached every orb with its keys-only player, which on Starlight Pier carried the
+  crate through the karts, waiting at each ring until none was coming, rode both coasters,
+  jumped every bar of the Comet, rode a gondola to the top and another to the gantry, and beat
+  the Dodgem King (321 s of play; it lost its three hearts once, to the Dodgem King, whom it
+  then beat in 52 s of fighting, and a ride of the Comet by itself kept all three hearts past
+  every bar); `tests/engine-demo.lc` passed with box3dxt (699 checks), over render3dxt (713),
+  with no extension (6) and with render3dxt, gamepadxt and audioxt loaded together, audioxt on
+  its silent device (763); `tests/engine-kit.lc` passed with box3dxt's renderer (308) and over
+  render3dxt (367). The game's new section lays a track with two hills and a turn and holds its
+  places and slopes to worked numbers, rides a cart up a lift and down a drop, stands the
+  player on it through both, takes a bar standing and jumps the next, drives a kart round its
+  ring into the player, and builds a pier and a wheel of four gondolas; thirteen of its checks'
+  reasons were put wrong one at a time, and each was seen to fail. The worlds' builder refuses
+  a hill too fast to stand on, a bar or an arch where the track is not straight and level, bars
+  one jump does not clear, a second turn, a ring with no room to come back down and one laid
+  into the land behind it; fifty-nine faults were planted in it one at a time, and its fixture
+  test failed for each. Writing and playing the isle found seven things, each put right the
+  same day: a coaster's rails on a hill were drawn level, because the game read a command's
+  result after a function call had replaced it, and the tip was never applied; the carts leaned
+  out of a turn, not into it; a rider hurt by a bar was knocked off the train and into the sea;
+  the camera passed through the beam of the park's gate, and the roofs of the Midway's tents
+  stood between it and the player, so the gate is larger and the tents stand further back; a
+  floor that falls led straight on to floors that come and go, which it does not wait for, so
+  there is a deck to stand on between them; the test's player turned its camera after a landing
+  place as it came down on it and then stood bringing it back, and so fell from crumbling
+  floors about one time in three (on the first island too), which it no longer does; and the
+  model builder's fixture test took every built model for a house of the Fantasy Town Kit, and
+  stopped at the coaster kit's. render3dxt's pictures of the isle (the gate, the Midway, the
+  bumper cars, both coasters from a rider's eye, the fun house, the big wheel) were drawn on
+  that engine and looked at. No IDE has run this isle: riding by hand, the bars' timing for a
+  person, the karts and the wheel at a person's pace, the sounds and the look of it on a
+  graphics card are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
