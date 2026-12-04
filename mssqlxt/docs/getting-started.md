@@ -35,7 +35,7 @@ if sConn is 0 then answer mssqlLastError()
 | `encrypt` | `off`, `request`, `require`, `strict` | `require` |
 | `port` | 1 to 65535 | 1433 |
 | `login_timeout` | seconds to wait for the login | 15 |
-| `query_timeout` | seconds to wait for any answer; 0 waits for ever | 0 |
+| `query_timeout` | seconds this connection waits for any answer; past it the query is cancelled and fails, and the connection stays open; 0 waits for ever | 0 |
 | `app` | the name the server shows for the connection | `mssqlxt` |
 | `read_only` | `true` asks for a read-only connection (an availability group's read replica) | off |
 | `language` | a SQL Server language name, such as `us_english` | the login's |

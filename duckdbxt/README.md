@@ -31,9 +31,10 @@ DuckDB 1.5.6 (pinned to its commit; built from source with its own CMake, static
   calls (text, number, true/false, NULL, binary data), never by joining text;
   `duckQuoteText` and `duckQuoteName` for the times a statement cannot take a parameter.
 - **Long queries that do not freeze the stack.** `duckQueryStart` and `duckQueryStep`, called
-  from a timer, with `duckProgress` for a progress bar and `duckQueryCancel` to stop one.
+  from a timer, with `duckProgress` for a progress bar and `duckQueryCancel` to stop one. A
+  database runs one query at a time: while one is stepped, other SQL on it is refused.
 - **Rows in, in one call.** `duckInsertText` adds a tab-delimited table to a table, every row
-  or none; with xlsxt's `xlReadGrid` that makes an Excel sheet SQL rows.
+  or none (inside your own transaction when one is open); with xlsxt's `xlReadGrid` that makes an Excel sheet SQL rows.
 - **The family's rules.** No callback reaches script (rule 1): DuckDB's own worker threads
   never call the shim back, and a long query is stepped from a script timer. Every export
   is wrapped in a try/catch firewall (rule 2); a whole result crosses as one text (rule 3);

@@ -75,7 +75,10 @@ jobs:
       - name: Acquire toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc cmake ninja-build python3 libssl-dev perl gperf
+          sudo apt-get install -y gcc cmake ninja-build python3 libssl-dev perl gperf locales
+          # A decimal-comma locale, so the smoke test's locale checks RUN
+          # here rather than print SKIP (the shim reads numbers in "C").
+          sudo locale-gen de_DE.UTF-8
       - name: Release build + smoke test (against the server)
         env:
           CC: gcc

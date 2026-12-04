@@ -182,6 +182,22 @@ command testSteps pDB
    check "an interrupt stops it", duckQueryStep(tRun, 0) is -1, duckQueryStep(tRun, 0)
    duckQueryCancel tRun
    check "the database still works", duckExecute(pDB, "SELECT 1") is not -1, duckLastError()
+   -- Another statement while a stepped query is open is refused, not run:
+   -- DuckDB would close the pending query (the 2026-12-01 audit, finding 3).
+   put duckQueryStart(pDB, "SELECT count(*) FROM range(20000000) t(a) WHERE a % 7 = 3") into tRun
+   get duckQueryStep(tRun, 5)
+   check "a query while it runs is refused", duckQueryText(pDB, "SELECT 9", 0) is empty and duckLastError() contains "duckQueryFinish", duckLastError()
+   put 0 into tCount
+   put 0 into tState
+   repeat until tState is not 0 or tCount > 20000
+      put duckQueryStep(tRun, 20) into tState
+      add 1 to tCount
+      if tState is 0 then wait 2 milliseconds
+   end repeat
+   put duckQueryFinish(tRun) into tR
+   check "and the stepped query survives it", duckResultNumber(tR, 1, 1) is 2857143, duckLastError()
+   duckResultFree tR
+   check "after the finish the database answers", duckQueryText(pDB, "SELECT 9", 0) is 9, duckLastError()
 end testSteps
 
 command testInsert pDB
@@ -192,6 +208,15 @@ command testInsert pDB
    check "typed by its columns, an empty field NULL", duckQueryText(pDB, "SELECT amount IS NULL FROM ins ORDER BY region", 0) is "false" & return & "true", duckLastError()
    check "a bad line refuses all and names it", duckInsertText(pDB, "ins", "East" & tab & "not a date" & tab & "1", 0) is -1 and duckLastError() contains "line 1", duckLastError()
    check "so nothing was added", duckQueryText(pDB, "SELECT count(*) FROM ins", 0) is 2, duckLastError()
+   -- Inside the script's own transaction the rows join it, and its COMMIT
+   -- keeps them and what it wrote before (the 2026-12-01 audit, finding 1).
+   get duckExecute(pDB, "CREATE TABLE txu (v INTEGER)")
+   get duckExecute(pDB, "BEGIN TRANSACTION")
+   get duckExecute(pDB, "INSERT INTO txu VALUES (42)")
+   check "rows in inside the script's transaction", duckInsertText(pDB, "ins", "Tx" & tab & "2024-04-01" & tab & "1", 0) is 1, duckLastError()
+   check "an empty import inside it", duckInsertText(pDB, "ins", empty, 0) is 0, duckLastError()
+   check "its commit", duckExecute(pDB, "COMMIT") is 0, duckLastError()
+   check "keeps the earlier write and the rows", duckQueryText(pDB, "SELECT (SELECT count(*) FROM txu) || ',' || (SELECT count(*) FROM ins WHERE region = 'Tx')", 0) is "1,1", duckLastError()
 end testInsert
 
 -- The boundary is TYPED: an empty or a word where a number belongs is an
