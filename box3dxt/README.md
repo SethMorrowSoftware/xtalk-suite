@@ -246,15 +246,22 @@ Joined the suite on 2026-11-20. What has run, and where:
   On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library, on one build
   of the file: `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its
   keys-only player, which in Emerald Ruins turned each mirror, carried each crate and lit
-  each torch itself (397 s of play, one fall); `tests/engine-demo.lc` passed with box3dxt
-  (554 checks), over render3dxt (568) and with no extension. Its new section holds the
+  each torch itself (396 s of play, one fall); `tests/engine-demo.lc` passed with box3dxt
+  (558 checks), over render3dxt (572) and with no extension. Its new section holds the
   pieces to what the isle rests on: a switch wall stops the light only while its colour
   stands, a crate of 1.4 m stops it and a crate of one metre does not, a gate of three kinds
   of seal opens only with all three and then stays open; four of its checks were seen to
   fail with the game changed (the crate's size ignored, the seals' words taken out, the
   key's hint, a blue wall that always stands). render3dxt's pictures of the isle and of its
-  tour were drawn on that engine and looked at. Played by hand in an IDE, and how hard its
-  puzzles are for a person: verified statically; needs an OXT pass.
+  tour were drawn on that engine and looked at. In the Windows IDE of 3.2's record above,
+  the same day, driven from script and looked at in pictures of the card, render3dxt 0.2.0
+  drawing on the graphics card: the isle built in 1.6 s with its 22 orbs, and the sun
+  crossing's islet and the pyramid's foot drew in their masonry, with the sun's shadows, at
+  51 to 56 pictures a second. The stack there, saved with an older file's window, still
+  showed the isle's old picture on the map: a window now takes the map's pictures of the
+  file it carries (`oiMapPicsFresh`), which `tests/engine-demo.lc` holds (seen to fail
+  without it) and which has not been seen on Windows. Played by hand in an IDE, and how
+  hard its puzzles are for a person: verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

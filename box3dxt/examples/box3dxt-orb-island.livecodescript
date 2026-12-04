@@ -12228,6 +12228,7 @@ command oiBuildUI
    local tL, tR, tI, tName
    oiFontsStart
    if the uOiUIVersion of this stack is kOiUIVersion and there is a field "oiScore" then
+      oiMapPicsFresh
       exit oiBuildUI
    end if
    lock screen
@@ -12342,10 +12343,38 @@ command oiBuildUI
          "Twelve isles of orbs, coins, foes and hidden friends, made with models by Kenney (kenney.nl, CC0); gamepadxt and audioxt are used when they are loaded.", \
          "16,524,784,600"
    oiBuildMap
+   set the uOiThumbs of this stack to oiThumbsSum()
    set the uOiUIVersion of this stack to kOiUIVersion
    set the loc of this stack to the screenLoc
    unlock screen
 end oiBuildUI
+
+-- A saved stack keeps its window, and with it the map's pictures as they
+-- were when it was saved: an isle rebuilt since then (Emerald Ruins,
+-- 2026-12-04) went on showing its old picture, seen in the Windows IDE.
+-- The pictures' digest is kept with the window, and a file that carries
+-- other pictures sets them again; the window itself is left as it is.
+function oiThumbsSum
+   local tI, tAll
+   repeat with tI = 1 to kOiWorldCount
+      put tI & ":" & oiThumbData(tI) & return after tAll
+   end repeat
+   return base64Encode(md5Digest(tAll))
+end oiThumbsSum
+
+command oiMapPicsFresh
+   local tI, tSum, tRect
+   put oiThumbsSum() into tSum
+   if the uOiThumbs of this stack is tSum then exit oiMapPicsFresh
+   repeat with tI = 1 to kOiWorldCount
+      if there is no image ("oiMapPic" & tI) then next repeat
+      if oiThumbData(tI) is empty then next repeat
+      put the rect of image ("oiMapPic" & tI) into tRect
+      set the text of image ("oiMapPic" & tI) to base64Decode(oiThumbData(tI))
+      set the rect of image ("oiMapPic" & tI) to tRect
+   end repeat
+   set the uOiThumbs of this stack to tSum
+end oiMapPicsFresh
 
 -- a control of this card, by name, brought over every other
 command oiToTop pName

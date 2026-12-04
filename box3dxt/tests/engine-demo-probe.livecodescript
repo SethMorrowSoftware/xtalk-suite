@@ -143,6 +143,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prWater
    prLight
    prSeals
+   prMapPictures
    prPortal
    prWind
    prCannon
@@ -2228,6 +2229,30 @@ command prSeals
    prCheck "for good: the torch does not go out on an open gate", oiChannel(82) and b3kY(tGate) < 58.2, oiChannel(82) && b3kPosition(tGate)
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prSeals
+
+-- a stack saved with an older file's window keeps that window, and must
+-- still show the map's pictures of the file it now carries (the rebuilt
+-- Emerald Ruins showed its old one in the Windows IDE, 2026-12-04)
+command prMapPictures
+   local tOwn, tOther, tRect
+   put the text of image "oiMapPic11" of card 1 of stack "OrbIsland" into tOwn
+   put the text of image "oiMapPic12" of card 1 of stack "OrbIsland" into tOther
+   put the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" into tRect
+   prCheck "the map has a picture for each far isle, and they differ", tOwn is not empty and tOther is not empty and tOwn is not tOther, the number of chars of tOwn && the number of chars of tOther
+   -- as a stack saved before the isle was rebuilt has it
+   set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOther
+   set the uOiThumbs of stack "OrbIsland" to "an older file's"
+   oiBuildUI
+   prCheck "a window kept from an older file takes the file's pictures", the text of image "oiMapPic11" of card 1 of stack "OrbIsland" is tOwn, \
+         the number of chars of the text of image "oiMapPic11" of card 1 of stack "OrbIsland"
+   prCheck "where the old ones were", the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" is tRect, the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" && tRect
+   -- and a window that has them is not touched: nothing is set at every opening
+   set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOther
+   oiBuildUI
+   prCheck "a window that has the file's pictures is left alone", the text of image "oiMapPic11" of card 1 of stack "OrbIsland" is tOther, empty
+   set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOwn
+   set the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" to tRect
+end prMapPictures
 
 command prPortal
    local tToy
