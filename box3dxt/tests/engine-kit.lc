@@ -819,6 +819,47 @@ command testGlideAndMore
    noFrameError "more"
 end testGlideAndMore
 
+-- b3kAddPartBox (2026-12-04): one more box on a thing's ONE body. A
+-- platform with a step on it: a box dropped over the step rests on the
+-- step and one dropped beside it on the platform; turned, the step is
+-- where the thing's own frame puts it (its x across, its z along), and
+-- not where it was; glided, both shapes go and what stands on the step is
+-- carried. A part for a thing that is not there is not made.
+command testParts
+   local tPlat, tOn, tBeside, tGot, tCount
+   freshWorld
+   b3kAddPlatform 0, 2, 0, 4, 0.4, 4
+   put the result into tPlat
+   put b3kThingCount() into tCount
+   b3kAddPartBox tPlat, 1, 0.6, 1, 1.2, 0.5, -0.8
+   put the result into tGot
+   check "b3kAddPartBox adds a box to a thing", tGot is true and b3kLastError() is empty, tGot && b3kLastError()
+   check "a part is no new thing", b3kThingCount() is tCount, b3kThingCount() && tCount
+   b3kSpawnBox 1.2, 3.6, -0.8, 0.5, 0.5, 0.5
+   put the result into tOn
+   b3kSpawnBox -1, 3.6, 1, 0.5, 0.5, 0.5
+   put the result into tBeside
+   stepN 120
+   check "a box dropped over the part rests on the part", near(b3kY(tOn), 3.05, 0.03), b3kPosition(tOn)
+   check "a box dropped beside it rests on the thing", near(b3kY(tBeside), 2.45, 0.03), b3kPosition(tBeside)
+   b3kRemove tOn
+   b3kRemove tBeside
+   b3kSetRotation tPlat, 0, 90, 0
+   b3kSpawnBox -0.8, 3.6, -1.2, 0.5, 0.5, 0.5
+   put the result into tOn
+   b3kSpawnBox 1.2, 3.6, -0.8, 0.5, 0.5, 0.5
+   put the result into tBeside
+   stepN 120
+   check "a turned thing's part is where its own frame puts it", near(b3kY(tOn), 3.05, 0.03), b3kPosition(tOn)
+   check "and no longer where it was", near(b3kY(tBeside), 2.45, 0.03), b3kPosition(tBeside)
+   b3kGlideTo tPlat, 0, 4, 0, 1
+   stepN 90
+   check "a glide carries what stands on a part", near(b3kY(tOn), 5.05, 0.05) and near(b3kY(tBeside), 4.45, 0.05), b3kPosition(tOn) && b3kPosition(tBeside)
+   b3kAddPartBox "nothing made", 1, 1, 1, 0, 0, 0
+   check "a part for a thing that is not there is not made", the result is empty, the result
+   noFrameError "parts"
+end testParts
+
 command testRenderers
    local tCounts, tBox
    if not sR3 then
@@ -1724,6 +1765,7 @@ try
       testInput
       testPlayer
       testGlideAndMore
+      testParts
       testRenderers
       testLampsAndGlow
       testLook

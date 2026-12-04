@@ -9,7 +9,13 @@ model's text changed by a byte it does not.
 And 3.2's BUILT models (a house put together of a kit's walls and roofs):
 every piece of the recipe is in the model, the front's door faces +z, the
 roof sits on the walls and the chimney's pot clears the ridge; a recipe
-with its door turned to an end wall is seen not to.
+with its door turned to an end wall is seen not to. And its ships (a great
+ship of the Pirate Kit with its cargo hatch battened down): straight down
+through the middle of the hatch the first thing met is the cover, not the
+pit the kit's ship has there; a ship without the cover is seen not to.
+
+And no two models share a name (the game would draw the first for both):
+a second row under a name the table has is refused, by name.
 """
 import base64
 import gzip
@@ -66,10 +72,52 @@ def built_faults(name):
     return faults
 
 
+def top_at(tris, x, z):
+    """The highest point of a model straight over (or under) x,z."""
+    best = None
+    for ps, _, _ in tris:
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = ps
+        d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        if abs(d) < 1e-9:
+            continue
+        u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d
+        v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d
+        if u < 0 or v < 0 or u + v > 1:
+            continue
+        y = u * ay + v * by + (1 - u - v) * cy
+        # (under the yards and sails: a deck is below 3 of the kit's metres)
+        if y < 3.0 and (best is None or y > best):
+            best = y
+    return best
+
+
+def ship_faults(name):
+    """What is wrong with a BUILT ship."""
+    pal = NS['kit_palette']('pirate', {})
+    whole = NS['pack_triangles']('pirate', '=' + name, pal)
+    faults = []
+    top = top_at(whole, -0.05, -1.885)
+    if top is None or not 2.25 < top < 2.45:
+        faults.append('an open hatch (the deck there is at %s)' % top)
+    return faults
+
+
 def main():
     made = NS['block']()
     fails = 0
+    ships = ('galleon', 'corsair')
+    for name in ships:
+        faults = ship_faults(name)
+        if faults:
+            print('  FAIL the built ship %s: %s' % (name, ', '.join(faults))); fails += 1
+    real = NS['BUILT']['galleon']
+    NS['BUILT']['galleon'] = [r for r in real if r[0] != 'platform-planks']
+    if not ship_faults('galleon'):
+        print('  FAIL a ship with its hatch open was let through'); fails += 1
+    NS['BUILT']['galleon'] = real
     for name in sorted(NS['BUILT']):
+        if name in ships:
+            continue
         faults = built_faults(name)
         if faults:
             print('  FAIL the built model %s: %s' % (name, ', '.join(faults))); fails += 1
@@ -78,6 +126,19 @@ def main():
     if 'a door not on the front' not in built_faults('cottage'):
         print('  FAIL a house whose door is turned to an end wall was let through'); fails += 1
     NS['BUILT']['cottage'] = real
+    if NS['twice_named']():
+        print('  FAIL two models share a name: %s' % ', '.join(NS['twice_named']())); fails += 1
+    real = NS['PACK']
+    NS['PACK'] = real + 'g-ghost pirate ship-ghost h 5.2\n'
+    if NS['twice_named']() != ['g-ghost']:
+        print('  FAIL a second model under a name the table has was not named'); fails += 1
+    try:
+        NS['block']()
+        print('  FAIL a table with a name twice was built'); fails += 1
+    except SystemExit as e:
+        if 'g-ghost' not in str(e):
+            print('  FAIL the refusal of a name used twice does not say which'); fails += 1
+    NS['PACK'] = real
     other = repack(made, lambda raw: raw)
     if other == made:
         print('  FAIL the fixture did not repack anything'); fails += 1
@@ -89,7 +150,7 @@ def main():
     if fails:
         print('test-build-game-models: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-models: OK (repacked models match; a changed model is refused; built houses stand as their recipes say)')
+    print('test-build-game-models: OK (repacked models match; a changed model is refused; built houses stand as their recipes say; the hatch of a ship is closed; no name is used twice)')
     return 0
 
 

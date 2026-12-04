@@ -307,7 +307,15 @@ command prSide pName, pN
    put sRoute[pName][pN] into tLines
    put empty into tBack
    repeat with tI = the number of lines of tLines down to 1
-      put "w " & word 2 to -1 of line tI of tLines & return after tBack
+      -- (what carried the player out carries them back: where it was
+      -- ridden to, it is boarded; where it was boarded, it is ridden to)
+      if word 1 of line tI of tLines is "r" then
+         put "b " & word 2 to -1 of line tI of tLines & return after tBack
+      else if word 1 of line tI of tLines is "b" then
+         put "r " & word 2 to -1 of line tI of tLines & return after tBack
+      else
+         put "w " & word 2 to -1 of line tI of tLines & return after tBack
+      end if
    end repeat
    put tLines & tBack into tAll
    repeat 3 times
@@ -411,8 +419,12 @@ function prTo pLine, pNext
             if tD < 1.7 and item 2 of tP > item 2 of tM + 0.5 then
                prSteer item 1 of tM, tY, item 3 of tM, "ride"
             else
-               -- only when it has just come in: seen away, then here
-               if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.6 then
+               -- only when it has just come in: seen away, then here. (A
+               -- ship that waits for whoever comes is here, and stays)
+               if oiMoverWaits(tMover) then
+                  put false into sAway
+                  put sFrames into sCameAt
+               else if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.6 then
                   if sAway is true then
                      put false into sAway
                      put sFrames into sCameAt

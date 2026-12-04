@@ -61,7 +61,8 @@
 -- SCENERY b3kAddGround [size,y,colorA,colorB] / b3kAddWalls [height] /
 --         b3kAddStaticBox x,y,z,w,h,d[,color] / b3kAddRamp x,y,z,w,h,d,tilt[,yaw,color] /
 --         b3kAddStaticModel x,y,z,objTextOrPath[,scale,color] /
---         b3kAddPlatform x,y,z,w,h,d[,color] / b3kGlideTo thing,x,y,z,seconds /
+--         b3kAddPlatform x,y,z,w,h,d[,color] / b3kAddPartBox thing,w,h,d,x,y,z /
+--         b3kGlideTo thing,x,y,z,seconds /
 --         b3kIsGliding(thing)
 -- SENSOR  b3kAddSensorBox x,y,z,w,h,d / b3kAddSensorBall x,y,z,diam
 -- LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cells] /
@@ -3667,6 +3668,59 @@ command b3kAddPlatform pX, pY, pZ, pW, pH, pD, pColor
    b3kVisualMake tBody
    return tBody
 end b3kAddPlatform
+
+/**
+Summary: Give a thing one more solid box, at a place in its own frame.
+
+pThing: The thing: a platform (<b3kAddPlatform>) is what this is for.
+
+pW: The box's width, along the thing's own x.
+
+pH: Its height.
+
+pD: Its depth, along the thing's own z.
+
+pX: Where its middle is along the thing's own x, from the thing's middle.
+
+pY: How far above the thing's middle its middle is.
+
+pZ: Where its middle is along the thing's own z.
+
+Returns: (through the result) true, or empty when the thing is not one or
+the box was refused (see <b3kLastError>).
+
+Example:
+-- a ferry with a raised deck aft and a mast: one thing, moved as one
+b3kAddPlatform 0, 1, 0, 4, 0.4, 8
+put the result into tFerry
+b3kAddPartBox tFerry, 4, 1.2, 2, 0, 0.8, -3
+b3kAddPartBox tFerry, 0.4, 6, 0.4, 0, 3.2, 1
+b3kGlideTo tFerry, 0, 1, 40, 12
+
+Description:
+A thing is made with one shape. This adds another to the same body, so a
+platform can have decks at several heights, steps, rails and posts, and
+all of it moves and turns together: what stands on any part of it is
+carried. The box is solid but not drawn; give the thing a model with
+<b3kSetLook> for what is seen. <b3kSetFriction> and <b3kSetBounce> still
+speak of the thing's first shape only: a part has a platform's friction.
+
+References: b3kAddPlatform (handler), b3kGlideTo (handler), b3kSetLook (handler)
+*/
+command b3kAddPartBox pThing, pW, pH, pD, pX, pY, pZ
+   local tShape
+   if sKind[pThing] is empty then return empty
+   b3kShapeOptions false
+   put b3ShapeAddBoxAt(pThing, max(0.005, b3kNum(pW, 1)) / 2, max(0.005, b3kNum(pH, 1)) / 2, max(0.005, b3kNum(pD, 1)) / 2, \
+         b3kNum(pX, 0), b3kNum(pY, 0), b3kNum(pZ, 0), 0, 0, 0, 1, 0, 0.8, 0) into tShape
+   b3ShapeOptionsReset
+   if tShape is not a number or tShape <= 0 then
+      put "box3dxt refused the part: " & b3LastError() into sLastError
+      return empty
+   end if
+   put empty into sLastError
+   return true
+end b3kAddPartBox
 
 /**
 Summary: Move a thing to a place over a time, by moving it.

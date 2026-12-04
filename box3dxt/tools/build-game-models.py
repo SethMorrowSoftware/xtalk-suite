@@ -564,15 +564,31 @@ v-longhouse fantasy =longhouse w 10.2
 # game moves, the waist behind the mainmast: see build-game-worlds.py's
 # ship()), the flagship over the last isle, docks, a lookout tower, the
 # swings' seats and the deck's cargo
-g-galleon pirate ship-large k 1.15,0,1.926,-2.2
-g-corsair pirate ship-pirate-large k 1.15,0,1.926,-2.2
+g-galleon pirate =galleon k 1.6,0,1.94375,-1.25
+g-corsair pirate =corsair k 1.6,0,1.94375,-1.25
 g-flagship pirate ship-pirate-large h 16
 g-pennant pirate flag-high-pennant h 5
 g-dock pirate structure-platform-dock-small w 3.2
 g-tower pirate tower-complete-large h 9
 g-crate pirate crate h 1.1
 g-cannon pirate cannon w 2.2
-g-seat pirate platform-planks b 2.4,0.35,1.5
+g-seat pirate platform-planks b 2.4,0.35,2
+g-blackship pirate ship-ghost h 5.2
+g-rampart pirate castle-wall w 2
+g-gate pirate castle-gate w 4
+g-window pirate castle-window w 2
+g-rock pirate rocks-a w 3.4
+g-rock2 pirate rocks-b w 3
+g-sloop pirate ship-small h 9
+g-turret pirate tower-complete-small h 6.5
+g-bottle pirate bottle-large h 0.9
+g-hole pirate hole w 2.4
+g-shovel pirate tool-shovel h 1.3
+g-palm pirate palm-detailed-straight h 6.5
+g-shed pirate structure w 4
+g-rail pirate structure-fence w 3
+g-jolly pirate flag-pirate-pennant h 3.4
+g-mast pirate mast h 9
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
@@ -615,6 +631,13 @@ def house(fronts, roof, chimney=None):
     return out
 
 
+# what both great ships carry on deck: see BUILT, and SHIP_PARTS in
+# build-game-worlds.py, which makes each of these solid
+CARGO = [('platform-planks', -0.05, 2.30, -1.885, 0, (0.705, 0.17, 0.545)),
+         ('barrel', -1.35, 2.10, -0.95, 0, (0.45, 0.45, 0.45)),
+         ('crate', 1.3, 2.10, -0.9, 0, (0.6, 0.6, 0.6))]
+
+
 # Models BUILT of a kit's pieces (3.2): a PACK line whose file is "=name"
 # takes its triangles from the recipe here, so a house is ONE model to
 # draw where its walls and roofs put as props would be twenty
@@ -625,6 +648,12 @@ BUILT = {
     'inn': house([('wall-window-glass', 'wall-doorway-round', 'wall-window-glass'),
                   ('wall-wood-window-shutters', 'wall-wood-detail-cross', 'wall-wood-window-shutters')], 'roof-gable', 2),
     'longhouse': house([('wall-wood-door', 'wall-wood-window-glass', 'wall-wood-detail-cross')], 'roof-gable', 0),
+    # galleon skies: the kit's two great ships with their cargo hatch
+    # battened down (the kit's is an open pit in the middle of the deck a
+    # player rides on) and a barrel and a crate lashed by the rails.
+    # A piece may end with its scale, "x,y,z" of its own size
+    'galleon': [('ship-large', 0.0, 0.0, 0.0, 0)] + CARGO,
+    'corsair': [('ship-pirate-large', 0.0, 0.0, 0.0, 0)] + CARGO,
 }
 
 
@@ -1073,9 +1102,10 @@ def pack_triangles(kit, model, pal):
     if not model.startswith('='):
         return triangles(os.path.join(SRC, 'kits', kit, model + '.glb'), pal)
     out = []
-    for piece, x, y, z, turn in BUILT[model[1:]]:
+    for piece, x, y, z, turn, *more in BUILT[model[1:]]:
         tris = chosen(triangles(os.path.join(SRC, 'kits', kit, piece + '.glb'), pal), {'turn': turn})
-        out += [([(p[0] + x, p[1] + y, p[2] + z) for p in ps], ns, rgb) for ps, ns, rgb in tris]
+        sx, sy, sz = more[0] if more else (1.0, 1.0, 1.0)
+        out += [([(p[0] * sx + x, p[1] * sy + y, p[2] * sz + z) for p in ps], ns, rgb) for ps, ns, rgb in tris]
     return out
 
 
@@ -1090,8 +1120,21 @@ def kit_palette(kit, cache):
     return cache[key]
 
 
+def twice_named():
+    """Names that two models share. The game finds a model's text in one
+    switch, where the first case of a name is the only one ever reached:
+    on 2026-12-04 three rows of Galleon Skies took names the graveyard's
+    had (the ghost ship was drawn as the little ghost), and nothing said."""
+    names = [entry[0] for entry in MODELS]
+    names += [line.split()[0] for line in PACK.strip().split('\n') if line.split() and not line.startswith('#')]
+    return sorted(set(n for n in names if names.count(n) > 1))
+
+
 def block():
     palettes, cache, lines = {}, {}, []
+    if twice_named():
+        raise SystemExit('build-game-models: two models share a name, and the game would only ever draw the first: %s'
+                         % ', '.join(twice_named()))
 
     def palette_of(name):
         if name not in palettes:

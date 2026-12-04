@@ -96,10 +96,72 @@ TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-
         # 3.2: the market's stools and the fields' melons
         'v-stool': (0.7, 0.8), 'v-melon': (1.0, 0.9),
         # 3.2: the temple's pots and urns
-        'j-pot': (0.9, 1.0), 'j-pot2': (0.7, 0.75), 'j-urn': (0.8, 1.1)}
+        'j-pot': (0.9, 1.0), 'j-pot2': (0.7, 0.75), 'j-urn': (0.8, 1.1),
+        # 3.2: the sky harbours' cargo
+        'g-crate': (1.2, 1.1), 'g-bottle': (0.6, 0.9)}
 # sleeping bodies cost a world little, and one loose thing a frame is asked
 # whether it is near enough to draw; still, a ceiling
 TOYS_MOST = 110
+
+# ---- 3.2, Galleon Skies: Kenney's two great ships (one hull) as the game
+# moves them. The mover is the waist's deck; SHIP_PARTS are the rest of
+# what is solid, each one more box of the same body (the game's
+# "shippart"), measured from the model itself, in the kit's own metres:
+# x0, x1 (across), z0, z1 (along the keel, the bow at +z), its top, and
+# its bottom where that is not just under the waist. build-game-models.py's
+# g-galleon row puts the model's SHIP_MID at the mover's middle, SHIP_S
+# times its size.
+SHIP_S = 1.6
+SHIP_DECK = 2.10
+SHIP_SLAB = (-1.75, 1.75, -3.4, 0.9)
+SHIP_MID = (SHIP_DECK - 0.25 / SHIP_S, (SHIP_SLAB[2] + SHIP_SLAB[3]) / 2)
+SHIP_RAIL = 2.60
+# a swing's seat (build-game-models.py's g-seat): across, thick, along;
+# and the most a seat's turn may push at the feet, m/s2 (seen to carry)
+SEAT = (2.4, 0.35, 2.0)
+SWING_PUSH = 6.0
+SHIP_GANGWAY = (-2.33, -1.43)
+SHIP_PARTS = (
+    # the waist: its rails either side of the gangways, the gangways' sills,
+    # the way between the bow's stairs, the hatch's cover, the cargo
+    (-2.25, -1.75, -3.0, -2.33, 2.60), (-2.25, -1.75, -1.43, 0.6, 2.60), (-2.25, -1.75, 0.6, 1.5, 2.90),
+    (1.75, 2.25, -3.0, -2.33, 2.60), (1.75, 2.25, -1.43, 0.6, 2.60), (1.75, 2.25, 0.6, 1.5, 2.90),
+    (-2.3, -1.75, -2.33, -1.43, 2.10), (1.75, 2.3, -2.33, -1.43, 2.10),
+    (-0.9, 0.9, 0.9, 1.5, 2.10),
+    (-0.72, 0.62, -2.62, -1.15, 2.37),
+    (-1.65, -1.05, -1.25, -0.65, 2.65), (0.98, 1.62, -1.29, -0.51, 2.56),
+    # the mainmast
+    (-0.35, 0.15, -0.6, -0.15, 7.0, 2.1),
+    # the bow: its stairs, the bulkhead between them, the deck narrowing
+    # to the stem, its rail, the bowsprit, the foremast
+    (-1.75, -0.9, 0.9, 1.1, 2.45), (0.9, 1.75, 0.9, 1.1, 2.45),
+    (-1.75, -0.9, 1.1, 1.9, 2.80), (0.9, 1.75, 1.1, 1.9, 2.80),
+    (-0.75, 0.75, 1.5, 1.9, 3.30),
+    (-1.7, 1.7, 1.9, 2.9, 2.80), (-1.3, 1.3, 2.9, 3.3, 2.80), (-1.1, 1.1, 3.3, 3.7, 2.80),
+    (-0.9, 0.9, 3.7, 4.1, 2.80), (-0.5, 0.5, 4.1, 4.6, 2.80),
+    (-2.25, -1.7, 1.5, 2.9, 3.30), (1.7, 2.25, 1.5, 2.9, 3.30),
+    (-1.85, -1.3, 2.9, 3.3, 3.30), (1.3, 1.85, 2.9, 3.3, 3.30),
+    (-1.6, -1.1, 3.3, 3.7, 3.30), (1.1, 1.6, 3.3, 3.7, 3.30),
+    (-1.4, -0.9, 3.7, 4.1, 3.30), (0.9, 1.4, 3.7, 4.1, 3.30),
+    (-1.0, -0.5, 4.1, 4.6, 3.30), (0.5, 1.0, 4.1, 4.6, 3.30),
+    (-0.6, 0.6, 4.6, 5.0, 3.30),
+    (-0.25, 0.2, 5.0, 6.4, 3.40, 3.1),
+    (-0.25, 0.15, 3.9, 4.35, 7.0, 2.8),
+    # the stern: stairs either side of the cabin's front, the castle's
+    # deck over the cabin, the stairs' inner rails, the rails round the
+    # castle, the mizzen
+    (-1.75, -0.85, -3.4, -3.1, 2.45), (0.85, 1.75, -3.4, -3.1, 2.45),
+    (-1.75, -0.95, -3.85, -3.4, 2.80), (0.95, 1.75, -3.85, -3.4, 2.80),
+    (-1.75, -0.95, -4.15, -3.85, 3.15), (0.95, 1.75, -4.15, -3.85, 3.15),
+    (-0.85, 0.85, -3.7, -3.4, 4.00),
+    (-0.65, 0.65, -4.15, -3.7, 3.50),
+    (-0.95, -0.65, -4.45, -3.55, 4.00), (0.65, 0.95, -4.45, -3.55, 4.00),
+    (-1.75, 1.75, -6.1, -4.15, 3.50),
+    (-2.25, -1.75, -3.4, -3.0, 3.3), (1.75, 2.25, -3.4, -3.0, 3.3),
+    (-2.25, -1.75, -6.5, -3.4, 4.00), (1.75, 2.25, -6.5, -3.4, 4.00),
+    (-1.75, 1.75, -6.5, -6.1, 4.10),
+    (-0.3, 0.15, -5.55, -5.1, 7.5, 3.5),
+)
 
 
 class World:
@@ -129,6 +191,9 @@ class World:
         self.wall = block
         self.keep_off = []
         self.far = set()
+        # the ground set a world's land wears as rocks that float (3.3's
+        # "isle" lines, the game's oiIsleMake); None: plain blocks
+        self.isle = None
         self.rings, self.switches, self.colours = 0, [], []
         # which of the plan's places is put next: counted over the whole
         # world, so no two lands of it are dressed alike (2026-12-03)
@@ -137,6 +202,9 @@ class World:
         # 3.2: openers that may stand far from their gate (a crossing's
         # torches, back over the water): no dots are laid from them
         self.far_ok = set()
+        # 3.2: where something sails or swings: far scenery keeps clear of
+        # these (x1, z1, x2, z2, how far), which are no piece to stand on
+        self.lanes = []
 
     # ---- where things are
     def at(self, fwd, side=0.0):
@@ -253,7 +321,11 @@ class World:
             self.check_jump(gap, rise, max(0.0, abs(side) - w / 2))
         self.y += rise
         cx, cz = self.at(gap + d / 2, side)
-        self.line('b', block or self.block, cx, self.y - thick / 2, cz, float(w), float(thick), float(d), float(self.h % 360), flag)
+        if self.isle and (block or self.block) == self.block and min(w, d) >= 6 and thick >= 2 and not flag:
+            self.line('isle', self.isle, cx, self.y - thick / 2, cz, float(w), float(thick), float(d), float(self.h % 360),
+                      *self.isle_under(cx, cz, min(w, d)), 0)
+        else:
+            self.line('b', block or self.block, cx, self.y - thick / 2, cz, float(w), float(thick), float(d), float(self.h % 360), flag)
         self.keep(cx, cz, w, d, self.y, self.y - thick, self.h, 'platform')
         self.move(gap + d / 2, side)
         self.cx, self.cz, self.cw, self.cd = self.x, self.z, w, d
@@ -264,6 +336,12 @@ class World:
             else:
                 self.mark(-d / 2)
         return self
+
+    @staticmethod
+    def isle_under(x, z, across):
+        """How deep the rock under a floating isle goes, and the seed of
+        its raggedness (where it is, so the same isle is the same rock)."""
+        return round(min(9.0, 0.42 * across), 1), int(abs(x) * 7 + abs(z) * 13 + across * 3) % 9973 + 1
 
     def hops(self, count, size=2.6, gap=2.4, rise=0.0, zig=0.0, coins=True, block=None, thick=0.8, flag=''):
         for i in range(count):
@@ -1272,10 +1350,16 @@ class World:
             self.add_node(px, self.y, pz, 't', self.phases)
         return self
 
-    def boss(self, style, model, hp, tall, scale, name):
-        """The last piece becomes a boss's arena."""
+    def boss(self, style, model, hp, tall, scale, name, oval=None, hover=0.0):
+        """The last piece becomes a boss's arena. `oval` is (half its width,
+        half its length) for a boss that is not as round as it is tall, a
+        ship: it is touched within that, turned as it is turned; `hover`
+        is how high it floats while it is not dizzy."""
         x, z = self.at(-self.cd / 2)
-        self.line('boss', style, model, x, self.y, z, float(min(self.cw, self.cd) / 2 - 0.8), hp, float(tall), float(scale), name)
+        more = () if oval is None else (float(oval[0]), float(oval[1]), float(hover))
+        if oval is None and hover:
+            raise SystemExit('a boss that floats says how wide and long it is')
+        self.line('boss', style, model, x, self.y, z, float(min(self.cw, self.cd) / 2 - 0.8), hp, float(tall), float(scale), name, *more)
         # something to throw, always: these come back when they are lost
         r = min(self.cw, self.cd) / 2
         for f, s in ((-self.cd / 2 - 0.45 * r, 0.6 * r), (-self.cd / 2 - 0.45 * r, -0.6 * r), (-self.cd / 2 + 0.55 * r, 0.5 * r)):
@@ -1791,6 +1875,190 @@ class World:
         self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'mill cliff'))
         return self
 
+    # ---- 3.2, Galleon Skies: swings over the deep, and ships that sail it
+    def swings(self, count=1, span=8.0, length=7.0, half=3.0, rest=1.5, legs=6):
+        """`count` swings in a row over the deep past the last piece's edge:
+        a seat on two ropes hung from a rock that floats overhead, going to
+        and fro over `span` metres in `half` seconds each way and resting
+        `rest` at each end, where it is level with the edge it left and the
+        one it comes to. With more than one, each hands on to the next:
+        they rest together a step apart, every other one half a swing
+        behind. The turtle is left at the far edge: the next piece goes
+        there with no gap. Laid only as slow as a seat was seen to carry
+        the player (SWING_PUSH: what is under the feet at the turn)."""
+        a = span / 2.0
+        if a / length > 0.62:
+            raise ValueError('swings: %.1f m on ropes of %.1f m swings over 38 degrees' % (span, length))
+        push = (math.pi / half) ** 2 * a
+        if push > SWING_PUSH:
+            raise ValueError('swings: %.1f m/s2 under the feet, over the %.1f a seat was seen to carry' % (push, SWING_PUSH))
+        secs = half / legs
+        dups = max(1, int(round(rest / secs)))
+        top = math.sqrt(length * length - a * a)
+        sw, st, sd = SEAT
+        self.flush()
+        ex, ez = self.at(-0.7)
+        self.add_node(ex, self.y, ez, 'w')
+        fx, fz = -sin(math.radians(self.h)), -cos(math.radians(self.h))
+        f = 0.35 + sd / 2
+        for k in range(count):
+            self.movers += 1
+            mid = f + a
+            pts = []
+            for i in range(legs + 1):
+                th = -math.asin(a / length) * math.cos(math.pi * i / legs)
+                px, pz = self.at(mid + length * math.sin(th))
+                pts.append((px, self.y + top - length * math.cos(th) - st / 2, pz))
+            # to and fro, each end written once more for every leg it rests
+            way = [pts[0]] * (dups + 1) + pts[1:legs] + [pts[legs]] * (dups + 1) + pts[legs - 1:0:-1]
+            if k % 2:
+                way = way[len(way) // 2:] + way[:len(way) // 2]
+            # (a mover goes to its second place first: begin at the last)
+            way = way[-1:] + way[:-1]
+            px, pz = self.at(mid)
+            self.line('ship', 'g-seat', sw, st, sd, float((self.h + 180) % 360), float(secs), 0.0, *[float(v) for q in way for v in q])
+            self.line('swingrope', self.movers, px, self.y + top, pz, float(self.h % 360), float(length + st / 2), sw, n(fx), n(fz))
+            self.decor_at('g-rock' if k % 2 == 0 else 'g-rock2', px, self.y + top - 0.3, pz, 37.0 * (self.movers + 1), 1.0, far=True)
+            ax, az = self.at(f)
+            bx, bz = self.at(f + span)
+            self.add_node(ax, self.y, az, 'b', self.movers)
+            self.add_node(bx, self.y, bz, 'r', self.movers)
+            for i in (1, 2, 3):
+                cx, cz = self.at(f + span * i / 4.0)
+                dip = length * math.cos(math.asin((span * i / 4.0 - a) / length)) - top
+                self.line('i', 'coin', cx, self.y - dip + 1.1, cz)
+                self.coins += 1
+            self.put_piece((bx, bz, sw, sd, self.y, self.y - st, self.h, 'swing'))
+            f += span + sd + 0.3
+        far = f - sd / 2 + 0.05
+        self.gaps.append((far, self.y))
+        self.lanes.append(self.at(0.0) + self.at(far) + (11.0,))
+        self.move(far)
+        self.cw, self.cd = sw, sd
+        return self
+
+    def corner(self, deg):
+        """Turn on the last piece, a square one: the way leaves it by the
+        side `deg` round (90 right, -90 left), at that side's middle."""
+        self.flush()
+        self.x, self.z = self.cx, self.cz
+        self.turn(deg)
+        self.move(self.cw / 2.0)
+        self.cw, self.cd = self.cd, self.cw
+        return self.mark(-1.4)
+
+    def pier(self, length, coins=True, lamps=True):
+        """A boardwalk out over the deep, in lengths of about six metres."""
+        k = max(1, int(round(length / 6.0)))
+        for i in range(k):
+            self.plat(4.0, length / k, 0.0, 0.0, 0, 'p-dock', 0.5, jump=False)
+            if lamps and i % 2 == 0:
+                for sd in (-1.7, 1.7):
+                    self.prop('c-lamp', -length / k + 0.4, sd, 0, 0, 0.8)
+        if coins:
+            self.coins_row(int(length / 3), -length + 2.0, 3.0)
+        self.cd = length
+        return self
+
+    def ship(self, dist, model='g-galleon', secs=None, rest=6.0, side=1, rise=0.0, guns=(), beside=None):
+        """A great ship moored at the last piece (a pier 4 m wide; the
+        turtle at its far end), sailing `dist` on. She is one mover of many
+        parts (SHIP_PARTS): every deck, stair and rail of the model is
+        solid. She waits for the player to come aboard ("shipwait"), and
+        where she comes to for the player to leave her. A pier is level
+        with her rails: one steps down to her deck through the gangway.
+        `guns` are places along her way, 0 to 1, where a gun on a rock
+        fires across her: over the heads of whoever keeps to the waist,
+        through whoever stands on her castle or her bow, or jumps.
+        With `beside` (what ship() gave for another), she lies waiting
+        where that one comes to, gangway to gangway, on its far side from
+        its pier. The turtle is left abeam of where she comes to, where a
+        pier's middle would be: ashore() builds that pier."""
+        s = SHIP_S
+        rail = (SHIP_RAIL - SHIP_DECK) * s
+        reach = 2.0 + 0.4 + 2.25 * s
+        gang = ((SHIP_GANGWAY[0] + SHIP_GANGWAY[1]) / 2 - SHIP_MID[1]) * s
+        self.flush()
+        if beside is None:
+            off, back, deck = side * reach, 5.0, self.y - rail
+            gx, gz = self.at(-back + gang)
+            self.add_node(gx, self.y, gz, 'w')
+        else:
+            side = 1 if beside['off'] > 0 else -1
+            off, back, deck = beside['off'] + side * (4.5 * s + 0.6), 0.0, beside['deck']
+            gx, gz = self.at(gang, beside['off'] + side * 2.1 * s)
+            self.add_node(gx, deck, gz, 'w')
+        self.movers += 1
+        k = self.movers
+        secs = secs or dist / 3.2
+        ax, az = self.at(-back, off)
+        bx, bz = self.at(-back + dist, off)
+        w, d = (SHIP_SLAB[1] - SHIP_SLAB[0]) * s, (SHIP_SLAB[3] - SHIP_SLAB[2]) * s
+        self.line('ship', model, w, 0.5, d, float((self.h + 180) % 360), float(secs), float(rest), ax, deck - 0.25, az, bx, deck + rise - 0.25, bz)
+        for part in SHIP_PARTS:
+            x0, x1, z0, z1, top = part[:5]
+            bottom = part[5] if len(part) > 5 else SHIP_DECK - 0.3
+            self.line('shippart', (x1 - x0) * s, (top - bottom) * s, (z1 - z0) * s, ((z0 + z1) / 2 - SHIP_MID[1]) * s,
+                      ((top + bottom) / 2 - SHIP_MID[0]) * s, (x0 + x1) / 2 * s)
+        # aboard: from her stern rail to her bowsprit's end, between her rails
+        self.line('shipwait', (SHIP_MID[1] + 6.5) * s, (6.5 - SHIP_MID[1]) * s, 2.3 * s)
+        self.add_node(ax, deck, az, 'b', k)
+        self.add_node(bx, deck + rise, bz, 'r', k)
+        if not self.in_branch:
+            for i in range(1, 6):
+                q = i / 6.0
+                self.path.insert(len(self.path) - 1, (ax + (bx - ax) * q, deck + rise * q + 1.0, az + (bz - az) * q))
+        # coins along her way: a low row a step to one side of her keel,
+        # met standing in the waist, and a high one to the other, met from
+        # her castle. None where she lies moored: they would be in her decks
+        for i in range(int((dist - 30) / 5.0) + 1):
+            q = (15.0 + 5.0 * i) / dist
+            for across, up in ((2.0, 1.0), (-2.0, 3.3)):
+                if across < 0 and i % 2:
+                    continue
+                cx, cz = self.at(-back + dist * q, off + across)
+                self.line('i', 'coin', cx, deck + rise * q + up, cz)
+                self.coins += 1
+        # the guns: each on a rock beyond her, its ball crossing her way
+        for j, q in enumerate(guns):
+            gx, gz = self.at(-back + dist * q, off + side * 15.0)
+            tx, tz = self.at(-back + dist * q, off - side * 13.0)
+            y = deck + rise * q
+            self.lines.append('u,%s,%s,%s,%s,5,3,5,%s' % (self.wall, n(gx), n(y - 1.5), n(gz), n((self.h + 20 * j) % 360)))
+            turn = math.degrees(math.atan2(tx - gx, tz - gz))
+            self.decor_at('g-cannon', gx, y, gz, turn, 1.5, far=True)
+            fx, fz = self.at(-back + dist * q - 1.7, off + side * 15.0)
+            self.decor_at('g-jolly', fx, y, fz, turn, 1.0, far=True)
+            self.foes += 1
+            self.line('e', 'shot', 'p-ball', 9.0, 1.1, gx, y + 2.9, gz, tx, y + 2.9, tz, 1.0, n(0.37 * j % 1.0))
+        # (her hull is 21 m long: the lane reaches past both her ends)
+        self.lanes.append(self.at(-back - 13.0, off) + self.at(-back + dist + 13.0, off) + (17.0,))
+        self.move(dist - back, off - side * reach)
+        self.y = deck + rise + rail
+        return {'off': side * reach, 'deck': deck + rise, 'mover': k}
+
+    def ashore(self, ship, pier=21.0):
+        """The pier a ship comes to: the turtle (left by ship()) stands
+        abeam of her middle. The way goes from her waist out of the
+        gangway, up onto the pier, and on to its far end."""
+        s = SHIP_S
+        side = 1 if ship['off'] > 0 else -1
+        gang = ((SHIP_GANGWAY[0] + SHIP_GANGWAY[1]) / 2 - SHIP_MID[1]) * s
+        gx, gz = self.at(gang, ship['off'] - side * 2.1 * s)
+        self.add_node(gx, ship['deck'], gz, 'w')
+        px, pz = self.at(gang)
+        self.move(-7.0)
+        k = max(1, int(round(pier / 7.0)))
+        for i in range(k):
+            self.plat(4.0, pier / k, 0.0, 0.0, 0, 'p-dock', 0.5, route=False, jump=False)
+            if i % 2 == 0:
+                for sd in (-1.7, 1.7):
+                    self.prop('c-lamp', -pier / k + 0.4, sd, 0, 0, 0.8)
+        self.add_node(px, self.y, pz, 'w')
+        self.cd = pier
+        self.mark(-1.2)
+        return self
+
     # ---- 3.2: wider valleys, masonry, and gates that ask for several
     # things at once. A channel opens when ALL its sources are on (the
     # game's oiDoorsMove), and a lamp's light is a ray that anything solid
@@ -2221,10 +2489,15 @@ class World:
                 continue
             if any(math.hypot(px - q[0], pz - q[1]) < 17 for q in made):
                 continue
+            if any(off_line(px, pz, *lane[:4]) < lane[4] for lane in self.lanes):
+                continue
             made.append((px, pz))
             w = self.rng.uniform(6, 9.5)
             turn = self.rng.uniform(0, 360)
-            if block:
+            if block and self.isle:
+                # a rock that floats, as the land is, with nothing to stand on
+                self.line('isle', self.isle, px, py - 1.5, pz, w, 3.0, w, turn, *self.isle_under(px, pz, w), 1)
+            elif block:
                 # decor is stretched as boxes are: width, height, depth
                 self.lines.append('u,%s,%s,%s,%s,%s,%s,%s,%s' % (block, n(px), n(py - 1.5), n(pz), n(w), '3', n(w), n(turn)))
             for k in range(self.rng.randint(3, 5)):
@@ -2232,6 +2505,37 @@ class World:
                 self.decor_at(self.rng.choice(sets), px + d * sin(b), py, pz + d * cos(b), self.rng.uniform(0, 360), self.rng.uniform(0.9, 1.3), far=True)
             if big and len(made) % 2:
                 self.decor_at(self.rng.choice(big), px, py, pz, self.rng.uniform(0, 360), self.rng.uniform(1.0, 1.4), far=True)
+        return self
+
+    def cloudsea(self, count, sea, adrift=0):
+        """A sea of cloud (3.3): Kenney's cloud, large and half sunk in the
+        world's mist, under the way and to both sides of it, and `adrift`
+        smaller ones between the mist and the land, clear of everything
+        the player walks on and of the lanes the ships and swings keep."""
+        made, tries = [], 0
+        while len(made) < count and tries < 8000:
+            tries += 1
+            x, y, z = self.rng.choice(self.path)
+            a, r = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, 48)
+            px, pz = x + r * sin(a), z + r * cos(a)
+            if any(math.hypot(px - q[0], pz - q[1]) < 12.5 for q in made):
+                continue
+            made.append((px, pz))
+            self.decor_at('cloud', px, sea + self.rng.uniform(-1.8, -0.4), pz, self.rng.uniform(0, 360), self.rng.uniform(2.4, 4.2), far=True)
+        made, tries = [], 0
+        while len(made) < adrift and tries < 8000:
+            tries += 1
+            x, y, z = self.rng.choice(self.path)
+            a, r = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(15, 34)
+            px, pz, py = x + r * sin(a), z + r * cos(a), max(sea + 5.0, y - self.rng.uniform(2.5, 8.0))
+            if any(math.hypot(px - q[0], pz - q[1]) < 12 + max(q[2], q[3]) / 2 for q in self.pieces):
+                continue
+            if any(math.hypot(px - q[0], pz - q[1]) < 20 for q in made):
+                continue
+            if any(off_line(px, pz, *lane[:4]) < lane[4] + 4 for lane in self.lanes):
+                continue
+            made.append((px, pz))
+            self.decor_at('cloud', px, py, pz, self.rng.uniform(0, 360), self.rng.uniform(1.0, 1.9), far=True)
         return self
 
     def stars(self, count):
@@ -2353,6 +2657,14 @@ class World:
         return self.errors
 
 
+def off_line(x, z, x1, z1, x2, z2):
+    """How far a place is from the straight way between two others."""
+    dx, dz = x2 - x1, z2 - z1
+    length = dx * dx + dz * dz
+    t = max(0.0, min(1.0, ((x - x1) * dx + (z - z1) * dz) / length)) if length else 0.0
+    return math.hypot(x - x1 - t * dx, z - z1 - t * dz)
+
+
 def corners(b):
     x, z, w, d, h = b
     a = math.radians(h)
@@ -2413,6 +2725,9 @@ PLANS = {
     'vale': {'posts': 'v-post', 'border': ['v-fence', 'v-flower', 'v-fence', 'v-wheat'],
         'places': [['v-hay', 'v-hay2', 'c-cart', 'v-hay2', 'v-hay'], ['v-pumpkin', 'v-wheel', 'v-bench', 'v-wheel', 'v-pumpkin'],
                    ['v-flower', 'v-chick', 'v-wheat', 'v-chick', 'v-flower'], ['v-fence', 'v-corn', 'v-hay2', 'v-corn', 'v-fence']]},
+    'skies': {'posts': 'g-pennant', 'border': ['p-barrel', 'p-grass', 'g-crate', 'p-grass'],
+        'places': [['p-barrel', 'g-crate', 'p-chest', 'g-crate', 'p-barrel'], ['g-bottle', 'g-shovel', 'y-camp', 'g-shovel', 'g-bottle'],
+                   ['p-ball', 'p-barrel', 'p-cannon', 'p-barrel', 'p-ball'], ['p-crate', 'y-fish', 'p-boat', 'y-fish', 'p-crate']]},
 }
 
 
@@ -3555,8 +3870,156 @@ def vale():
     return w
 
 
+def skies():
+    """World 13 (3.2), Galleon Skies: harbours on rocks that float over a
+    sea of cloud at sundown, and the ships that sail between them. Its
+    new pieces are things that carry: a swing (a seat on two ropes, met
+    first alone over a short gap, then twice with a rock between, then
+    three that hand on to one another), and a great ship, every deck of
+    her solid, who waits at her pier, sails when the player is aboard,
+    and is fired across by guns on the rocks she passes: the waist is
+    safe, her castle and her bow, where the coins are, are not. They are
+    asked for together at the cargo wharf, whose gate wants a crate on
+    each of two scales, one of them fetched over a swing; and on the last
+    crossing, where a corsair carries the player out to a galleon lying
+    in mid air and the way on is from one deck to the other. The Phantom
+    Galleon, a ghost ship that floats, keeps the fort."""
+    w = World('Galleon Skies', '#ffc890', '#f6d6cc', '#ffe6c0', '#7c6c80', (44, 130), (0.5, -0.62, -0.42), -16, -10, 18, -11, 'block-grass', 13)
+    w.pave, w.wall, w.isle = 'p-dock', 'c-stone', 'sky'
+    plan = PLANS['skies']
+    pr = ('g-palm', 'p-barrel', 'p-grass', 'g-crate', 'p-palm2', 'p-grass')
+    so = ('g-palm', 'p-palm2')
+    # Port Lantern: the harbour the way begins at, its lookout and its sheds
+    w.begin(24, 24, pr, 8, so)
+    w.prop('g-tower', -17, -8, 0, 0, 1.0, (3.4, 9.0, 3.4)).prop('g-shed', -9, 8, 0, 90, 1.0).prop('p-cannon', -20, 6.5, 0, -60)
+    w.prop('g-pennant', -1.2, -3.2).prop('g-pennant', -1.2, 3.2).prop('p-boat', -4.5, -8.5, 0, 30)
+    for f, sd, m in ((-10.2, 9.2, 'g-crate'), (-8, 6.4, 'p-barrel'), (-13.5, -3.6, 'g-bottle'), (-6, -5, 'p-barrel')):
+        px, pz = w.at(f, sd)
+        w.toy_at(m, px, w.y, pz, 30 * f)
+    w.coins_row(4, -12, 2.4).orb(-21, -3).orb(-9, 8).orb(-4.5, -5.6)
+    # a jetty, and the first swing: nothing to it but stepping on
+    w.pier(6, False, False)
+    w.swings(1, 8.0)
+    # Gull Rock, and its crabs
+    w.island(14, 14, 0.0, 0.0, pr, 6, so).walker('j-crab', 1.0, 1.8, True, -9).orb(-7, 4.5).orb(-3, 4.5).flag(-12.4, -3).heart(-3, -4.5)
+    w.prop('p-rocks2', -7, -4, 0, 40, 0.6)
+    # somebody has been digging: the hole, the shovel left standing, and
+    # what they were after still in it
+    w.prop('g-hole', -10.4, 4.2, 0, 20).prop('g-shovel', -11.6, 5.3, 0, 30).coin(-10.4, 4.2, 0.9)
+    w.corner(90)
+    # two more, a rock to stand on between them: longer, and no hurry
+    w.pier(6, False, False)
+    w.swings(1, 9.0, 7.5)
+    w.plat(3.2, 3.2, 0.0, 0.0, 0, 'c-stone', 1.2, jump=False).orb_mid()
+    w.swings(1, 9.0, 7.5)
+    # Lantern Quay: the first ship lies beyond its gate
+    w.land(28, 26, 0.0, 0.0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-22, 3.4).orb(-22, -7.5)
+    w.foe('walk', 'j-crab', 1.0, 1.9, -15, -3, -15, 9).foe('walk', 'j-crab', 1.0, 1.9, -7.5, 4, -7.5, -9)
+    w.prop('g-turret', -22, -11, 0, 0, 1.0, (3.0, 6.5, 3.0)).prop('g-shed', -5, 10.5, 0, 0, 1.0)
+    w.lever(-8, 8)
+    w.pier(18)
+    g1 = w.ship(64, 'g-galleon', guns=(0.56,))
+    w.ashore(g1)
+    # Crow's Rest: a tower, a gun that fires the player up to the lookout,
+    # and off its far side a swing out to where the parrot is kept
+    w.island(18, 18, 0.0, 0.0, pr, 6, so).flag(-15, 3.4).heart(-15, -3.4).orb(-9, -6).orb(-3, 6)
+    w.prop('g-tower', -9, 6, 0, 0, 1.0, (3.4, 9.0, 3.4))
+    w.branch()
+    w.pier(6, False, False)
+    w.swings(1, 9.0, 7.5)
+    w.island(9, 9, 0.0, 0.0, ('g-palm', 'p-grass'), 2, so).orb(-4.5, 2.6).orb(-4.5, -2.6).pet('parrot', -7)
+    w.back()
+    w.corner(-90)
+    w.cannon(26, 12, 14, 14, pr, 5, so)
+    w.orb(-7, 4).orb(-11, -4).heart(-7, -4).flag(-3.4, 3.6)
+    # three swings that hand on to one another
+    w.pier(6, False, False)
+    w.swings(3, 7.0)
+    # the cargo wharf: its gate wants a crate on each scale, and the second
+    # crate stands on a rock off the wharf's side, over a swing
+    w.land(30, 28, 0.0, 0.0, plan).place(-21, 9).place(-13, -9).flag(-24, 3.4).orb(-24, -9)
+    w.prop('g-rail', -25.6, 12.6, 0, 0, 1.0, (3.0, 2.6, 3.0)).prop('g-rail', -3.2, -12.6, 0, 90, 1.0, (3.0, 2.6, 3.0))
+    ch = w.channel()
+    w.flush()
+    w.carry(ch, -3.6, -9.0, -19.0, -3.5)
+    n2, px, pz = w.source('plate', ch, -3.6, 9.0)
+    keep = (w.x, w.y, w.z, w.h, w.cx, w.cz, w.cw, w.cd, w.last)
+    w.x, w.z = w.at(-9.0, 15.0)
+    w.turn(90)
+    w.cw, w.cd = 4.0, 4.0
+    w.swings(1, 8.0)
+    w.island(9, 9, 0.0, 0.0, ('p-grass', 'g-palm'), 2, so).orb(-7, 2.8)
+    kx, kz = w.at(-4.5, 0)
+    w.line('k', kx, w.y, kz)
+    w.flush()
+    w.add_node(*w._p(-6.2))
+    w.route.append((kx, w.y, kz, 'g', n2))
+    k = w.movers
+    w.add_node(*w._p(-8.4))
+    bx, bz = w.at(-9.0 - SEAT[2] / 2 - 0.05)
+    ax, az = w.at(-9.0 - SEAT[2] / 2 - 0.05 - 8.0)
+    w.add_node(bx, w.y, bz, 'b', k)
+    w.add_node(ax, w.y, az, 'r', k)
+    (w.x, w.y, w.z, w.h, w.cx, w.cz, w.cw, w.cd, w.last) = keep
+    w.add_node(*w._p(-9.0, 13.6))
+    a = math.radians(w.h)
+    w.add_node(px + sin(a) * 3.0, w.y, pz + cos(a) * 3.0, 'w')
+    w.route.append((px + sin(a) * 1.15, w.y, pz + cos(a) * 1.15, 'd', n2))
+    w.add_node(px + sin(a) * 3.0, w.y, pz + cos(a) * 3.0, 'w')
+    w.add_node(*w._p(-6.6))
+    w.gate(ch)
+    w.wait_gate(ch)
+    # the last crossing: a corsair out to where a galleon lies in mid air,
+    # and from deck to deck
+    w.pier(18)
+    c1 = w.ship(60, 'g-corsair', guns=(0.3, 0.62))
+    g2 = w.ship(58, 'g-galleon', guns=(0.36, 0.7), beside=c1, rise=-6.0)
+    w.ashore(g2)
+    # the fort: its yard within walls, its gate, and the court beyond where
+    # the Phantom Galleon waits, the pirates' flagship moored behind it
+    # (the kit's wall is two metres long, 4.4 high and 2.8 through: eight
+    # lengths down each side between the corner towers, four each side of
+    # the gatehouse, and one box under each run for what is bumped into;
+    # the gatehouse is the kit's at 1.4, its way through 3 m wide)
+    w.island(26, 22, 0.0, 0.0, (), 0, ()).flag(-19, 3.4).heart(-19, -3.4).orb(-11, 7.5).orb(-11, -7.5).mark(-7.5)
+    for sd in (-1, 1):
+        w.prop('g-turret', -20.4, sd * 11.4, 0, 0, 1.0, (3.0, 6.5, 3.0)).prop('g-turret', -1.6, sd * 11.4, 0, 0, 1.0, (3.0, 6.5, 3.0))
+        for k in range(8):
+            w.prop('g-window' if k in (2, 5) else 'g-rampart', -17.6 + 2.0 * k, sd * 11.6, 0, 90)
+        bx, bz = w.at(-10.6, sd * 11.6)
+        w.line('n', bx, w.y + 2.2, bz, 2.8, 4.4, 16.0, float(w.h % 360))
+        for k, across in enumerate((3.8, 5.8, 7.8, 9.4)):
+            w.prop('g-window' if k == 1 else 'g-rampart', -1.6, sd * across, 0, 0)
+        bx, bz = w.at(-1.6, sd * 6.6)
+        w.line('n', bx, w.y + 2.2, bz, 7.6, 4.4, 2.8, float(w.h % 360))
+        bx, bz = w.at(-2.6, sd * 2.17)
+        w.line('n', bx, w.y + 3.1, bz, 1.26, 6.2, 5.0, float(w.h % 360))
+        w.prop('p-cannon', -14.5, sd * 8.2, 0, sd * 90).prop('g-jolly', -7.5, sd * 3.6)
+    w.prop('g-gate', -2.6, 0, 0, 0, 1.4)
+    for f, sd, m in ((-16, -7, 'p-barrel'), (-17.4, -8.2, 'g-crate'), (-6, 8, 'p-barrel'), (-5, 6.4, 'g-bottle'), (-15, 7.5, 'g-crate')):
+        px, pz = w.at(f, sd)
+        w.toy_at(m, px, w.y, pz, 30 * f)
+    w.coins_row(4, -14, 3.0)
+    w.island(32, 32, 1.6, 0.2, (), 0, ()).orb(-28, 8).orb(-28, -8).coins_ring(-16, 0, 11, 14)
+    w.pillars(('g-pennant', 'p-barrel', 'g-jolly', 'p-ball'))
+    w.prop('g-tower', 1.5, -13, -3.0, 0, 1.3).prop('g-tower', 1.5, 13, -3.0, 0, 1.3)
+    fx, fz = w.at(16, 0)
+    w.decor_at('g-flagship', fx, w.y - 9.0, fz, w.h + 90, 2.2, far=True)
+    w.boss('mixed', 'g-blackship', 6, 5.0, 1.0, 'The Phantom Galleon', oval=(1.7, 3.1), hover=0.35)
+    w.goal(-3)
+    # ships far off in the evening, sailing nowhere the player goes
+    for k, (x, y, z, m, sc) in enumerate(((-42, 6, -70, 'g-sloop', 1.6), (108, 16, 12, 'p-ship', 1.4), (118, 3, -92, 'g-sloop', 1.4),
+                                          (236, 10, -58, 'p-ship', 1.5), (112, 22, -205, 'p-ghost', 1.3), (242, 16, -250, 'g-sloop', 1.5),
+                                          (126, 1, -312, 'p-ship', 1.3), (62, 12, -142, 'g-sloop', 1.3))):
+        w.decor_at(m, x, y, z, 50.0 * k + 20, sc, far=True)
+    w.vistas(16, 'block-grass', ('g-palm', 'p-palm2', 'p-rocks2', 'g-rock', 'p-grass', 'p-rocks'),
+             ('g-turret', 'p-tower', 'g-shed', 'p-wreck', 'g-mast'), -10, 8)
+    w.cloudsea(110, -11.0, 12)
+    return w
+
+
 def make_worlds():
-    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale()]
+    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale(), skies()]
 
 
 def packed(text):

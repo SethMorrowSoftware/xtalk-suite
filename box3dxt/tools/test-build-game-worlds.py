@@ -11,6 +11,15 @@ chain set closer than the engine saw fall, a held domino with none before
 it, a lamp its line does not stand in, or a cage the player walks into; that the carried
 block, packed another way, still matches; and that a world changed by a
 byte does not.
+
+And 3.3's (Galleon Skies): a swing and a great ship are let through as
+they are laid, the ship with every part of SHIP_PARTS and the line that
+makes her wait; a swing pushed harder than a seat was seen to carry, or
+on ropes too short for its span, is refused where it is laid; no isle of
+far scenery stands in a ship's lane, and one is seen to when the lanes
+are forgotten; land is floating rock where a world asks for it and blocks
+where it does not; and a boss that floats without saying how wide it is
+is refused.
 """
 import base64
 import gzip
@@ -176,6 +185,92 @@ def cases():
         yield 'a line, a cage of %d bars a side and a lamp %s m off its last domino' % (bars, off), home(w), want
 
 
+def skies_small():
+    """A pier, a swing, a rock, a ship and the gate home: 3.3's pieces."""
+    w = small()
+    w.pave, w.wall = 'p-dock', 'c-stone'
+    w.pier(6, False, False)
+    w.swings(1, 8.0)
+    w.island(14, 14, 0.0, 0.0)
+    w.pier(18)
+    ship = w.ship(40, 'g-galleon', guns=(0.5,))
+    w.ashore(ship)
+    w.island(12, 12, 0.0, 0.0)
+    return w.goal(-3)
+
+
+def refused(lay):
+    """The words a piece is refused with as it is laid, or None."""
+    try:
+        lay()
+    except (ValueError, SystemExit) as e:
+        return str(e)
+    return None
+
+
+def skies_faults():
+    faults = []
+    w = skies_small()
+    errors = w.check()
+    if errors:
+        faults.append('a swing and a ship as they are laid were refused: %s' % errors)
+    kinds = [line.split(',')[0] for line in w.lines]
+    if kinds.count('shippart') != len(NS['SHIP_PARTS']):
+        faults.append('a ship of %d parts where the model has %d' % (kinds.count('shippart'), len(NS['SHIP_PARTS'])))
+    if kinds.count('shipwait') != 1 or kinds.count('swingrope') != 1:
+        faults.append('a ship that does not wait, or a swing without its ropes')
+    if kinds.index('shipwait') < kinds.index('shippart') or [k for k in kinds if k in ('ship', 'shipwait')][-2:] != ['ship', 'shipwait']:
+        faults.append('the line that makes a ship wait does not follow her')
+    if not any(k == 'e' and ',shot,' in line for k, line in zip(kinds, w.lines)):
+        faults.append('a ship with a gun on her way that nothing fires')
+    # a seat pushed harder than one was seen to carry, and ropes too short
+    for what, lay, want in (('a swing that turns in half the time', lambda: small().pier(6, False, False).swings(1, 8.0, half=1.5), 'm/s2 under the feet'),
+                            ('a swing wider than its ropes allow', lambda: small().pier(6, False, False).swings(1, 9.0, 6.0), 'over 38 degrees')):
+        said = refused(lay)
+        if said is None or want not in said:
+            faults.append('%s was let through (%s)' % (what, said))
+    # far scenery keeps out of the lanes: a way with a lane all along it
+    def far(lanes):
+        w = small().island(8, 8, 3, 0)
+        w.isle = 'sky'
+        if lanes:
+            w.lanes.append((-400.0, 0.0, 400.0, 0.0, 400.0))
+        w.vistas(6, 'block-grass', ('tree',))
+        return [line for line in w.lines if line.startswith('isle,')]
+    if far(True):
+        faults.append('an isle of far scenery was put in a ship\'s lane')
+    if len(far(False)) < 3:
+        faults.append('the fixture puts no far scenery where there is no lane')
+    if NS['off_line'](0.0, 3.0, -5.0, 0.0, 5.0, 0.0) != 3.0 or abs(NS['off_line'](8.0, 4.0, -5.0, 0.0, 5.0, 0.0) - 5.0) > 1e-9:
+        faults.append('how far a place is off a lane is not what it measures')
+    # land that floats: only where the world asks, only land, and far ones marked
+    w = small().island(8, 8, 3, 0)
+    if any(line.startswith('isle,') for line in w.lines):
+        faults.append('a world that asked for none has floating rock')
+    w = small()
+    w.isle = 'sky'
+    w.island(8, 8, 3, 0).plat(3, 3, 1, 0).vistas(4, 'block-grass', ('tree',))
+    isles = [line.split(',') for line in w.lines if line.startswith('isle,')]
+    if [f[-1] for f in isles].count('0') != 1 or [f[-1] for f in isles].count('1') != 4:
+        faults.append('floating land: %s' % [f[-1] for f in isles])
+    if not any(line.startswith('b,block-grass') and ',3,' in line for line in w.lines):
+        faults.append('a stepping stone was made floating rock')
+    if any(float(f[9]) <= 0 or float(f[9]) > 9 for f in isles):
+        faults.append('rock under an isle deeper than nine metres, or none')
+    # a boss that floats says how wide and long it is
+    said = refused(lambda: small().island(20, 20, 3, 0).boss('charge', 'g-blackship', 3, 5.0, 1.0, 'Fixture', hover=0.4))
+    if said is None or 'how wide and long' not in said:
+        faults.append('a boss that floats with no oval was let through (%s)' % said)
+    w = small().island(20, 20, 3, 0).boss('charge', 'g-blackship', 3, 5.0, 1.0, 'Fixture', oval=(1.7, 3.1), hover=0.4)
+    line = [l for l in w.lines if l.startswith('boss,')][0].split(',')
+    if line[11:] != ['1.7', '3.1', '0.4']:
+        faults.append('a boss\'s oval is not on its line: %s' % line[11:])
+    line = [l for l in small().island(20, 20, 3, 0).boss('charge', 'c-knight', 3, 3.0, 1.8, 'Fixture').lines if l.startswith('boss,')][0].split(',')
+    if len(line) != 11:
+        faults.append('a round boss\'s line grew: %s' % line)
+    return faults
+
+
 def repack(text, change):
     out, data = [], []
 
@@ -258,6 +353,9 @@ def main():
         if want is not None and not any(want in e for e in errors):
             print('  FAIL %s was let through (%s)' % (name, errors))
             fails += 1
+    for fault in skies_faults():
+        print('  FAIL %s' % fault)
+        fails += 1
     made = NS['block'](NS['make_worlds']())
     other = repack(made, lambda raw: raw)
     if other == made:
@@ -275,7 +373,7 @@ def main():
     if fails:
         print('test-build-game-worlds: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-worlds: OK (bad layouts are refused; repacked worlds match; a changed one is refused)')
+    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; repacked worlds match; a changed one is refused)')
     return 0
 
 

@@ -144,6 +144,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prLight
    prSeals
    prChain
+   prSkies
    prMapPictures
    prPortal
    prWind
@@ -2346,6 +2347,138 @@ command prChain
    oiTogFlip
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prChain
+
+-- 3.2's Galleon Skies: a swing carries whoever stands on its seat from one
+-- end to the other; a gun's shot flies one way, is gone while the gun is
+-- loaded, and passes over the head of whoever stands a ship's waist below
+-- it; a great ship waits to be boarded, sails, has every deck where the
+-- model shows one, waits to be left, and goes home empty
+command prShipSpot pShip, pX, pZ, pTop, pWhat
+   local tAt, tGot
+   set the itemDelimiter to comma
+   -- the model's own metres: its waist's deck is at 2.10, its middle
+   -- 1.25 aft, and it is drawn 1.6 times its size
+   put oiShipAt(pShip, ((pZ + 1.25) * 1.6) & comma & 0 & comma & (pX * 1.6)) into tAt
+   b3kPlayerRespawn item 1 of tAt, item 2 of tAt + 0.25 + (pTop - 2.1) * 1.6 + 0.8 + 0.5, item 3 of tAt
+   prSteps 45
+   put (b3kY(b3kPlayer()) - 0.8 - b3kY(pShip) - 0.25) / 1.6 + 2.1 into tGot
+   prCheck "the ship is solid at " & pWhat, abs(tGot - pTop) < 0.04, pWhat && "wanted" && pTop && "stood at" && format("%.3f", tGot)
+end prShipSpot
+
+command prSkies
+   local tShip, tSeat, tN, tT, tHome, tNear, tFar, tP, tLow, tStill, tWas, tQ, tHearts, tD, tAway, tOff
+   prFloor
+   -- a gun's shot along x, at the height of a player's middle
+   put oiState("hearts") into tHearts
+   oiWorldBuild "e,shot,p-ball,9,1.1,-12,61.5,10,12,61.5,10,1,0"
+   prAt 0, 10
+   prSteps 70
+   prCheck "a gun's shot hurts who stands in its way", oiState("hearts") is tHearts - 1, tHearts && oiState("hearts")
+   -- had it turned back as a saw does, it would pass again 2.7 s later
+   prAt 0, 10
+   prSteps 200
+   prCheck "and does not come back the way it went", oiState("hearts") is tHearts - 1, oiState("hearts")
+   prSteps 130
+   prCheck "but is fired again once the gun is loaded", oiState("hearts") is tHearts - 2, oiState("hearts")
+   -- one that flies 2.9 m over a deck: nothing to who stands under it
+   oiWorldBuild "e,shot,p-ball,9,1.1,-12,62.9,-10,12,62.9,-10,1,0"
+   put oiState("hearts") into tHearts
+   prAt 0, -10
+   prSteps 340
+   prCheck "a shot over the head of who keeps to the deck does no harm", oiState("hearts") is tHearts, tHearts && oiState("hearts")
+   -- the isle itself: its first swing, and its first ship
+   oiGoWorld 13
+   b3kPause
+   prSteps 30
+   set the itemDelimiter to comma
+   repeat with tN = 1 to 12
+      put b3kThingNamed("mover " & tN) into tT
+      if tT is empty then next repeat
+      if oiShipParts(tT) > 10 and tShip is empty then put tT into tShip
+      if oiShipParts(tT) is 0 and tSeat is empty then put tT into tSeat
+   end repeat
+   prCheck "Galleon Skies has a swing and a ship of many parts", tSeat is not empty and tShip is not empty, tSeat && tShip && oiShipParts(tShip)
+   if tSeat is empty or tShip is empty then exit prSkies
+   put b3kPosition(tShip) into tHome
+   -- the swing over one whole to and fro: its two ends, and how low between
+   put b3kPosition(tSeat) into tNear
+   put tNear into tFar
+   put item 2 of tNear into tLow
+   repeat 560 times
+      prSteps 1
+      put b3kPosition(tSeat) into tP
+      if item 3 of tP > item 3 of tNear then put tP into tNear
+      if item 3 of tP < item 3 of tFar then put tP into tFar
+      if item 2 of tP < tLow then put item 2 of tP into tLow
+   end repeat
+   prCheck "a swing's seat goes to and fro on an arc, level at its ends", abs(item 2 of tNear - item 2 of tFar) < 0.02 and item 3 of tNear - item 3 of tFar > 7.9 and item 2 of tNear - tLow > 1, tNear && tFar && tLow
+   -- stood on at one end as it rests there, and carried to the other
+   put 0 into tStill
+   repeat 700 times
+      put b3kPosition(tSeat) into tWas
+      prSteps 1
+      if b3kPosition(tSeat) is tWas and abs(item 3 of tWas - item 3 of tNear) < 0.02 then
+         add 1 to tStill
+      else
+         put 0 into tStill
+      end if
+      if tStill >= 3 then exit repeat
+   end repeat
+   b3kPlayerRespawn item 1 of tNear, item 2 of tNear + 1.1, item 3 of tNear
+   repeat 420 times
+      prSteps 1
+      if abs(item 3 of b3kPosition(tSeat) - item 3 of tFar) < 0.02 then exit repeat
+   end repeat
+   put b3kPosition(b3kPlayer()) into tP
+   put b3kPosition(tSeat) into tQ
+   prCheck "and carries who stands on it from one end to the other", abs(item 3 of tQ - item 3 of tFar) < 0.02 and abs(item 3 of tP - item 3 of tQ) < 0.6 and item 2 of tP > item 2 of tQ + 0.5, tP && tQ
+   -- the ship has not left her pier in all that time
+   prCheck "a ship that waits is still at her pier with nobody aboard", b3kPosition(tShip) is tHome, tHome && b3kPosition(tShip)
+   prShipSpot tShip, 1.2, -2.0, 2.1, "her waist"
+   prCheck "her bell rings for who comes aboard", prStatus() begins with "All aboard", prStatus()
+   prSteps 20
+   prCheck "and she is still there a second later", b3kPosition(tShip) is tHome, b3kPosition(tShip)
+   -- she sails, and who stands her waist sails with her
+   repeat 2400 times
+      put b3kPosition(tShip) into tWas
+      prSteps 1
+      put b3kPosition(tShip) into tP
+      if tP is tWas and (item 1 of tP - item 1 of tHome) ^ 2 + (item 3 of tP - item 3 of tHome) ^ 2 > 400 then exit repeat
+   end repeat
+   put sqrt((item 1 of tP - item 1 of tHome) ^ 2 + (item 3 of tP - item 3 of tHome) ^ 2) into tAway
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "then she sails to her far pier, and who stands her waist sails with her", tAway > 50 and abs(item 1 of tQ - item 1 of tP) < 3 and abs(item 3 of tQ - item 3 of tP) < 3 and item 2 of tQ > item 2 of tP, tAway && tP && tQ
+   -- every deck, stair and rail of the model, where the model shows it
+   prShipSpot tShip, 0, -1.9, 2.37, "her hatch's cover"
+   prShipSpot tShip, 2.0, -1.9, 2.1, "a gangway's sill"
+   prShipSpot tShip, 2.0, 0, 2.6, "a rail"
+   prShipSpot tShip, -1.35, -0.95, 2.65, "the barrel on deck"
+   prShipSpot tShip, 1.3, -0.9, 2.56, "the crate on deck"
+   prShipSpot tShip, 1.35, -3.25, 2.45, "the first stair aft"
+   prShipSpot tShip, 1.35, -3.62, 2.8, "the second"
+   prShipSpot tShip, 1.35, -4.0, 3.15, "the third"
+   prShipSpot tShip, 1.0, -5.2, 3.5, "her castle"
+   prShipSpot tShip, 0, -3.55, 4.0, "the cabin's front"
+   prShipSpot tShip, 0, 1.2, 2.1, "the way between the bow's stairs"
+   prShipSpot tShip, 1.2, 1.5, 2.8, "the bow's deck by its stair"
+   prShipSpot tShip, 0, 2.4, 2.8, "the bow's deck"
+   prShipSpot tShip, 0, 4.3, 2.8, "her stem"
+   prShipSpot tShip, 0, 1.7, 3.3, "the bulkhead"
+   prShipSpot tShip, -0.02, 5.6, 3.4, "her bowsprit"
+   -- all that took longer than she rests: she has waited for who is aboard
+   prSteps 200
+   prCheck "she does not leave her far pier while someone is aboard", b3kPosition(tShip) is tP, tP && b3kPosition(tShip)
+   -- left, she goes home, and waits there again
+   b3kPlayerRespawn item 1 of tHome, item 2 of tHome + 30, item 3 of tHome + 40
+   b3kSetType b3kPlayer(), "static"
+   repeat 2400 times
+      prSteps 1
+      if b3kPosition(tShip) is tHome then exit repeat
+   end repeat
+   prSteps 500
+   prCheck "left, she goes home empty and waits there", b3kPosition(tShip) is tHome, tHome && b3kPosition(tShip)
+   b3kSetType b3kPlayer(), "dynamic"
+end prSkies
 
 -- a stack saved with an older file's window keeps that window, and must
 -- still show the map's pictures of the file it now carries (the rebuilt

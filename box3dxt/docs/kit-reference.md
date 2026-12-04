@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 198 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 199 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -64,7 +64,8 @@ SPAWN   b3kSpawnBox x,y,z,w,h,d[,color] / b3kSpawnBall x,y,z,diam[,color] /
 SCENERY b3kAddGround [size,y,colorA,colorB] / b3kAddWalls [height] /
         b3kAddStaticBox x,y,z,w,h,d[,color] / b3kAddRamp x,y,z,w,h,d,tilt[,yaw,color] /
         b3kAddStaticModel x,y,z,objTextOrPath[,scale,color] /
-        b3kAddPlatform x,y,z,w,h,d[,color] / b3kGlideTo thing,x,y,z,seconds /
+        b3kAddPlatform x,y,z,w,h,d[,color] / b3kAddPartBox thing,w,h,d,x,y,z /
+        b3kGlideTo thing,x,y,z,seconds /
         b3kIsGliding(thing)
 SENSOR  b3kAddSensorBox x,y,z,w,h,d / b3kAddSensorBall x,y,z,diam
 LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cells] /
@@ -1693,6 +1694,35 @@ b3kGlideTo tLift, 0, 4, 0, 2
 ```
 
 See also: [`b3kGlideTo`](#b3kglideto), [`b3kSetType`](#b3ksettype)
+
+### `b3kAddPartBox`
+
+`b3kAddPartBox pThing, pW, pH, pD, pX, pY, pZ`
+
+Give a thing one more solid box, at a place in its own frame.
+
+- `pThing`: The thing: a platform ([`b3kAddPlatform`](#b3kaddplatform)) is what this is for.
+- `pW`: The box's width, along the thing's own x.
+- `pH`: Its height.
+- `pD`: Its depth, along the thing's own z.
+- `pX`: Where its middle is along the thing's own x, from the thing's middle.
+- `pY`: How far above the thing's middle its middle is.
+- `pZ`: Where its middle is along the thing's own z.
+
+Returns: (through the result) true, or empty when the thing is not one or the box was refused (see [`b3kLastError`](#b3klasterror)).
+
+A thing is made with one shape. This adds another to the same body, so a platform can have decks at several heights, steps, rails and posts, and all of it moves and turns together: what stands on any part of it is carried. The box is solid but not drawn; give the thing a model with [`b3kSetLook`](#b3ksetlook) for what is seen. [`b3kSetFriction`](#b3ksetfriction) and [`b3kSetBounce`](#b3ksetbounce) still speak of the thing's first shape only: a part has a platform's friction.
+
+```
+-- a ferry with a raised deck aft and a mast: one thing, moved as one
+b3kAddPlatform 0, 1, 0, 4, 0.4, 8
+put the result into tFerry
+b3kAddPartBox tFerry, 4, 1.2, 2, 0, 0.8, -3
+b3kAddPartBox tFerry, 0.4, 6, 0.4, 0, 3.2, 1
+b3kGlideTo tFerry, 0, 1, 40, 12
+```
+
+See also: [`b3kAddPlatform`](#b3kaddplatform), [`b3kGlideTo`](#b3kglideto), [`b3kSetLook`](#b3ksetlook)
 
 ### `b3kGlideTo`
 
