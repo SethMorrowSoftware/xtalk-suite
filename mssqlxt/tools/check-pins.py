@@ -63,11 +63,29 @@ def check(cmake_text, licenses_text, smoke_text, selftest_text, lcb_text):
     if pin is None:
         return problems
     version, commit = pin
+    # The two iconv libraries inside the companion (prepare.cmake, edit 2):
+    # the notice names the same pins the build fetches.
+    allowed = {commit}
+    wi = re.search(r'set\(MSSQLXT_WINICONV_COMMIT\s+"([0-9a-f]{40})"\)\s+#\s*v([0-9.]+)', cmake_text)
+    li_v = re.search(r'set\(MSSQLXT_LIBICONV_VERSION\s+"([0-9.]+)"\)', cmake_text)
+    li_s = re.search(r'set\(MSSQLXT_LIBICONV_SHA256\s+"([0-9a-f]{64})"\)', cmake_text)
+    if not wi or not li_v or not li_s:
+        problems.append("CMakeLists.txt: cannot find the win-iconv and GNU libiconv pins "
+                        "(MSSQLXT_WINICONV_COMMIT with its version comment, MSSQLXT_LIBICONV_VERSION, "
+                        "MSSQLXT_LIBICONV_SHA256)")
+    else:
+        allowed.add(wi.group(1))
+        if wi.group(1) not in licenses_text or ("win-iconv %s" % wi.group(2)) not in licenses_text:
+            problems.append("THIRD-PARTY-LICENSES.md does not name win-iconv %s at %s"
+                            % (wi.group(2), wi.group(1)))
+        if ("GNU libiconv %s" % li_v.group(1)) not in licenses_text or li_s.group(1) not in licenses_text:
+            problems.append("THIRD-PARTY-LICENSES.md does not name GNU libiconv %s with its SHA-256"
+                            % li_v.group(1))
     if not re.search(r"\bFreeTDS %s\b" % re.escape(version), licenses_text):
         problems.append("THIRD-PARTY-LICENSES.md does not name FreeTDS %s" % version)
     if commit not in licenses_text:
         problems.append("THIRD-PARTY-LICENSES.md does not name the pinned commit %s" % commit)
-    for stray in sorted(set(re.findall(r"\b[0-9a-f]{40}\b", licenses_text)) - {commit}):
+    for stray in sorted(set(re.findall(r"\b[0-9a-f]{40}\b", licenses_text)) - allowed):
         problems.append("THIRD-PARTY-LICENSES.md names a commit that is not the pin: %s" % stray)
     want = "freetds v%s" % version
     if want not in smoke_text:

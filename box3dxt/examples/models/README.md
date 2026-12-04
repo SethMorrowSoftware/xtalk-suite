@@ -99,6 +99,28 @@ turnip, a melon, young corn, tilled rows, a sign, a stack of logs and an
 old stump. And a beaver from Cube Pets, by the mill race. The stools and
 the melons are loose things, to pick up and throw.
 
+Version 3.3's Galleon Skies is built of the Pirate Kit, with more of its
+files than the bay took: the two great ships (the merchant's and the
+pirates', one hull), the small ship and the ghost ship, a dock, planks (a
+swing's seat), the large and the small tower, the castle's wall, its
+window and its gate, two pennants, a mast, a cannon, a crate, a large
+bottle, two heaps of rocks (hung where a swing's ropes are made fast), a
+straight palm, the open shed and the fenced one, and a hole with a shovel
+left in it. The great ships are `BUILT` as the vale's houses are: the
+kit's hull has an open cargo hatch amidships, so each is carried with
+planks over it and a barrel and a crate on deck, its origin at the middle
+of the deck the game moves (the `PACK` mode `k`). What is walked on aboard
+is not the model: `tools/build-game-worlds.py` holds her decks, stairs and
+rails as boxes measured off it (`SHIP_PARTS`), and `tests/engine-demo.lc`
+stands the player on places all over her to see that the two agree. The
+isles and the clouds under them are no new files: an isle is a rock the
+game makes for its size (`oiIsleMake`) wearing `art.zip`'s grass, dirt and
+rock, and the sea of cloud is the first island's cloud, larger. The crate
+and the bottle are loose things. Two models may not share a name (the game
+would only ever draw the first): the builder refuses that since
+2026-12-04, when three of this isle's rows had taken names the graveyard's
+had and the ghost ship was drawn as the little ghost.
+
 ## The game's art: `art.zip`
 
 Version 3.2's overlays, key pictures, title font and ground pictures are

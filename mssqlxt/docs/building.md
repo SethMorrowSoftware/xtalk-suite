@@ -7,7 +7,7 @@
 - `freetds.<ext>`: FreeTDS's DB-Library (`sybdb`), from the commit `CMakeLists.txt` pins,
   fetched with FetchContent and built by FreeTDS's own CMake through ExternalProject, always
   Release, linked against OpenSSL. Before it builds, `src/freetds/prepare.cmake` edits
-  FreeTDS's `CMakeLists.txt` (no Kerberos, no iconv, OpenSSL required) and copies in the five
+  FreeTDS's `CMakeLists.txt` (no Kerberos, a real iconv, OpenSSL required) and copies in the five
   headers FreeTDS would otherwise generate with Perl and gperf, so no platform needs either.
 - `mssqlxt.<ext>`: the shim, compiled against FreeTDS's public headers only. It links nothing
   of FreeTDS; it loads `freetds.<ext>` from its own folder at run time.

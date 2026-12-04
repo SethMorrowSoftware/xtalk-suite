@@ -69,7 +69,7 @@ member's CLAUDE.md for the reasons behind the shared shape.
 | the Kit carried between the markers of `examples/*.livecodescript` | `tools/sync-embedded-kit.py` |
 | `tests/teapot_model.h`, from `tests/models/teapot.obj` | `tools/build-test-model.py` |
 | Orb Island's models between its GAME MODELS markers, from `examples/models/` | `tools/build-game-models.py` |
-| Orb Island's worlds 2 to 11 between its GAME WORLDS markers, and `tests/orb-routes.txt` | `tools/build-game-worlds.py` (the levels are laid out in it) |
+| Orb Island's worlds from the second on between its GAME WORLDS markers, and `tests/orb-routes.txt` | `tools/build-game-worlds.py` (the levels are laid out in it) |
 
 ## As built
 

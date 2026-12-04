@@ -9,7 +9,7 @@ Guidance for Claude Code in the render3dxt member of the xtalk-suite monorepo
 the processor into a pixel buffer a stack sets as an image's `imageData`. Since ABI 2 a scene
 may ask for the graphics card instead (`src/render3d_gpu.c`, included by the shim; see "The
 GPU renderer" below), into the same buffer. The renderer is
-this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 2**: `R3X_ABI_VERSION`
+this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 3**: `R3X_ABI_VERSION`
 there equals the literal in `checkABI()` of the binding); two single-file readers are compiled
 in beside it (`src/render3d_thirdparty.c`: stb_image for pictures, fast_obj for OBJ models,
 each FetchContent-pinned to a commit in `CMakeLists.txt`) -> ONE library
@@ -146,12 +146,23 @@ shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene 
   hardware device wins, else the first that works. Surfaceless contexts where offered, else
   a 1 x 1 pbuffer.
 - **The host's context is saved and put back around every call** (`plat_begin`,
-  `plat_end`): the engine may draw with GL itself (Android does).
+  `plat_end`): the engine may draw with GL itself (Android does). The pairs never nest: the
+  web's device query began a second inside `gpu_start`'s until 2026-12-01, saved
+  render3dxt's own context as the one to put back, and the page's never came back (the
+  audit of 2026-12-01; the browser smoke test now holds a context of the page's own).
 - **Readback is the picture's top row first, as 0,R,G,B**: the projection is flipped in y (so
   front faces are clockwise there, counter-clockwise for a mirrored node) and the fragment
   shader writes `vec4(0, r, g, b)`. A begun picture reads into a pixel-pack buffer behind a
   fence and is taken by `gpu_collect` from `r3x_scene_frame`, `_frame_length` and `_stats`;
-  `r3x_scene_is_render_ready` asks the fence without waiting. OpenGL ES reads back through
+  `r3x_scene_is_render_ready` asks the fence without waiting. **On the web a begun GPU
+  picture is read back at once**, as every web picture is ready when its begin returns:
+  WebGL 2 signals a fence only once the browser's event loop has turned, so a script asking
+  in a loop would never have been answered (until 2026-12-01; the audit of that day). **A
+  begun picture not taken is dropped by any picture of the scene drawn after it, on either
+  renderer** (`gpu_drop_pending`): until 2026-12-01 only a GPU picture dropped it, so a
+  processor picture drawn after one (a switch to "cpu", or "auto" on a software device) was
+  overwritten by it at the next collect, its old pixels at the new length (the audit of
+  2026-12-01; `test_gpu_begun_then_cpu`). OpenGL ES reads back through
   `glMapBufferRange` only: Mesa hands out a pointer for desktop GL's `glGetBufferSubData`
   that fails on an ES context (the first run's begun pictures all failed on it); WebGL 2,
   which maps nothing, uses `getBufferSubData`.
@@ -169,7 +180,11 @@ shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene 
 - **Shadows**: one directional light (the first that is on and asks), a 2048 depth map with
   hardware comparison and 3 x 3 PCF, fitted around the bounding sphere of the view out to
   `shadowDist` and snapped to whole texels so it does not shimmer, depth extended toward
-  the light for casters outside the view. Unlit materials and `noShadow` nodes cast none.
+  the light for casters outside the view. Unlit materials and `noShadow` nodes cast none. A
+  node out of the view is drawn into the shadow map only (`shadowOnly`): until 2026-12-01
+  the mark was a negative radius that the casters' reorder made positive again, and the
+  picture's pass drew and counted every caster out of view, 252 triangles for 12 in the
+  audit's scene (`test_gpu_shadow_only`; the card clipped them, so no picture changed).
 - **Normal maps** use tangents computed when a mesh is copied (`w` the handedness), OpenGL's
   convention (green up the picture). Drawn by the GPU only.
 - **What the GPU holds follows the shim's objects**: a mesh carries a `version`
@@ -178,8 +193,14 @@ shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene 
   the GL objects on trash lists emptied the next time the context is current.
 - **Failure is permanent and quiet**: a GL error after a picture, a lost context or a failed
   readback sets `R3X_GPU_FAILED` and every scene draws on the processor from then on;
-  `r3x_gpu_info` is then empty and `r3x_last_error` says why. `RENDER3DXT_GPU=off` turns the
-  GPU off in the process. `"auto"` refuses software devices (llvmpipe, softpipe,
+  `r3x_gpu_info` is then empty and `r3x_last_error` says why. A picture begun before the
+  failure is drawn by the processor when it is taken (`render_cpu` from `gpu_collect`): until
+  2026-12-01 it was lost, empty with no error (the audit of 2026-12-01; ctest's
+  `smoke_lost_picture`, through the test-only `RENDER3DXT_GPU_CANARY=fail-a-readback`).
+  `RENDER3DXT_GPU=off` turns the GPU off in the process, read as the canary's setting is
+  (`gpu_env`: the system's environment on Windows, whose library keeps its own C runtime's
+  copy from when it loaded; with `getenv` until 2026-12-01, a stack that set it after its
+  first r3 call was not heard there; ctest's `smoke_gpu_off`). `"auto"` refuses software devices (llvmpipe, softpipe,
   SwiftShader, Microsoft's GDI Generic and Basic Render Driver, Apple's software renderer,
   lavapipe).
 - **A test picture before the GPU is taken** (`gpu_canary`, run once by `gpu_start`), drawn
@@ -226,6 +247,29 @@ shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene 
   drop-a-triangle`) the floor's near triangle; each checks the refusal: a check never seen
   to fail proves nothing. Windows asks the system for that setting, because a library with
   its own C runtime keeps its own copy of the environment.
+- **32 lights (ABI 3, 2026-12-01; 8 before)**, on both renderers: `R3X_MAX_LIGHTS` sizes the
+  scene's table, the processor's frame and the shader's light arrays and loop, which are
+  written with it stringified (`R3X_STR`), so the two cannot disagree. 64 `vec4`s of
+  lights stay well inside the 224 fragment uniform vectors OpenGL ES 3.0 and WebGL 2
+  promise. A scene of up to 8 lights draws the bytes it drew before (`test_unchanged_pictures`).
+  The test picture still sends eight lights: the limit's raise changed no driver's verdict.
+- **Bloom (ABI 3, 2026-12-01)**, GPU only, off until `r3x_scene_set_bloom` gives a strength:
+  the scene shader has a second output (`oGlow`: the material's emission plus whatever of
+  a lit colour, before clipping, lies above the threshold, dimmed by fog as the colour is),
+  drawn into a second colour buffer of the picture's framebuffer ONLY while a scene asks
+  for bloom (`DrawBuffers` 2, that buffer cleared to 0 so the background gives off
+  nothing); otherwise its draw buffer is none, and the picture is the bytes it was. Then
+  `gpu_bloom`: the glow resolved by a blit from attachment 1 (the read buffer put back to
+  attachment 0 at once, since an unsampled picture is read from the same framebuffer), a
+  chain of half-size levels down (a 13-sample filter) and back up (a 3 x 3 tent, mixed by
+  blending with a constant alpha), and added onto the resolved picture. Each wider level
+  weighs twice the one above it: half (the first try) left an orb's halo too faint to see,
+  and all alike whitened small glowing things before their halo showed. The levels are
+  eight-bit, like every target here, because OpenGL ES 3.0 and WebGL 2 promise no
+  floating-point one; the count is set by the spread (each reaches about 2^(k+1) pixels,
+  none smaller than 2 x 2, none for a picture under 8 x 8). Its shaders are made the first
+  time bloom is asked for; a driver that will not build them draws without bloom and stays
+  on the GPU (bloom is an extra, never a reason to leave it).
 - **Tests**: the smoke test's `test_gpu_settings` runs everywhere and `test_gpu_pictures`
   wherever a GPU can be had; `RENDER3DXT_REQUIRE_GPU=1` turns "no GPU" into a failure (the
   sanitize and engine jobs install Mesa's EGL and llvmpipe and set it). Node has no WebGL:
@@ -256,6 +300,19 @@ shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene 
 7. **`imageData` is not scaled**: the image control must be exactly the picture's size.
 
 ## Status
+
+The audit of 2026-12-01's six GPU findings (above: the stale begun picture, the shadow-only
+mark, the lost begun picture, the web's nested context, the web's readiness, Windows'
+`RENDER3DXT_GPU`) are fixed, each with a test seen to fail without its fix: natively on
+x86_64 Linux with llvmpipe under ASan/UBSan, and the two web ones in headless Chromium over
+WebGL 2. `smoke_gpu_off` passes on Linux either way; the Windows half is verified statically;
+needs a Windows run.
+
+32 lights and bloom (ABI 3, 2026-12-01): verified natively on x86_64 Linux with llvmpipe
+(smoke and fuzz under ASan/UBSan; `test_many_lights` and `test_gpu_lights_and_bloom`) and
+through the binding on OXT-Beyond's Linux server engine (`tests/engine-selftest.lc`, the
+demo through `tests/engine-demo.lc`, locally built library). No real graphics card, no
+other platform and no web build has drawn bloom yet: verified statically; needs an OXT pass.
 
 The GPU renderer (2026-11-30): verified natively on x86_64 Linux through EGL with Mesa's
 llvmpipe (smoke, fuzz, ASan/UBSan, TSan with driver suppressions), in headless Chromium over

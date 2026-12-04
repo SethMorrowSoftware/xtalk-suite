@@ -399,6 +399,52 @@ static void test_steps(int db)
     ddx_query_cancel(run);
     check("the database still works", ddx_execute(db, "SELECT 1") >= 0, ddx_last_error());
     check("a step with a nonsense budget", ddx_query_step(0, -5) == -1, "");
+
+    /* Another statement while a stepped query is open is REFUSED: DuckDB
+     * runs one query a connection, and any other statement on it closed
+     * the pending one silently (the 2026-12-01 audit, finding 3). Every
+     * call that runs SQL is refused, in the window before ready AND after
+     * (a step that answered 1 is not yet a finish); reading, binding and
+     * progress are not. */
+    {
+        int s0, r0, guard2 = 0;
+        const char *t;
+        s0 = ddx_prepare(db, "SELECT ?::INTEGER + 1");
+        r0 = ddx_query(db, "SELECT 5");
+        run = ddx_query_start(db, "SELECT count(*) FROM range(30000000) t(a) WHERE a % 7 = 3");
+        check("a query started for the busy cases", run > 0, ddx_last_error());
+        ddx_query_step(run, 5);
+        t = ddx_query_text(db, "SELECT 9", 0);
+        check("query text refused while it runs", eq(t, "") && has(ddx_last_error(), "duckQueryFinish"), ddx_last_error());
+        check("execute refused", ddx_execute(db, "SELECT 1") == -1 && has(ddx_last_error(), "duckQueryCancel"), ddx_last_error());
+        check("query refused", ddx_query(db, "SELECT 1") == 0, "");
+        check("even SQL that does not parse is refused, not run", ddx_execute(db, "SELEC") == -1 &&
+              has(ddx_last_error(), "duckQueryStart"), ddx_last_error());
+        check("prepare refused", ddx_prepare(db, "SELECT 1") == 0, "");
+        check("a second start refused", ddx_query_start(db, "SELECT 1") == 0, "");
+        check("insert refused", ddx_insert_text(db, "ins", "", 0) == -1, "");
+        check("binding is not refused", ddx_bind_number(s0, 1, 2) == 1, ddx_last_error());
+        check("running a statement is refused", ddx_stmt_query(s0) == 0 && ddx_stmt_execute(s0) == -1, "");
+        check("reading a kept result is not", ddx_result_number(r0, 1, 1) == 5, ddx_last_error());
+        check("progress is not", ddx_progress(db) >= -1, "");
+        while ((st = ddx_query_step(run, 20)) == 0 && guard2++ < 100000)
+            nap();
+        check("the stepped query survives them", st == 1, ddx_last_error());
+        check("still refused between ready and finish", ddx_execute(db, "SELECT 1") == -1, "");
+        r = ddx_query_finish(run);
+        check("and its result is whole", r > 0 && ddx_result_number(r, 1, 1) == 4285714, ddx_last_error());
+        ddx_result_free(r);
+        t = ddx_query_text(db, "SELECT 9", 0);
+        check("after the finish the database answers", eq(t, "9"), ddx_last_error());
+        r = ddx_stmt_query(s0);
+        check("and the statement runs", r > 0 && ddx_result_number(r, 1, 1) == 3, ddx_last_error());
+        ddx_result_free(r);
+        run = ddx_query_start(db, "SELECT 1");
+        ddx_query_cancel(run);
+        check("after a cancel it answers too", ddx_execute(db, "SELECT 1") >= 0, ddx_last_error());
+        ddx_result_free(r0);
+        ddx_stmt_free(s0);
+    }
 }
 
 static void test_insert(int db)
@@ -421,6 +467,60 @@ static void test_insert(int db)
     check("a missing table", ddx_insert_text(db, "nowhere", "a\n", 0) == -1, "");
     check("no table named", ddx_insert_text(db, "", "a\n", 0) == -1, "");
     check("no text adds nothing", ddx_insert_text(db, "ins", "", 0) == 0, ddx_last_error());
+
+    /* Inside the caller's own transaction (the 2026-12-01 audit, finding
+     * 1): the rows join it, and its COMMIT keeps them AND what it wrote
+     * before. The first version probed with BEGIN, which aborted the
+     * caller's transaction, and that COMMIT then kept nothing. */
+    check("tx: table", ddx_execute(db, "CREATE TABLE txu (v INTEGER)") == 0, ddx_last_error());
+    check("tx: begin", ddx_execute(db, "BEGIN TRANSACTION") == 0, ddx_last_error());
+    check("tx: a write before", ddx_execute(db, "INSERT INTO txu VALUES (42)") == 1, ddx_last_error());
+    check("tx: rows in, inside it", ddx_insert_text(db, "ins", "Tx1\t2024-04-01\t1\nTx2\t2024-04-01\t2\n", 0) == 2,
+          ddx_last_error());
+    check("tx: commit", ddx_execute(db, "COMMIT") == 0, ddx_last_error());
+    t = ddx_query_text(db, "SELECT (SELECT count(*) FROM txu) || ',' || (SELECT count(*) FROM ins WHERE region LIKE 'Tx%')", 0);
+    check("tx: the earlier write and the rows both kept", eq(t, "1,2"), t);
+
+    check("tx: begin, empty", ddx_execute(db, "BEGIN TRANSACTION") == 0, ddx_last_error());
+    check("tx: a write before an empty import", ddx_execute(db, "INSERT INTO txu VALUES (43)") == 1, ddx_last_error());
+    check("tx: an empty import", ddx_insert_text(db, "ins", "", 0) == 0, ddx_last_error());
+    check("tx: a heading-only import", ddx_insert_text(db, "ins", "Region\tMonth\tAmount\n", 1) == 0, ddx_last_error());
+    check("tx: commit after them", ddx_execute(db, "COMMIT") == 0, ddx_last_error());
+    t = ddx_query_text(db, "SELECT count(*) FROM txu", 0);
+    check("tx: the write before them kept", eq(t, "2"), t);
+
+    /* A refused line inside the caller's transaction: -1, the error says
+     * to roll back, and the good lines before it are NOT left in the
+     * transaction (the appender's close would have flushed them). */
+    check("tx: begin, refused", ddx_execute(db, "BEGIN TRANSACTION") == 0, ddx_last_error());
+    check("tx: a refused line", ddx_insert_text(db, "ins", "Tx3\t2024-04-01\t1\nTx4\tnot a date\t2\n", 0) == -1
+          && has(ddx_last_error(), "line 2") && has(ddx_last_error(), "roll back"), ddx_last_error());
+    t = ddx_query_text(db, "SELECT count(*) FROM ins WHERE region = 'Tx3'", 0);
+    check("tx: the line before it is not in the transaction", eq(t, "0"), t);
+    check("tx: rollback", ddx_execute(db, "ROLLBACK") == 0, ddx_last_error());
+    check("tx: our own transaction still says none were added",
+          ddx_insert_text(db, "ins", "Tx5\t2024-04-01\t1\nTx6\tnot a date\t2\n", 0) == -1 &&
+          has(ddx_last_error(), "no rows were added"), ddx_last_error());
+    t = ddx_query_text(db, "SELECT count(*) FROM ins WHERE region LIKE 'Tx%'", 0);
+    check("tx: and none were", eq(t, "2"), t);
+
+    /* A good read clears a refusal before it (finding 9). */
+    {
+        int r = ddx_query(db, "SELECT NULL::INTEGER AS n");
+        ddx_result_value(r, 9, 1);
+        check("a refused read sets the error", has(ddx_last_error(), "no such row"), ddx_last_error());
+        ddx_result_value(r, 1, 1);
+        check("a good NULL read clears it", ddx_text_length(ddx_last_error()) == 0, ddx_last_error());
+        ddx_result_value(r, 9, 1);
+        check("is_null clears it", ddx_result_is_null(r, 1, 1) == 1 && ddx_text_length(ddx_last_error()) == 0, ddx_last_error());
+        ddx_result_value(r, 9, 1);
+        ddx_result_number(r, 1, 1);
+        check("number clears it", ddx_text_length(ddx_last_error()) == 0, ddx_last_error());
+        ddx_result_value(r, 9, 1);
+        check("counts and names clear it", ddx_result_row_count(r) == 1 && ddx_text_length(ddx_last_error()) == 0
+              && eq(ddx_result_column_name(r, 1), "n") && ddx_text_length(ddx_last_error()) == 0, ddx_last_error());
+        ddx_result_free(r);
+    }
 }
 
 static void test_close(void)

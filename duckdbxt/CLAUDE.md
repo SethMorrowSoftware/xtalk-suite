@@ -90,7 +90,13 @@ its ancestors; their CLAUDE.md files hold the reasons behind the shared shape.
   (`NO_TASKS_AVAILABLE`): its workers are busy. A caller that loops must wait between steps;
   the smoke test's `nap()` and the binding's timer example do.
 - **`ddx_insert_text` uses an appender inside its own `BEGIN`/`COMMIT`**, rolled back on the
-  first refused row, unless the caller already has a transaction open.
+  first refused row, unless the caller already has a transaction open. It ASKS the connection
+  (`duckdb::Connection::IsAutoCommit`); it never probes with `BEGIN`, which aborted the
+  caller's transaction (the 2026-12-01 audit). After a refusal it clears the appender before
+  destroying it, because the destroy flushes the good rows it holds.
+- **One query a connection.** While a `ddx_query_start` run is held, every export that runs SQL
+  on its database refuses (`busy()`): any statement on the connection silently closed the
+  pending query (the 2026-12-01 audit). Reads, binds, progress and interrupt are not refused.
 - **Only `ddx_*` is exported**: `src/duckdbxt.map` for GNU ld with `--gc-sections`, the same
   pattern for ld64 with `-dead_strip`, `__declspec(dllexport)` on Windows. libstdc++ and
   libgcc are linked statically on Linux, the static CRT on Windows, `c++_static` on Android.

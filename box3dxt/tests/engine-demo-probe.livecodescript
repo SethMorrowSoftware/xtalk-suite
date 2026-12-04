@@ -109,6 +109,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prLook pR3
    prOrbBob
    prWalk
+   prOrbLamps pR3
    prOrbs
    prFall
    prPad
@@ -357,7 +358,13 @@ command prBuild pR3
    prCheck "a world runs", b3kWorld() is not empty and b3kIsRunning() is true, b3kWorld() && b3kIsRunning()
    if pR3 then
       prCheck "render3dxt draws", b3kRenderer() is "render3dxt", b3kRenderer()
-      prCheck "off the web it promises smooth edges", oiRendererWords() is "render3dxt draws: textured, lit and glowing, smooth edges.", oiRendererWords()
+      -- where a real graphics card draws from the start (2.5), the words
+      -- name it instead (prGpuWords checks them)
+      if b3kGpuDraws() then
+         prCheck "off the web it names the graphics card that draws", oiRendererWords() begins with "The graphics card draws (", oiRendererWords()
+      else
+         prCheck "off the web it promises smooth edges", oiRendererWords() is "render3dxt draws: textured, lit and glowing, smooth edges.", oiRendererWords()
+      end if
    else
       prCheck "box3dxt's own renderer draws", b3kRenderer() is "box3dxt", b3kRenderer()
    end if
@@ -440,15 +447,22 @@ command prWalk
    prCheck "walking north faces north", prNear(abs(b3kPlayerFacing()), 180, 20), b3kPlayerFacing()
 end prWalk
 
+-- the player put down on an orb, which a touch collects
+command prTouchOrb pLetter
+   local tOrb, tP
+   put b3kThingNamed("orb " & pLetter) into tOrb
+   put b3kPosition(tOrb) into tP
+   b3kPlayerRespawn item 1 of tP, item 2 of tP, item 3 of tP
+   prSteps 4
+   prCheck "touching orb " & pLetter & " collects it", tOrb is not empty and b3kThingNamed("orb " & pLetter) is empty, \
+         tOrb && tP && b3kPosition(b3kPlayer())
+end prTouchOrb
+
+-- orb B is collected by prOrbLamps, the same way, just before
 command prOrbs
-   local tLetter, tOrb, tP, tTime
-   repeat for each item tLetter in "B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"
-      put b3kThingNamed("orb " & tLetter) into tOrb
-      put b3kPosition(tOrb) into tP
-      b3kPlayerRespawn item 1 of tP, item 2 of tP, item 3 of tP
-      prSteps 4
-      prCheck "touching orb " & tLetter & " collects it", tOrb is not empty and b3kThingNamed("orb " & tLetter) is empty, \
-            tOrb && tP && b3kPosition(b3kPlayer())
+   local tLetter, tTime
+   repeat for each item tLetter in "C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"
+      prTouchOrb tLetter
    end repeat
    prCheck "the HUD shows all 26", prField("oiScore") is "Orbs  26 / 26", prField("oiScore")
    prCheck "the banner shows the time", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is true and \
@@ -458,6 +472,109 @@ command prOrbs
    prSteps 60
    prCheck "the clock stops at the last orb", prField("oiTime") is tTime, tTime && prField("oiTime")
 end prOrbs
+
+-- Version 2.5.1: while a graphics card draws with render3dxt 0.3.0 or
+-- later, the orbs nearest the player hang small warm lamps, and what
+-- shines glows (bloom). Only a real card is chosen by the game, which no
+-- test machine has, so the card is asked for here as "gpu" (Mesa's
+-- llvmpipe stands in for one) and the game's own look for it, oiGpuLook,
+-- is put on as oiQualitySet puts it on. Where render3dxt is older, or
+-- absent, or the processor draws, no orb hangs a lamp. Orb B is collected
+-- here in every case (prOrbs collects the rest), so a found orb's lamp is
+-- seen to leave it.
+command prOrbLamps pR3
+   local tAny, tErr, tWorld, tWant, tSeen, tN, tWas
+   -- where a real card draws from the start (2.5), the processor is asked
+   -- for first, and the card again at the end, as the game had it
+   put b3kGpuDraws() into tWas
+   if tWas is true then
+      b3kUseGpu "cpu"
+      prSteps 30
+   end if
+   put false into tAny
+   if pR3 is true and b3kRenderer() is "render3dxt" then
+      try
+         put r3GpuIsAvailable() into tAny
+      catch tErr
+         put false into tAny
+      end try
+   end if
+   prCheck "no orb hangs a lamp while the processor draws", oiOrbLamps() is empty and not b3kGpuDraws(), oiOrbLamps()
+   if tAny is not true then
+      prInfo "no GPU at all here: the orbs' lamps were not shown"
+      prTouchOrb "B"
+      prSteps 30
+      prCheck "and none once an orb is found", oiOrbLamps() is empty, oiOrbLamps()
+      exit prOrbLamps
+   end if
+   put the number of lines of b3kLamps() into tWorld
+   b3kUseGpu "gpu"
+   oiGpuLook
+   prCheck "the card's look asks for the halo", b3kBloom() is "2.2,0.12,1", b3kBloom()
+   prSteps 30
+   if b3kMaxLamps() <= 7 then
+      prCheck "with a render3dxt before 0.3.0 no orb hangs a lamp, even while a GPU draws", \
+            b3kGpuDraws() and oiOrbLamps() is empty, b3kGpuDraws() && oiOrbLamps()
+      prTouchOrb "B"
+   else
+      put prOrbsNearest() into tWant
+      put prOrbsLit() into tSeen
+      put the number of lines of oiOrbLamps() into tN
+      prInfo "orb lamps " & tN & " of " & b3kMaxLamps() & " (the world's own " & tWorld & "): " & prLine(tSeen)
+      prCheck "while a GPU draws, the nearest orbs hang lamps", b3kGpuDraws() and tN > 0 and tSeen is tWant, \
+            prLine(tSeen) && "not" && prLine(tWant)
+      prCheck "no more than eight, and the world's own lamps are all still there", \
+            tN <= 8 and the number of lines of b3kLamps() is tWorld + tN, tN && the number of lines of b3kLamps()
+      prCheck "render3dxt lights them all", item 6 of r3LiveCounts() is 1 + tWorld + tN, r3LiveCounts()
+      prTouchOrb "B"
+      put prOrbsNearest() into tWant
+      put prOrbsLit() into tSeen
+      prCheck "a found orb's lamp moves to the next nearest", tSeen is tWant and the number of lines of oiOrbLamps() > 0, \
+            prLine(tSeen) && "not" && prLine(tWant)
+   end if
+   b3kUseGpu "cpu"
+   prSteps 30
+   prCheck "and once the processor draws again, they go", oiOrbLamps() is empty and \
+         the number of lines of b3kLamps() is tWorld, oiOrbLamps() && the number of lines of b3kLamps()
+   if tWas is true then
+      b3kUseGpu "auto"
+      prSteps 30
+   end if
+end prOrbLamps
+
+-- the orbs still to find within 30 m of the player, at most eight, the
+-- nearest; one a line, sorted (what oiTickOrbLamps should choose)
+function prOrbsNearest
+   local tP, tLetter, tOrb, tQ, tD, tList, tOut, tLine, tN
+   put b3kPosition(b3kPlayer()) into tP
+   repeat for each item tLetter in "A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z"
+      put b3kThingNamed("orb " & tLetter) into tOrb
+      if tOrb is empty then next repeat
+      put b3kPosition(tOrb) into tQ
+      put (item 1 of tQ - item 1 of tP) ^ 2 + (item 2 of tQ - item 2 of tP) ^ 2 + (item 3 of tQ - item 3 of tP) ^ 2 into tD
+      if tD > 900 then next repeat
+      put tD & comma & tOrb & return after tList
+   end repeat
+   sort lines of tList numeric by item 1 of each
+   put 0 into tN
+   repeat for each line tLine in tList
+      add 1 to tN
+      if tN > 8 then exit repeat
+      put item 2 of tLine & return after tOut
+   end repeat
+   sort lines of tOut
+   return tOut
+end prOrbsNearest
+
+-- the orbs the lamps light, one a line, sorted
+function prOrbsLit
+   local tLamp, tOut
+   repeat for each line tLamp in oiOrbLamps()
+      put oiOrbLampOrb(tLamp) & return after tOut
+   end repeat
+   sort lines of tOut
+   return tOut
+end prOrbsLit
 
 command prFall
    local tCrate
@@ -1502,9 +1619,12 @@ end prOrbBobSeen
 -- the late-afternoon look: lamps, glowing orbs that pulse, the sea
 command prLook pR3
    local tOrb, tGlow, tSea
-   prCheck "the island hangs six lamps", the number of lines of b3kLamps() is 6, b3kLamps()
+   -- (the orbs' own lamps, which only a real graphics card draws from the
+   -- start, version 2.5.1, are counted apart)
+   prCheck "the island hangs six lamps", the number of lines of b3kLamps() - the number of lines of oiOrbLamps() is 6, b3kLamps()
    if pR3 then
-      prCheck "render3dxt lights it with the sun and the six lamps", item 6 of r3LiveCounts() is 7, r3LiveCounts()
+      prCheck "render3dxt lights it with the sun and the six lamps", \
+            item 6 of r3LiveCounts() - the number of lines of oiOrbLamps() is 7, r3LiveCounts()
    end if
    put b3kThingNamed("orb B") into tOrb
    put b3kGlow(tOrb) into tGlow
@@ -2348,7 +2468,7 @@ command prChain
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prChain
 
--- 3.2's Galleon Skies: a swing carries whoever stands on its seat from one
+-- 3.3's Galleon Skies: a swing carries whoever stands on its seat from one
 -- end to the other; a gun's shot flies one way, is gone while the gun is
 -- loaded, and passes over the head of whoever stands a ship's waist below
 -- it; a great ship waits to be boarded, sails, has every deck where the
@@ -2386,6 +2506,8 @@ command prSkies
    prAt 0, -10
    prSteps 340
    prCheck "a shot over the head of who keeps to the deck does no harm", oiState("hearts") is tHearts, tHearts && oiState("hearts")
+   prSkiesLand
+   prSkiesBoss
    -- the isle itself: its first swing, and its first ship
    oiGoWorld 13
    b3kPause
@@ -2478,7 +2600,98 @@ command prSkies
    prSteps 500
    prCheck "left, she goes home empty and waits there", b3kPosition(tShip) is tHome, tHome && b3kPosition(tShip)
    b3kSetType b3kPlayer(), "dynamic"
+   prCheck "the isle's land floats", b3kThingNamed("isle") is not empty, empty
+   put oiState("bossat") into tQ
+   prCheck "the isle's boss is a ship, long and narrow", oiBossNear(item 1 of tQ, item 3 of tQ + 3, 0) and not oiBossNear(item 1 of tQ + 3, item 3 of tQ, 0), tQ
 end prSkies
+
+-- 3.3's land that floats: a rock made for its size, the same every time,
+-- with a top as wide as the box that is stood on; one nobody reaches adds
+-- nothing solid
+command prSkiesLand
+   local tObj, tLine, tLow, tWide, tBad, tV, tThings, tDecor, tWord
+   put oiIsleObj(8, 3, 6, 3.4, 5) into tObj
+   put 0 into tV
+   put 0 into tLow
+   put 0 into tWide
+   put 0 into tBad
+   repeat for each line tLine in tObj
+      if word 1 of tLine is "v" then
+         add 1 to tV
+         put min(tLow, word 3 of tLine) into tLow
+         put max(tWide, abs(word 2 of tLine)) into tWide
+      end if
+   end repeat
+   set the itemDelimiter to "/"
+   repeat for each line tLine in tObj
+      if word 1 of tLine is not "f" then next repeat
+      repeat for each word tWord in word 2 to 4 of tLine
+         if item 1 of tWord < 1 or item 1 of tWord > tV then add 1 to tBad
+      end repeat
+   end repeat
+   set the itemDelimiter to comma
+   prCheck "a floating isle's rock goes as deep under its box as it is told", abs(tLow - (-1.5 - 3.4)) < 0.01, tLow
+   prCheck "and is nowhere wider than the box that is stood on", abs(tWide - 4) < 0.01, tWide
+   prCheck "every face of it names corners it has", tBad is 0 and tV > 40, tBad && tV
+   prCheck "the same isle is the same rock every time", oiIsleObj(8, 3, 6, 3.4, 5) is tObj, empty
+   prCheck "and another seed's is another", oiIsleObj(8, 3, 6, 3.4, 6) is not tObj, empty
+   put b3kThingCount() into tThings
+   put b3kDecorCount() into tDecor
+   oiWorldBuild "isle,sky,20,70,20,8,3,6,0,3.4,5,1"
+   prCheck "an isle nobody reaches is only its look", b3kThingCount() is tThings and b3kDecorCount() is tDecor + 1, b3kThingCount() - tThings && b3kDecorCount() - tDecor
+   oiWorldBuild "isle,sky,-20,70,20,8,3,6,0,3.4,5,0"
+   prCheck "one that is reached is a thing to stand on", b3kThingCount() is tThings + 1 and b3kDecorCount() is tDecor + 2, b3kThingCount() - tThings && b3kDecorCount() - tDecor
+   b3kPlayerRespawn -17, 73, 22
+   prSteps 60
+   prCheck "the player stands on its grass", b3kPlayerOnGround() and abs(b3kY(b3kPlayer()) - 72.3) < 0.05, b3kPosition(b3kPlayer())
+end prSkiesLand
+
+-- 3.3: a boss may be longer than it is wide, touched within an oval that
+-- turns as it turns, and may float; a round one is touched within the
+-- circle it always was
+command prSkiesBoss
+   local tAt, tN, tUp
+   prFloor
+   oiBossMake "boss,charge,g-skeleton,0,60,0,12,3,2.9,1.8,The round"
+   -- 0.4 + 2.9 * 0.38 is 1.502
+   prCheck "a round boss is touched within the circle it was", oiBossNear(1.45, 0, 0) and oiBossNear(0, -1.45, 0) and oiBossNear(1.05, 1.05, 0) and \
+         not oiBossNear(1.55, 0, 0) and not oiBossNear(0, 1.55, 0) and not oiBossNear(1.1, -1.1, 0), empty
+   prCheck "and a dizzy one a little further out, as it was", oiBossNear(1.8, 0, 0.35) and not oiBossNear(1.9, 0, 0.35), empty
+   prFloor
+   oiBossMake "boss,charge,g-blackship,0,60,0,12,3,5,1,The long,1.7,3.1,0.35"
+   prCheck "a long boss asleep is touched off its bow and its stern", oiBossNear(0, 3, 0) and oiBossNear(0, -3, 0) and not oiBossNear(0, 3.2, 0), empty
+   prCheck "and not as far off its beam", oiBossNear(1.6, 0, 0) and not oiBossNear(1.8, 0, 0) and not oiBossNear(3, 0, 0), empty
+   prCheck "asleep, it lies on the ground", oiState("bosslift") is 0, oiState("bosslift")
+   -- woken by a player to its east, it turns its bow that way (the player
+   -- is then kept ten metres up: its masts reach five)
+   prAt 9, 0
+   put 0 into tN
+   repeat until oiState("bossstate") is "stalk" or tN > 400
+      add 1 to tN
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   repeat 30 times
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   put oiState("bossat") into tAt
+   prCheck "turned to the east, its length is east and west", oiBossNear(item 1 of tAt + 3, item 3 of tAt, 0) and not oiBossNear(item 1 of tAt, item 3 of tAt + 3, 0) and \
+         oiBossNear(item 1 of tAt, item 3 of tAt + 1.6, 0), tAt
+   put oiState("bosslift") into tUp
+   prCheck "awake, it floats over the ground", tUp > 0.15 and tUp < 0.5, tUp
+   put 0 into tN
+   repeat until oiState("bossstate") is "dizzy" or tN > 1500
+      add 1 to tN
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   repeat 60 times
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   prCheck "dizzy, it has come down", oiState("bossstate") is "dizzy" and oiState("bosslift") < 0.02, oiState("bossstate") && oiState("bosslift")
+end prSkiesBoss
 
 -- a stack saved with an older file's window keeps that window, and must
 -- still show the map's pictures of the file it now carries (the rebuilt

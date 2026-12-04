@@ -93,7 +93,7 @@ PARTED = [
 #   c   its longest side made the size, centred on the origin
 #   b   stretched to a box w,h,d centred on the origin: a moving platform
 #   k   size "s,x,y,z": scaled by s, the model's own point x,y,z made the
-#       origin (3.2's sky ships: the middle of the deck the game moves)
+#       origin (3.3's sky ships: the middle of the deck the game moves)
 # A last "#rrggbb" paints it in shades of that colour (a white toy brick).
 KITS = os.path.join(SRC, 'kits.zip')
 PACK = '''
@@ -559,7 +559,7 @@ v-cottage fantasy =cottage w 6.9
 v-townhouse fantasy =townhouse w 6.9
 v-inn fantasy =inn w 10.2
 v-longhouse fantasy =longhouse w 10.2
-# --- galleon skies (3.2: the Pirate Kit and Cube Pets): the sky ships, the
+# --- galleon skies (3.3: the Pirate Kit and Cube Pets): the sky ships, the
 # merchant galleon and the pirates' (fitted to the middle of the deck the
 # game moves, the waist behind the mainmast: see build-game-worlds.py's
 # ship()), the flagship over the last isle, docks, a lookout tower, the

@@ -59,11 +59,13 @@
 #include "sybdb.h"
 
 #include <errno.h>
+#include <locale.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
     #define WIN32_LEAN_AND_MEAN
@@ -72,6 +74,9 @@
     #define LC_API __declspec(dllexport)
 #else
     #include <dlfcn.h>
+    #if defined(__APPLE__)
+        #include <xlocale.h>   /* newlocale / uselocale / LC_NUMERIC_MASK */
+    #endif
     #include <sys/select.h>
     #include <sys/time.h>
     #define LC_API __attribute__((visibility("default")))
@@ -209,7 +214,8 @@ static const char *text_result(buf *b)
     X(dbiordesc)         \
     X(dbsetuserdata)     \
     X(dbgetuserdata)     \
-    X(dbsetopt)
+    X(dbsetopt)          \
+    X(dbsetinterrupt)
 
 #define MSX_DECLARE(name) static __typeof__(name) *p_##name = NULL;
 MSX_SYMBOLS(MSX_DECLARE)
@@ -366,19 +372,90 @@ static void forget_all(void)
 /* ------------------------------------------------------------------ */
 static int s_err_seen = 0;        /* an error arrived since the last reset */
 static int s_srv_seen = 0;        /* ...and it was the server's own */
+static int s_timeouts = 0;        /* SYBETIMEs since the last reset        */
+static int s_logging_in = 0;      /* tdsdbopen is running                  */
+static double s_call_ms = 0;      /* when the current call began, or its
+                                     timeout last fired (monotonic ms)    */
+
+static double now_ms(void)
+{
+#if defined(_WIN32)
+    return (double)GetTickCount64();
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+#endif
+}
 static char s_db_error[1024] = "";
 
 static void reset_errors(void)
 {
     s_err_seen = 0;
     s_srv_seen = 0;
+    s_timeouts = 0;
     s_db_error[0] = 0;
+    s_call_ms = now_ms();
+}
+
+/* query_timeout by the CLOCK. FreeTDS counts its timeout in one-second
+ * polls and gives a poll back whenever it is interrupted by a signal
+ * (net.c's tds_select: "FIXME this should be global maximun"), so in an
+ * xTalk engine, whose timers interrupt it far more often than once a
+ * second, query_timeout never fired at all (found on the Linux server
+ * engine, 2026-12-02: a 2 s timeout let a 5 s WAITFOR finish). DB-Library
+ * asks the interrupt check after every poll, interrupted or not; this one
+ * answers "stop" once the connection's own query_timeout has passed since
+ * the call began, and tds_select then reports the timeout as its own
+ * count would have (SYBETIME, err_handler above). */
+static int timeout_of(void *dbproc);   /* the connection's query_timeout, below */
+
+static int chk_interrupt(void *dbproc)
+{
+    int t = timeout_of(dbproc);
+    if (t <= 0 || s_logging_in) return 0;
+    return now_ms() - s_call_ms >= (double)t * 1000.0;
+}
+
+static int hnd_interrupt(void *dbproc)
+{
+    (void)dbproc;
+    return INT_CANCEL;
 }
 
 static int err_handler(DBPROCESS *dbproc, int severity, int dberr, int oserr,
                        char *dberrstr, char *oserrstr)
 {
     (void)dbproc; (void)severity;
+    /* A query that ran past query_timeout (SYBETIME, 20003). INT_CANCEL
+     * there made FreeTDS close the SOCKET (tds_goodread: only
+     * TDS_INT_TIMEOUT sends a cancel and keeps the connection), so the
+     * first slow query killed its connection and the server rolled back
+     * its open transaction, and the script read "DBPROCESS is dead"
+     * (the 2026-12-01 audit, finding 5). INT_TIMEOUT cancels the query
+     * and keeps the connection, but only the FIRST time in a call: a
+     * server that does not answer the cancel either would hold the call
+     * forever, so a second SYBETIME gives up on the connection, as
+     * FreeTDS's own dblib/unittests/timeout.c does. While logging in,
+     * INT_CANCEL as before, so login_timeout still ends a login. */
+    if (dberr == 20003 && !s_logging_in) {        /* SYBETIME */
+        s_timeouts++;
+        if (s_timeouts == 1) {
+            s_call_ms = now_ms();   /* the cancel gets a query_timeout of its own */
+            snprintf(s_db_error, sizeof s_db_error,
+                     "the query took longer than query_timeout and was cancelled "
+                     "(the connection stays open)");
+            s_err_seen = 1;
+            s_srv_seen = 1;     /* nothing later says more about it */
+            return INT_TIMEOUT;
+        }
+        snprintf(s_db_error, sizeof s_db_error,
+                 "the query took longer than query_timeout and the server did not "
+                 "answer its cancel: the connection was closed");
+        s_err_seen = 1;
+        s_srv_seen = 1;
+        return INT_CANCEL;
+    }
     /* The server's own error text arrives through the message handler
      * first; DB-Library then adds "General SQL Server error: Check messages
      * from the SQL Server", which says nothing. Keep the server's. */
@@ -527,7 +604,13 @@ static void drop_handle(int h)
 /* ------------------------------------------------------------------ */
 /* The objects.                                                        */
 /* ------------------------------------------------------------------ */
-typedef struct conn { DBPROCESS *db; int running; } conn;
+typedef struct conn { DBPROCESS *db; int running; int timeout; } conn;
+
+static int timeout_of(void *dbproc)
+{
+    conn *c = (conn *)p_dbgetuserdata((DBPROCESS *)dbproc);
+    return c ? c->timeout : 0;
+}
 
 typedef struct rset {
     int cols;
@@ -565,6 +648,34 @@ static int is_text(int t)
            t == SYBNTEXT || t == SYBNVARCHAR || t == MSX_SYBMSXML;
 }
 
+/* Read a number the way the server and every xTalk engine write one: with
+ * a ".". strtod() honours LC_NUMERIC, and engines before OXT-Beyond's own
+ * fix (LiveCode 9.6, OXT 9.7) leave it at the user's locale on Linux with
+ * -ui and on a Mac started from a terminal: there "1.50" read as 1 with
+ * ".50" left over, so mssqlResultNumber gave 0 for every decimal, money and
+ * non-whole float, and number_text's round trip never held, so 0.1 came
+ * back with 17 digits (the 2026-12-01 audit, finding 8). As oscxt's
+ * strtod_c: parse in the "C" locale whatever the process's is. */
+static double strtod_c(const char *s, char **end)
+{
+#if defined(_WIN32)
+    static _locale_t c_loc = NULL;
+    if (!c_loc) c_loc = _create_locale(LC_NUMERIC, "C");
+    if (c_loc) return _strtod_l(s, end, c_loc);
+    return strtod(s, end);
+#else
+    static locale_t c_loc = (locale_t)0;
+    if (!c_loc) c_loc = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+    if (c_loc) {
+        locale_t old = uselocale(c_loc);
+        double v = strtod(s, end);
+        if (old) uselocale(old);
+        return v;
+    }
+    return strtod(s, end);
+#endif
+}
+
 /* A double with a '.' whatever the locale, as short as round-trips. */
 static void number_text(double d, char *out, size_t cap)
 {
@@ -573,7 +684,7 @@ static void number_text(double d, char *out, size_t cap)
     for (int prec = 15; prec <= 17; prec++) {
         snprintf(out, cap, "%.*g", prec, d);
         for (char *c = out; *c; c++) if (*c == ',') *c = '.';
-        if (strtod(out, NULL) == d) break;
+        if (strtod_c(out, NULL) == d) break;
     }
 }
 
@@ -1037,12 +1148,30 @@ LC_API int msx_connect(const char *server, const char *user, const char *passwor
     }
     if (!ok) { p_dbloginfree(login); return 0; }
 
-    p_dbsetlogintime(login_timeout);
-    p_dbsettime(timeout);
+    /* query_timeout is THIS connection's (DBSETTIME below, after the
+     * open). dbsettime() is process-wide: FreeTDS stores it and rewrites
+     * the timeout of every open connection without DBSETTIME of its own,
+     * so each connect, even a failed one, used to set every connection's
+     * limit (the 2026-12-01 audit, finding 4). It is never called now.
+     * With no login_timeout the login's reads took the query timeout
+     * (FreeTDS's login.c); a query_timeout bounds the login in its place,
+     * so that corner keeps its limit. */
+    p_dbsetlogintime(login_timeout ? login_timeout : timeout);
     reset_errors();
+    s_logging_in = 1;
     DBPROCESS *db = p_tdsdbopen(login, host, 1);
+    s_logging_in = 0;
     p_dbloginfree(login);
     if (!db) return db_fail("could not connect to the server");
+    if (timeout > 0) {
+        char secs[16];
+        snprintf(secs, sizeof secs, "%d", timeout);
+        if (p_dbsetopt(db, DBSETTIME, secs, 0) == FAIL) {
+            db_fail("query_timeout was refused");
+            p_dbclose(db);
+            return 0;
+        }
+    }
     /* Values up to 64 MB come back whole (the server's default is 4 KB for
      * text, ntext and image), and SQL Server's ANSI behaviours as its own
      * tools have them, so a query means what it means in SSMS. */
@@ -1057,6 +1186,9 @@ LC_API int msx_connect(const char *server, const char *user, const char *passwor
     conn *c = (conn *)calloc(1, sizeof(conn));
     if (!c) { p_dbclose(db); return fail("out of memory"); }
     c->db = db;
+    c->timeout = timeout;
+    p_dbsetuserdata(db, (BYTE *)c);
+    p_dbsetinterrupt(db, chk_interrupt, hnd_interrupt);
     int h = add_handle(K_CONN, c);
     if (!h) { p_dbclose(db); free(c); return 0; }
     ok_clear();
@@ -1353,7 +1485,7 @@ LC_API double msx_result_number(int h, int row, int col)
     if (!v || !v[0]) return 0;
     if (strcmp(v, "true") == 0) return 1;
     char *end = NULL;
-    double d = strtod(v, &end);
+    double d = strtod_c(v, &end);
     return (end && *end == 0) ? d : 0;
 }
 

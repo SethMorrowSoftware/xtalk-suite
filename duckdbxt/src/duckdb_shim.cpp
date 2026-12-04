@@ -313,6 +313,26 @@ void close_db(int h)
     drop_handle(K_DB, h);
 }
 
+/* True, with the error set, when database h has a query from
+ * ddx_query_start that ddx_query_finish or ddx_query_cancel has not yet
+ * taken. DuckDB runs one query at a time on a connection, and ANY other
+ * statement on it (even one that fails to parse) silently closes the
+ * pending one: the next step answered -1 with "closed pending query
+ * result" and the report was lost, after the other call had waited for
+ * the pipeline in flight (the 2026-12-01 audit, finding 3). So every call
+ * that runs SQL on the connection asks this first, as mssqlxt refuses a
+ * second query on a busy connection. Reading results, binding values,
+ * duckProgress and duckInterrupt do not run SQL and are not refused. */
+bool busy(int h)
+{
+    if (owned_by<Run>(K_RUN, h).empty())
+        return false;
+    set_error("this database is running a query from duckQueryStart: step it to the end "
+              "and take its result with duckQueryFinish, or stop it with duckQueryCancel, "
+              "before running another statement on it");
+    return true;
+}
+
 /* ---------------------------------------------------------------------
  * Reading results
  * ------------------------------------------------------------------- */
@@ -687,7 +707,7 @@ LC_API double ddx_execute(int db, const char *sql)
 {
     return guard(-1.0, [&] {
         Db *d = need<Db>(K_DB, db);
-        if (!d) return -1.0;
+        if (!d || busy(db)) return -1.0;
         duckdb_result r;
         if (duckdb_query(d->con, sql ? sql : "", &r) == DuckDBError) {
             const char *e = duckdb_result_error(&r);
@@ -708,7 +728,7 @@ LC_API int ddx_query(int db, const char *sql)
 {
     return guard(0, [&] {
         Db *d = need<Db>(K_DB, db);
-        if (!d) return 0;
+        if (!d || busy(db)) return 0;
         duckdb_result r;
         if (duckdb_query(d->con, sql ? sql : "", &r) == DuckDBError) {
             const char *e = duckdb_result_error(&r);
@@ -728,7 +748,7 @@ LC_API const char *ddx_query_text(int db, const char *sql, int flags)
 {
     return guard<const char *>(empty_text(), [&] {
         Db *d = need<Db>(K_DB, db);
-        if (!d) return empty_text();
+        if (!d || busy(db)) return empty_text();
         duckdb_result r;
         if (duckdb_query(d->con, sql ? sql : "", &r) == DuckDBError) {
             const char *e = duckdb_result_error(&r);
@@ -789,7 +809,9 @@ LC_API double ddx_result_row_count(int result)
 {
     return guard(0.0, [&] {
         Result *r = need<Result>(K_RESULT, result);
-        return r ? (double)row_count(r) : 0.0;
+        if (!r) return 0.0;
+        clear_error();
+        return (double)row_count(r);
     });
 }
 
@@ -797,7 +819,9 @@ LC_API int ddx_result_column_count(int result)
 {
     return guard(0, [&] {
         Result *r = need<Result>(K_RESULT, result);
-        return r ? (int)column_count(r) : 0;
+        if (!r) return 0;
+        clear_error();
+        return (int)column_count(r);
     });
 }
 
@@ -805,7 +829,9 @@ LC_API double ddx_result_rows_changed(int result)
 {
     return guard(0.0, [&] {
         Result *r = need<Result>(K_RESULT, result);
-        return r ? rows_changed(r) : 0.0;
+        if (!r) return 0.0;
+        clear_error();
+        return rows_changed(r);
     });
 }
 
@@ -818,6 +844,7 @@ LC_API const char *ddx_result_column_name(int result, int column)
             set_error("no such column");
             return empty_text();
         }
+        clear_error();
         return set_text(r->mat->names[(idx_t)(column - 1)]);
     });
 }
@@ -833,6 +860,7 @@ LC_API const char *ddx_result_column_type(int result, int column)
             set_error("no such column");
             return empty_text();
         }
+        clear_error();
         return set_text(r->mat->types[(idx_t)(column - 1)].ToString());
     });
 }
@@ -846,6 +874,7 @@ LC_API const char *ddx_result_value(int result, int row, int column)
         idx_t r0, c0;
         if (!r || !cell(r, row, column, r0, c0)) return empty_text();
         duckdb::Value v = value_at(r, r0, c0);
+        clear_error();
         if (v.IsNull()) return empty_text();
         return set_text(v.ToString());
     });
@@ -857,7 +886,9 @@ LC_API int ddx_result_is_null(int result, int row, int column)
         Result *r = need<Result>(K_RESULT, result);
         idx_t r0, c0;
         if (!r || !cell(r, row, column, r0, c0)) return 0;
-        return value_at(r, r0, c0).IsNull() ? 1 : 0;
+        bool n = value_at(r, r0, c0).IsNull();
+        clear_error();
+        return n ? 1 : 0;
     });
 }
 
@@ -870,6 +901,7 @@ LC_API double ddx_result_number(int result, int row, int column)
         idx_t r0, c0;
         if (!r || !cell(r, row, column, r0, c0)) return 0.0;
         duckdb::Value v = value_at(r, r0, c0);
+        clear_error();
         if (v.IsNull()) return 0.0;
         duckdb::Value d;
         if (!v.DefaultTryCastAs(duckdb::LogicalType::DOUBLE, d, nullptr) || d.IsNull())
@@ -907,7 +939,7 @@ LC_API int ddx_prepare(int db, const char *sql)
 {
     return guard(0, [&] {
         Db *d = need<Db>(K_DB, db);
-        if (!d) return 0;
+        if (!d || busy(db)) return 0;
         Stmt *s = new Stmt();
         s->owner = db;
         if (duckdb_prepare(d->con, sql ? sql : "", &s->s) == DuckDBError) {
@@ -947,6 +979,7 @@ LC_API int ddx_stmt_param_index(int stmt, const char *name)
             set_error("no parameter of that name");
             return 0;
         }
+        clear_error();
         return (int)i;
     });
 }
@@ -1016,7 +1049,7 @@ LC_API int ddx_stmt_query(int stmt)
 {
     return guard(0, [&] {
         Stmt *s = need<Stmt>(K_STMT, stmt);
-        if (!s) return 0;
+        if (!s || busy(s->owner)) return 0;
         duckdb_result r;
         if (duckdb_execute_prepared(s->s, &r) == DuckDBError) {
             const char *e = duckdb_result_error(&r);
@@ -1035,7 +1068,7 @@ LC_API double ddx_stmt_execute(int stmt)
 {
     return guard(-1.0, [&] {
         Stmt *s = need<Stmt>(K_STMT, stmt);
-        if (!s) return -1.0;
+        if (!s || busy(s->owner)) return -1.0;
         duckdb_result r;
         if (duckdb_execute_prepared(s->s, &r) == DuckDBError) {
             const char *e = duckdb_result_error(&r);
@@ -1065,7 +1098,7 @@ LC_API int ddx_query_start(int db, const char *sql)
 {
     return guard(0, [&] {
         Db *d = need<Db>(K_DB, db);
-        if (!d) return 0;
+        if (!d || busy(db)) return 0;
         Run *run = new Run();
         run->owner = db;
         if (duckdb_prepare(d->con, sql ? sql : "", &run->s) == DuckDBError) {
@@ -1178,13 +1211,14 @@ LC_API void ddx_query_cancel(int run)
  * or schema.name) as rows; DuckDB converts each field to its column's
  * type. flags 1: the first line is a header and is skipped; 2: an empty
  * field is empty text, not NULL. All rows or none: the rows go in inside
- * a transaction unless one is already open. Returns the rows added, or
- * -1. */
+ * a transaction of their own, or inside the caller's when one is open
+ * (then a -1 leaves the rollback to the caller). Returns the rows added,
+ * or -1. */
 LC_API double ddx_insert_text(int db, const char *table, const char *text, int flags)
 {
     return guard(-1.0, [&] {
         Db *d = need<Db>(K_DB, db);
-        if (!d) return -1.0;
+        if (!d || busy(db)) return -1.0;
         std::string name = table ? table : "";
         std::string schema;
         size_t dot = name.find('.');
@@ -1205,9 +1239,29 @@ LC_API double ddx_insert_text(int db, const char *table, const char *text, int f
             return -1.0;
         }
         idx_t ncols = duckdb_appender_column_count(app);
-        duckdb_result tx;
-        bool own_tx = duckdb_query(d->con, "BEGIN TRANSACTION", &tx) != DuckDBError;
-        duckdb_destroy_result(&tx);
+        /* Whose transaction the rows go in. The first version PROBED with
+         * BEGIN and read a failure as "the caller has one open"; in DuckDB
+         * a failed statement inside a transaction aborts it, so the probe
+         * aborted the caller's transaction, the append then failed, and
+         * the caller's COMMIT reported success while DuckDB discarded
+         * every write in it (silently, for an empty or heading-only text;
+         * the 2026-12-01 audit, finding 1). Ask the connection instead: a
+         * duckdb_connection IS a duckdb::Connection * (duckdb-c.cpp's
+         * duckdb_connect, and its own duckdb_interrupt casts the same way).
+         * The smoke test's transaction cases, run under ASan, are what
+         * would catch a pin that changed that. */
+        bool own_tx = reinterpret_cast<duckdb::Connection *>(d->con)->IsAutoCommit();
+        if (own_tx) {
+            duckdb_result tx;
+            if (duckdb_query(d->con, "BEGIN TRANSACTION", &tx) == DuckDBError) {
+                const char *e = duckdb_result_error(&tx);
+                set_error(e ? e : "could not begin a transaction");
+                duckdb_destroy_result(&tx);
+                duckdb_appender_destroy(&app);
+                return -1.0;
+            }
+            duckdb_destroy_result(&tx);
+        }
 
         const char *p = text ? text : "";
         double added = 0;
@@ -1264,14 +1318,30 @@ LC_API double ddx_insert_text(int db, const char *table, const char *text, int f
             why = e ? e : "the rows could not be written";
             failed = true;
         }
+        /* Destroying an appender CLOSES it, which flushes the rows it still
+         * holds: after a refused line those are the good lines before it.
+         * In our own transaction the ROLLBACK drops them anyway; in the
+         * caller's they would stay and its COMMIT would keep half an
+         * import. Clear them first. (Rows DuckDB already flushed on its
+         * own, every 204800, stay in the caller's transaction: there a -1
+         * means "roll back", and the error says so.) */
+        if (failed)
+            duckdb_appender_clear(app);
         duckdb_appender_destroy(&app);
-        duckdb_result end;
         if (own_tx) {
-            duckdb_query(d->con, failed ? "ROLLBACK" : "COMMIT", &end);
+            duckdb_result end;
+            bool ended = duckdb_query(d->con, failed ? "ROLLBACK" : "COMMIT", &end) != DuckDBError;
+            if (!ended && !failed) {
+                const char *e = duckdb_result_error(&end);
+                why = e ? e : "the rows could not be committed";
+                failed = true;
+            }
             duckdb_destroy_result(&end);
         }
         if (failed) {
-            set_error(why + (own_tx ? " (no rows were added)" : ""));
+            set_error(why + (own_tx ? " (no rows were added)"
+                                    : " (roll back your transaction: rows before this one "
+                                      "may be in it)"));
             return -1.0;
         }
         clear_error();

@@ -139,6 +139,17 @@ command testLive pServer, pUser, pPassword
    put mssqlQueryStart(tC, "WAITFOR DELAY '00:00:10'; SELECT 1") into tRun
    mssqlQueryCancel tRun
    check "a cancel, and the connection works", mssqlQueryText(tC, "SELECT 3", 0) is 3, mssqlLastError()
+   -- varchar in a Cyrillic collation comes back as its own text, not
+   -- Latin-1 mojibake (the 2026-12-01 audit, finding 2)
+   put "N'" & numToCodepoint(1055) & numToCodepoint(1088) & numToCodepoint(1080) & "'" into tT
+   get mssqlExecute(tC, "CREATE TABLE #cy (v varchar(10) COLLATE Cyrillic_General_CI_AS); INSERT INTO #cy VALUES (" & tT & ")")
+   check "a Cyrillic varchar reads back", mssqlQueryText(tC, "SELECT v FROM #cy", 0) is (numToCodepoint(1055) & numToCodepoint(1088) & numToCodepoint(1080)), mssqlQueryText(tC, "SELECT v FROM #cy", 0)
+   mssqlClose tC
+   -- query_timeout cancels the query and keeps the connection (finding 5)
+   put mssqlConnect(pServer, pUser, pPassword, "master", "encrypt=request" & return & "query_timeout=2") into tC
+   put mssqlExecute(tC, "WAITFOR DELAY '00:00:05'") into tCount
+   check "a query past query_timeout fails and says so", tCount is -1 and mssqlLastError() contains "query_timeout", tCount && mssqlLastError()
+   check "and the connection answers after it", mssqlQueryText(tC, "SELECT 4", 0) is 4, mssqlLastError()
    mssqlClose tC
    check "closed", mssqlIsOpen(tC) is false, mssqlOpenCount()
 end testLive

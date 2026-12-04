@@ -264,6 +264,18 @@ if not b3kIsGliding(tLift) and b3kY(tLift) < 2 then b3kGlideTo tLift, 0, 4, 0, 2
 if not b3kIsGliding(tLift) and b3kY(tLift) >= 2 then b3kGlideTo tLift, 0, 1, 0, 2
 ```
 
+A platform need not be one slab. `b3kAddPartBox` gives a thing one more
+solid box at a place in its own frame, so a ferry can have a raised deck,
+steps and a rail, and all of it moves and turns as one thing:
+
+```
+b3kAddPartBox tLift, 3, 1, 0.2, 0, 0.7, -1.4   -- a rail along its back edge
+```
+
+A part is solid and is not drawn (give the thing a model with `b3kSetLook`
+for what is seen). Orb Island's galleons are each one platform of some
+fifty such boxes: one thing for the Kit to glide, however many decks.
+
 ### Falling off the world
 
 `b3kKillFloor -6` removes every moving thing whose centre drops below
@@ -322,9 +334,12 @@ A glow is added to a thing's own colour whatever the lights do; it lights
 the thing, not what is near it. A lamp lights what is within its range, more
 the nearer it is. Lighting is worked out at the corners of each shape, so a
 lamp shows best on rounded things and small boxes; a big flat box whose
-corners are all out of range is not lit by it. A world holds seven lamps
-beside the sun; `b3kLamps()` lists them, and they go with `b3kClear` and
-`b3kTeardown`. The sun's colour (the fourth argument of `b3kSetLight`) starts
+corners are all out of range is not lit by it. Where the graphics card draws
+(`b3kUseGpu`), every pixel is lit, so a small lamp shows on a big box too,
+and `b3kSetBloom` gives what shines a soft halo (render3dxt 0.3.0 or later).
+A world holds seven lamps beside the sun, 31 with render3dxt 0.3.0 or later
+(`b3kMaxLamps()` says which); `b3kLamps()` lists them, and they go with
+`b3kClear` and `b3kTeardown`. The sun's colour (the fourth argument of `b3kSetLight`) starts
 a warm white.
 
 **A model's look** (render3dxt only): `b3kSetLook` draws a 3D model (OBJ
@@ -840,6 +855,7 @@ Each part of the Kit carries part of the game:
 | the sweeper and the wrecking ball | a motor-driven `b3kHinge`, a `b3kRope`, `b3kNoCollide` |
 | the orbs, the jump pad, the sea, the flags, the plate and the crumbling platforms | sensors, on `b3kSensorEnter` and `b3kSensorExit` |
 | the vault's gate and its pressure plate, the turning platform | `b3kAddPlatform` with `b3kGlideTo`, and `b3kSetSpin` |
+| the galleons of Galleon Skies, every deck, stair and rail solid, and the swings' seats | `b3kAddPlatform` with `b3kAddPartBox`, `b3kSetRotation` and `b3kGlideTo` |
 | crumbling platforms that fall and come back | `b3kAddStaticBox`, then `b3kSetType "dynamic"` and `b3kSetDensity` |
 | the flags, platforms, gate, clouds, trees, grass, round isles, lifts and vault walls as Kenney's models | `b3kSetLook` |
 | the player's idle, walk and jump, his squash, lean and the orbs' bob | `b3kAddLookPart`, `b3kPoseLookPart`, `b3kSetLookPose` |

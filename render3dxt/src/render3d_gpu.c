@@ -75,6 +75,7 @@ typedef uint64_t       r3GLuint64;
 #define R3GL_FALSE                    0
 #define R3GL_TRUE                     1
 #define R3GL_NONE                     0
+#define R3GL_ONE                      1
 #define R3GL_TRIANGLES                0x0004
 #define R3GL_DEPTH_BUFFER_BIT         0x00000100
 #define R3GL_COLOR_BUFFER_BIT         0x00004000
@@ -93,6 +94,7 @@ typedef uint64_t       r3GLuint64;
 #define R3GL_UNPACK_ALIGNMENT         0x0CF5
 #define R3GL_PACK_ALIGNMENT           0x0D05
 #define R3GL_MAX_TEXTURE_SIZE         0x0D33
+#define R3GL_COLOR                    0x1800
 #define R3GL_TEXTURE_2D               0x0DE1
 #define R3GL_UNSIGNED_BYTE            0x1401
 #define R3GL_UNSIGNED_INT             0x1405
@@ -112,6 +114,8 @@ typedef uint64_t       r3GLuint64;
 #define R3GL_TEXTURE_WRAP_T           0x2803
 #define R3GL_REPEAT                   0x2901
 #define R3GL_POLYGON_OFFSET_FILL      0x8037
+#define R3GL_CONSTANT_ALPHA           0x8003
+#define R3GL_ONE_MINUS_CONSTANT_ALPHA 0x8004
 #define R3GL_RGBA8                    0x8058
 #define R3GL_CLAMP_TO_EDGE            0x812F
 #define R3GL_TEXTURE_BASE_LEVEL       0x813C
@@ -140,6 +144,7 @@ typedef uint64_t       r3GLuint64;
 #define R3GL_DRAW_FRAMEBUFFER         0x8CA9
 #define R3GL_FRAMEBUFFER_COMPLETE     0x8CD5
 #define R3GL_COLOR_ATTACHMENT0        0x8CE0
+#define R3GL_COLOR_ATTACHMENT1        0x8CE1
 #define R3GL_DEPTH_ATTACHMENT         0x8D00
 #define R3GL_FRAMEBUFFER              0x8D40
 #define R3GL_RENDERBUFFER             0x8D41
@@ -170,10 +175,13 @@ typedef uint64_t       r3GLuint64;
     X(void, BindRenderbuffer, (r3GLenum target, r3GLuint renderbuffer)) \
     X(void, BindTexture, (r3GLenum target, r3GLuint texture)) \
     X(void, BindVertexArray, (r3GLuint array)) \
+    X(void, BlendColor, (r3GLfloat r, r3GLfloat g, r3GLfloat b, r3GLfloat a)) \
+    X(void, BlendFunc, (r3GLenum sfactor, r3GLenum dfactor)) \
     X(void, BlitFramebuffer, (r3GLint sx0, r3GLint sy0, r3GLint sx1, r3GLint sy1, r3GLint dx0, r3GLint dy0, r3GLint dx1, r3GLint dy1, r3GLbitfield mask, r3GLenum filter)) \
     X(void, BufferData, (r3GLenum target, r3GLsizeiptr size, const void *data, r3GLenum usage)) \
     X(r3GLenum, CheckFramebufferStatus, (r3GLenum target)) \
     X(void, Clear, (r3GLbitfield mask)) \
+    X(void, ClearBufferfv, (r3GLenum buffer, r3GLint drawbuffer, const r3GLfloat *value)) \
     X(void, ClearColor, (r3GLfloat r, r3GLfloat g, r3GLfloat b, r3GLfloat a)) \
     X(r3GLenum, ClientWaitSync, (r3GLsync sync, r3GLbitfield flags, r3GLuint64 timeout)) \
     X(void, ColorMask, (r3GLboolean r, r3GLboolean g, r3GLboolean b, r3GLboolean a)) \
@@ -192,6 +200,7 @@ typedef uint64_t       r3GLuint64;
     X(void, DepthFunc, (r3GLenum func)) \
     X(void, DepthMask, (r3GLboolean flag)) \
     X(void, Disable, (r3GLenum cap)) \
+    X(void, DrawArrays, (r3GLenum mode, r3GLint first, r3GLsizei count)) \
     X(void, DrawBuffers, (r3GLsizei n, const r3GLenum *bufs)) \
     X(void, DrawElements, (r3GLenum mode, r3GLsizei count, r3GLenum type, const void *indices)) \
     X(void, Enable, (r3GLenum cap)) \
@@ -231,6 +240,7 @@ typedef uint64_t       r3GLuint64;
     X(void, TexParameteri, (r3GLenum target, r3GLenum pname, r3GLint param)) \
     X(void, Uniform1f, (r3GLint location, r3GLfloat v0)) \
     X(void, Uniform1i, (r3GLint location, r3GLint v0)) \
+    X(void, Uniform2f, (r3GLint location, r3GLfloat v0, r3GLfloat v1)) \
     X(void, Uniform3f, (r3GLint location, r3GLfloat v0, r3GLfloat v1, r3GLfloat v2)) \
     X(void, Uniform4fv, (r3GLint location, r3GLsizei count, const r3GLfloat *value)) \
     X(void, UniformMatrix3fv, (r3GLint location, r3GLsizei count, r3GLboolean transpose, const r3GLfloat *value)) \
@@ -259,6 +269,9 @@ static R3GL gl;
 
 static int s_gpuState = R3X_GPU_UNTRIED;
 static char s_gpuWhy[256] = "";        /* why the GPU is not used, or ""  */
+/* the smoke test's --canary fail-a-readback: the first begun picture's
+ * readback fails, as a lost context or a driver's failed map makes it */
+static int s_testFailReadback = 0;
 static char s_gpuApi[160] = "";        /* "OpenGL ES 3.2 Mesa ..."        */
 static char s_gpuDevice[160] = "";     /* "llvmpipe (LLVM ...)"           */
 static int s_gpuSoftware = 0;          /* a renderer that is the processor */
@@ -373,11 +386,15 @@ static void plat_end(void)
 
 static int plat_lost(void) { return s_webCtx && emscripten_is_webgl_context_lost(s_webCtx); }
 
+/* Called only from gpu_start, between its plat_begin and plat_end, so the
+ * context is current already. It began and ended its own pair until
+ * 2026-12-01, and the nested begin saved render3dxt's context as the one to
+ * put back: the host's WebGL context was never made current again after the
+ * GPU started (the audit of 2026-12-01; a page whose engine draws with
+ * WebGL of its own would then have drawn into render3dxt's canvas). */
 static void plat_device(char *buf, int cap)
 {
-    plat_begin();
     r3x_web_device(buf, cap);
-    plat_end();
 }
 
 #elif defined(_WIN32)
@@ -831,6 +848,10 @@ static void plat_device(char *buf, int cap)
 /* ================================================================== */
 /* The shaders: one source, two first lines                            */
 /* ================================================================== */
+/* the light arrays and their loop are as long as a scene's lights can be */
+#define R3X_STR2(x) #x
+#define R3X_STR(x) R3X_STR2(x)
+
 static const char *k_vs_scene =
     "in vec3 aPos;\n"
     "in vec3 aNrm;\n"
@@ -882,8 +903,8 @@ static const char *k_fs_scene =
     "uniform sampler2DShadow uShadowTex;\n"
     "uniform vec3 uAmbient;\n"
     "uniform int uNumLights;\n"
-    "uniform vec4 uLightA[8];\n"
-    "uniform vec4 uLightB[8];\n"
+    "uniform vec4 uLightA[" R3X_STR(R3X_MAX_LIGHTS) "];\n"
+    "uniform vec4 uLightB[" R3X_STR(R3X_MAX_LIGHTS) "];\n"
     "uniform int uShadowLight;\n"
     "uniform mat4 uShadowMat;\n"
     "uniform float uShadowTexel;\n"
@@ -892,7 +913,11 @@ static const char *k_fs_scene =
     "uniform vec3 uFogColor;\n"
     "uniform float uFogNear;\n"
     "uniform float uFogFar;\n"
-    "out vec4 oColor;\n"
+    "uniform float uBloomCut;\n"
+    /* the picture, and what of it spreads as bloom: drawn into only while
+     * a scene asks for bloom (gpu_bloom); otherwise its draw buffer is none */
+    "layout(location = 0) out vec4 oColor;\n"
+    "layout(location = 1) out vec4 oGlow;\n"
     "float shadowAt(vec3 P, vec3 N) {\n"
     "    vec4 s = uShadowMat * vec4(P + N * uShadowOffset, 1.0);\n"
     "    vec3 p = s.xyz / s.w;\n"
@@ -911,6 +936,7 @@ static const char *k_fs_scene =
     "        base *= t.rgb;\n"
     "    }\n"
     "    vec3 col = base;\n"
+    "    vec3 glow = uKe;\n"
     "    if (uUnlit == 0) {\n"
     "        vec3 V = normalize(uEye - vWorld);\n"
     "        vec3 N;\n"
@@ -937,7 +963,7 @@ static const char *k_fs_scene =
     "        }\n"
     "        vec3 d = uAmbient;\n"
     "        vec3 sp = vec3(0.0);\n"
-    "        for (int i = 0; i < 8; i++) {\n"
+    "        for (int i = 0; i < " R3X_STR(R3X_MAX_LIGHTS) "; i++) {\n"
     "            if (i >= uNumLights) break;\n"
     "            vec3 L;\n"
     "            float att = 1.0;\n"
@@ -970,15 +996,18 @@ static const char *k_fs_scene =
     "            }\n"
     "        }\n"
     "        col = base * d + sp;\n"
+    "        glow += max(col - vec3(uBloomCut), vec3(0.0));\n"
     "    }\n"
     "    col += uKe;\n"
     "    if (uFogOn != 0) {\n"
     "        float f = clamp((vViewZ - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);\n"
     "        col = clamp(col, 0.0, 1.0);\n"
     "        col += (uFogColor - col) * f;\n"
+    "        glow *= 1.0 - f;\n"
     "    }\n"
     /* the picture's bytes are 0,R,G,B: the colour goes out one place along */
     "    oColor = vec4(0.0, clamp(col, 0.0, 1.0));\n"
+    "    oGlow = vec4(0.0, clamp(glow, 0.0, 1.0));\n"
     "}\n";
 
 static const char *k_vs_shadow =
@@ -1002,18 +1031,62 @@ static const char *k_fs_shadow =
     "    oColor = vec4(0.0);\n"
     "}\n";
 
+/* Bloom's passes (gpu_bloom): one triangle over the whole target, made
+ * from the vertex's number alone (no buffer), and two filters. Going down,
+ * each level is half the one above, its pixel a weighted 13-sample average
+ * of the 4 x 4 it covers (the filter of Jimenez's "Next Generation Post
+ * Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014), so a small
+ * bright point does not flicker as it moves; coming back up, each level is
+ * a 3 x 3 tent over the smaller one. Every channel is filtered alike, so
+ * the 0 in the first stays 0. */
+static const char *k_vs_post =
+    "out vec2 vUV;\n"
+    "void main() {\n"
+    "    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+    "    vUV = p;\n"
+    "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+
+static const char *k_fs_down =
+    "in vec2 vUV;\n"
+    "uniform sampler2D uSrc;\n"
+    "uniform vec2 uTexel;\n"
+    "out vec4 oColor;\n"
+    "vec4 at(float x, float y) { return texture(uSrc, vUV + vec2(x, y) * uTexel); }\n"
+    "void main() {\n"
+    "    vec4 c = at(0.0, 0.0) * 0.125;\n"
+    "    c += (at(-1.0, 1.0) + at(1.0, 1.0) + at(-1.0, -1.0) + at(1.0, -1.0)) * 0.125;\n"
+    "    c += (at(0.0, 2.0) + at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0)) * 0.0625;\n"
+    "    c += (at(-2.0, 2.0) + at(2.0, 2.0) + at(-2.0, -2.0) + at(2.0, -2.0)) * 0.03125;\n"
+    "    oColor = c;\n"
+    "}\n";
+
+static const char *k_fs_up =
+    "in vec2 vUV;\n"
+    "uniform sampler2D uSrc;\n"
+    "uniform vec2 uTexel;\n"
+    "uniform float uGain;\n"
+    "out vec4 oColor;\n"
+    "vec4 at(float x, float y) { return texture(uSrc, vUV + vec2(x, y) * uTexel); }\n"
+    "void main() {\n"
+    "    vec4 c = at(0.0, 0.0) * 4.0;\n"
+    "    c += (at(0.0, 1.0) + at(-1.0, 0.0) + at(1.0, 0.0) + at(0.0, -1.0)) * 2.0;\n"
+    "    c += at(-1.0, 1.0) + at(1.0, 1.0) + at(-1.0, -1.0) + at(1.0, -1.0);\n"
+    "    oColor = c * (uGain / 16.0);\n"
+    "}\n";
+
 enum {
     U_MODEL, U_NORMALMAT, U_VIEWPROJ, U_EYE, U_FWD, U_KD, U_KE, U_KS, U_SHIN, U_UNLIT, U_FLAT,
     U_CUTOUT, U_HASTEX, U_HASNRM, U_MIRROR, U_TEX, U_NRMTEX, U_SHADOWTEX, U_AMBIENT, U_NUMLIGHTS,
     U_LIGHTA, U_LIGHTB, U_SHADOWLIGHT, U_SHADOWMAT, U_SHADOWTEXEL, U_SHADOWOFFSET, U_FOGON,
-    U_FOGCOLOR, U_FOGNEAR, U_FOGFAR, U_FACINGFLIP, U_COUNT
+    U_FOGCOLOR, U_FOGNEAR, U_FOGFAR, U_FACINGFLIP, U_BLOOMCUT, U_COUNT
 };
 static const char *const k_uniforms[U_COUNT] = {
     "uModel", "uNormalMat", "uViewProj", "uEye", "uFwd", "uKd", "uKe", "uKs", "uShin", "uUnlit",
     "uFlat", "uCutout", "uHasTex", "uHasNrm", "uMirror", "uTex", "uNrmTex", "uShadowTex",
     "uAmbient", "uNumLights", "uLightA[0]", "uLightB[0]", "uShadowLight", "uShadowMat",
     "uShadowTexel", "uShadowOffset", "uFogOn", "uFogColor", "uFogNear", "uFogFar",
-    "uFacingFlip"
+    "uFacingFlip", "uBloomCut"
 };
 enum { S_MODEL, S_LIGHTVP, S_CUTOUT, S_TEX, S_COUNT };
 static const char *const k_shadowUniforms[S_COUNT] = { "uModel", "uLightVP", "uCutout", "uTex" };
@@ -1127,13 +1200,37 @@ static int gpu_load_functions(void)
 
 static int gpu_canary(void);
 
+#if !defined(__EMSCRIPTEN__)
+/* An environment variable's value into t ("" when it is not set or too
+ * long). A Windows library with its own C runtime keeps its own copy of
+ * the environment, made when it loaded, so a value a stack sets after its
+ * first r3 call is seen only by asking the system there. Until 2026-12-01
+ * RENDER3DXT_GPU was read with getenv, and on Windows a stack that turned
+ * the GPU off after loading the library did not (the audit of
+ * 2026-12-01; the canary's setting had been read this way since it came). */
+static void gpu_env(const char *name, char *t, size_t cap)
+{
+    t[0] = 0;
+#if defined(_WIN32)
+    DWORD n = GetEnvironmentVariableA(name, t, (DWORD)cap);
+    if (n == 0 || n >= cap) t[0] = 0;
+#else
+    const char *e = getenv(name);
+    if (e && strlen(e) < cap) snprintf(t, cap, "%s", e);
+#endif
+}
+#endif
+
 static int gpu_start(void)
 {
 #if !defined(__EMSCRIPTEN__)
-    const char *off = getenv("RENDER3DXT_GPU");
-    if (off && (strcmp(off, "off") == 0 || strcmp(off, "0") == 0)) {
-        gpu_why("the GPU is turned off (RENDER3DXT_GPU=off)");
-        return 0;
+    {
+        char off[16];
+        gpu_env("RENDER3DXT_GPU", off, sizeof off);
+        if (strcmp(off, "off") == 0 || strcmp(off, "0") == 0) {
+            gpu_why("the GPU is turned off (RENDER3DXT_GPU=off)");
+            return 0;
+        }
     }
 #endif
     if (!plat_create()) return 0;
@@ -1290,6 +1387,27 @@ static void gpu_forget_scene(Scene *s)
     if (g->fence) R3X_TRASH(Sync, r3GLsync, g->fence);
     free(g);
     s->gpu = NULL;
+}
+
+/* A begun picture that will not be taken is dropped, its fence to the
+ * trash (emptied the next time the context is current): by any picture of
+ * the scene drawn in its place, on either renderer. Until 2026-12-01 only
+ * a GPU picture dropped one, deep in gpu_render, so a begun GPU picture
+ * came back at the next collect over a processor picture drawn since (a
+ * switch to "cpu", or "auto" on a software device), or over the next
+ * picture after one of gpu_render's early returns, and r3SceneRender handed
+ * out the old pixels at the new picture's length (the audit of 2026-12-01;
+ * a Kit game that switched renderers while its loop's picture was begun
+ * showed the old frame). */
+static void gpu_drop_pending(Scene *s)
+{
+    GpuScene *g = (GpuScene *)s->gpu;
+    if (!g) return;
+    g->pending = 0;
+    if (g->fence) {
+        R3X_TRASH(Sync, r3GLsync, g->fence);
+        g->fence = NULL;
+    }
 }
 
 static void gpu_empty_trash(void)
@@ -1845,17 +1963,12 @@ static int gpu_canary(void)
     {
         /* the test sets it in its own process, and a Windows library with
          * its own C runtime keeps its own copy of the environment, made
-         * when it loaded: so ask the system there */
-        char t[16] = "";
-#if defined(_WIN32)
-        DWORD n = GetEnvironmentVariableA("RENDER3DXT_GPU_CANARY", t, (DWORD)sizeof t);
-        if (n == 0 || n >= sizeof t) t[0] = 0;
-#else
-        const char *e = getenv("RENDER3DXT_GPU_CANARY");
-        if (e) snprintf(t, sizeof t, "%s", e);
-#endif
+         * when it loaded: gpu_env asks the system there */
+        char t[16];
+        gpu_env("RENDER3DXT_GPU_CANARY", t, sizeof t);
         if (strcmp(t, "drop-a-light") == 0) lights = 3;
         if (strcmp(t, "drop-a-triangle") == 0) oneTriangle = 1;
+        if (strcmp(t, "fail-a-readback") == 0) s_testFailReadback = 1;
     }
 #endif
     gpu_fallback_textures();
@@ -1934,8 +2047,9 @@ static int gpu_canary(void)
 /* a plain one it is resolved into, and the shadow map.                */
 /* ================================================================== */
 typedef struct GpuTargets {
-    int w, h, samples;
+    int w, h, samples, glow;
     r3GLuint fbo, color, depth;     /* drawn into */
+    r3GLuint gcolor;                /* and what spreads as bloom, when glow */
     r3GLuint rfbo, rcolor;          /* resolved into, when samples > 1 */
 } GpuTargets;
 static GpuTargets s_tg;
@@ -1948,14 +2062,15 @@ static void gpu_targets_free(void)
 {
     if (s_tg.fbo) gl.DeleteFramebuffers(1, &s_tg.fbo);
     if (s_tg.rfbo) gl.DeleteFramebuffers(1, &s_tg.rfbo);
-    r3GLuint rb[3] = { s_tg.color, s_tg.depth, s_tg.rcolor };
-    for (int i = 0; i < 3; i++) if (rb[i]) gl.DeleteRenderbuffers(1, &rb[i]);
+    r3GLuint rb[4] = { s_tg.color, s_tg.depth, s_tg.rcolor, s_tg.gcolor };
+    for (int i = 0; i < 4; i++) if (rb[i]) gl.DeleteRenderbuffers(1, &rb[i]);
     memset(&s_tg, 0, sizeof s_tg);
 }
 
-static int gpu_targets(int w, int h, int samples)
+/* glow: with a second colour buffer beside the picture, for bloom */
+static int gpu_targets(int w, int h, int samples, int glow)
 {
-    if (s_tg.fbo && s_tg.w >= w && s_tg.h >= h && s_tg.samples == samples) return 1;
+    if (s_tg.fbo && s_tg.w >= w && s_tg.h >= h && s_tg.samples == samples && (s_tg.glow || !glow)) return 1;
     int nw = w > s_tg.w ? w : s_tg.w, nh = h > s_tg.h ? h : s_tg.h;
     if (s_tg.samples != samples) { nw = w; nh = h; }
     gpu_targets_free();
@@ -1971,6 +2086,13 @@ static int gpu_targets(int w, int h, int samples)
     if (samples > 1) gl.RenderbufferStorageMultisample(R3GL_RENDERBUFFER, samples, R3GL_DEPTH_COMPONENT24, nw, nh);
     else gl.RenderbufferStorage(R3GL_RENDERBUFFER, R3GL_DEPTH_COMPONENT24, nw, nh);
     gl.FramebufferRenderbuffer(R3GL_FRAMEBUFFER, R3GL_DEPTH_ATTACHMENT, R3GL_RENDERBUFFER, s_tg.depth);
+    if (glow) {
+        gl.GenRenderbuffers(1, &s_tg.gcolor);
+        gl.BindRenderbuffer(R3GL_RENDERBUFFER, s_tg.gcolor);
+        if (samples > 1) gl.RenderbufferStorageMultisample(R3GL_RENDERBUFFER, samples, R3GL_RGBA8, nw, nh);
+        else gl.RenderbufferStorage(R3GL_RENDERBUFFER, R3GL_RGBA8, nw, nh);
+        gl.FramebufferRenderbuffer(R3GL_FRAMEBUFFER, R3GL_COLOR_ATTACHMENT1, R3GL_RENDERBUFFER, s_tg.gcolor);
+    }
     int ok = gl.CheckFramebufferStatus(R3GL_FRAMEBUFFER) == R3GL_FRAMEBUFFER_COMPLETE;
     if (ok && samples > 1) {
         gl.GenFramebuffers(1, &s_tg.rfbo);
@@ -1984,8 +2106,178 @@ static int gpu_targets(int w, int h, int samples)
     gl.BindRenderbuffer(R3GL_RENDERBUFFER, 0);
     gl.BindFramebuffer(R3GL_FRAMEBUFFER, 0);
     if (!ok) { gpu_targets_free(); return 0; }
-    s_tg.w = nw; s_tg.h = nh; s_tg.samples = samples;
+    s_tg.w = nw; s_tg.h = nh; s_tg.samples = samples; s_tg.glow = glow;
     return 1;
+}
+
+/* ================================================================== */
+/* Bloom (r3x_scene_set_bloom): the glow the scene's shader wrote      */
+/* beside the picture, resolved, taken down a chain of half-size       */
+/* levels and back up, each level blurring it twice as wide, and added */
+/* onto the resolved picture. Eight-bit levels, as every target here   */
+/* is: OpenGL ES 3.0 and WebGL 2 promise no floating-point one.        */
+/* ================================================================== */
+#define R3X_BLOOM_LEVELS 8
+typedef struct GpuBloom {
+    int w, h, n;                    /* the picture's size; levels below it */
+    r3GLuint tex[R3X_BLOOM_LEVELS + 1], fbo[R3X_BLOOM_LEVELS + 1];   /* [k] is w >> k by h >> k */
+} GpuBloom;
+static GpuBloom s_bl;
+static int s_bloomState = 0;        /* 0 untried, 1 ready, -1 its shaders failed */
+static r3GLuint s_downProg = 0, s_upProg = 0, s_postVao = 0;
+static r3GLint s_downTexel = -1, s_upTexel = -1, s_upGain = -1;
+
+/* 1 if bloom can be drawn, making its shaders the first time. A driver
+ * that will not build them draws every picture without bloom: bloom is
+ * an extra, never a reason to leave the GPU. */
+static int gpu_bloom_ready(void)
+{
+    if (s_bloomState == 0) {
+        char keep[sizeof s_gpuWhy];
+        memcpy(keep, s_gpuWhy, sizeof keep);
+        s_downProg = gpu_program(k_vs_post, k_fs_down, 1);
+        s_upProg = s_downProg ? gpu_program(k_vs_post, k_fs_up, 1) : 0;
+        memcpy(s_gpuWhy, keep, sizeof keep);
+        if (s_downProg && s_upProg) {
+            s_downTexel = gl.GetUniformLocation(s_downProg, "uTexel");
+            s_upTexel = gl.GetUniformLocation(s_upProg, "uTexel");
+            s_upGain = gl.GetUniformLocation(s_upProg, "uGain");
+            gl.UseProgram(s_downProg);
+            gl.Uniform1i(gl.GetUniformLocation(s_downProg, "uSrc"), 0);
+            gl.UseProgram(s_upProg);
+            gl.Uniform1i(gl.GetUniformLocation(s_upProg, "uSrc"), 0);
+            gl.UseProgram(0);
+            /* a core profile draws nothing with no vertex array bound */
+            gl.GenVertexArrays(1, &s_postVao);
+            s_bloomState = 1;
+        } else {
+            if (s_downProg) gl.DeleteProgram(s_downProg);
+            s_downProg = 0;
+            s_bloomState = -1;
+        }
+    }
+    return s_bloomState > 0;
+}
+
+static void gpu_bloom_free(void)
+{
+    for (int k = 0; k <= R3X_BLOOM_LEVELS; k++) {
+        if (s_bl.fbo[k]) gl.DeleteFramebuffers(1, &s_bl.fbo[k]);
+        if (s_bl.tex[k]) gl.DeleteTextures(1, &s_bl.tex[k]);
+    }
+    memset(&s_bl, 0, sizeof s_bl);
+}
+
+static int bloom_side(int side, int k) { side >>= k; return side < 1 ? 1 : side; }
+
+static int gpu_bloom_targets(int w, int h, int n)
+{
+    if (s_bl.fbo[0] && s_bl.w == w && s_bl.h == h && s_bl.n == n) return 1;
+    gpu_bloom_free();
+    for (int k = 0; k <= n; k++) {
+        gl.GenTextures(1, &s_bl.tex[k]);
+        gl.BindTexture(R3GL_TEXTURE_2D, s_bl.tex[k]);
+        gl.TexImage2D(R3GL_TEXTURE_2D, 0, R3GL_RGBA8, bloom_side(w, k), bloom_side(h, k), 0, R3GL_RGBA,
+                      R3GL_UNSIGNED_BYTE, NULL);
+        gl.TexParameteri(R3GL_TEXTURE_2D, R3GL_TEXTURE_MIN_FILTER, R3GL_LINEAR);
+        gl.TexParameteri(R3GL_TEXTURE_2D, R3GL_TEXTURE_MAG_FILTER, R3GL_LINEAR);
+        gl.TexParameteri(R3GL_TEXTURE_2D, R3GL_TEXTURE_WRAP_S, R3GL_CLAMP_TO_EDGE);
+        gl.TexParameteri(R3GL_TEXTURE_2D, R3GL_TEXTURE_WRAP_T, R3GL_CLAMP_TO_EDGE);
+        gl.GenFramebuffers(1, &s_bl.fbo[k]);
+        gl.BindFramebuffer(R3GL_FRAMEBUFFER, s_bl.fbo[k]);
+        gl.FramebufferTexture2D(R3GL_FRAMEBUFFER, R3GL_COLOR_ATTACHMENT0, R3GL_TEXTURE_2D, s_bl.tex[k], 0);
+        if (gl.CheckFramebufferStatus(R3GL_FRAMEBUFFER) != R3GL_FRAMEBUFFER_COMPLETE) {
+            gl.BindFramebuffer(R3GL_FRAMEBUFFER, 0);
+            gpu_bloom_free();
+            return 0;
+        }
+    }
+    gl.BindTexture(R3GL_TEXTURE_2D, 0);
+    gl.BindFramebuffer(R3GL_FRAMEBUFFER, 0);
+    s_bl.w = w; s_bl.h = h; s_bl.n = n;
+    return 1;
+}
+
+/* How many half-size levels reach `spread` of the picture's height: each
+ * level's tent reaches about two of its pixels, 2^(k+1) of the picture's,
+ * and none is smaller than 2 x 2. 0: the picture is too small to bloom. */
+static int gpu_bloom_levels(int w, int h, double spread)
+{
+    if (w < 8 || h < 8) return 0;
+    double reach = spread * h;
+    int n = 1;
+    while (n < R3X_BLOOM_LEVELS && (double)(2 << n) < reach) n++;
+    while (n > 1 && ((w >> n) < 2 || (h >> n) < 2)) n--;
+    return n;
+}
+
+/* Adds the scene's bloom onto `picture` (bound to draw into after this). */
+static void gpu_bloom(const Scene *s, int w, int h, r3GLuint picture)
+{
+    int n = gpu_bloom_levels(w, h, s->bloom[2]);
+    if (n < 1 || !gpu_bloom_targets(w, h, n)) return;
+    gl.Disable(R3GL_DEPTH_TEST);
+    gl.Disable(R3GL_CULL_FACE);
+    gl.Disable(R3GL_BLEND);
+    /* the glow, resolved at the picture's size (its read buffer put back,
+     * for the picture's own read below when it is not multisampled) */
+    gl.BindFramebuffer(R3GL_READ_FRAMEBUFFER, s_tg.fbo);
+    gl.ReadBuffer(R3GL_COLOR_ATTACHMENT1);
+    gl.BindFramebuffer(R3GL_DRAW_FRAMEBUFFER, s_bl.fbo[0]);
+    gl.BlitFramebuffer(0, 0, w, h, 0, 0, w, h, R3GL_COLOR_BUFFER_BIT, R3GL_NEAREST);
+    gl.ReadBuffer(R3GL_COLOR_ATTACHMENT0);
+    gl.BindVertexArray(s_postVao);
+    gl.ActiveTexture(R3GL_TEXTURE0);
+    /* down */
+    gl.UseProgram(s_downProg);
+    for (int k = 1; k <= n; k++) {
+        gl.BindFramebuffer(R3GL_FRAMEBUFFER, s_bl.fbo[k]);
+        gl.Viewport(0, 0, bloom_side(w, k), bloom_side(h, k));
+        gl.BindTexture(R3GL_TEXTURE_2D, s_bl.tex[k - 1]);
+        gl.Uniform2f(s_downTexel, 1.0f / (float)bloom_side(w, k - 1), 1.0f / (float)bloom_side(h, k - 1));
+        gl.DrawArrays(R3GL_TRIANGLES, 0, 3);
+    }
+    /* up: each level becomes a weighted average of itself and every wider
+     * one below it, each wider level weighted twice the one above it (level
+     * k's weight 2^(k-1)), so level 1 ends as that average of all n. A wide
+     * level holds a small glowing thing spread thin, and weighting it this
+     * way is what makes the halo show round something as small as an orb:
+     * each wider level weighted half as much left the halo too faint to see
+     * (a spread of 0.4 reached no farther than 0.1 at fifteen pixels, the
+     * first try), and all alike turned small glowing things white before
+     * their halo showed. Level k takes the wider ones' average with weight
+     * deep / (deep + 2^(k-1)), deep the sum of their weights. */
+    gl.UseProgram(s_upProg);
+    gl.Uniform1f(s_upGain, 1.0f);
+    gl.Enable(R3GL_BLEND);
+    gl.BlendFunc(R3GL_CONSTANT_ALPHA, R3GL_ONE_MINUS_CONSTANT_ALPHA);
+    double deep = (double)(1 << (n - 1));
+    for (int k = n - 1; k >= 1; k--) {
+        double wk = (double)(1 << (k - 1));
+        gl.BlendColor(0.0f, 0.0f, 0.0f, (float)(deep / (deep + wk)));
+        deep += wk;
+        gl.BindFramebuffer(R3GL_FRAMEBUFFER, s_bl.fbo[k]);
+        gl.Viewport(0, 0, bloom_side(w, k), bloom_side(h, k));
+        gl.BindTexture(R3GL_TEXTURE_2D, s_bl.tex[k + 1]);
+        gl.Uniform2f(s_upTexel, 1.0f / (float)bloom_side(w, k + 1), 1.0f / (float)bloom_side(h, k + 1));
+        gl.DrawArrays(R3GL_TRIANGLES, 0, 3);
+    }
+    /* onto the picture, added */
+    gl.BindFramebuffer(R3GL_FRAMEBUFFER, picture);
+    if (picture == s_tg.fbo) {
+        static const r3GLenum first[1] = { R3GL_COLOR_ATTACHMENT0 };
+        gl.DrawBuffers(1, first);
+    }
+    gl.Viewport(0, 0, w, h);
+    gl.BlendFunc(R3GL_ONE, R3GL_ONE);
+    gl.Uniform1f(s_upGain, (float)s->bloom[0]);
+    gl.BindTexture(R3GL_TEXTURE_2D, s_bl.tex[1]);
+    gl.Uniform2f(s_upTexel, 1.0f / (float)bloom_side(w, 1), 1.0f / (float)bloom_side(h, 1));
+    gl.DrawArrays(R3GL_TRIANGLES, 0, 3);
+    gl.Disable(R3GL_BLEND);
+    gl.BindTexture(R3GL_TEXTURE_2D, 0);
+    gl.BindVertexArray(0);
+    gl.UseProgram(0);
 }
 
 static int gpu_shadow_target(void)
@@ -2095,6 +2387,13 @@ typedef struct GpuDraw {
     GpuMesh *g;            /* taken from gi only once every draw is gathered */
     int gi;                /* the mesh's place in s_gm */
     double centre[3], radius;
+    /* out of the view: drawn into the shadow map only. A field of its own
+     * since 2026-12-01: it was the radius made negative, and the casters'
+     * reorder made it positive again for gpu_shadow_view and wrote it back,
+     * so with a shadowing light the picture's pass drew (and counted) every
+     * caster out of view (the audit of 2026-12-01; the card clipped them,
+     * so no picture changed) */
+    int shadowOnly;
 } GpuDraw;
 
 static GpuDraw *s_draws = NULL;
@@ -2201,6 +2500,9 @@ static int gpu_render(Scene *s, int w, int h, int async)
     int samples = ss <= 1 ? 1 : ss * ss;
     if (samples > s_gpuMaxSamples) samples = s_gpuMaxSamples;
     if (samples < 2) samples = 1;
+    /* whatever this draws or does not, the picture begun before is not
+     * the scene's picture any more */
+    gpu_drop_pending(s);
     if (w > s_gpuMaxRB || h > s_gpuMaxRB) return 0;          /* too large for this card */
     size_t outBytes = (size_t)w * (size_t)h * 4;
     if (!frame_reserve(s, 0, outBytes)) return 0;
@@ -2214,11 +2516,9 @@ static int gpu_render(Scene *s, int w, int h, int async)
     plat_begin();
     gpu_empty_trash();
     while (gl.GetError() != R3GL_NO_ERROR) {}
-    /* a picture begun and never collected is dropped */
-    if (gs->fence) { gl.DeleteSync(gs->fence); gs->fence = NULL; }
-    gs->pending = 0;
     gpu_fallback_textures();
-    if (!gpu_targets(w, h, samples)) {
+    int bloom = s->bloom[0] > 0 && gpu_bloom_levels(w, h, s->bloom[2]) > 0 && gpu_bloom_ready();
+    if (!gpu_targets(w, h, samples, bloom)) {
         plat_end();
         gpu_why("the GPU could not make a framebuffer that size");
         return 0;
@@ -2243,8 +2543,8 @@ static int gpu_render(Scene *s, int w, int h, int async)
         dw->nd = n; dw->m = m; dw->g = NULL;
         if (!isfinite(dw->radius)) continue;
         /* a node out of the picture still casts a shadow into it */
-        if (outside) dw->radius = -dw->radius - 1.0;   /* marked: shadow only */
-        else {
+        dw->shadowOnly = outside ? 1 : 0;
+        if (!outside) {
             double vz = (dw->centre[0] - cam.eye[0]) * cam.f[0] + (dw->centre[1] - cam.eye[1]) * cam.f[1] +
                         (dw->centre[2] - cam.eye[2]) * cam.f[2];
             if (vz + dw->radius > maxDepth) maxDepth = vz + dw->radius;
@@ -2266,7 +2566,7 @@ static int gpu_render(Scene *s, int w, int h, int async)
 
     /* the shadowing light: the first directional one that is on and asks */
     int shadowLight = -1, nL = 0;
-    float LA[32], LB[32];
+    float LA[R3X_MAX_LIGHTS * 4], LB[R3X_MAX_LIGHTS * 4];
     double shadowDir[3] = { 0, -1, 0 };
     for (int i = 0; i < s->lightCount; i++) {
         Light *L = lights_get(s->lights[i]);
@@ -2297,7 +2597,6 @@ static int gpu_render(Scene *s, int w, int h, int async)
         int nCast = 0;
         for (int i = 0; i < nd; i++) if (!s_draws[i].nd->noShadow) {
             GpuDraw t = s_draws[i];
-            if (t.radius < 0) t.radius = -t.radius - 1.0;
             s_draws[i] = s_draws[nCast];
             s_draws[nCast++] = t;
         }
@@ -2339,8 +2638,18 @@ static int gpu_render(Scene *s, int w, int h, int async)
     /* the picture */
     gl.BindFramebuffer(R3GL_FRAMEBUFFER, s_tg.fbo);
     gl.Viewport(0, 0, w, h);
+    {
+        /* the glow only while bloom is asked for: else its output goes nowhere */
+        static const r3GLenum bufs[2] = { R3GL_COLOR_ATTACHMENT0, R3GL_COLOR_ATTACHMENT1 };
+        gl.DrawBuffers(bloom ? 2 : 1, bufs);
+    }
     gl.ClearColor(0.0f, (float)s->bg[0], (float)s->bg[1], (float)s->bg[2]);
     gl.Clear(R3GL_COLOR_BUFFER_BIT | R3GL_DEPTH_BUFFER_BIT);
+    if (bloom) {
+        /* the background gives off nothing */
+        static const r3GLfloat none[4] = { 0, 0, 0, 0 };
+        gl.ClearBufferfv(R3GL_COLOR, 1, none);
+    }
     gl.UseProgram(s_prog);
     gpu_send_view(&cam, aspect, nearZ, farZ);
     gl.Uniform3f(s_u[U_AMBIENT], (float)s->ambient[0], (float)s->ambient[1], (float)s->ambient[2]);
@@ -2367,10 +2676,11 @@ static int gpu_render(Scene *s, int w, int h, int async)
     gl.Uniform3f(s_u[U_FOGCOLOR], (float)s->fogColor[0], (float)s->fogColor[1], (float)s->fogColor[2]);
     gl.Uniform1f(s_u[U_FOGNEAR], (float)s->fogNear);
     gl.Uniform1f(s_u[U_FOGFAR], (float)s->fogFar);
+    gl.Uniform1f(s_u[U_BLOOMCUT], (float)s->bloom[1]);
     gl.CullFace(R3GL_BACK);
     for (int i = 0; i < nd; i++) {
         GpuDraw *dw = &s_draws[i];
-        if (dw->radius < 0) continue;                       /* shadow only */
+        if (dw->shadowOnly) continue;
         double M[16];
         float Nm[9], f16[16];
         node_matrices(dw->nd, M, Nm);
@@ -2407,6 +2717,7 @@ static int gpu_render(Scene *s, int w, int h, int async)
         gl.BlitFramebuffer(0, 0, w, h, 0, 0, w, h, R3GL_COLOR_BUFFER_BIT, R3GL_NEAREST);
         readFbo = s_tg.rfbo;
     }
+    if (bloom) gpu_bloom(s, w, h, readFbo);
     gl.BindFramebuffer(R3GL_FRAMEBUFFER, readFbo);
     gl.PixelStorei(R3GL_PACK_ALIGNMENT, 1);
     if (async) {
@@ -2465,7 +2776,19 @@ static void gpu_collect(Scene *s)
     GpuScene *gs = (GpuScene *)s->gpu;
     if (!gs || !gs->pending) return;
     gs->pending = 0;
-    if (s_gpuState != R3X_GPU_READY) return;
+    if (s_gpuState != R3X_GPU_READY) {
+        /* the GPU failed after this picture was begun (another scene's
+         * picture met a GL error or a lost context): the processor draws
+         * it now. Until 2026-12-01 it was lost, an empty picture and no
+         * error, though a GPU that fails never makes a picture fail (the
+         * audit of 2026-12-01) */
+        if (gs->fence) {
+            R3X_TRASH(Sync, r3GLsync, gs->fence);
+            gs->fence = NULL;
+        }
+        render_cpu(s, 0, gs->w, gs->h, 0);
+        return;
+    }
     size_t bytes = (size_t)gs->w * (size_t)gs->h * 4;
     plat_begin();
 #if !defined(__EMSCRIPTEN__)
@@ -2493,9 +2816,14 @@ static void gpu_collect(Scene *s)
     gl.BindBuffer(R3GL_PIXEL_PACK_BUFFER, 0);
     r3GLenum err = gl.GetError();
     plat_end();
+    if (s_testFailReadback) {
+        s_testFailReadback = 0;
+        ok = 0;
+    }
     if (!ok || err != R3GL_NO_ERROR) {
         s_gpuState = R3X_GPU_FAILED;
         gpu_why("the GPU's picture could not be read back; drawing on the processor");
+        render_cpu(s, 0, gs->w, gs->h, 0);      /* this picture too (above) */
         return;
     }
     s->frameLen = (int)bytes;

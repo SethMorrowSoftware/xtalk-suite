@@ -300,6 +300,47 @@ Joined the suite on 2026-11-20. What has run, and where:
   from the older file (`oiMapPicsFresh`, now seen on Windows). Played by hand in an IDE,
   the chain's fall and the lamp court on Windows, and how hard the puzzles are for a
   person: verified statically; needs an OXT pass.
+- **Orb Island 3.3, Galleon Skies** (2026-12-04; the Kit gains `b3kAddPartBox`, one more
+  solid box on a thing's one body): the third far isle (world 13) is harbours on rocks that
+  float over a sea of cloud at sundown, and the ships that sail between them. Its new pieces
+  carry the player. A swing is a seat on two ropes: one alone over a short gap, then two
+  with a rock between, then three that hand on to one another. A great ship is Kenney's
+  galleon with every deck, stair and rail of her solid: ONE platform of some fifty boxes,
+  measured off the model, so the Kit glides one thing however many decks she has. She waits
+  at her pier, rings her bell when the player is aboard, sails, and does not leave her far
+  pier until they have stepped off. Guns on the rocks she passes fire across her: over the
+  heads of whoever keeps to the waist, through whoever stands on her castle or her bow,
+  where the coins are. The cargo wharf's gate wants a crate on each of two scales, one of
+  them fetched over a swing, and the last crossing is from one ship's deck to another's in
+  mid air. The Phantom Galleon, a ghost ship that floats, keeps the pirates' fort: a boss
+  may now be longer than it is wide (touched within an oval that turns as it turns; a round
+  boss is touched within the circle it always was) and may float. The land is new as well:
+  an isle is a rock the game makes for its size, with Kenney's grass over it, earth down
+  its sides and stone drawing in to a point underneath, and the mist under the world is a
+  sea of his clouds. How hard a swing may push was measured on the engine before one was
+  laid (a seat of span 8 m on ropes of 7 carried the player at 4.4 and 6.9 m/s2 under the
+  feet and threw them off at 9.9), and the builder refuses a swing over 6. The parrot is
+  rescued here, and is a hero. On OXT-Beyond's Linux server engine with the committed
+  `x86_64-linux` libraries (render3dxt 0.3.0, merged from main the same day), on one build
+  of the file: `tests/engine-worlds.lc` won all thirteen worlds and reached every orb with
+  its keys-only player, which in Galleon Skies rode every swing and all three ships, carried
+  both crates and beat the Phantom Galleon (375 s of play, 23 of 23 orbs, one fall, to the
+  boss); `tests/engine-demo.lc` passed with box3dxt (624 checks), over render3dxt (638) and
+  with no extension (6); `tests/engine-kit.lc` passed with box3dxt's renderer (278) and
+  over render3dxt (337), its new case standing boxes on a part, on a turned thing's part
+  and on one that glides. The game's new section stands the player on places all over a
+  ship against the heights of the model, rides a swing end to end, boards, sails and lands,
+  stands in a gun's fire and under it, and holds the oval and the float of a boss; seven of
+  its checks' reasons were put wrong one at a time and each was seen to fail (a ship that
+  does not wait, parts laid in the wrong frame, a shot that turns back like a saw, an oval
+  that does not turn, a boss that floats while dizzy, a far isle made solid, a seed
+  ignored). render3dxt's pictures of the isle (the swings, a galleon at her pier, the fort,
+  the Phantom Galleon in its court, an isle from below) were drawn on that engine and
+  looked at; the first set showed the ghost ship drawn as the graveyard's little ghost,
+  two models having shared a name, which `tools/build-game-models.py` now refuses. No IDE
+  has run this isle: its swings and ships by hand, the guns' timing for a person, and the
+  halo and the orbs' lamps over it on a graphics card are verified statically; needs an
+  OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

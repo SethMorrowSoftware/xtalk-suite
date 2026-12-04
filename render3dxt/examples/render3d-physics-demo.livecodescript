@@ -1886,7 +1886,7 @@ command rdScRun
    -- no control leaves its words or its ground to the system's theme
    scAssert "every button and the log say their own colours (" & scShow(rdThemed()) & ")", rdThemed() is empty
    if sRdHaveRender is true and sRdHavePhysics is true then
-      scAssert "render3dxt answers at ABI 2 (" & scShow(r3ABIVersion()) & ")", r3ABIVersion() is 2
+      scAssert "render3dxt answers at ABI 3 (" & scShow(r3ABIVersion()) & ")", r3ABIVersion() is 3
       scAssert "box3dxt answers (" & scShow(b3LibraryVersion()) & ")", b3LibraryVersion() is not empty
       if rdHasGpuApi() then
          scAssert "the Graphics card toggle says what draws (" & scShow(r3SceneRenderer(sRdScene)) & ")", \

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""build-game-worlds.py - make Orb Island's worlds 2 to 12 and carry them
-into the game script.
+"""build-game-worlds.py - make Orb Island's worlds from the second on and
+carry them into the game script.
 
 World 1 is the island, built by hand in the game. The others are laid out
 HERE, with a turtle that walks the level: each call puts the next piece
@@ -34,6 +34,17 @@ ones, each felled by the one before, whose giant falls across a stream and
 is the bridge; laid only at the gap and the growth the engine was seen to
 fell) and shuttered_lamp (one line with a domino caged in switch bars, a
 switch wall across it and a lamp its last domino stands in).
+
+Since 3.3 (Galleon Skies) there are pieces that CARRY the player over the
+deep: swings (a seat on a cosine-sampled arc, laid only as hard-pushed as
+a seat was seen on the engine to carry: SWING_PUSH), pier, ship (Kenney's
+galleon as ONE mover of the SHIP_PARTS boxes, measured off the model, that
+waits to be boarded; guns that fire across her way; `beside` lays a second
+ship gangway to gangway with the first one's far place) and ashore. Where
+something sails or swings is a lane (self.lanes) that far scenery keeps out
+of. A world that sets `isle` has its land emitted as rock that floats
+("isle" lines), its far scenery too, and cloudsea lays Kenney's clouds in
+the mist under it. A boss may be given an oval and a float (boss).
 tools/test-build-game-worlds.py lays each one, and each refusal.
 
 Standard library only. Randomness is seeded: the same source always makes
@@ -97,13 +108,13 @@ TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-
         'v-stool': (0.7, 0.8), 'v-melon': (1.0, 0.9),
         # 3.2: the temple's pots and urns
         'j-pot': (0.9, 1.0), 'j-pot2': (0.7, 0.75), 'j-urn': (0.8, 1.1),
-        # 3.2: the sky harbours' cargo
+        # 3.3: the sky harbours' cargo
         'g-crate': (1.2, 1.1), 'g-bottle': (0.6, 0.9)}
 # sleeping bodies cost a world little, and one loose thing a frame is asked
 # whether it is near enough to draw; still, a ceiling
 TOYS_MOST = 110
 
-# ---- 3.2, Galleon Skies: Kenney's two great ships (one hull) as the game
+# ---- 3.3, Galleon Skies: Kenney's two great ships (one hull) as the game
 # moves them. The mover is the waist's deck; SHIP_PARTS are the rest of
 # what is solid, each one more box of the same body (the game's
 # "shippart"), measured from the model itself, in the kit's own metres:
@@ -202,7 +213,7 @@ class World:
         # 3.2: openers that may stand far from their gate (a crossing's
         # torches, back over the water): no dots are laid from them
         self.far_ok = set()
-        # 3.2: where something sails or swings: far scenery keeps clear of
+        # 3.3: where something sails or swings: far scenery keeps clear of
         # these (x1, z1, x2, z2, how far), which are no piece to stand on
         self.lanes = []
 
@@ -1875,7 +1886,7 @@ class World:
         self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'mill cliff'))
         return self
 
-    # ---- 3.2, Galleon Skies: swings over the deep, and ships that sail it
+    # ---- 3.3, Galleon Skies: swings over the deep, and ships that sail it
     def swings(self, count=1, span=8.0, length=7.0, half=3.0, rest=1.5, legs=6):
         """`count` swings in a row over the deep past the last piece's edge:
         a seat on two ropes hung from a rock that floats overhead, going to
@@ -3871,7 +3882,7 @@ def vale():
 
 
 def skies():
-    """World 13 (3.2), Galleon Skies: harbours on rocks that float over a
+    """World 13 (3.3), Galleon Skies: harbours on rocks that float over a
     sea of cloud at sundown, and the ships that sail between them. Its
     new pieces are things that carry: a swing (a seat on two ropes, met
     first alone over a short gap, then twice with a rock between, then
