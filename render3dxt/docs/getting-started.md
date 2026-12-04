@@ -152,6 +152,35 @@ width and height) or from nowhere (`r3TextureChecker`). A texture's coordinate (
 top-left corner. New textures are smooth and repeat; `r3TextureSetSmooth` and
 `r3TextureSetRepeat` change that.
 
+## A sky
+
+A scene's background is one colour (`r3SceneSetBackground`) until it is given a sky (0.4.0):
+
+```livecodescript
+put r3TextureLoad(specialFolderPath("resources") & "/sky-day.jpg") into sSky
+r3SceneSetSky sScene, sSky, 0, 255, 255, 255
+r3SceneSetFog sScene, 175, 196, 242, 40, 110     -- the colour of the picture's horizon
+```
+
+The picture is a panorama of the whole sky, of the kind called equirectangular: its width
+goes once round the horizon and its height from straight up (its top row) to straight down
+(its bottom row), so it is twice as wide as it is high and its middle row is the horizon.
+The sky is seen wherever nothing is drawn, and it turns with the camera as a real one does:
+the sun and the clouds stay where they are while the view goes round.
+
+- The third number turns the picture about the upright, in degrees, the way a compass
+  needle turns: with 0 the middle of its width is seen looking along -z. Turn it until the
+  painted sun stands where the scene's light comes from.
+- The last three numbers are a tint the picture is multiplied by, 0 to 255 each: 255,255,255
+  leaves it as painted, and 150,150,190 makes a day sky an overcast dusk.
+- Fog still fades to the fog's own colour. Give the fog the colour the picture has at its
+  horizon and far things melt into the sky.
+- `r3SceneSetSky sScene, 0, 0, 255, 255, 255` takes the sky away again, and a sky whose
+  texture is destroyed is no sky: the background colour shows.
+- Both renderers draw it. On the processor a sky costs one look at its picture for each
+  pixel it shows in, whatever the smooth edges are set to; a sharp texture
+  (`r3TextureSetSmooth`) costs less than half of a smooth one.
+
 ## The camera, and going between the picture and the world
 
 `r3SceneSetCamera` takes an eye, a target and a vertical field of view in degrees (5 to

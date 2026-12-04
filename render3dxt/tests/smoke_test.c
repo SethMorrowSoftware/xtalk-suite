@@ -90,6 +90,8 @@ extern const char *r3x_scene_background(int scene);
 extern void r3x_scene_set_ambient(int scene, double r, double g, double b);
 extern const char *r3x_scene_ambient(int scene);
 extern void r3x_scene_set_fog(int scene, double r, double g, double b, double fogNear, double fogFar);
+extern void r3x_scene_set_sky(int scene, int texture, double turn, double r, double g, double b);
+extern const char *r3x_scene_sky(int scene);
 extern void r3x_scene_set_supersample(int scene, int n);
 extern int r3x_scene_supersample(int scene);
 extern void r3x_scene_set_shadow_distance(int scene, double distance);
@@ -220,9 +222,9 @@ static int unlit_material(int r, int g, int b)
 
 static void test_library(void)
 {
-    CHECK(r3x_abi_version() == 3, "ABI %d", r3x_abi_version());
+    CHECK(r3x_abi_version() == 4, "ABI %d", r3x_abi_version());
     const char *v = r3x_library_version();
-    CHECK(strstr(v, "render3dxt") && strstr(v, "ABI 3"), "version %s", v);
+    CHECK(strstr(v, "render3dxt") && strstr(v, "ABI 4"), "version %s", v);
     CHECK(r3x_text_length(v) == (int)strlen(v), "text length");
     CHECK(r3x_text_length(NULL) == 0, "text length of NULL");
     r3x_scene_destroy(0);
@@ -1492,6 +1494,319 @@ static void frame_diff(const unsigned char *a, const unsigned char *b, int w, in
     *share = (double)off / ((double)w * h);
 }
 
+/* THE SKY (ABI 4). A picture of 8 x 4 texels, each its own colour, so a
+ * pixel says which texel it looked at: texel (i, j) is sky_r(i), sky_g(j),
+ * sky_b(i). Column i covers 45 degrees of bearing, 0 at straight behind
+ * (+z) and going round by -x, -z and +x; row j covers 45 degrees from
+ * straight up. */
+#define SKY_W 8
+#define SKY_H 4
+static int sky_r(int i) { return 10 + 30 * i; }
+static int sky_g(int j) { return 15 + 60 * j; }
+static int sky_b(int i) { return 200 - 20 * i; }
+static int sky_texture(int smooth)
+{
+    unsigned char id[SKY_W * SKY_H * 4];
+    for (int j = 0; j < SKY_H; j++)
+        for (int i = 0; i < SKY_W; i++) {
+            unsigned char *p = id + (j * SKY_W + i) * 4;
+            p[0] = 0; p[1] = (unsigned char)sky_r(i); p[2] = (unsigned char)sky_g(j); p[3] = (unsigned char)sky_b(i);
+        }
+    int t = r3x_texture_from_image_data(id, sizeof id, SKY_W, SKY_H);
+    r3x_texture_set_smooth(t, smooth);
+    return t;
+}
+static int is_sky(RGB c, int i, int j, int tol) { return is_rgb(c, sky_r(i), sky_g(j), sky_b(i), tol); }
+
+/* the camera at the origin, looking along a bearing (degrees from -z
+ * toward +x) and a height over the horizon */
+static void sky_look(int s, double bearing, double height, double fov)
+{
+    const double k = 3.14159265358979323846 / 180.0;
+    r3x_scene_set_camera(s, 0, 0, 0, sin(bearing * k) * cos(height * k), sin(height * k),
+                         -cos(bearing * k) * cos(height * k), fov);
+}
+
+/* The texel a pixel of a w x h picture should show, worked out for that
+ * pixel alone (no grid, no fixed point): what sky_rows carries across its
+ * cells is held to this. */
+static void sky_expect(double bearing, double height, double fov, double turn, int w, int h, int x, int y, int *ti, int *tj)
+{
+    const double pi = 3.14159265358979323846, k = pi / 180.0;
+    double f[3] = { sin(bearing * k) * cos(height * k), sin(height * k), -cos(bearing * k) * cos(height * k) };
+    /* the camera's right is f x up, and its up is +y unless it looks
+     * nearly straight up or down, when it is -z (the shim's cam_frame) */
+    double up[3] = { 0, 1, 0 };
+    if (fabs(f[1]) > 0.999) { up[1] = 0; up[2] = -1; }
+    double r[3] = { f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0] };
+    double rl = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    r[0] /= rl; r[1] /= rl; r[2] /= rl;
+    double u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
+    double t = tan(fov * k / 2), nx = (x + 0.5) / w * 2 - 1, ny = 1 - (y + 0.5) / h * 2;
+    double d[3];
+    for (int a = 0; a < 3; a++) d[a] = f[a] + r[a] * nx * t * w / h + u[a] * ny * t;
+    double l = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    double uu = 0.5 + atan2(d[0], -d[2]) / (2 * pi) - turn / 360.0, vv = acos(d[1] / l) / pi;
+    uu -= floor(uu);
+    *ti = (int)(uu * SKY_W) % SKY_W;
+    *tj = (int)(vv * SKY_H);
+    if (*tj > SKY_H - 1) *tj = SKY_H - 1;
+}
+
+/* how many pixels of the scene's w x h picture are not the texel worked
+ * out for them */
+static int sky_wrong(int s, double bearing, double height, double fov, double turn, int w, int h)
+{
+    int wrong = 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int i, j;
+            sky_expect(bearing, height, fov, turn, w, h, x, y, &i, &j);
+            if (!is_sky(px(s, w, x, y), i, j, 0)) wrong++;
+        }
+    return wrong;
+}
+
+static void test_sky(void)
+{
+    const int W = 160, H = 120;
+    int s = r3x_scene_create();
+    int sky = sky_texture(0);
+    r3x_scene_set_background(s, 1, 2, 3);
+    CHECK(r3x_scene_sky(s)[0] == 0, "a scene starts with no sky: %s", cp(r3x_scene_sky(s)));
+    r3x_scene_set_sky(s, sky, 0, 255, 255, 255);
+    CHECK(r3x_last_error()[0] == 0, "a sky is taken: %s", r3x_last_error());
+    const char *t = cp(r3x_scene_sky(s));
+    CHECK(item(t, 1) == sky && item(t, 2) == 0 && item(t, 3) == 255 && item(t, 4) == 255 && item(t, 5) == 255, "the sky reads back: %s", t);
+
+    /* the four ways and up and down, the middle of the picture in the middle of a texel */
+    static const struct { double bearing, height; int i, j; const char *what; } look[] = {
+        { 22.5, 22.5, 4, 1, "ahead (-z) and to the right of it, up" },
+        { 112.5, 22.5, 6, 1, "to +x and round from it, up" },
+        { 202.5, 22.5, 0, 1, "behind (+z) and round from it, up" },
+        { -67.5, 22.5, 2, 1, "to -x and round from it, up" },
+        { 22.5, -22.5, 4, 2, "ahead, under the horizon" },
+        { 22.5, 67.5, 4, 0, "ahead, high up" },
+        { 22.5, -67.5, 4, 3, "ahead, far down" },
+    };
+    for (size_t k = 0; k < sizeof look / sizeof look[0]; k++) {
+        sky_look(s, look[k].bearing, look[k].height, 30);
+        r3x_scene_render(s, W, H);
+        RGB c = px(s, W, W / 2, H / 2);
+        CHECK(is_sky(c, look[k].i, look[k].j, 0), "looking %s the sky's texel %d,%d is seen: %d %d %d",
+              look[k].what, look[k].i, look[k].j, c.r, c.g, c.b);
+        CHECK(is_sky(px(s, W, 0, 0), look[k].i, look[k].j, 0) || !is_rgb(px(s, W, 0, 0), 1, 2, 3, 0),
+              "and no pixel is the background's");
+    }
+    /* every pixel against the texel worked out for it alone: the cells'
+     * straight lines stay within a texel but along the texels' edges */
+    static const double views[][3] = { { 22.5, 22.5, 50 }, { 100, 5, 70 }, { 185, -12, 40 }, { -30, 40, 90 },
+                                       { 0, 0, 62 }, { 180, 0, 62 }, { 77, 88, 60 }, { 0, -89.9, 60 }, { 140, 65, 100 } };
+    for (size_t k = 0; k < sizeof views / sizeof views[0]; k++) {
+        sky_look(s, views[k][0], views[k][1], views[k][2]);
+        r3x_scene_render(s, W, H);
+        int wrong = sky_wrong(s, views[k][0], views[k][1], views[k][2], 0, W, H);
+        CHECK(wrong * 100 < W * H, "the sky at bearing %g, height %g: %d of %d pixels are not their texel",
+              views[k][0], views[k][1], wrong, W * H);
+    }
+    /* where the picture's two ends meet: behind, the last column is to
+     * the left of the seam and the first to the right of it */
+    sky_look(s, 180, 22.5, 50);
+    r3x_scene_render(s, W, H);
+    CHECK(is_sky(px(s, W, W / 8, H / 2), 7, 1, 0) && is_sky(px(s, W, W - W / 8, H / 2), 0, 1, 0),
+          "the picture's two ends meet behind: %d and %d", px(s, W, W / 8, H / 2).r, px(s, W, W - W / 8, H / 2).r);
+    /* straight up, where all the columns come together: the top row, whichever column */
+    r3x_scene_set_camera(s, 0, 0, 0, 0, 1, 0, 40);
+    r3x_scene_render(s, W, H);
+    CHECK(px(s, W, W / 2, H / 2).g == sky_g(0) && px(s, W, 3, 3).g == sky_g(0), "straight up is the picture's top row");
+    r3x_scene_set_camera(s, 0, 0, 0, 0, -1, 0, 40);
+    r3x_scene_render(s, W, H);
+    CHECK(px(s, W, W / 2, H / 2).g == sky_g(3) && px(s, W, W - 3, 3).g == sky_g(3), "and straight down its bottom row");
+
+    /* against the scene's own projection: a far box at a bearing is in the
+     * middle of the picture, and the sky's texel of that bearing round it */
+    int box = r3x_mesh_box(1, 1, 1);
+    int white = unlit_material(255, 255, 255);
+    int nd = r3x_node_create(s, box);
+    r3x_node_set_material(nd, white);
+    {
+        const double k = 3.14159265358979323846 / 180.0;
+        r3x_node_set_position(nd, 40 * sin(112.5 * k) * cos(22.5 * k), 40 * sin(22.5 * k), -40 * cos(112.5 * k) * cos(22.5 * k));
+    }
+    sky_look(s, 112.5, 22.5, 50);
+    r3x_scene_render(s, W, H);
+    CHECK(is_rgb(px(s, W, W / 2, H / 2), 255, 255, 255, 0), "the box is drawn over the sky");
+    CHECK(is_sky(px(s, W, W / 2 + 10, H / 2), 6, 1, 0) && is_sky(px(s, W, W / 2, H / 2 + 10), 6, 1, 0),
+          "the sky round it is the sky of its bearing");
+    /* 20 degrees to its right is further round: column 7; to its left, column 5 */
+    CHECK(is_sky(px(s, W, W - 4, H / 2), 7, 1, 0) && is_sky(px(s, W, 3, H / 2), 5, 1, 0),
+          "and the sky goes round the way the scene does: %d and %d", px(s, W, W - 4, H / 2).r, px(s, W, 3, H / 2).r);
+    /* above the box is higher in the sky's picture */
+    sky_look(s, 112.5, 35, 50);
+    r3x_scene_render(s, W, H);
+    CHECK(is_sky(px(s, W, W / 2, 2), 6, 0, 0) && is_sky(px(s, W, W / 2, H - 3), 6, 1, 0), "and up is up");
+    r3x_node_set_visible(nd, 0);
+
+    /* turned: what was ahead is a quarter round to the right */
+    r3x_scene_set_sky(s, sky, 90, 255, 255, 255);
+    sky_look(s, 112.5, 22.5, 30);
+    r3x_scene_render(s, W, H);
+    CHECK(is_sky(px(s, W, W / 2, H / 2), 4, 1, 0), "a turn of 90 puts what was ahead toward +x: %d", px(s, W, W / 2, H / 2).r);
+    CHECK(sky_wrong(s, 112.5, 22.5, 30, 90, W, H) * 100 < W * H, "and every pixel with it");
+    r3x_scene_set_sky(s, sky, -90, 255, 255, 255);
+    CHECK(item(cp(r3x_scene_sky(s)), 2) == 270, "a turn is kept as 0 to 360: %s", cp(r3x_scene_sky(s)));
+    r3x_scene_set_sky(s, sky, 360 + 45, 255, 255, 255);
+    CHECK(near(item(cp(r3x_scene_sky(s)), 2), 45, 1e-9), "and more than a whole turn is what is left of it");
+    /* tinted */
+    r3x_scene_set_sky(s, sky, 0, 128, 255, 0);
+    sky_look(s, 22.5, 22.5, 30);
+    r3x_scene_render(s, W, H);
+    {
+        RGB c = px(s, W, W / 2, H / 2);
+        CHECK(abs(c.r - sky_r(4) * 128 / 255) <= 2 && abs(c.g - sky_g(1)) <= 1 && c.b == 0, "a tint multiplies: %d %d %d", c.r, c.g, c.b);
+    }
+    r3x_scene_set_sky(s, sky, 0, 255, 255, 255);
+
+    /* smooth: the middle of a texel is still that texel, and between two
+     * texels is between their colours */
+    r3x_texture_set_smooth(sky, 1);
+    sky_look(s, 22.5, 22.5, 30);
+    r3x_scene_render(s, W, H);
+    CHECK(is_sky(px(s, W, W / 2, H / 2), 4, 1, 3), "a smooth sky's texel from its middle");
+    sky_look(s, 45, 22.5, 30);
+    r3x_scene_render(s, W, H);
+    {
+        RGB c = px(s, W, W / 2, H / 2);
+        CHECK(c.r > sky_r(4) + 8 && c.r < sky_r(5) - 8 && abs(c.g - sky_g(1)) <= 3, "and between two is between them: %d %d %d", c.r, c.g, c.b);
+    }
+    sky_look(s, 180, 22.5, 30);
+    r3x_scene_render(s, W, H);
+    {
+        /* across the seam it blends the last column with the first, not with anything else */
+        RGB c = px(s, W, W / 2, H / 2);
+        CHECK(c.r > sky_r(0) + 20 && c.r < sky_r(7) - 20 && c.b > sky_b(7) + 20 && c.b < sky_b(0) - 20,
+              "the seam blends the picture's two ends: %d %d %d", c.r, c.g, c.b);
+    }
+    r3x_texture_set_smooth(sky, 0);
+
+    /* the same picture on 1 thread and on 8, supersampled, and begun */
+    r3x_node_set_visible(nd, 1);
+    r3x_node_set_position(nd, 0.3, 0.2, -3);
+    sky_look(s, 10, 12, 70);
+    r3x_scene_set_supersample(s, 2);
+    r3x_set_thread_count(1);
+    int n = r3x_scene_render(s, 320, 240);
+    unsigned char *one = (unsigned char *)malloc((size_t)n);
+    memcpy(one, r3x_scene_frame(s), (size_t)n);
+    int same = 1;
+    for (int th = 2; th <= 16; th *= 2) {
+        r3x_set_thread_count(th);
+        r3x_scene_render(s, 320, 240);
+        if (memcmp(one, r3x_scene_frame(s), (size_t)n) != 0) { same = 0; printf("sky: threads %d differ\n", th); }
+    }
+    CHECK(same, "every thread count draws the same sky");
+    r3x_scene_render_begin(s, 320, 240);
+    CHECK(r3x_scene_frame(s) && memcmp(one, r3x_scene_frame(s), (size_t)n) == 0, "a begun picture has the same sky");
+    free(one);
+    r3x_scene_set_supersample(s, 1);
+    r3x_set_thread_count(0);
+
+    /* refused, and the sky as it was */
+    r3x_scene_set_sky(s, sky, 45, 10, 20, 30);
+    char was[96];
+    snprintf(was, sizeof was, "%s", r3x_scene_sky(s));
+    r3x_scene_set_sky(s, sky + 99999, 0, 255, 255, 255);
+    CHECK(r3x_last_error()[0] && strcmp(was, r3x_scene_sky(s)) == 0, "a texture that is none is refused");
+    r3x_scene_set_sky(s, sky, 0, 256, 0, 0);
+    CHECK(r3x_last_error()[0] && strcmp(was, r3x_scene_sky(s)) == 0, "a tint past 255 is refused");
+    r3x_scene_set_sky(s, sky, 0, 0, -1, 0);
+    CHECK(r3x_last_error()[0] && strcmp(was, r3x_scene_sky(s)) == 0, "a tint under 0 is refused");
+    r3x_scene_set_sky(s, sky, NAN, 255, 255, 255);
+    CHECK(r3x_last_error()[0] && strcmp(was, r3x_scene_sky(s)) == 0, "a turn that is no number is refused: %s", cp(r3x_scene_sky(s)));
+    r3x_scene_set_sky(0, sky, 0, 255, 255, 255);
+    CHECK(r3x_last_error()[0] && r3x_scene_sky(0)[0] == 0, "a scene that is none is refused");
+    /* taken away: the background colour again */
+    r3x_node_set_visible(nd, 0);
+    r3x_scene_set_sky(s, 0, 0, 255, 255, 255);
+    CHECK(r3x_last_error()[0] == 0 && r3x_scene_sky(s)[0] == 0, "a texture of 0 takes the sky away");
+    r3x_scene_render(s, W, H);
+    CHECK(is_rgb(px(s, W, W / 2, H / 2), 1, 2, 3, 0) && is_rgb(px(s, W, 0, 0), 1, 2, 3, 0), "and the background colour shows");
+    /* a sky whose texture is destroyed is no sky, and nothing is read from it */
+    r3x_scene_set_sky(s, sky, 0, 255, 255, 255);
+    r3x_scene_render(s, W, H);
+    CHECK(!is_rgb(px(s, W, 0, 0), 1, 2, 3, 0), "the sky is back");
+    r3x_texture_destroy(sky);
+    CHECK(r3x_scene_sky(s)[0] == 0, "a destroyed texture's sky reads as none");
+    r3x_scene_render(s, W, H);
+    CHECK(is_rgb(px(s, W, W / 2, H / 2), 1, 2, 3, 0), "and the background colour shows for it");
+    r3x_scene_destroy(s);
+    r3x_mesh_destroy(box);
+    r3x_material_destroy(white);
+}
+
+/* The sky on the GPU: the processor's, within what two samplers differ by. */
+static void test_gpu_sky(void)
+{
+    if (!r3x_gpu_is_available()) {
+        printf("gpu: the sky not checked (no GPU here)\n");
+        return;
+    }
+    const int W = 160, H = 120;
+    int s = r3x_scene_create();
+    r3x_scene_set_background(s, 1, 2, 3);
+    int box = r3x_mesh_box(1, 1, 1);
+    int white = unlit_material(255, 255, 255);
+    int nd = r3x_node_create(s, box);
+    r3x_node_set_material(nd, white);
+    r3x_node_set_position(nd, 0.4, 0.3, -4);
+    for (int smooth = 0; smooth <= 1; smooth++) {
+        int sky = sky_texture(smooth);
+        r3x_scene_set_sky(s, sky, 30, 255, 200, 128);
+        static const double views[][3] = { { 10, 12, 62 }, { 185, -12, 40 }, { -100, 40, 90 }, { 77, 80, 60 } };
+        for (size_t k = 0; k < sizeof views / sizeof views[0]; k++) {
+            sky_look(s, views[k][0], views[k][1], views[k][2]);
+            r3x_node_set_visible(nd, k == 0);
+            r3x_scene_set_renderer(s, "cpu");
+            r3x_scene_render(s, W, H);
+            unsigned char *cpu = frame_copy(s, W, H);
+            r3x_scene_set_renderer(s, "gpu");
+            CHECK(r3x_scene_render(s, W, H) == W * H * 4 && r3x_last_error()[0] == 0, "the GPU draws a sky: %s", r3x_last_error());
+            CHECK(strcmp(r3x_scene_renderer(s), "gpu") == 0, "and is still in use: %s", cp(r3x_gpu_info()));
+            double mean, share;
+            frame_diff(cpu, r3x_scene_frame(s), W, H, 24, &mean, &share);
+            /* a sharp sky differs along its texels' edges, a pixel wide */
+            CHECK(mean < 1.5 && share < 0.03, "the GPU's %s sky is the processor's at bearing %g (mean %.2f, %.2f%% off)",
+                  smooth ? "smooth" : "sharp", views[k][0], mean, share * 100);
+            int zero = 1;
+            for (long i = 0; i < (long)W * H; i++) if (r3x_scene_frame(s)[i * 4] != 0) { zero = 0; break; }
+            CHECK(zero, "every pixel's first byte is still 0");
+            free(cpu);
+        }
+        /* bloom on: the sky gives off nothing, so the picture is the one without */
+        sky_look(s, 10, 12, 62);
+        r3x_node_set_visible(nd, 0);
+        r3x_scene_render(s, W, H);
+        unsigned char *plain = frame_copy(s, W, H);
+        r3x_scene_set_bloom(s, 2.5, 1, 0.2);
+        r3x_scene_render(s, W, H);
+        CHECK(memcmp(plain, r3x_scene_frame(s), (size_t)W * H * 4) == 0, "a sky gives off no bloom");
+        r3x_scene_set_bloom(s, 0, 1, 0.1);
+        free(plain);
+        /* supersampled, as multisampling: a sky has no edges to move */
+        r3x_scene_set_supersample(s, 2);
+        CHECK(r3x_scene_render(s, W, H) == W * H * 4 && r3x_last_error()[0] == 0, "a multisampled sky: %s", r3x_last_error());
+        r3x_scene_set_supersample(s, 1);
+        /* its texture destroyed: the background colour, and the GPU still in use */
+        r3x_texture_destroy(sky);
+        r3x_scene_render(s, W, H);
+        CHECK(is_rgb(px(s, W, 2, 2), 1, 2, 3, 1) && strcmp(r3x_scene_renderer(s), "gpu") == 0,
+              "a destroyed sky is the background colour on the GPU too");
+    }
+    r3x_scene_destroy(s);
+    r3x_mesh_destroy(box);
+    r3x_material_destroy(white);
+}
+
 static void test_gpu_settings(void)
 {
     int s = r3x_scene_create();
@@ -2497,6 +2812,8 @@ int main(int argc, char **argv)
     test_gpu_begun_then_cpu();
     test_gpu_shadow_only();
     test_gpu_lights_and_bloom();
+    test_sky();
+    test_gpu_sky();
     test_gpu_many_meshes();
     test_speed();
     before = r3x_live_counts();

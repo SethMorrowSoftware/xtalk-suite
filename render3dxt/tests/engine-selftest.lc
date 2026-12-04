@@ -64,8 +64,8 @@ end pixelOf
 -- The scenes
 -- ---------------------------------------------------------------------
 command testLibrary
-   check "ABI", r3ABIVersion() is 3, r3ABIVersion()
-   check "version text", r3LibraryVersion() begins with "render3dxt " and r3LibraryVersion() contains "ABI 3", r3LibraryVersion()
+   check "ABI", r3ABIVersion() is 4, r3ABIVersion()
+   check "version text", r3LibraryVersion() begins with "render3dxt " and r3LibraryVersion() contains "ABI 4", r3LibraryVersion()
    check "live counts are six items", the number of items of r3LiveCounts() is 6, r3LiveCounts()
    r3SetThreadCount 2
    check "thread count", r3ThreadCount() is 2, r3ThreadCount()
@@ -312,6 +312,56 @@ command testGpu
    r3TextureDestroy tTex
 end testGpu
 
+-- A sky through the binding: a texture handle, a turn and a tint IN, text
+-- OUT, and the picture seen where nothing is drawn, by both renderers. The
+-- sky's picture is quadrants.png: its left half red over blue, its right
+-- half green over white, so the horizon and the way ahead (-z) cross in the
+-- middle of it.
+command testSky
+   local tScene, tTex, tData, tGpu
+   put r3SceneCreate() into tScene
+   r3SceneSetBackground tScene, 1, 2, 3
+   put r3TextureLoad("tests/assets/quadrants.png") into tTex
+   r3TextureSetSmooth tTex, false
+   check "a scene starts with no sky", r3SceneSky(tScene) is empty, r3SceneSky(tScene)
+   r3SceneSetSky tScene, tTex, 0, 255, 255, 255
+   check "a sky set and read back", r3SceneSky(tScene) is tTex & ",0,255,255,255", r3SceneSky(tScene) && r3LastError()
+   r3SceneSetCamera tScene, 0, 0, 0, 0, 0.5, -1, 60
+   put r3SceneRender(tScene, 64, 48) into tData
+   check "looking ahead and up: the picture's top, its middle ahead", pixelOf(tData, 64, 16, 24) is "255,0,0" and pixelOf(tData, 64, 48, 24) is "0,255,0", \
+         pixelOf(tData, 64, 16, 24) && pixelOf(tData, 64, 48, 24)
+   r3SceneSetCamera tScene, 0, 0, 0, 0, -0.5, -1, 60
+   put r3SceneRender(tScene, 64, 48) into tData
+   check "looking ahead and down: its bottom", pixelOf(tData, 64, 16, 24) is "0,0,255" and pixelOf(tData, 64, 48, 24) is "255,255,255", \
+         pixelOf(tData, 64, 16, 24) && pixelOf(tData, 64, 48, 24)
+   r3SceneSetSky tScene, tTex, 90, 255, 255, 255
+   put r3SceneRender(tScene, 64, 48) into tData
+   check "turned 90: the middle is toward +x, so the left half is ahead", pixelOf(tData, 64, 16, 24) is "0,0,255" and pixelOf(tData, 64, 48, 24) is "0,0,255", \
+         pixelOf(tData, 64, 16, 24) && pixelOf(tData, 64, 48, 24)
+   r3SceneSetSky tScene, tTex, 0, 128, 255, 0
+   put r3SceneRender(tScene, 64, 48) into tData
+   check "a tint over the picture", abs(item 1 of pixelOf(tData, 64, 48, 24) - 128) <= 2 and item 2 of pixelOf(tData, 64, 48, 24) >= 254 and item 3 of pixelOf(tData, 64, 48, 24) is 0, \
+         pixelOf(tData, 64, 48, 24)
+   r3SceneSetSky tScene, tTex, 0, 256, 0, 0
+   check "a tint past 255 is refused, the sky as it was", r3LastError() is not empty and r3SceneSky(tScene) is tTex & ",0,128,255,0", r3SceneSky(tScene)
+   r3SceneSetSky tScene, tTex, 0, 255, 255, 255
+   put r3SceneRender(tScene, 64, 48) into tData
+   if r3GpuIsAvailable() then
+      r3SceneSetRenderer tScene, "gpu"
+      put r3SceneRender(tScene, 64, 48) into tGpu
+      check "the GPU draws the same sky", pixelOf(tGpu, 64, 16, 24) is "0,0,255" and pixelOf(tGpu, 64, 48, 24) is "255,255,255" and pixelOf(tGpu, 64, 2, 2) is pixelOf(tData, 64, 2, 2), \
+            pixelOf(tGpu, 64, 16, 24) && pixelOf(tGpu, 64, 48, 24) && pixelOf(tGpu, 64, 2, 2)
+      check "byte 1 of a GPU sky pixel is 0 (imageData)", byteToNum(byte 1 of tGpu) is 0, byteToNum(byte 1 of tGpu)
+      r3SceneSetRenderer tScene, "cpu"
+   end if
+   r3SceneSetSky tScene, 0, 0, 255, 255, 255
+   check "a texture of 0 takes the sky away", r3SceneSky(tScene) is empty and pixelOf(r3SceneRender(tScene, 64, 48), 64, 16, 24) is "1,2,3", r3SceneSky(tScene)
+   r3SceneSetSky tScene, tTex, 0, 255, 255, 255
+   r3TextureDestroy tTex
+   check "a destroyed texture's sky is no sky", r3SceneSky(tScene) is empty and pixelOf(r3SceneRender(tScene, 64, 48), 64, 16, 24) is "1,2,3", r3SceneSky(tScene)
+   r3SceneDestroy tScene
+end testSky
+
 -- >>> BEGIN SWEEP (generated: tools/check-lcb-signatures.py --write) >>>
 -- Every public handler of src/render3dxt.lcb, in file order, called once with
 -- zeros (false for a Boolean, empty for text and bytes). One try for the lot:
@@ -465,6 +515,10 @@ command sweepEveryHandler
       r3SceneSetBloom 0, 0, 0, 0
       put "r3SceneBloom" into tName
       get r3SceneBloom(0)
+      put "r3SceneSetSky" into tName
+      r3SceneSetSky 0, 0, 0, 0, 0, 0
+      put "r3SceneSky" into tName
+      get r3SceneSky(0)
       put "r3SceneSetCamera" into tName
       r3SceneSetCamera 0, 0, 0, 0, 0, 0, 0, 0
       put "r3SceneSetCameraText" into tName
@@ -597,7 +651,7 @@ command sweepEveryHandler
       check "sweep: " & tName, false, oneLine(tError)
       exit sweepEveryHandler
    end try
-   check "sweep: all 137 public handlers called with zeros, none threw", true
+   check "sweep: all 139 public handlers called with zeros, none threw", true
 end sweepEveryHandler
 -- <<< END SWEEP <<<
 
@@ -616,6 +670,7 @@ try
       testPicture
       testTexturesAndModels
       testGpu
+      testSky
       sweepEveryHandler
    end if
 catch tError

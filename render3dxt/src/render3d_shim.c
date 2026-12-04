@@ -81,8 +81,8 @@
 
 /* Bump when the exported ABI changes; src/render3dxt.lcb's checkABI() names
  * the same number and refuses a library that answers another. */
-#define R3X_ABI_VERSION 3
-#define R3X_VERSION_TEXT "0.3.0"
+#define R3X_ABI_VERSION 4
+#define R3X_VERSION_TEXT "0.4.0"
 
 /* ------------------------------------------------------------------ */
 /* Limits. Every size that allocates is bounded, so no argument can    */
@@ -298,6 +298,9 @@ typedef struct Scene {
     int renderer;                    /* R3X_RENDERER_*: which draws it   */
     double shadowDist;               /* metres of the view with shadows  */
     double bloom[3];                 /* strength, threshold, spread (GPU) */
+    int skyTex;                      /* the sky's picture (a texture), or 0: the background colour */
+    double skyTurn;                  /* how far it is turned about +y, in turns */
+    double skyTint[3];               /* what its colours are multiplied by, 0..1 */
     void *gpu;                       /* render3d_gpu.c's GpuScene, or NULL */
 } Scene;
 
@@ -1713,6 +1716,44 @@ LC_API void r3x_scene_set_fog(int scene, double r, double g, double b, double fo
     s->fogNear = fogNear; s->fogFar = fogFar;
 }
 
+/* THE SKY (ABI 4). A picture of the whole sky, as an equirectangular
+ * panorama: its width goes once round the horizon and its height from
+ * straight up (the top row) to straight down (the bottom row), so its
+ * middle row is the horizon. With no turn the middle of its width is seen
+ * looking along world -z, and what is right of that toward +x; `turn`, in
+ * degrees, turns the picture about +y the way a compass needle turns (a
+ * turn of 90 puts its middle toward +x). Its colours are multiplied by
+ * r,g,b over 255: 255,255,255 leaves them as painted. Wherever nothing is
+ * drawn the sky shows, in place of the background colour; fog still fades
+ * to the fog's own colour, so that colour wants to be the picture's at the
+ * horizon. A texture of 0 takes the sky away again. A sky whose texture
+ * has been destroyed is no sky: the background colour shows, as before. */
+LC_API void r3x_scene_set_sky(int scene, int texture, double turn, double r, double g, double b)
+{
+    ok_clear();
+    Scene *s = scenes_get(scene);
+    if (!s) { fail(k_bad_handle); return; }
+    if (texture == 0) { s->skyTex = 0; return; }
+    if (!textures_get(texture)) { fail(k_bad_handle); return; }
+    if (!fin(turn) || !rgb_ok(r, g, b)) { fail(k_bad_number); return; }
+    s->skyTex = texture;
+    turn = fmod(turn, 360.0);
+    if (turn < 0) turn += 360.0;
+    s->skyTurn = turn / 360.0;
+    s->skyTint[0] = r / 255; s->skyTint[1] = g / 255; s->skyTint[2] = b / 255;
+}
+
+/* "texture,turn,r,g,b", or empty while the scene has no sky (none was
+ * set, or its texture is gone). */
+LC_API const char *r3x_scene_sky(int scene)
+{
+    Scene *s = scenes_get(scene);
+    if (!s || !s->skyTex || !textures_get(s->skyTex)) return text_empty();
+    double d[5] = { (double)s->skyTex, s->skyTurn * 360.0, floor(s->skyTint[0] * 255 + 0.5),
+                    floor(s->skyTint[1] * 255 + 0.5), floor(s->skyTint[2] * 255 + 0.5) };
+    return text_of(d, 5);
+}
+
 /* Smooth edges: each pixel is the average of n x n samples (1 to 4). */
 LC_API void r3x_scene_set_supersample(int scene, int n)
 {
@@ -2365,6 +2406,11 @@ typedef struct Frame {
     double tris, pixels;
     /* the two whole-picture steps, done band by band beside the drawing */
     uint32_t bg; int cleared;     /* the background; 1 once every band has it */
+    /* the sky (resolve_rows_sky): its picture, NULL for none; the camera's forward,
+     * and its right and up as long as half the view is wide and high; what a
+     * direction's bearing is moved by in the picture, in turns (1 less the
+     * scene's turn); its tint, 0..256 a channel */
+    const Texture *sky; float skyF[3], skyR[3], skyU[3], skyTurn; uint32_t skyTint[3];
     unsigned char *out;           /* the picture a script gets, w x h x 4     */
     int outW, outH, ss;
 } Frame;
@@ -2447,11 +2493,18 @@ typedef struct DrawSt {
 } DrawSt;
 
 /* Two 0xAARRGGBB colours blended, t from 0 (all a) to 256 (all b): two
- * multiplies for four channels. */
+ * multiplies for four channels. a * (256 - t) + b * t is written as
+ * a * 256 + (b - a) * t: where a channel of b is under a's the difference
+ * borrows from the channel beside it, and the sum pays it back, because
+ * unsigned arithmetic wraps and the true answer fits in the 32 bits. The
+ * same bits as the four multiplies this was until 2026-12-04, for every
+ * pair of colours and every t (compared then; test_unchanged_pictures
+ * holds the pictures to the byte). */
 static inline uint32_t lerp8(uint32_t a, uint32_t b, uint32_t t)
 {
-    uint32_t rb = ((((a & 0x00FF00FFu) * (256u - t)) + ((b & 0x00FF00FFu) * t)) >> 8) & 0x00FF00FFu;
-    uint32_t ag = ((((a >> 8) & 0x00FF00FFu) * (256u - t)) + (((b >> 8) & 0x00FF00FFu) * t)) & 0xFF00FF00u;
+    const uint32_t arb = a & 0x00FF00FFu, aag = (a >> 8) & 0x00FF00FFu;
+    uint32_t rb = ((((b & 0x00FF00FFu) - arb) * t + (arb << 8)) >> 8) & 0x00FF00FFu;
+    uint32_t ag = ((((b >> 8) & 0x00FF00FFu) - aag) * t + (aag << 8)) & 0xFF00FF00u;
     return rb | ag;
 }
 
@@ -2888,6 +2941,16 @@ static int take_band(Pass *p)
 #endif
 }
 
+/* A sum of ss x ss samples is divided by their number three times a pixel,
+ * and a division is the slowest thing a processor does to a whole number:
+ * the sum is multiplied by this instead and shifted down 16 bits. For the
+ * sums there are (at most 255 * 16 + 8) and the numbers of samples there
+ * are (1, 4, 9, 16) the answer is the division's, to the bit: for 1, 4 and
+ * 16 the multiplier is a power of two, and for 9 it is 7282, which is over
+ * 65536 / 9 by too little to carry a sum under 4096 to the next whole
+ * number. test_unchanged_pictures holds the pictures to the bytes. */
+static inline unsigned resolve_inverse(unsigned div) { return (65536u + div - 1u) / div; }
+
 /* Rows [ylo, yhi) of the samples, averaged ss x ss into the picture's rows
  * and laid out as imageData wants them (0,R,G,B). ylo and yhi are multiples
  * of ss. */
@@ -2919,7 +2982,7 @@ static void resolve_rows(const Frame *fr, int ylo, int yhi)
 #endif
         return;
     }
-    const unsigned div = (unsigned)(ss * ss);
+    const unsigned div = (unsigned)(ss * ss), rnd = div / 2, inv = resolve_inverse(div);
     for (int y = ylo / ss; y < yhi / ss; y++) {
         unsigned char *o = fr->out + (size_t)y * (size_t)w * 4;
         for (int x = 0; x < w; x++, o += 4) {
@@ -2932,9 +2995,267 @@ static void resolve_rows(const Frame *fr, int ylo, int yhi)
                 }
             }
             o[0] = 0;
-            o[1] = (unsigned char)((r + div / 2) / div);
-            o[2] = (unsigned char)((g + div / 2) / div);
-            o[3] = (unsigned char)((b + div / 2) / div);
+            o[1] = (unsigned char)(((r + rnd) * inv) >> 16);
+            o[2] = (unsigned char)(((g + rnd) * inv) >> 16);
+            o[3] = (unsigned char)(((b + rnd) * inv) >> 16);
+        }
+    }
+}
+
+/* THE SKY (ABI 4). A place of the picture that nothing was drawn into
+ * (the 1/depth of its sample is still 0) takes the colour of the sky's
+ * picture in the direction it looks. It is done where the samples are made
+ * into the finished picture (resolve_rows_sky), once a PIXEL and not once a
+ * sample: a sky is far smoother than the edges that smoothing is for, so a
+ * pixel with empty samples takes one colour of the sky for all of them, and
+ * a sky seen through 2 x 2 samples costs what it costs through one. Only
+ * the sky that shows is paid for.
+ *
+ * A direction's place in the picture takes an arc tangent and an arc
+ * cosine, too much for every pixel. They are taken at the corners of cells
+ * R3X_SKY_CELL pixels square instead, and the place of a pixel inside a
+ * cell is carried across it in straight lines, in fixed point (texels, 12
+ * bits of fraction): across so few pixels the picture bends by far less
+ * than a texel. Not near straight up or straight down, where the whole
+ * width of the picture comes together in a point: a cell with a corner
+ * within R3X_SKY_POLE of either is done pixel by pixel. The grid is laid
+ * from the picture's own corner, so a pixel's colour depends on where it
+ * is and on nothing else: the same whichever band and thread takes it. */
+#define R3X_SKY_CELL 8
+#define R3X_SKY_COLS (R3X_MAX_SIDE / R3X_SKY_CELL + 2)
+#define R3X_SKY_POLE 0.06f
+
+/* where a place of the picture (in pixels) looks in the sky's picture: u in
+ * turns round the horizon (not wrapped), v from 0 straight up to 1 straight
+ * down */
+static void sky_uv(const Frame *fr, float x, float y, float *u, float *v)
+{
+    const float nx = x * (2.0f / (float)fr->outW) - 1.0f, ny = 1.0f - y * (2.0f / (float)fr->outH);
+    const float d0 = fr->skyF[0] + fr->skyR[0] * nx + fr->skyU[0] * ny;
+    const float d1 = fr->skyF[1] + fr->skyR[1] * nx + fr->skyU[1] * ny;
+    const float d2 = fr->skyF[2] + fr->skyR[2] * nx + fr->skyU[2] * ny;
+    const float l = sqrtf(d0 * d0 + d1 * d1 + d2 * d2);
+    const float c = l > 0 ? clampf(d1 / l, -1, 1) : 0.0f;
+    *v = acosf(c) * 0.31830988618f;
+    *u = 0.5f + atan2f(d0, -d2) * 0.15915494309f + fr->skyTurn;
+}
+
+/* The sky's picture as the loops below want it: by value, in registers,
+ * where a byte written to the finished picture cannot be taken for a
+ * change to it. */
+typedef struct SkyPic {
+    const uint32_t *px; int w, h, smooth, pow2, tinted; uint32_t tint[3];
+} SkyPic;
+
+R3X_INLINE uint32_t sky_tint(const SkyPic *t, uint32_t c)
+{
+    const uint32_t r = (((c >> 16) & 255u) * t->tint[0]) >> 8;
+    const uint32_t g = (((c >> 8) & 255u) * t->tint[1]) >> 8;
+    const uint32_t b = ((c & 255u) * t->tint[2]) >> 8;
+    return (r << 16) | (g << 8) | b;
+}
+
+/* The sky's colour at a place of its picture, in texels with 12 bits of
+ * fraction: round the horizon it wraps, up and down it stops at the edge.
+ * U and V are never under 0: U comes two turns of the picture too far (it
+ * wraps), V one texel too far (taken off here), so that a shift brings
+ * either down to a whole texel whatever the compiler makes of shifting a
+ * negative number. */
+R3X_INLINE uint32_t sky_texel(const SkyPic *t, int32_t U, int32_t V)
+{
+    int iu = (int)(U >> 12), iv = (int)(V >> 12) - 1;
+    uint32_t c;
+    if (t->smooth) {
+        const uint32_t fu = ((uint32_t)U & 4095u) >> 4, fv = ((uint32_t)V & 4095u) >> 4;
+        int iu1 = iu + 1, iv1 = iv + 1;
+        if (t->pow2) { iu &= t->w - 1; iu1 &= t->w - 1; }
+        else { iu %= t->w; iu1 %= t->w; }
+        iv = iv < 0 ? 0 : (iv > t->h - 1 ? t->h - 1 : iv);
+        iv1 = iv1 < 0 ? 0 : (iv1 > t->h - 1 ? t->h - 1 : iv1);
+        const uint32_t *r0 = t->px + (size_t)iv * (size_t)t->w, *r1 = t->px + (size_t)iv1 * (size_t)t->w;
+        c = lerp8(lerp8(r0[iu], r0[iu1], fu), lerp8(r1[iu], r1[iu1], fu), fv) & 0x00FFFFFFu;
+    } else {
+        if (t->pow2) iu &= t->w - 1;
+        else iu %= t->w;
+        iv = iv < 0 ? 0 : (iv > t->h - 1 ? t->h - 1 : iv);
+        c = t->px[(size_t)iv * (size_t)t->w + (size_t)iu] & 0x00FFFFFFu;
+    }
+    return t->tinted ? sky_tint(t, c) : c;
+}
+
+/* one pixel of the finished picture, as imageData wants it (0,R,G,B): c is
+ * 0x00RRGGBB, its top byte 0 */
+R3X_INLINE void out_rgb(unsigned char *o, uint32_t c)
+{
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ \
+    || defined(_WIN32)
+    /* 0,R,G,B in memory is 0x00RRGGBB with its bytes turned round, which
+     * compilers know by this shape and do in one instruction */
+    const uint32_t word = (c >> 24) | ((c >> 8) & 0xFF00u) | ((c << 8) & 0xFF0000u) | (c << 24);
+    memcpy(o, &word, 4);
+#else
+    o[0] = 0;
+    o[1] = (unsigned char)(c >> 16);
+    o[2] = (unsigned char)(c >> 8);
+    o[3] = (unsigned char)c;
+#endif
+}
+
+/* resolve_rows for a scene with a sky: the same averaging, with the sky's
+ * colour in place of every sample nothing was drawn into. A cell is first
+ * asked how much of it is empty. None of it: the cell is averaged as
+ * resolve_rows does. All of it: each pixel is the sky's, with no sum, in a
+ * loop that does nothing else. Those two are nearly every cell there is;
+ * the rest (an edge against the sky, a cell near straight up or down) are
+ * done pixel by pixel. Every way gives a pixel of sky the same colour:
+ * each takes it from the same place of the picture, as sky_texel does. */
+static void resolve_rows_sky(const Frame *fr, int ylo, int yhi)
+{
+    const Texture *tex = fr->sky;
+    const SkyPic t = { tex->px, tex->w, tex->h, tex->smooth, tex->pow2,
+                       fr->skyTint[0] != 256u || fr->skyTint[1] != 256u || fr->skyTint[2] != 256u,
+                       { fr->skyTint[0], fr->skyTint[1], fr->skyTint[2] } };
+    const int ss = fr->ss, w = fr->outW, C = R3X_SKY_CELL;
+    const size_t W = (size_t)fr->W;
+    const int ncell = (w + C - 1) / C;
+    const unsigned div = (unsigned)(ss * ss), rnd = div / 2, inv = resolve_inverse(div);
+    const float tw = (float)t.w * 4096.0f, th = (float)t.h * 4096.0f;
+    /* a smooth pixel is centred on its texel: half a texel is taken off;
+     * and what keeps a place from going under 0 (sky_texel) is put on */
+    const int32_t ubias = (int32_t)(2 * t.w) * 4096 - (t.smooth ? 2048 : 0);
+    const int32_t vbias = 4096 - (t.smooth ? 2048 : 0);
+    /* the loops over whole cells of sky keep what they read in registers */
+    const uint32_t *const px = tex->px;
+    const size_t pw = (size_t)tex->w;
+    const int wmask = tex->w - 1, hmax = tex->h - 1, tinted = t.tinted;
+    const uint32_t tr = fr->skyTint[0], tg = fr->skyTint[1], tb = fr->skyTint[2];
+    float ua[R3X_SKY_COLS], va[R3X_SKY_COLS], ub[R3X_SKY_COLS], vb[R3X_SKY_COLS];
+    int strip = -1;
+    for (int y = ylo / ss; y < yhi / ss; y++) {
+        /* the grid's row over this strip of cells, and the one under it
+         * (which is the row over the next strip) */
+        const int gy = (y / C) * C;
+        if (gy != strip) {
+            if (strip >= 0 && gy == strip + C) {
+                memcpy(ua, ub, (size_t)(ncell + 1) * sizeof(float));
+                memcpy(va, vb, (size_t)(ncell + 1) * sizeof(float));
+            } else {
+                for (int i = 0; i <= ncell; i++) sky_uv(fr, (float)(i * C), (float)gy, &ua[i], &va[i]);
+            }
+            for (int i = 0; i <= ncell; i++) sky_uv(fr, (float)(i * C), (float)(gy + C), &ub[i], &vb[i]);
+            strip = gy;
+        }
+        const float fy = ((float)(y - gy) + 0.5f) / (float)C;
+        unsigned char *orow = fr->out + (size_t)y * (size_t)w * 4;
+        const uint32_t *crow = fr->color + (size_t)y * (size_t)ss * W;
+        const float *drow = fr->depth + (size_t)y * (size_t)ss * W;
+        for (int i = 0; i < ncell; i++) {
+            const int x0 = i * C, cnt = (x0 + C < w ? x0 + C : w) - x0;
+            unsigned char *o = orow + (size_t)x0 * 4;
+            /* how much of the cell is empty */
+            unsigned drawn = 0;
+            const int run = cnt * ss;
+            for (int sy = 0; sy < ss; sy++) {
+                const float *d = drow + (size_t)sy * W + (size_t)x0 * (size_t)ss;
+                if (run == R3X_SKY_CELL) { for (int k = 0; k < R3X_SKY_CELL; k++) drawn += (d[k] != 0); }
+                else if (run == 2 * R3X_SKY_CELL) { for (int k = 0; k < 2 * R3X_SKY_CELL; k++) drawn += (d[k] != 0); }
+                else { for (int k = 0; k < run; k++) drawn += (d[k] != 0); }
+            }
+            if (drawn == (unsigned)run * (unsigned)ss) {
+                /* no sky in this cell */
+                if (ss == 1) {
+                    for (int k = 0; k < cnt; k++) out_rgb(o + k * 4, crow[x0 + k]);
+                } else {
+                    for (int k = 0; k < cnt; k++) {
+                        unsigned r = 0, g = 0, b = 0;
+                        for (int sy = 0; sy < ss; sy++) {
+                            const uint32_t *src = crow + (size_t)sy * W + (size_t)(x0 + k) * (size_t)ss;
+                            for (int sx = 0; sx < ss; sx++) {
+                                const uint32_t c = src[sx];
+                                r += (c >> 16) & 255u; g += (c >> 8) & 255u; b += c & 255u;
+                            }
+                        }
+                        out_rgb(o + k * 4, ((((r + rnd) * inv) >> 16) << 16) | ((((g + rnd) * inv) >> 16) << 8) | (((b + rnd) * inv) >> 16));
+                    }
+                }
+                continue;
+            }
+            /* the cell's four corners in the sky's picture */
+            float u00 = ua[i], u10 = ua[i + 1], u01 = ub[i], u11 = ub[i + 1];
+            const float v00 = va[i], v10 = va[i + 1], v01 = vb[i], v11 = vb[i + 1];
+            float lo = v00, hi = v00;
+            if (v10 < lo) lo = v10;
+            if (v01 < lo) lo = v01;
+            if (v11 < lo) lo = v11;
+            if (v10 > hi) hi = v10;
+            if (v01 > hi) hi = v01;
+            if (v11 > hi) hi = v11;
+            const int exact = (lo < R3X_SKY_POLE || hi > 1.0f - R3X_SKY_POLE);
+            int32_t U0 = 0, V0 = 0, dU = 0, dV = 0;
+            if (!exact) {
+                /* the corners on one side of the seam, where the picture's
+                 * two ends meet: a place past an end wraps when it is read */
+                if (u10 - u00 > 0.5f) u10 -= 1.0f; else if (u10 - u00 < -0.5f) u10 += 1.0f;
+                if (u01 - u00 > 0.5f) u01 -= 1.0f; else if (u01 - u00 < -0.5f) u01 += 1.0f;
+                if (u11 - u00 > 0.5f) u11 -= 1.0f; else if (u11 - u00 < -0.5f) u11 += 1.0f;
+                const float uL = u00 + (u01 - u00) * fy, uR = u10 + (u11 - u10) * fy;
+                const float vL = v00 + (v01 - v00) * fy, vR = v10 + (v11 - v10) * fy;
+                const float du = (uR - uL) / (float)C, dv = (vR - vL) / (float)C;
+                dU = (int32_t)(du * tw); dV = (int32_t)(dv * th);
+                U0 = (int32_t)((uL + du * 0.5f) * tw) + ubias;
+                V0 = (int32_t)((vL + dv * 0.5f) * th) + vbias;
+                if (drawn == 0 && t.pow2) {
+                    /* nothing but sky in this cell: sky_texel, written out
+                     * for a picture whose width is a power of two */
+                    int32_t U = U0, V = V0;
+                    if (t.smooth) {
+                        for (int k = 0; k < cnt; k++, U += dU, V += dV) {
+                            const uint32_t fu = ((uint32_t)U & 4095u) >> 4, fv = ((uint32_t)V & 4095u) >> 4;
+                            const int iu = (int)(U >> 12) & wmask, iu1 = (iu + 1) & wmask;
+                            int iv = (int)(V >> 12) - 1, iv1 = iv + 1;
+                            iv = iv < 0 ? 0 : (iv > hmax ? hmax : iv);
+                            iv1 = iv1 < 0 ? 0 : (iv1 > hmax ? hmax : iv1);
+                            const uint32_t *r0 = px + (size_t)iv * pw, *r1 = px + (size_t)iv1 * pw;
+                            uint32_t c = lerp8(lerp8(r0[iu], r0[iu1], fu), lerp8(r1[iu], r1[iu1], fu), fv) & 0x00FFFFFFu;
+                            if (tinted) c = (((((c >> 16) & 255u) * tr) >> 8) << 16) | (((((c >> 8) & 255u) * tg) >> 8) << 8) | (((c & 255u) * tb) >> 8);
+                            out_rgb(o + k * 4, c);
+                        }
+                    } else {
+                        for (int k = 0; k < cnt; k++, U += dU, V += dV) {
+                            int iv = (int)(V >> 12) - 1;
+                            iv = iv < 0 ? 0 : (iv > hmax ? hmax : iv);
+                            uint32_t c = px[(size_t)iv * pw + (size_t)((int)(U >> 12) & wmask)] & 0x00FFFFFFu;
+                            if (tinted) c = (((((c >> 16) & 255u) * tr) >> 8) << 16) | (((((c >> 8) & 255u) * tg) >> 8) << 8) | (((c & 255u) * tb) >> 8);
+                            out_rgb(o + k * 4, c);
+                        }
+                    }
+                    continue;
+                }
+            }
+            for (int k = 0; k < cnt; k++) {
+                unsigned r = 0, g = 0, b = 0, n = 0;
+                for (int sy = 0; sy < ss; sy++) {
+                    const size_t at = (size_t)sy * W + (size_t)(x0 + k) * (size_t)ss;
+                    for (int sx = 0; sx < ss; sx++) {
+                        if (drow[at + (size_t)sx] == 0) { n++; continue; }
+                        const uint32_t q = crow[at + (size_t)sx];
+                        r += (q >> 16) & 255u; g += (q >> 8) & 255u; b += q & 255u;
+                    }
+                }
+                if (n) {
+                    uint32_t c;
+                    if (exact) {
+                        float u, v;
+                        sky_uv(fr, (float)(x0 + k) + 0.5f, (float)y + 0.5f, &u, &v);
+                        c = sky_texel(&t, (int32_t)(u * tw) + ubias, (int32_t)(v * th) + vbias);
+                    } else {
+                        c = sky_texel(&t, U0 + k * dU, V0 + k * dV);
+                    }
+                    if (n == div) { out_rgb(o + k * 4, c); continue; }
+                    r += n * ((c >> 16) & 255u); g += n * ((c >> 8) & 255u); b += n * (c & 255u);
+                }
+                out_rgb(o + k * 4, ((((r + rnd) * inv) >> 16) << 16) | ((((g + rnd) * inv) >> 16) << 8) | (((b + rnd) * inv) >> 16));
+            }
         }
     }
 }
@@ -2966,7 +3287,10 @@ static void work(Worker *wk)
             if (j->y1 < ylo || j->y0 >= yhi) continue;
             raster_triangle(fr, j, ylo, yhi, &wk->pixels);
         }
-        if (p->resolve) resolve_rows(fr, ylo, yhi);
+        if (p->resolve) {
+            if (fr->sky) resolve_rows_sky(fr, ylo, yhi);
+            else resolve_rows(fr, ylo, yhi);
+        }
     }
 }
 
@@ -3439,6 +3763,20 @@ static int render_cpu(Scene *s, int scene, int w, int h, int pBackground)
     CamFrame cam;
     cam_frame(s, &cam);
     double aspect = (double)w / (double)h;
+    /* the sky, if the scene has one whose picture is still there */
+    fr.sky = s->skyTex ? textures_get(s->skyTex) : NULL;
+    if (fr.sky) {
+        for (int k = 0; k < 3; k++) {
+            fr.skyF[k] = (float)cam.f[k];
+            fr.skyR[k] = (float)(cam.r[k] * cam.tanH * aspect);
+            fr.skyU[k] = (float)(cam.u[k] * cam.tanH);
+            fr.skyTint[k] = (uint32_t)(s->skyTint[k] * 256.0 + 0.5);
+        }
+        /* turned the way a compass needle turns: what was at a bearing is
+         * then at that bearing plus the turn, so a direction reads the
+         * picture that much EARLIER (a whole turn added keeps it above 0) */
+        fr.skyTurn = (float)(1.0 - s->skyTurn);
+    }
     for (int i = 0; i < s->nodeCount; i++) {
         Node *nd = nodes_get(s->nodes[i]);
         if (nd && nd->visible) draw_node(&fr, s, &cam, nd, aspect);

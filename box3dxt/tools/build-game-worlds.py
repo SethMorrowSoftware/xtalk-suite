@@ -339,6 +339,16 @@ class Track:
         return x + sin(a) * along - cos(a) * across, z + cos(a) * along + sin(a) * across
 
 
+# Kenney's painted skies (kenney.nl, CC0), carried in art.zip as
+# sky/<name>.jpg: each one's colour at its horizon, and where its sun or
+# moon is painted, in degrees round from the middle of the picture (0 for
+# a sky with neither). The game's oiSkySet gives a world's to the Kit.
+SKIES = {
+    'day': ('#afc4f2', 150), 'morning': ('#f9e0c3', 150), 'night': ('#2e3a68', 150), 'candy': ('#d6c6ea', 152),
+    'dusk': ('#5a52c0', 0), 'deep': ('#12133d', 0), 'galaxy': ('#343772', 0), 'nebula': ('#4b4c9b', 0),
+}
+
+
 class World:
     def __init__(self, name, sky, sea, sun, shade, fog, light, kill, gravity, need, sea_y, block, seed, thick=1.4):
         self.name, self.gravity, self.need, self.block, self.thick = name, gravity, need, block, thick
@@ -359,8 +369,9 @@ class World:
         self.bars, self.gaps = [], []
         self.sources = self.chans = self.foes = 0
         self.openers, self.doors, self.opener_y, self.keys, self.locks = [], [], {}, 0, 0
-        self.head = 'w,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s' % (
-            name, sky, sea, sun, shade, fog[0], fog[1], light[0], light[1], light[2], kill, gravity, need, sea_y)
+        self.look = [name, sky, sea, sun, shade, fog[0], fog[1], light[0], light[1], light[2], kill, gravity, need, sea_y]
+        self.light = light
+        self.skypic = None
         self.goal_put = False
         self.pave = 'stones'
         self.wall = block
@@ -3564,9 +3575,28 @@ class World:
             self.decor_at('x-star', x + r * sin(a), y + self.rng.uniform(-18, 26), z + r * cos(a), self.rng.uniform(0, 360), self.rng.uniform(0.5, 1.4))
         return self
 
+    def sky(self, picture, tint='#ffffff', turn=None):
+        """The world's sky (3.6): one of Kenney's painted skies, turned so
+        that its sun or moon stands where the world's light comes from (a
+        picture with neither is turned as asked), under a tint. The world's
+        sky colour, which is its mist's and what a renderer with no sky to
+        draw shows, becomes the picture's own at the horizon."""
+        horizon, sun = SKIES[picture]
+        if turn is None:
+            # the light travels along `light`: the sun is the other way
+            turn = math.degrees(math.atan2(-self.light[0], self.light[2])) - sun
+        t = [int(tint[i:i + 2], 16) for i in (1, 3, 5)]
+        h = [int(horizon[i:i + 2], 16) for i in (1, 3, 5)]
+        self.look[1] = '#%02x%02x%02x' % tuple((h[i] * int(t[i] / 255.0 * 256 + 0.5)) >> 8 for i in range(3))
+        self.skypic = (picture, n(turn % 360), tint)
+        return self
+
     # ---- out
     def text(self):
-        out = [self.head, 's,%s,%s,%s,%s' % tuple(n(v) for v in self.start),
+        head = 'w,' + ','.join(str(v) for v in self.look)
+        if self.skypic:
+            head += ',%s,%s,%s' % self.skypic
+        out = [head, 's,%s,%s,%s,%s' % tuple(n(v) for v in self.start),
                'r,' + ','.join(n(c) for p in self.path for c in p)]
         return '\n'.join(out + [l for l in self.lines if l]) + '\n'
 
@@ -3941,6 +3971,7 @@ def bay():
     """World 2: a coast: a harbour, beaches under palms, a lagoon crossed on
     its piers, a pirates' camp, and cannons over the mouth of the bay."""
     w = World('Buccaneer Bay', '#a8dcf0', '#2f8fc4', '#cfc3a4', '#66788e', (40, 104), (0.4, -0.7, -0.5), -3.4, -10, 8, -1.5, 'block-grass', 2)
+    w.sky('day')
     w.pave, w.wall, w.ground, w.trees = 'p-dock', 'p-dock', 'sand', ('p-palm', 'p-palm2', 'p-palm', 'p-palm2', 'tree')
     plan = PLANS['bay']
     w.coast = 1
@@ -4012,6 +4043,7 @@ def castle():
     """World 3: a valley walked from a village to a castle: meadows, a
     stream, a wood, the castle's yard."""
     w = World('Castle Heights', '#bfd8ee', '#6f9f5a', '#cfc6b4', '#666e84', (40, 100), (0.5, -0.8, -0.3), -2.6, -10, 11, 'none', 'block-grass', 3)
+    w.sky('day', '#e4ecff')
     w.pave, w.wall, w.ground, w.trees = 'c-stone', 'c-stone', 'meadow', ('c-tree', 'c-round', 'c-tree2', 'tree', 'pine')
     plan = PLANS['castle']
     # the village
@@ -4090,6 +4122,7 @@ def hollow():
     """World 4: a wood by night: a graveyard, ghosts among the trees, a
     ravine only a portal crosses, pumpkin beds, the vampire's hall."""
     w = World('Haunted Hollow', '#4a3f68', '#2c2a4a', '#b9a8e8', '#5c587c', (26, 74), (0.3, -0.8, 0.5), -2.6, -10, 9, 'none', 'block-grass', 4)
+    w.sky('dusk')
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'g-wall', 'wood', ('g-pine', 'g-fall', 'g-pine', 'pine', 'g-fall')
     plan = PLANS['hollow']
     # the graveyard
@@ -4177,6 +4210,7 @@ def peaks():
     """World 5: a pass through the snow: a cabin village, a frozen lake, a
     wind that lifts the player up the cliff, the train's yard."""
     w = World('Frostbite Peaks', '#d6e8f6', '#c4d8e8', '#b8b2a8', '#6c7890', (36, 94), (0.5, -0.8, -0.4), -6, -10, 12, 'none', 'block-snow', 5)
+    w.sky('day', '#eaf4ff')
     w.pave, w.wall, w.ground, w.trees = 'f-cabin', 'block-snow', 'snow', ('f-tree', 'pine-snow', 'f-tree2', 'tree-snow', 'f-tree')
     plan = PLANS['peaks']
     w.opening(36, 40, 27, 5, [(s * 9, f) for s in (-1, 1) for f in (10, 18, 26, 34)])
@@ -4246,6 +4280,7 @@ def peaks():
 def sweets():
     """World 6: cake, pancakes, doughnuts that turn and jelly that throws."""
     w = World('Sweet Skies', '#ffd8e6', '#ffb4d0', '#b8ac9c', '#7c6676', (34, 92), (0.4, -0.8, -0.4), -12, -10, 17, -6, 's-cake', 6)
+    w.sky('candy')
     pr = ('s-lolly', 's-icecream', 's-popsicle', 's-popsicle2', 's-cupcake', 's-muffin', 's-straw', 's-cherry', 's-cream')
     so = ('s-icecream', 's-cupcake', 's-muffin')
     fr = ('s-apple', 's-orange', 's-pine', 's-melon', 's-banana', 's-tomato', 's-straw', 's-mushroom')
@@ -4308,6 +4343,7 @@ def sweets():
 def works():
     """World 7: belts, cogs, saws, lifts, and a gate a crate must hold open."""
     w = World('Clockwork Works', '#c8c2b6', '#6a6470', '#d0bc9c', '#6c6872', (30, 84), (0.4, -0.8, -0.4), -12, -10, 17, -6, 'w-floor', 7)
+    w.sky('morning', '#d6cec8')
     pr = ('w-machine', 'w-machine2', 'w-fort', 'w-hopper', 'w-box', 'w-cone', 'w-warn', 'w-screen', 'w-screen2')
     so = ('w-machine', 'w-machine2', 'w-fort', 'w-hopper', 'w-box', 'w-screen')
     w.wall = 'w-floor'
@@ -4371,6 +4407,7 @@ def caverns():
     """World 8: under the mountain: a miners' camp, crystal halls, a black
     river on planks that give way, light that must be led to the dark."""
     w = World('Crystal Caverns', '#1e2a3e', '#16202f', '#9ab4d0', '#62708c', (24, 70), (0.2, -0.9, 0.3), -6, -10, 9, 'none', 'd-stone', 8)
+    w.sky('deep')
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'd-stone', 'cave', ('d-rocks', 'd-column', 'd-crystal', 'd-stones', 'd-crystal2')
     w.CLIFF = 8.0
     plan = PLANS['caverns']
@@ -4432,6 +4469,7 @@ def caverns():
 def toys():
     """World 9: bricks, cars that cross the road, springs, a truck to beat."""
     w = World('The Toy Box', '#bfe6ff', '#f0d8a0', '#c4bca8', '#6a7284', (34, 92), (0.4, -0.8, -0.4), -11, -10, 17, -5, 't-brick', 9)
+    w.sky('day')
     cols = ('t-brick', 't-brickr', 't-bricky', 't-brickg')
     pr = ('t-arcade', 't-claw', 't-wheel', 't-pinball', 't-vend', 't-ball', 't-books', 't-tv', 't-radio', 't-cone', 't-tree', 't-flag', 't-lamp')
     so = ('t-arcade', 't-claw', 't-pinball', 't-vend', 't-tree')
@@ -4494,6 +4532,7 @@ def toys():
 def station():
     """World 10: high above everything, at half the weight; the last guardian."""
     w = World('Star Station', '#141428', '#141428', '#e8ecff', '#5a5e7c', (40, 110), (0.4, -0.7, -0.5), -14, -5.5, 18, 'none', 'x-floor', 10)
+    w.sky('galaxy')
     pr = ('x-gen', 'x-barrel', 'x-comp', 'x-cont', 'x-dish2', 'x-planet', 'x-turret', 'x-rock2')
     so = ('x-gen', 'x-barrel', 'x-cont')
     w.wall = 'x-floor'
@@ -4569,6 +4608,7 @@ def ruins():
     and torches burning, on one gate). The Jade Idol keeps the court
     under the pyramid."""
     w = World('Emerald Ruins', '#a6dccb', '#2c8a74', '#e4e8b8', '#5c7a72', (36, 100), (0.35, -0.8, -0.45), -2.6, -10, 16, 'none', 'j-stone', 11)
+    w.sky('day', '#d8ffee')
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'j-stone', 'jungle', ('j-palm', 'j-plateau', 'j-palm2', 'j-tree', 'j-palm3', 'j-fat')
     plan = PLANS['ruins']
     # the explorers' camp, under the cliff the boat came round. Its gate
@@ -4721,6 +4761,7 @@ def vale():
     whose sails carry the player up its cliff, and the hogs of the farms.
     Old Tusker keeps the barn."""
     w = World('Windmill Vale', '#bfe3f5', '#3f8fc4', '#fff0c8', '#6a7e8e', (40, 110), (0.45, -0.8, -0.35), -2.6, -10, 18, 'none', 'block-grass', 12)
+    w.sky('day')
     # turf for what stands on its own (stones in the pond, the plinths),
     # warm sandstone for what is built: the ruins' cliff stone read as ice
     # under this sky
@@ -4932,6 +4973,7 @@ def skies():
     in mid air and the way on is from one deck to the other. The Phantom
     Galleon, a ghost ship that floats, keeps the fort."""
     w = World('Galleon Skies', '#ffc890', '#f6d6cc', '#ffe6c0', '#7c6c80', (44, 130), (0.5, -0.62, -0.42), -16, -10, 18, -11, 'block-grass', 13)
+    w.sky('morning', '#ffe4c4')
     w.pave, w.wall, w.isle = 'p-dock', 'c-stone', 'sky'
     plan = PLANS['skies']
     pr = ('g-palm', 'p-barrel', 'p-grass', 'g-crate', 'p-palm2', 'p-grass')
@@ -5080,6 +5122,7 @@ def canyon():
     the river, and on to the plate that opens the roundhouse yard, where
     Big Iron waits."""
     w = World('Copper Canyon', '#9fd4f2', '#3f9aa2', '#fff0d0', '#8c6e72', (50, 150), (0.45, -0.7, -0.4), -21, -10, 18, -18, 'r-block', 14)
+    w.sky('day', '#fff4e6')
     w.pave, w.wall, w.isle = 'p-dock', 'r-block', 'mesa'
     plan = PLANS['canyon']
     pr = ('r-cactus', 'p-barrel', 'r-rock3', 'r-cactus2', 'p-crate', 'r-rock3')
@@ -5165,6 +5208,7 @@ def fair():
     waiting. The Comet, of steel, falls from the gantry to the sea's edge
     round a banked turn. And in the Big Top the Dodgem King."""
     w = World('Starlight Pier', '#1b2350', '#1a2b5c', '#e4e8ff', '#6c6a94', (46, 140), (0.4, -0.7, -0.5), -10.5, -10, 18, -7.5, 'p-dock', 15)
+    w.sky('night')
     w.pave, w.wall, w.isle = None, 'p-dock', 'pier'
     pr = ('a-bench', 'a-tree', 'a-trash', 'a-flowers', 'a-tree', 'p-barrel')
     so = ('a-tree',)

@@ -191,6 +191,7 @@ is one of the member's gates.
 | `pad/*.png` | Input Prompts, `Xbox Series/Default`: `xbox_button_color_<button>` | scaled to 32 x 32 |
 | `font/future.ttf`, `font/narrow.ttf` | Kenney Fonts: Kenney Future, Kenney Future Narrow | as they are |
 | `tex/*.png` | Voxel Pack, `PNG/Tiles`, 128 x 128: `grass_top` (as `grass`), `leaves`, `dirt`, `sand`, `snow`, `stone`, `greystone` (`rock`), `gravel_stone` (`gravel`), `gravel_dirt` (`track`), `brick_grey` (`brick`), `ice`, `water`, `wood` (since 3.5) | made patterns: every pixel divided by its tile's mean colour and scaled to 0.9, then held in a palette of 32 colours |
+| `sky/*.jpg` (since 3.6) | Skyboxes, `Skyboxes`: `skybox-day` (as `day`), `skybox-morning` (`morning`), `skybox-night` (`night`), `skybox-alien` (`candy`); Skyboxes Space, `Skyboxes`: `skybox-space-day` (`dusk`), `skybox-space-dark` (`deep`), `skybox-space-galaxy` (`galaxy`), `skybox-space-nebula` (`nebula`) | each a painted panorama, 4096 x 2048, scaled to 2048 x 1024 and saved as a JPEG at quality 86 with its colours at full size |
 
 Scaling was done with Pillow's Lanczos filter in a script kept outside the
 repository (the tools here use only Python's standard library). The ground
@@ -200,6 +201,16 @@ in every channel, the game names each to the Kit with that mean
 (`b3kTexture`'s fifth parameter), and a material wearing one draws the
 colour it always drew, patterned. Hidden (`b3kShowTextures false`, the
 game's "fast"), the same material is its colour alone.
+
+The skies are the whole sky of an isle, drawn behind everything by
+render3dxt 0.4.0 (`b3kSetSky`); box3dxt's own renderer and an older
+render3dxt draw the colour the isle always had. Each isle names its sky
+in `tools/build-game-worlds.py`, which also turns it so the painted sun
+(or moon) stands where the isle's light comes from: Kenney paints it at
+bearing 150 and 50 degrees up (the candy sky's at 152), and the four
+space skies have none. An isle's fog and far colour are the sky's own
+colour at its horizon, which the same table holds, so the far edge of an
+isle fades into the picture behind it.
 
 The game is one paste-and-run file that also plays in a web page, so it
 cannot load these files. `tools/build-game-models.py` turns them into OBJ

@@ -2148,7 +2148,7 @@ static int gpu_bloom_ready(void)
             gl.Uniform1i(gl.GetUniformLocation(s_upProg, "uSrc"), 0);
             gl.UseProgram(0);
             /* a core profile draws nothing with no vertex array bound */
-            gl.GenVertexArrays(1, &s_postVao);
+            if (!s_postVao) gl.GenVertexArrays(1, &s_postVao);
             s_bloomState = 1;
         } else {
             if (s_downProg) gl.DeleteProgram(s_downProg);
@@ -2336,6 +2336,125 @@ static void m4_to_f(const double a[16], float o[16])
  * rows GL reads back first are the picture's top rows. gpu_render's, and
  * the test picture's floor (gpu_canary_floor), which must be drawn as a
  * scene is. */
+/* ------------------------------------------------------------------ */
+/* The sky (r3x_scene_set_sky): one triangle over the picture, drawn    */
+/* before the scene and into no depth, each pixel the colour of the     */
+/* sky's picture in the direction it looks.                             */
+/* ------------------------------------------------------------------ */
+/* The place in the picture and the sample are the processor's (sky_uv,
+ * sky_texel), written out with texelFetch: round the horizon the picture
+ * wraps, up and down it stops at its edge, whatever the texture's own
+ * repeat says, and no mipmap is read, so the seam where the picture's two
+ * ends meet does not show as a line (there the place jumps by the
+ * picture's whole width between two pixels, and a filter that chose its
+ * level by that would read the smallest). The projection is turned top to
+ * bottom here (gpu_send_view), so the picture's up is clip space's down. */
+static const char *k_fs_sky =
+    "in vec2 vUV;\n"
+    "uniform sampler2D uSky;\n"
+    "uniform vec3 uF;\n"
+    "uniform vec3 uR;\n"
+    "uniform vec3 uU;\n"
+    "uniform float uTurn;\n"
+    "uniform vec3 uTint;\n"
+    "uniform int uSmooth;\n"
+    "layout(location = 0) out vec4 oColor;\n"
+    "layout(location = 1) out vec4 oGlow;\n"
+    "void main() {\n"
+    "    vec2 n = vUV * 2.0 - 1.0;\n"
+    "    vec3 d = normalize(uF + uR * n.x - uU * n.y);\n"
+    "    float v = acos(clamp(d.y, -1.0, 1.0)) * 0.31830988618;\n"
+    "    float u = 0.5 + uTurn;\n"
+    "    if (abs(d.x) + abs(d.z) > 1e-6) u += atan(d.x, -d.z) * 0.15915494309;\n"
+    "    ivec2 sz = textureSize(uSky, 0);\n"
+    "    vec3 c;\n"
+    "    if (uSmooth != 0) {\n"
+    "        vec2 p = vec2(u * float(sz.x), v * float(sz.y)) - 0.5;\n"
+    "        vec2 fl = floor(p);\n"
+    "        vec2 fr = p - fl;\n"
+    "        ivec2 i0 = ivec2(fl);\n"
+    "        ivec2 i1 = i0 + ivec2(1);\n"
+    "        i0.x = (i0.x + 2 * sz.x) % sz.x;\n"
+    "        i1.x = (i1.x + 2 * sz.x) % sz.x;\n"
+    "        i0.y = clamp(i0.y, 0, sz.y - 1);\n"
+    "        i1.y = clamp(i1.y, 0, sz.y - 1);\n"
+    "        vec3 t00 = texelFetch(uSky, ivec2(i0.x, i0.y), 0).rgb;\n"
+    "        vec3 t10 = texelFetch(uSky, ivec2(i1.x, i0.y), 0).rgb;\n"
+    "        vec3 t01 = texelFetch(uSky, ivec2(i0.x, i1.y), 0).rgb;\n"
+    "        vec3 t11 = texelFetch(uSky, ivec2(i1.x, i1.y), 0).rgb;\n"
+    "        c = mix(mix(t00, t10, fr.x), mix(t01, t11, fr.x), fr.y);\n"
+    "    } else {\n"
+    "        ivec2 i = ivec2(floor(vec2(u * float(sz.x), v * float(sz.y))));\n"
+    "        i.x = (i.x + 2 * sz.x) % sz.x;\n"
+    "        i.y = clamp(i.y, 0, sz.y - 1);\n"
+    "        c = texelFetch(uSky, i, 0).rgb;\n"
+    "    }\n"
+    "    oColor = vec4(0.0, c * uTint);\n"
+    "    oGlow = vec4(0.0);\n"
+    "}\n";
+
+static int s_skyState = 0;          /* 0 untried, 1 ready, -1 its shader failed */
+static r3GLuint s_skyProg = 0;
+static r3GLint s_skyF = -1, s_skyR = -1, s_skyU = -1, s_skyTurn = -1, s_skyTint = -1, s_skySmooth = -1;
+
+/* 1 if a sky can be drawn, making its shader the first time. A driver
+ * that will not build it draws every picture with the background colour
+ * where the sky would be: as with bloom, never a reason to leave the GPU. */
+static int gpu_sky_ready(void)
+{
+    if (s_skyState == 0) {
+        char keep[sizeof s_gpuWhy];
+        memcpy(keep, s_gpuWhy, sizeof keep);
+        s_skyProg = gpu_program(k_vs_post, k_fs_sky, 1);
+        memcpy(s_gpuWhy, keep, sizeof keep);
+        if (s_skyProg) {
+            s_skyF = gl.GetUniformLocation(s_skyProg, "uF");
+            s_skyR = gl.GetUniformLocation(s_skyProg, "uR");
+            s_skyU = gl.GetUniformLocation(s_skyProg, "uU");
+            s_skyTurn = gl.GetUniformLocation(s_skyProg, "uTurn");
+            s_skyTint = gl.GetUniformLocation(s_skyProg, "uTint");
+            s_skySmooth = gl.GetUniformLocation(s_skyProg, "uSmooth");
+            gl.UseProgram(s_skyProg);
+            gl.Uniform1i(gl.GetUniformLocation(s_skyProg, "uSky"), 0);
+            gl.UseProgram(0);
+            /* a core profile draws nothing with no vertex array bound */
+            if (!s_postVao) gl.GenVertexArrays(1, &s_postVao);
+            s_skyState = 1;
+        } else {
+            s_skyState = -1;
+        }
+    }
+    return s_skyState > 0;
+}
+
+/* Draws the scene's sky over the cleared picture (the picture's
+ * framebuffer bound, its viewport set). Nothing, if the scene has none. */
+static void gpu_sky(const Scene *s, const CamFrame *cam, double aspect)
+{
+    if (!s->skyTex) return;
+    const Texture *t = textures_get(s->skyTex);
+    if (!t || !gpu_sky_ready()) return;
+    gl.ActiveTexture(R3GL_TEXTURE0);
+    if (!gpu_texture(s->skyTex)) return;       /* bound to unit 0, if it could be copied */
+    gl.UseProgram(s_skyProg);
+    gl.Uniform3f(s_skyF, (float)cam->f[0], (float)cam->f[1], (float)cam->f[2]);
+    gl.Uniform3f(s_skyR, (float)(cam->r[0] * cam->tanH * aspect), (float)(cam->r[1] * cam->tanH * aspect),
+                 (float)(cam->r[2] * cam->tanH * aspect));
+    gl.Uniform3f(s_skyU, (float)(cam->u[0] * cam->tanH), (float)(cam->u[1] * cam->tanH), (float)(cam->u[2] * cam->tanH));
+    gl.Uniform1f(s_skyTurn, (float)(1.0 - s->skyTurn));     /* as the processor's frame has it */
+    gl.Uniform3f(s_skyTint, (float)s->skyTint[0], (float)s->skyTint[1], (float)s->skyTint[2]);
+    gl.Uniform1i(s_skySmooth, t->smooth);
+    gl.Disable(R3GL_DEPTH_TEST);
+    gl.DepthMask(R3GL_FALSE);
+    gl.Disable(R3GL_CULL_FACE);
+    gl.BindVertexArray(s_postVao);
+    gl.DrawArrays(R3GL_TRIANGLES, 0, 3);
+    gl.BindVertexArray(0);
+    gl.Enable(R3GL_DEPTH_TEST);
+    gl.DepthMask(R3GL_TRUE);
+    gl.Enable(R3GL_CULL_FACE);
+}
+
 static void gpu_send_view(const CamFrame *cam, double aspect, double nearZ, double farZ)
 {
     const double *r = cam->r, *u = cam->u, *f = cam->f, *e = cam->eye;
@@ -2650,6 +2769,7 @@ static int gpu_render(Scene *s, int w, int h, int async)
         static const r3GLfloat none[4] = { 0, 0, 0, 0 };
         gl.ClearBufferfv(R3GL_COLOR, 1, none);
     }
+    gpu_sky(s, &cam, aspect);
     gl.UseProgram(s_prog);
     gpu_send_view(&cam, aspect, nearZ, farZ);
     gl.Uniform3f(s_u[U_AMBIENT], (float)s->ambient[0], (float)s->ambient[1], (float)s->ambient[2]);

@@ -1655,6 +1655,10 @@ command prLook pR3
       prCheck "render3dxt lights it with the sun and the six lamps", \
             item 6 of r3LiveCounts() - the number of lines of oiOrbLamps() is 7, r3LiveCounts()
    end if
+   -- 3.6: one of Kenney's painted skies, its sun where the light comes from
+   -- and its horizon the island's own evening colour
+   prCheck "the island wears the morning sky", b3kSky() is "sky/morning.jpg,82,244,223,209" \
+         and "sky/morning.jpg" is among the lines of b3kTextures(), b3kSky()
    put b3kThingNamed("orb B") into tOrb
    put b3kGlow(tOrb) into tGlow
    prCheck "an orb glows", tGlow is not empty, tGlow

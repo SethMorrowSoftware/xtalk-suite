@@ -178,6 +178,9 @@ command prBuild pWorld
          oiState("cells") & " cells, " & oiState("orbs") & " orbs, " & oiState("coincount") & " coins"
    prCheck tName & " has more orbs than its gate home needs", oiState("orbs") >= oiState("need"), oiState("orbs") && oiState("need")
    prCheck tName & " has its way for the camera to follow", the number of items of oiState("path") > 60 or pWorld is 1, the number of items of oiState("path")
+   -- 3.6: every isle has a painted sky, and its picture is one the game carries
+   set the itemDelimiter to comma
+   prCheck tName & " has its sky", b3kSky() is not empty and item 1 of b3kSky() is among the lines of b3kTextures(), b3kSky()
    prCheck tName & " is listed with its test route", sRoute[tName][0] is not empty, tName
    b3kPause
    b3kUseRenderer "none"

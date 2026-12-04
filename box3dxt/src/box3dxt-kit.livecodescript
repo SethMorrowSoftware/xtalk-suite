@@ -48,7 +48,7 @@
 --         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
 --         b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
 --         b3kSetShadows flag[,metres] / b3kSetBloom strength[,spread,threshold] /
---         b3kBloom() / b3kDraw / b3kSync
+--         b3kBloom() / b3kSetSky picture[,turn,tint] / b3kSky() / b3kDraw / b3kSync
 -- CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
 --         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
 --         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
@@ -170,6 +170,9 @@ local sGpuWant, sShadows, sShadowDist
 -- bloom (render3dxt 0.3.0 on): "strength,spread,threshold", empty until
 -- b3kSetBloom
 local sBloom
+-- the sky (render3dxt 0.4.0 on): the name of its picture (one of
+-- b3kTexture's), its turn in degrees and its tint; no name is no sky
+local sSkyPic, sSkyTurn, sSkyTint
 -- the sun's colour, each thing's glow, and the lamps: sLamp[n] is
 -- "x,y,z;r,g,b;intensity;range" and sLampR3[n] its render3dxt light
 local sSunColor, sGlow, sLamp, sLampR3, sLampCount
@@ -332,6 +335,17 @@ private function b3kHasR3Abi3
    end try
    return tAbi is a number and tAbi >= 3
 end b3kHasR3Abi3
+
+-- render3dxt's ABI 4 added a scene's sky.
+private function b3kHasR3Abi4
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 4
+end b3kHasR3Abi4
 
 /**
 Summary: The reason the last Kit call that failed gave.
@@ -1450,7 +1464,30 @@ private command b3kSceneLook
    end if
    r3SceneSetSupersample sScene, sSmooth
    b3kSceneGpu
+   b3kSceneSky
 end b3kSceneLook
+
+-- the sky asked for, given to the scene. Only a render3dxt that has one is
+-- asked (0.4.0, its ABI 4): before it, and on box3dxt's own renderer, the
+-- background colour shows as it always did. The picture is one of
+-- b3kTexture's, read once a scene as a model's is; a name with no picture,
+-- or a picture that cannot be read, is no sky. Each typed call takes a
+-- local of its own (engine note 2.5), and none is ever empty (6.4)
+private command b3kSceneSky
+   local tTex, tTurn, tTint, tR, tG, tB
+   if sRenderer is not "render3dxt" or sScene is empty then exit b3kSceneSky
+   if not b3kHasR3Abi4() then exit b3kSceneSky
+   put 0 into tTex
+   if sSkyPic is not empty then put b3kPicHandle(sSkyPic) into tTex
+   if tTex is not a number or tTex < 0 then put 0 into tTex
+   put b3kNum(sSkyTurn, 0) into tTurn
+   put b3kRGB(sSkyTint, "255,255,255") into tTint
+   set the itemDelimiter to comma
+   put item 1 of tTint into tR
+   put item 2 of tTint into tG
+   put item 3 of tTint into tB
+   r3SceneSetSky sScene, tTex, tTurn, tR, tG, tB
+end b3kSceneSky
 
 -- the graphics card asked for or not, and the sun's shadows, which only a
 -- card draws. A game that never called b3kUseGpu reaches none of it, so
@@ -1780,6 +1817,61 @@ function b3kBloom
    if sBloom is empty then return "0,0.15,1"
    return sBloom
 end b3kBloom
+
+/**
+Summary: Give the world a sky: a picture of the whole sky, seen wherever nothing is drawn (render3dxt 0.4.0 or later).
+
+pPicture: The name of a picture given with <b3kTexture>; empty takes the sky away again.
+
+pTurn: optional: how far the sky is turned, in degrees, the way a compass needle turns; 0 when it is left out.
+
+pTint: optional: a colour the picture is multiplied by: a colour name, "r,g,b" or "#rrggbb". White, which leaves it as painted, when it is left out.
+
+Example:
+b3kTexture "sky-day", url ("binfile:" & tFolder & "/sky-day.jpg")
+b3kSetSky "sky-day"
+b3kSetSky "sky-day", 90, "150,150,190"   -- the sun a quarter round, at dusk
+
+Description:
+The picture is a panorama of the whole sky, of the kind called
+equirectangular. Its width goes once round the horizon and its height from
+straight up (the top row) to straight down (the bottom row), so it is twice
+as wide as it is high and its middle row is the horizon. With no turn the
+middle of its width is seen looking along -z. The sky turns with the camera
+as a real one does: the sun and the clouds stay where they are while the
+view goes round.
+
+Fog still fades to its own colour (<b3kSetFog>): give the fog the colour
+the picture has at its horizon and far things melt into the sky. Keep
+<b3kSetBackground> near that colour too, because only render3dxt 0.4.0 or
+later draws a sky: an older render3dxt and box3dxt's own renderer show the
+background colour as before, so a game can ask once and let the machine
+decide. The sky is kept until it is set again, as the fog is.
+
+References: b3kSky (handler), b3kTexture (handler), b3kSetBackground (handler), b3kSetFog (handler)
+*/
+command b3kSetSky pPicture, pTurn, pTint
+   put pPicture into sSkyPic
+   put b3kNum(pTurn, 0) into sSkyTurn
+   put b3kRGB(pTint, "255,255,255") into sSkyTint
+   b3kSceneSky
+   put true into sStale
+end b3kSetSky
+
+/**
+Summary: The sky asked for.
+
+Returns: "picture,turn,red,green,blue", or empty until <b3kSetSky> names a picture.
+
+Example:
+if b3kSky() is empty then b3kSetSky "sky-day"
+
+References: b3kSetSky (handler)
+*/
+function b3kSky
+   if sSkyPic is empty then return empty
+   return sSkyPic & comma & b3kNum(sSkyTurn, 0) & comma & b3kRGB(sSkyTint, "255,255,255")
+end b3kSky
 
 /**
 Summary: Choose how box3dxt's own renderer draws.
@@ -4549,11 +4641,16 @@ command b3kTexture pName, pData, pSmooth, pCutout, pMean
    if pData is empty then
       delete variable sPicSrc[pName]
       delete variable sPicAsk[pName]
-      exit b3kTexture
+   else
+      put pData into sPicSrc[pName]
+      if pMean is not a number or pMean <= 0 or pMean >= 1 then put 1 into pMean
+      put (pSmooth is not false) & comma & (pCutout is true) & comma & pMean into sPicAsk[pName]
    end if
-   put pData into sPicSrc[pName]
-   if pMean is not a number or pMean <= 0 or pMean >= 1 then put 1 into pMean
-   put (pSmooth is not false) & comma & (pCutout is true) & comma & pMean into sPicAsk[pName]
+   -- the sky's picture given anew, or forgotten: the sky follows at once
+   if pName is sSkyPic then
+      b3kSceneSky
+      put true into sStale
+   end if
 end b3kTexture
 
 /**
@@ -4640,6 +4737,26 @@ function b3kTextures
    return the keys of sPicSrc
 end b3kTextures
 
+-- render3dxt's texture of a named picture: read once a scene, by the first
+-- model that wears it or by the sky. 0 for a name with no picture and for
+-- a picture that cannot be read, which is not asked again this scene.
+private function b3kPicHandle pName
+   local tTex
+   if pName is empty or sPicSrc[pName] is empty then return 0
+   if sPicTex[pName] is empty then
+      set the itemDelimiter to comma
+      put r3TextureDecode(sPicSrc[pName]) into tTex
+      if tTex is not a number or tTex <= 0 then
+         put 0 into sPicTex[pName]
+      else
+         r3TextureSetRepeat tTex, true
+         r3TextureSetSmooth tTex, (item 1 of sPicAsk[pName] is not false)
+         put tTex into sPicTex[pName]
+      end if
+   end if
+   return sPicTex[pName]
+end b3kPicHandle
+
 -- a mesh just read from text: each of its materials that names a picture
 -- (map_Kd) is given the one of that name. The picture is read once a
 -- scene; one that cannot be read leaves the material its colour.
@@ -4651,18 +4768,7 @@ private command b3kMeshDress pMesh
    repeat with tSlot = 1 to r3MeshSlotCount(pMesh)
       put r3MeshSlotTextureName(pMesh, tSlot) into tName
       if tName is empty or sPicSrc[tName] is empty then next repeat
-      if sPicTex[tName] is empty then
-         put r3TextureDecode(sPicSrc[tName]) into tTex
-         if tTex is not a number or tTex <= 0 then
-            -- 0: not asked again this scene
-            put 0 into sPicTex[tName]
-         else
-            r3TextureSetRepeat tTex, true
-            r3TextureSetSmooth tTex, (item 1 of sPicAsk[tName] is not false)
-            put tTex into sPicTex[tName]
-         end if
-      end if
-      put sPicTex[tName] into tTex
+      put b3kPicHandle(tName) into tTex
       if tTex <= 0 then next repeat
       put r3MeshSlotMaterial(pMesh, tSlot) into tMat
       if tMat <= 0 then next repeat

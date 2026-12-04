@@ -85,7 +85,7 @@ foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pCount as CUInt, 
 
 metadata title is "render3dxt: 3D Renderer for OpenXTalk"
 metadata author is "Seth Morrow Software"
-metadata version is "0.3.0"
+metadata version is "0.4.0"
 metadata summary is "A textured 3D renderer that draws into an image: models (OBJ), textures, lights, a camera, picking. Draws what box3dxt simulates."
 
 -- =====================================================================
@@ -167,6 +167,8 @@ private foreign handler _scene_set_shadow_distance(in pScene as CInt, in pDistan
 private foreign handler _scene_shadow_distance(in pScene as CInt) returns CDouble binds to "c:render3dxt>r3x_scene_shadow_distance!cdecl"
 private foreign handler _scene_set_bloom(in pScene as CInt, in pStrength as CDouble, in pThreshold as CDouble, in pSpread as CDouble) returns nothing binds to "c:render3dxt>r3x_scene_set_bloom!cdecl"
 private foreign handler _scene_bloom(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_bloom!cdecl"
+private foreign handler _scene_set_sky(in pScene as CInt, in pTexture as CInt, in pTurn as CDouble, in pR as CDouble, in pG as CDouble, in pB as CDouble) returns nothing binds to "c:render3dxt>r3x_scene_set_sky!cdecl"
+private foreign handler _scene_sky(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_sky!cdecl"
 private foreign handler _scene_set_camera(in pScene as CInt, in pEx as CDouble, in pEy as CDouble, in pEz as CDouble, in pTx as CDouble, in pTy as CDouble, in pTz as CDouble, in pFov as CDouble) returns nothing binds to "c:render3dxt>r3x_scene_set_camera!cdecl"
 private foreign handler _scene_set_camera_text(in pScene as CInt, in pText as ZStringUTF8) returns nothing binds to "c:render3dxt>r3x_scene_set_camera_text!cdecl"
 private foreign handler _scene_camera(in pScene as CInt) returns Pointer binds to "c:render3dxt>r3x_scene_camera!cdecl"
@@ -257,8 +259,8 @@ private handler checkABI()
    unsafe
       put _abi_version() into tV
    end unsafe
-   if tV is not 3 then
-      throw "render3dxt: incompatible native library (this binding needs ABI 3) - update the render3dxt library beside the engine"
+   if tV is not 4 then
+      throw "render3dxt: incompatible native library (this binding needs ABI 4) - update the render3dxt library beside the engine"
    end if
    put true into sABIChecked
 end handler
@@ -301,7 +303,7 @@ end handler
 /**
 Summary: Returns the version of the native library and of the file readers built into it.
 
-Returns: A text such as "render3dxt 0.3.0 ABI 3; stb_image 2.34; fast_obj
+Returns: A text such as "render3dxt 0.4.0 ABI 4; stb_image 2.34; fast_obj
 1.3".
 
 Example:
@@ -1705,6 +1707,67 @@ public handler r3SceneBloom(in pScene as Integer) returns String
    variable tR as Pointer
    unsafe
       put _scene_bloom(pScene) into tR
+   end unsafe
+   return textOf(tR)
+end handler
+
+/**
+Summary: Gives a scene a sky: a picture of the whole sky, seen wherever nothing is drawn.
+
+pScene: A scene handle from <r3SceneCreate>.
+
+pTexture: A texture handle, the sky's picture; 0 takes the sky away again.
+
+pTurn: How far the picture is turned about the upright, in degrees, the way
+a compass needle turns. With 0 the middle of its width is seen looking along
+-z, and what is right of the middle toward +x.
+
+pR: What the picture's red is multiplied by, 0 to 255: 255 leaves it as
+painted.
+
+pG: The same for its green.
+
+pB: The same for its blue.
+
+Example:
+put r3TextureLoad(tFolder & "/sky-day.jpg") into sSky
+r3SceneSetSky sScene, sSky, 0, 255, 255, 255
+
+Description: The picture is a panorama of the kind called equirectangular.
+Its width goes once round the horizon and its height from straight up (the
+top row) to straight down (the bottom row), so it is twice as wide as it is
+high and its middle row is the horizon. A scene with a sky shows it in place
+of the background colour, and the sky turns with the camera as a real sky
+does, so the sun stays where it is while the view goes round.
+
+Fog still fades to the fog's own colour (<r3SceneSetFog>), so give the fog
+the colour the picture has at the horizon and far things melt into it. The
+tint darkens or colours one picture for several moods: 150,150,190 makes a
+day sky an overcast dusk.
+
+A smooth texture (<r3TextureSetSmooth>, how a texture starts) is blended
+between its pixels; whether the texture repeats makes no difference, the sky
+always joins its two ends. A sky whose texture has been destroyed is no sky:
+the background colour shows again. Both renderers draw it.
+*/
+public handler r3SceneSetSky(in pScene as Integer, in pTexture as Integer, in pTurn as Number, in pR as Number, in pG as Number, in pB as Number) returns nothing
+   unsafe
+      _scene_set_sky(pScene, pTexture, pTurn, pR, pG, pB)
+   end unsafe
+end handler
+
+/**
+Summary: Returns a scene's sky.
+
+pScene: A scene handle from <r3SceneCreate>.
+
+Returns: "texture,turn,red,green,blue", or empty for a scene with no sky and
+for a stale scene.
+*/
+public handler r3SceneSky(in pScene as Integer) returns String
+   variable tR as Pointer
+   unsafe
+      put _scene_sky(pScene) into tR
    end unsafe
    return textOf(tR)
 end handler
