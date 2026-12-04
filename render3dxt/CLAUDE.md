@@ -323,8 +323,11 @@ ABIs, once the facing correction was in (native lane run 46538204440, 2026-11-30
 macOS runner's Apple Software Renderer drew every GPU picture right but the fog floor's
 near triangle (runs 46538204440 and 46546654750); with the floor added to the test picture
 on 2026-12-01 it drew that too, every smoke picture right on its GPU (run 46564695438), for
-a reason not known (the GPU renderer bullet above). No real graphics card, and no Windows,
-macOS or Android engine, has run it: verified statically; needs an OXT pass.
+a reason not known (the GPU renderer bullet above). A real graphics card and a Windows
+engine first ran it on 2026-12-03 (README, the GPU renderer bullet: a GeForce GTX 1650 SUPER
+through WGL, Orb Island drawn on it in OXT-Beyond's IDE); the smoke test has not run on a
+real card, and no macOS or Android engine has run the GPU renderer: for those, verified
+statically; needs an OXT pass.
 
 Verified natively (smoke and fuzz; ASan/UBSan and TSan; 64-bit, 32-bit and wasm under node)
 and on the headless Linux server engine (`tests/engine-selftest.lc`, `engine-interop.lc`

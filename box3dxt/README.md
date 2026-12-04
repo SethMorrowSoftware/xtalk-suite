@@ -150,6 +150,235 @@ Joined the suite on 2026-11-20. What has run, and where:
   was not loaded, a click knocked crates over and a drag turned the camera. Neither has run
   in an IDE: a real window, keyboard and mouse there are verified statically; needs an OXT
   pass (the game's header lists what to look at).
+- **Orb Island 3.0, the far isles' first stage** (2026-12-03; the Kit is unchanged): a second
+  page of the map, Emerald Ruins (world 11) with torches, switch blocks, a ring of red coins,
+  a rope bridge and a see-saw on Box3D's hinges, the monkey as a hero, an eleven-character
+  progress code, and full screen. On OXT-Beyond's Linux server engine with the committed
+  `x86_64-linux` library, on one build of the file: `tests/engine-worlds.lc` won all eleven
+  worlds and reached every orb with its keys-only player; the see-saw lifted it to its cliff
+  only with the heavy crate on its high end (without the crate, and from on top of it, the
+  cliff was out of reach); `tests/engine-demo.lc` passed with box3dxt and with no extension,
+  its full-screen checks laying the window out as a 16:9 screen and a 4:3 one would have it
+  and putting it back. The same day in OXT-Beyond Experimental's IDE on 64-bit Windows
+  (9.7.1-BeyondEngine, the committed libraries, render3dxt drawing on the processor): the window
+  built, the map turned to the far isles, Emerald Ruins played at about 36 pictures a second, and
+  full screen (called from script) covered the whole screen, 1821 by 960 as Windows reports it,
+  with an 865 by 456 view scaled up and the readout in its corner. F11, Esc and Alt+Return from
+  the keyboard there, and the isle's puzzles by hand: verified statically; needs an OXT pass.
+  Later that day the first ten isles were reworked to the same rules (each land furnished its
+  own way, landmarks at bends and ends, the ground isles' own puzzles: a ring gate, lamps, ice
+  switch blocks; hint lines for the pieces a player rides): on the same Linux server engine
+  `tests/engine-worlds.lc` won worlds 2 to 11 and reached every orb, and `tests/engine-demo.lc`
+  passed with box3dxt (474 checks) and with no extension. Played by hand: verified statically;
+  needs an OXT pass.
+- **Orb Island 3.1, the second far isle** (2026-12-03; the Kit is unchanged): Windmill Vale
+  (world 12), a farming valley whose puzzle is the domino, Box3D's own bodies falling one on
+  the next (a line by the farmyard's gate, a winding one in the orchard, a giant that falls
+  across the brook as a bridge, a line with one domino gone that the player carries back),
+  and a great mill whose turning sails carry four platforms up a cliff, resting at each
+  quarter; the cow as a hero, Old Tusker as the boss, and eighteen more of Kenney's models.
+  On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
+  `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
+  player (Windmill Vale with no falls), and `tests/engine-demo.lc` passed with box3dxt (474
+  checks) and with no extension. render3dxt's pictures of the vale, drawn on that engine,
+  showed the sails pointing at the platforms as they go round. Played by hand in an IDE:
+  verified statically; needs an OXT pass.
+- **Orb Island 3.2, the look and the cast** (2026-12-03; the Kit gains `b3kTexture` and
+  `b3kTextures`, pictures by name for models given as text, and `b3kShowTextures` and
+  `b3kTexturesShown`, which hide and show them at once): the card, the boss's bar and the
+  hint are Kenney's interface art with the keys drawn as keys, carried in the file between
+  `GAME ART` markers (`tools/build-game-art.py` from `examples/models/art.zip`); an isle won
+  leads on to the next by itself; every scenery model of a loose kind is a toy to pick up, at
+  one size per kind, and the world builder refuses one left within reach as scenery; knights
+  are soldiers, gingerbread men walk where eggs did and toy engines where a bear's head on a
+  plaque did, and the bay has a skeleton pirate; the flat-coloured kits are drawn in their own
+  colours (the model builder had lightened them). Where render3dxt draws, the ground and the
+  water of every isle wear tiles of Kenney's Voxel Pack, kept as patterns over each material's
+  own colour, and the first island has rock down its sides to a sea of tiles; "fast" draws
+  without them, and "auto", when frames have been slow for three seconds (never while an
+  isle's ground is still being made), measures what the pictures and the smooth edges cost
+  on that machine and gives up whichever costs more, or neither if neither costs a good
+  part of a picture. An isle seen for the first time in a launch opens with its tour: the
+  camera in four shots with cuts between them (the hero close, the stretch of the way with
+  the most on it, the gate home, and round the hero to where the game's own camera stands),
+  the isle's name on the ribbon along the top of the view and what to do at its foot; a key
+  of play, a click on the view or a button of the pad ends it, the keys do not have the hero
+  until it is over, its time is not time played, and a shot waits for ground render3dxt has
+  not made yet. And a title too long for the ribbon is made smaller on its one line: in
+  Kenney's Future an isle's "complete!" had wrapped under the ribbon and was cut off (seen
+  in the Windows IDE, 2026-12-03).
+  On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
+  `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
+  player, `tests/engine-demo.lc` passed with box3dxt (537 checks), over render3dxt (551,
+  where hiding the pictures changed the grass and left it as bright, and every tour was
+  stepped to its end with no frame of its camera behind rock) and with no extension, and
+  `tests/engine-kit.lc` passed without render3dxt (265 checks) and with it (323), where a
+  model wore the picture its material named and lost it and had it back. The overlays were
+  drawn on that engine as a snapshot of the card, in the window's own font.
+  In OXT-Beyond's IDE on 64-bit Windows (9.7.1-BeyondEngine, 2026-12-03, driven from script
+  and looked at in pictures of the card): the opening card drew with its ribbon and title in
+  Kenney's Future, the hint with the F and X keys' pictures, and the first island and
+  Buccaneer Bay with their tiles, at 36 to 38 pictures a second with the processor drawing
+  (render3dxt 0.1.0), where the tiles cost 1.4 ms of a 26.9 ms frame. The same evening, with
+  render3dxt 0.2.0 drawing on the graphics card, the first island's tour was stepped from
+  script and looked at in pictures: its name on the ribbon along the top of the view in
+  Kenney's Future, the hero close, the gate home, each shot's words at the foot of the view
+  beside the Space key's picture, and the clock at 0.0 s; and "Clockwork Works complete!" drew
+  on its one line at size 16, 333 of the ribbon's 344 pixels. Everything played by
+  hand, a tour in its own time and ended by a key, and what "auto" does on a machine it finds
+  slow: verified statically; needs an OXT pass.
+- **Orb Island 3.2, Emerald Ruins rebuilt** (2026-12-04; the Kit is unchanged): the first far
+  isle is the longest of the game now. Its valley widens into temple courts 60 m across under
+  a pyramid of four tiers with the gate home on its top, in real masonry (blocks of any size
+  papered with the art's brick tile: bridges, ledges, islets, colonnades, the pyramid) and
+  twelve more of Kenney's models. Its first half still teaches one thing at a time; its
+  second asks for several at once, each harder than the last: the sun crossing (two mirrors,
+  each on an islet reached in one colour of the switch blocks, and a blue wall standing in
+  the light between them), a key on a ledge too high to jump, which a crate at its wall is
+  the step up to, the fire crossing (three torches and the switch blocks' whole crossing
+  against one clock) and the gate of three seals (a crystal lit by two mirrors, a plate held
+  down by the big crate that stood in that light, and two torches lit last). None needed a
+  new kind of thing in the game: a gate has always opened when every source of its channel
+  is on, and light has always been a ray that anything solid stops. What is new is small: a
+  gate with seals of more than one kind names the ones still wanted, a key out of a jump's
+  reach says what a crate is for, a crate can be made 1.4 m (tall enough to stand in the
+  light), and the tour's shot of a gate home on a monument stands back to show it whole.
+  On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library, on one build
+  of the file: `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its
+  keys-only player, which in Emerald Ruins turned each mirror, carried each crate and lit
+  each torch itself (396 s of play, one fall); `tests/engine-demo.lc` passed with box3dxt
+  (558 checks), over render3dxt (572) and with no extension. Its new section holds the
+  pieces to what the isle rests on: a switch wall stops the light only while its colour
+  stands, a crate of 1.4 m stops it and a crate of one metre does not, a gate of three kinds
+  of seal opens only with all three and then stays open; four of its checks were seen to
+  fail with the game changed (the crate's size ignored, the seals' words taken out, the
+  key's hint, a blue wall that always stands). render3dxt's pictures of the isle and of its
+  tour were drawn on that engine and looked at. In the Windows IDE of 3.2's record above,
+  the same day, driven from script and looked at in pictures of the card, render3dxt 0.2.0
+  drawing on the graphics card: the isle built in 1.6 s with its 22 orbs, and the sun
+  crossing's islet and the pyramid's foot drew in their masonry, with the sun's shadows, at
+  51 to 56 pictures a second. The stack there, saved with an older file's window, still
+  showed the isle's old picture on the map: a window now takes the map's pictures of the
+  file it carries (`oiMapPicsFresh`), which `tests/engine-demo.lc` holds (seen to fail
+  without it) and which was seen on Windows with the next build (the vale's record below).
+  Played by hand in an IDE, and how hard its puzzles are for a person: verified statically;
+  needs an OXT pass.
+- **Orb Island 3.2, Windmill Vale rebuilt** (2026-12-04; the Kit is unchanged): the second far
+  isle's second half is a village now, and the longest stretch of the game. Past the last
+  farm the valley widens to 60 m: a cobbled market square with six houses round it, a quay on
+  the mill race, crop fields in beds on the far bank, a lamp court and a wider yard for Old
+  Tusker. The houses are Kenney's Fantasy Town kit, which is a box of walls and roofs a metre
+  a side: `tools/build-game-models.py` puts them together (its `BUILT` table) into a cottage,
+  a town house, an inn and a long house, each ONE model in the game. Its two new puzzles take
+  the dominoes further, and ask for several things at once. The chain on the quay is seven
+  dominoes, each half as tall again as the last, from one a metre high to a giant of twelve
+  that falls across the water and is the bridge; only the smallest can be pushed (the rest
+  are "held", each felled by the one before), and it lies back in the market. The lamp
+  court's gate wants two things of one line: its last domino on the plate, and a lamp's
+  light on the crystal, which that domino stands in until it falls; the line has a domino
+  gone, shut in a cage of red switch bars, and a blue switch wall across it further on, so
+  the cage opens only in blue and the line runs only in red. What is new in the game is
+  small: a domino can be "held", every domino of a line that is down is made fast where it
+  lies (the giants alone were), a line stopped by a switch wall says so when it stands up
+  again, and a domino behind bars says to find the switch. The chain's gap was measured on
+  the engine before it was laid (seven fell in about eleven seconds at 0.65 to 0.75 of each
+  one's height before the next; at 0.45 the first leant on the second and stopped), and
+  the builder refuses a chain at any other. On OXT-Beyond's Linux server engine with the
+  committed `x86_64-linux` library, on one build of the file: `tests/engine-worlds.lc` won
+  all twelve worlds and reached every orb with its keys-only player, which in the vale
+  fetched both dominoes, stepped on the switch twice, turned the mirror and pushed both
+  lines itself (496 s of play, one fall, in Old Tusker's yard); `tests/engine-demo.lc` passed with box3dxt (574
+  checks), over render3dxt (588) and with no extension. Its new section holds what the two
+  puzzles rest on; four of its checks were seen to fail with the game changed (a held
+  domino pushed like any other, the giants alone made fast, a wall in a line never seen,
+  the cage's hint taken out). render3dxt's pictures of the village and of both lines,
+  standing and fallen, were drawn on that engine and looked at. In the Windows IDE of 3.2's
+  record above, the same day, driven from script and looked at in pictures of the card,
+  render3dxt 0.2.0 drawing on the graphics card: the isle built in 1.7 s with its 27 orbs
+  and six lines of dominoes, the market square drew with its houses and their shadows at
+  37 pictures a second, and the map showed Emerald Ruins' new picture in the window kept
+  from the older file (`oiMapPicsFresh`, now seen on Windows). Played by hand in an IDE,
+  the chain's fall and the lamp court on Windows, and how hard the puzzles are for a
+  person: verified statically; needs an OXT pass.
+- **Orb Island 3.3, Galleon Skies** (2026-12-04; the Kit gains `b3kAddPartBox`, one more
+  solid box on a thing's one body, and its `b3kCamShake` counts the world's clock, not the
+  wall's): the third far isle (world 13) is harbours on rocks that
+  float over a sea of cloud at sundown, and the ships that sail between them. Its new pieces
+  carry the player. A swing is a seat on two ropes: one alone over a short gap, then two
+  with a rock between, then three that hand on to one another. A great ship is Kenney's
+  galleon with every deck, stair and rail of her solid: ONE platform of some fifty boxes,
+  measured off the model, so the Kit glides one thing however many decks she has. She waits
+  at her pier, rings her bell when the player is aboard, sails, and does not leave her far
+  pier until they have stepped off. Guns on the rocks she passes fire across her: over the
+  heads of whoever keeps to the waist, through whoever stands on her castle or her bow,
+  where the coins are. The cargo wharf's gate wants a crate on each of two scales, one of
+  them fetched over a swing, and the last crossing is from one ship's deck to another's in
+  mid air. The Phantom Galleon, a ghost ship that floats, keeps the pirates' fort: a boss
+  may now be longer than it is wide (touched within an oval that turns as it turns; a round
+  boss is touched within the circle it always was) and may float. The land is new as well:
+  an isle is a rock the game makes for its size, with Kenney's grass over it, earth down
+  its sides and stone drawing in to a point underneath, and the mist under the world is a
+  sea of his clouds. How hard a swing may push was measured on the engine before one was
+  laid (a seat of span 8 m on ropes of 7 carried the player at 4.4 and 6.9 m/s2 under the
+  feet and threw them off at 9.9), and the builder refuses a swing over 6. The parrot is
+  rescued here, and is a hero. On OXT-Beyond's Linux server engine with the committed
+  `x86_64-linux` libraries (render3dxt 0.3.0, merged from main the same day), on one build
+  of the file: `tests/engine-worlds.lc` won all thirteen worlds and reached every orb with
+  its keys-only player, which in Galleon Skies rode every swing and all three ships, carried
+  both crates and beat the Phantom Galleon (375 s of play, 23 of 23 orbs, one fall, to the
+  boss); `tests/engine-demo.lc` passed with box3dxt (624 checks), over render3dxt (638) and
+  with no extension (6); `tests/engine-kit.lc` passed with box3dxt's renderer (278) and
+  over render3dxt (337), its new case standing boxes on a part, on a turned thing's part
+  and on one that glides. The game's new section stands the player on places all over a
+  ship against the heights of the model, rides a swing end to end, boards, sails and lands,
+  stands in a gun's fire and under it, and holds the oval and the float of a boss; seven of
+  its checks' reasons were put wrong one at a time and each was seen to fail (a ship that
+  does not wait, parts laid in the wrong frame, a shot that turns back like a saw, an oval
+  that does not turn, a boss that floats while dizzy, a far isle made solid, a seed
+  ignored). render3dxt's pictures of the isle (the swings, a galleon at her pier, the fort,
+  the Phantom Galleon in its court, an isle from below) were drawn on that engine and
+  looked at; the first set showed the ghost ship drawn as the graveyard's little ghost,
+  two models having shared a name, which `tools/build-game-models.py` now refuses. No IDE
+  has run this isle: its swings and ships by hand, the guns' timing for a person, and the
+  halo and the orbs' lamps over it on a graphics card are verified statically; needs an
+  OXT pass. Five things were put right the same day, after that build. The Windows IDE
+  (OXT-Beyond with render3dxt 0.2.0) was handed the file as the script of a stack saved by
+  3.2: the window's stamp had not been bumped with the thirteenth isle, so the window of
+  twelve tiles was kept and the map threw for want of the thirteenth; setting the script
+  emptied its locals, so a game that had been muted played again; and the footer said
+  "Twelve isles". A window is now this file's only with a tile for every isle
+  (`oiWindowBuilt`), M's and N's choices are kept with the stack and read each time the
+  sound starts (`oiSoundKept`), and the footer asks the game how many isles it has. And
+  CI's first run of the thirteen worlds lost Windmill Vale: its player ran out of the 70 s
+  every boss fight was given, Old Tusker's charges ending the width of his yard away and
+  his three and a half seconds of dizziness being over before the run to him was (six
+  plays here: the four with no fall took 47 to 55 s of fighting, and three of the six left
+  the player one heart). Every boss, on every isle, now stays dizzy for the run to it at
+  6 m/s and a second where that is longer than its own time, and never more than two
+  seconds longer (`oiBossDizzyMs`); the test gives a boss 23 s for each blow it can take
+  and prints how long each fight was. CI's next run lost Windmill Vale again, at a line of
+  dominoes this time, where no play here had: the isle played differently from run to run
+  (three plays on an idle and a busy machine: three lengths). The Kit's camera shake
+  lasted its time on the wall clock and drew three random numbers each frame it lasted,
+  so a run stepped by hand on a busy machine drew fewer than one on an idle machine, and
+  whatever asked for a random number next got another. `b3kCamShake` now counts the
+  world's own clock (the same three plays: one length), and the Phantom Galleon's float
+  the game's. On the Linux server engine, on the build that carries all five: all thirteen
+  worlds won, and won again with every isle's frames and counts the same as the first
+  time (Old Tusker in 43 s; before the clock's fix but with the boss's change, in 42 to
+  51 s in each of eight plays, none with a fall); `tests/engine-demo.lc` passed with
+  box3dxt (636 checks), over render3dxt (650), with no extension (6) and, for the
+  sound's checks, which no CI lane runs, with render3dxt, gamepadxt and audioxt loaded
+  together, audioxt on its silent device (700); `tests/engine-kit.lc` passed with
+  box3dxt's renderer (282) and over render3dxt (341), its camera case now stepping a
+  shake slowly and quickly; eleven of the new checks' reasons were put wrong one at a
+  time and each was seen to fail. The Windows IDE then took the builds as they came,
+  from script and with no game started: the sound engine freed first and none left
+  alive; the window of twelve tiles found not to be the file's and built again in 0.6 s;
+  and on this build the map shown on the Far Isles with Galleon Skies' picture and the
+  parrot, the footer reading "Thirteen isles", the window kept as the file's own. Nobody
+  has played the build there: the kept sound choices, a boss's longer dizziness and the
+  isle itself by hand are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
@@ -170,8 +399,16 @@ Joined the suite on 2026-11-20. What has run, and where:
   (G), only where a real card can draw. `tests/engine-kit.lc` passed 317 checks over Mesa's
   llvmpipe through EGL with `RENDER3DXT_REQUIRE_GPU=1` (the shadow darkening the ground), 308
   with the GPU turned off, 306 with render3dxt 0.1 and 259 without it; `tests/engine-demo.lc`
-  passed with render3dxt and without. No real graphics card has drawn the Kit or the game:
-  verified statically; needs an OXT pass.
+  passed with render3dxt and without. A real graphics card first drew the game on
+  2026-12-03: in OXT-Beyond's IDE on 64-bit Windows (9.7.1-BeyondEngine, a screen scaled
+  2.25 times) with render3dxt 0.2.0 from the suite's v2026.12.01.5 package, Orb Island 3.2
+  began on Graphics: gpu by itself, named the card (NVIDIA GeForce GTX 1650 SUPER) in its
+  status line and drew the first island with the sun's shadows at 39 to 47 pictures a
+  second, against 33 to 36 with the processor drawing. A picture took the card 7.3 ms and
+  the processor 18.8; a whole frame 22.5 ms and 26.7, of which about 10 ms is the engine
+  setting and scaling the picture for that screen and 4.7 ms the game's own script. The
+  Kit's own GPU checks (`tests/engine-kit.lc`) have not run on a real card: verified
+  statically; needs an OXT pass.
 - **Orb Island 2.0 and the Kit's decor and ledge help** (2026-11-29): ten worlds, a crate that
   is carried and a plate it stays on, easier jumps with the keys, and, in the Kit,
   `b3kAddDecor` and the opt-in `ledgeHelp` knob. Every level and hero is open from the start

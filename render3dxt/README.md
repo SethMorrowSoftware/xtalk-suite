@@ -140,7 +140,14 @@ Joined the suite on 2026-11-20. What has run, and where:
   (WebGL 2 over SwiftShader) the web build of the smoke test passed, the renderers agreeing
   to 0.09. On OXT-Beyond's Linux server engine `tests/engine-selftest.lc` drew a GPU
   picture through the binding. The Windows (WGL) and macOS (CGL) contexts are compiled by
-  the native lanes; no real graphics card and no engine on those platforms has run them:
+  the native lanes. A real graphics card first drew through the Windows one on 2026-12-03:
+  in OXT-Beyond's IDE on 64-bit Windows (9.7.1-BeyondEngine), with the `x86_64-win32`
+  library of the suite's v2026.12.01.5 package (the committed one, byte for byte) installed
+  over 0.1.0 without a restart, `r3GpuInfo()` answered OpenGL 3.3.0 NVIDIA 610.88, NVIDIA
+  GeForce GTX 1650 SUPER, hardware, and box3dxt's Orb Island drew its first island on the
+  card with the sun's shadows: a picture of 768 by 456 in 7.3 ms against 18.8 on the
+  processor (thirty of each, drawn at once with the screen locked). The smoke test's own
+  checks have not run on a real card, and no engine has run the macOS context: for those,
   verified statically; needs an OXT pass.
 - **32 lights and bloom** (0.3.0, ABI 3, 2026-12-01), on the same machine: the smoke test
   lights a face by the 32nd of 32 lights on both renderers and 32 patches of floor by 32

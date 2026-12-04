@@ -35,6 +35,22 @@ command prInfo pText
    put "INFO " & pText & return after gPrOut
 end prInfo
 
+-- how many tiles the map has, counted off the window, and a count in a
+-- word as the footer writes it
+function prTiles
+   local tN
+   put 0 into tN
+   repeat while there is a field ("oiMapText" & (tN + 1)) of card 1 of stack "OrbIsland"
+      add 1 to tN
+   end repeat
+   return tN
+end prTiles
+
+function prCountWord pN
+   set the itemDelimiter to comma
+   return item pN of "One,Two,Three,Four,Five,Six,Seven,Eight,Nine,Ten,Eleven,Twelve,Thirteen,Fourteen,Fifteen,Sixteen,Seventeen,Eighteen,Nineteen,Twenty"
+end prCountWord
+
 function prNear pA, pB, pTolerance
    if pA is not a number or pB is not a number then return false
    return abs(pA - pB) <= pTolerance
@@ -124,6 +140,8 @@ command prRunAll pR3, pB3, pGp, pAu
    prSoundsHeard pAu
    prRenderers pR3
    prGraphics pR3
+   prPictures pR3
+   prSweep pR3
    prButtonsAndKeys
    prGamepad pGp
    prPlatformer
@@ -133,6 +151,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prSwitches
    prToysThrown
    prBossFight
+   prBossReach
    prBossThrown
    prBossJump
    prIslandSouth
@@ -141,11 +160,16 @@ command prRunAll pR3, pB3, pGp, pAu
    prCamera
    prWater
    prLight
+   prSeals
+   prChain
+   prSkies
+   prMapPictures
    prPortal
    prWind
    prCannon
    prPhases
    prGround
+   prOnward
    oiGoWorld 1
    b3kPause
    prLand
@@ -157,11 +181,14 @@ end prRunAll
 
 -- ---------------------------------------------------------------------
 command prBuild pR3
-   local tErr, tName, tI, tBad, tCount
+   local tErr, tName, tI, tBad, tCount, tOk
    -- audioxt's silent test device from the first moment: until 2026-11-30
    -- the game opened on the real one, and whoever ran the tests heard it
    oiSoundStart -1
    oiSoundStop
+   -- no isle opens with its tour here: every check below plays from an
+   -- isle's first frame. prSweep turns the tours on for its own checks.
+   oiSetSweeps false
    try
       dispatch "openStack" to stack "OrbIsland"
    catch tErr
@@ -172,11 +199,19 @@ command prBuild pR3
    -- the map greets the player, and the game waits behind it (version 2.0)
    prCheck "the map shows first, over a paused game", oiMapOn() and b3kIsPaused() and \
          the visible of group "oiMap" of card 1 of stack "OrbIsland", oiMapOn() && b3kIsPaused()
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       prCheck "the map names world " & tI, prField("oiMapText" & tI) contains oiWorldTitle(tI), prField("oiMapText" & tI)
    end repeat
-   prCheck "every level is open from the start", oiAllOpen() and prOpenWorlds() is 10 and not prMapHas("Locked"), prOpenWorlds()
-   prCheck "and every hero", prOpenHeroes() is 10, prOpenHeroes()
+   -- (3.0) the far isles have a page of their own, turned to by its button
+   prCheck "the map has two pages, the near isles shown first", oiMapPages() is 2 and oiMapPage() is 1 and \
+         the visible of button "oiMapGo1" of card 1 of stack "OrbIsland" and not the visible of button "oiMapGo11" of card 1 of stack "OrbIsland", oiMapPages() && oiMapPage()
+   dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+   prCheck "and its button turns to the far isles", oiMapPage() is 2 and the visible of button "oiMapGo11" of card 1 of stack "OrbIsland" and \
+         not the visible of button "oiMapGo1" of card 1 of stack "OrbIsland" and the visible of button "oiHeromonkey" of card 1 of stack "OrbIsland", oiMapPage()
+   dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+   prCheck "and back", oiMapPage() is 1 and the visible of button "oiMapGo1" of card 1 of stack "OrbIsland", oiMapPage()
+   prCheck "every level is open from the start", oiAllOpen() and prOpenWorlds() is 11 and not prMapHas("Locked"), prOpenWorlds()
+   prCheck "and every hero", prOpenHeroes() is 11, prOpenHeroes()
    -- the game can also be played the other way, each level and hero earned
    oiSetAllOpen false
    oiMapShow
@@ -204,9 +239,107 @@ command prBuild pR3
          the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514", \
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    prCheck "a world begins with its title card", the visible of field "oiBanner" of card 1 of stack "OrbIsland" and \
-         line 1 of field "oiBanner" of card 1 of stack "OrbIsland" is "Orb Island", \
-         the visible of field "oiBanner" of card 1 of stack "OrbIsland"
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 10, the uOiUIVersion of stack "OrbIsland"
+         line 1 of oiCardText() is "Orb Island", \
+         the visible of field "oiBanner" of card 1 of stack "OrbIsland" && oiCardText()
+   -- (3.2) the card is Kenney's paper panel, its first line on the ribbon
+   -- across the top and the rest on the paper
+   prCheck "its name on the ribbon, the rest on the paper under it", \
+         prField("oiBannerTitle") is "Orb Island" and prField("oiBanner") begins with "Find " and \
+         the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and \
+         the visible of image "oiBannerCard" of card 1 of stack "OrbIsland" and the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland", \
+         prField("oiBannerTitle") && prField("oiBanner")
+   prCheck "the words lie over their pictures, and all of it under the map", \
+         the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" < the layer of image "oiBannerRibbon" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiBannerRibbon" of card 1 of stack "OrbIsland" < the layer of field "oiBannerTitle" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" < the layer of field "oiBanner" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiHintBar" of card 1 of stack "OrbIsland" < the layer of field "oiHint" of card 1 of stack "OrbIsland" and \
+         the layer of image "oiBossPlate" of card 1 of stack "OrbIsland" < the layer of field "oiBossBar" of card 1 of stack "OrbIsland" and \
+         the layer of field "oiHint" of card 1 of stack "OrbIsland" < the layer of group "oiMap" of card 1 of stack "OrbIsland" and \
+         the layer of image "b3kView" of card 1 of stack "OrbIsland" < the layer of image "oiBannerCard" of card 1 of stack "OrbIsland", \
+         the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" && the layer of field "oiBanner" of card 1 of stack "OrbIsland" && \
+         the layer of group "oiMap" of card 1 of stack "OrbIsland"
+   -- a title too long for the ribbon: smaller, on its one line. Until
+   -- 2026-12-03 it wrapped at its largest size and its second line was
+   -- cut off under the ribbon ("Clockwork Works complete!" in Kenney's
+   -- Future, on Windows; no font file loads on this engine, so the title
+   -- here is a wide one in the window's own font)
+   put oiCardText() into tName
+   oiCard "MMMMMMMM WWWWWWWW MMMMMMM complete!" & return & "Orbs 12 / 12", 2600
+   prCheck "a title too long for the ribbon is made smaller, and stays on its one line", \
+         the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland" < 20 and \
+         the formattedWidth of field "oiBannerTitle" of card 1 of stack "OrbIsland" <= the width of field "oiBannerTitle" of card 1 of stack "OrbIsland" and \
+         the formattedHeight of field "oiBannerTitle" of card 1 of stack "OrbIsland" < 34, \
+         the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland" && the formattedWidth of field "oiBannerTitle" of card 1 of stack "OrbIsland" && \
+         the formattedHeight of field "oiBannerTitle" of card 1 of stack "OrbIsland"
+   oiCard tName, 2600
+   prCheck "and a short one is back at its largest", the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland" is 20 and \
+         prField("oiBannerTitle") is "Orb Island", the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland"
+   put true into tOk
+   put empty into tBad
+   set the itemDelimiter to comma
+   repeat for each item tName in oiArtNames()
+      get oiArt(tName)
+      if it is empty or (tName ends with ".png" and byte 2 to 4 of it is not "PNG") then
+         put false into tOk
+         put tName & space after tBad
+      end if
+   end repeat
+   prCheck "every picture and font of the game's art unpacks (" & the number of items of oiArtNames() & ")", \
+         tOk and the number of items of oiArtNames() > 30 and "tex/grass.png" is among the items of oiArtNames(), tBad
+   prCheck "a hint's keys are the words that are keys: F, then X", \
+         oiHintKeys("F puts it down. X throws it: at a foe, a crate, a lever or a dizzy boss!") is "key/f" & return & "key/x", \
+         oiHintKeys("F puts it down. X throws it: at a foe, a crate, a lever or a dizzy boss!")
+   prCheck "never a letter inside a word, and Jump is the space bar when there is room", \
+         oiHintKeys("A fox, a foe and an exit.") is empty and oiHintKeys("Jump over the wave!") is "key/space" and \
+         oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).") is "key/f" & return & "key/x", \
+         oiHintKeys("Jump over the wave!") && oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).")
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 13, the uOiUIVersion of stack "OrbIsland"
+   -- (the footer said "Twelve isles" over a map of thirteen: the Windows
+   -- IDE, 2026-12-04. The word is asked of the game's own count now, and
+   -- the count is asked of the map here)
+   prCheck "the footer counts the isles the map has", prTiles() >= 13 and \
+         the text of field "uiFooter" of card 1 of stack "OrbIsland" contains " " & prCountWord(prTiles()) & " isles of orbs", \
+         prTiles() && oiIslesWord() && the text of field "uiFooter" of card 1 of stack "OrbIsland"
+   -- (3.0) full screen: the window becomes the view, in the screen's shape,
+   -- the panel hidden and the orbs over the view's corner; and back
+   prCheck "button oiFull is built", there is a button "oiFull" of card 1 of stack "OrbIsland", empty
+   oiFullEnter "1920,1080"
+   prCheck "full screen makes the window the view, in a 16:9 screen's shape", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,811,456" and \
+         the width of stack "OrbIsland" is 811 and the height of stack "OrbIsland" is 456, \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" && the width of stack "OrbIsland" && the height of stack "OrbIsland"
+   prCheck "and hides the panel and the title band", the visible of field "oiScore" of card 1 of stack "OrbIsland" is false and \
+         the visible of field "uiTitle" of card 1 of stack "OrbIsland" is false and the visible of button "oiFull" of card 1 of stack "OrbIsland" is false, empty
+   prCheck "the orbs and hearts come over the view's corner", there is a field "oiFullHud" of card 1 of stack "OrbIsland" and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland" and line 1 of field "oiFullHud" of card 1 of stack "OrbIsland" begins with "Orbs", \
+         prField("oiFullHud")
+   prCheck "the map is centred on the view, its ground over all of it", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" is "646,14,774,54" and \
+         the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland" is "0,0,811,456", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland"
+   prCheck "the title card is centred on it too", the rect of image "oiBannerCard" of card 1 of stack "OrbIsland" is "155,176,655,336", \
+         the rect of image "oiBannerCard" of card 1 of stack "OrbIsland"
+   oiFullLeave
+   prCheck "leaving full screen puts the window back", the width of stack "OrbIsland" is 1104 and the height of stack "OrbIsland" is 640 and \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514" and \
+         the visible of field "oiScore" of card 1 of stack "OrbIsland" and the visible of button "oiFull" of card 1 of stack "OrbIsland" and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland" is false, \
+         the width of stack "OrbIsland" && the height of stack "OrbIsland" && the rect of image "b3kView" of card 1 of stack "OrbIsland"
+   prCheck "and the map and the title card where they were", the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" is "640,72,768,112" and \
+         the rect of graphic "oiMapBack" of card 1 of stack "OrbIsland" is "16,58,784,514" and \
+         the rect of image "oiBannerCard" of card 1 of stack "OrbIsland" is "150,234,650,394", \
+         the rect of button "oiMapPlay" of card 1 of stack "OrbIsland" && the rect of image "oiBannerCard" of card 1 of stack "OrbIsland"
+   -- a squarer screen: the view is the map's 768 wide and taller
+   oiFullEnter "1024,768"
+   prCheck "on a 4:3 screen the view is 768 by 576", the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,768,576", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland"
+   oiFullLeave
+   -- the keys: F11 fills the screen (the server engine's own, or 16:9), Esc leaves
+   dispatch "functionKey" to stack "OrbIsland" with 11
+   prCheck "F11 fills the screen", oiViewRect() begins with "0,0,", oiViewRect()
+   dispatch "escapeKey" to stack "OrbIsland"
+   prCheck "and Esc goes back to the window", oiViewRect() is "16,58,768,456" and \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514", oiViewRect()
    -- the view's card has no soft shadow (the engine redrew it under every
    -- frame: 10 ms a frame in the web player); the side panel keeps its own,
    -- which shows this engine reads the property at all
@@ -286,7 +419,7 @@ end prBuild
 function prOpenWorlds
    local tI, tN
    put 0 into tN
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       if oiWorldOpen(tI) then add 1 to tN
    end repeat
    return tN
@@ -296,7 +429,7 @@ end prOpenWorlds
 function prOpenHeroes
    local tHero, tN
    put 0 into tN
-   repeat for each item tHero in "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig"
+   repeat for each item tHero in "explorer,cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey"
       if the enabled of button ("oiHero" & tHero) of card 1 of stack "OrbIsland" and oiHeroOpen(tHero) then add 1 to tN
    end repeat
    return tN
@@ -304,7 +437,7 @@ end prOpenHeroes
 
 function prMapHas pText
    local tI
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       if prField("oiMapText" & tI) contains pText then return true
    end repeat
    return false
@@ -356,7 +489,7 @@ command prOrbs
    end repeat
    prCheck "the HUD shows all 26", prField("oiScore") is "Orbs  26 / 26", prField("oiScore")
    prCheck "the banner shows the time", the visible of field "oiBanner" of card 1 of stack "OrbIsland" is true and \
-         prField("oiBanner") begins with "All 26 orbs in", prField("oiBanner")
+         oiCardText() begins with "All 26 orbs in" and prField("oiBannerTitle") begins with "All 26 orbs in", oiCardText()
    prCheck "and the status line too", prStatus() begins with "Every orb found in", prStatus()
    put prField("oiTime") into tTime
    prSteps 60
@@ -671,6 +804,175 @@ command prGraphics pR3
    prCheck "and back at auto, the processor draws", b3kGpuDraws() is false, b3kGpuDraws()
 end prGraphics
 
+-- (3.2) The ground and the water wear Kenney's pictures: the first island
+-- a look of its own and the other isles' sea, and "auto" gives the
+-- pictures up, before the smooth edges, when a frame is too slow for them.
+-- prGraphics leaves the quality at auto and the processor drawing.
+command prPictures pR3
+   local tNames, tSea, tWith, tPlain, tI, tDiff, tSumA, tSumB, tLabel, tShown, tN, tEarlier, tNoise, tCosts
+   put b3kTextures() into tNames
+   prCheck "the ground's pictures are named to the Kit", "tex/grass.png" is among the lines of tNames and "tex/water.png" is among the lines of tNames \
+         and "tex/rock.png" is among the lines of tNames and the number of lines of tNames >= 12, prLine(tNames)
+   prCheck "auto shows them on a desktop", b3kTexturesShown() is true, b3kTexturesShown()
+   prCheck "the first island's sea is the disc the other isles have", oiState("sea") is not empty, oiState("sea")
+   put b3kThingNamed("sea north") into tSea
+   prCheck "and its strips are seen only in box3dxt's own picture", tSea is not empty and b3kIsVisible(tSea) is (b3kRenderer() is not "render3dxt"), tSea && b3kIsVisible(tSea)
+   -- the picture with them and without: a different picture where
+   -- render3dxt draws, and as bright (the Kit lightens a colour by its
+   -- picture's mean); the same picture where box3dxt's renderer does
+   -- (the camera is given the time to come to rest first)
+   b3kPlayerRespawn 0, 0.9, 20
+   b3kCamOrbit 0, 30, 14
+   prSteps 90
+   b3kPause
+   prSteps 3
+   -- what moves by itself in three frames (a crate still rocking, a spark)
+   -- is counted first, from two pictures taken the same way
+   put the imageData of image "b3kView" of card 1 of stack "OrbIsland" into tEarlier
+   prSteps 3
+   put the imageData of image "b3kView" of card 1 of stack "OrbIsland" into tWith
+   b3kShowTextures false
+   -- (render3dxt draws behind the game: the frame after a change may be
+   -- one begun before it)
+   prSteps 3
+   put the imageData of image "b3kView" of card 1 of stack "OrbIsland" into tPlain
+   b3kShowTextures true
+   put 0 into tDiff
+   put 0 into tNoise
+   put 0 into tSumA
+   put 0 into tSumB
+   put 0 into tN
+   -- every 37th pixel of the lowest quarter, where there is only grass
+   -- (higher up, orbs bob and clouds drift from one frame to the next)
+   put 768 * 342 * 4 + 1 into tI
+   repeat while tI < 768 * 456 * 4 - 4
+      add 1 to tN
+      add byteToNum(byte tI + 2 of tWith) to tSumA
+      add byteToNum(byte tI + 2 of tPlain) to tSumB
+      if abs(byteToNum(byte tI + 2 of tWith) - byteToNum(byte tI + 2 of tPlain)) > 3 then add 1 to tDiff
+      if abs(byteToNum(byte tI + 2 of tWith) - byteToNum(byte tI + 2 of tEarlier)) > 3 then add 1 to tNoise
+      add 148 to tI
+   end repeat
+   prInfo "the island with its pictures and without, " & b3kRenderer() & ": " & tDiff & " of " & tN & " pixels differ (" & tNoise & \
+         " between two pictures with them), green " & round(tSumA / tN, 1) & " and " & round(tSumB / tN, 1)
+   if pR3 then
+      -- (the picture is a pattern a few levels either side of the colour:
+      -- about a sixth of the pixels are more than three levels off it)
+      prCheck "the grass wears a picture where render3dxt draws", tDiff > tNoise + tN / 12, tDiff && tNoise && tN
+      prCheck "and is as bright with it as without", abs(tSumA - tSumB) < 0.06 * tSumB, round(tSumA / tN, 1) && round(tSumB / tN, 1)
+   else
+      -- its picture never had them: hiding them changes no grass
+      prCheck "box3dxt's own renderer draws the same grass either way", tDiff <= 2 * tNoise + tN / 50, tDiff && tNoise && tN
+   end if
+   b3kPause
+   -- G: smooth keeps them, fast drops them, auto has them back
+   put empty into tShown
+   repeat 4 times
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      put word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" into tLabel
+      put tLabel & "=" & b3kTexturesShown() & comma after tShown
+      if tLabel is "auto" then exit repeat
+   end repeat
+   if b3kGpuAvailable() then
+      prCheck "smooth and the graphics card show the pictures, fast hides them", tShown is "smooth=true,fast=false,gpu=true,auto=true,", tShown
+   else
+      prCheck "smooth shows the pictures, fast hides them, auto has them back", tShown is "smooth=true,fast=false,auto=true,", tShown
+   end if
+   -- What "auto" may give up, it measures first: three pictures drawn
+   -- each way, and everything left as it was
+   oiQualityMeasure
+   put oiState("costs") into tCosts
+   prInfo "three pictures of the island with the pictures and smooth edges, without the pictures, without the smooth edges, ms: " & tCosts
+   prCheck "auto can measure what the pictures and the smooth edges cost", the number of items of tCosts is 3 and item 1 of tCosts >= 1 and \
+         item 2 of tCosts >= 1 and item 3 of tCosts >= 1 and b3kTexturesShown() is true and oiState("smooth") is 2, tCosts && b3kTexturesShown() && oiState("smooth")
+   -- A slow machine at auto. The game judges twice a second by its own
+   -- clock, which only a frame moves, so each frame stepped here is told
+   -- of three slower ones as well (prSlow); and the costs are given, where
+   -- the test's machine would measure its own. First a machine whose
+   -- frames are long for another reason (a big screen to fill): neither
+   -- costs much, and nothing is given up however slow the frames
+   oiQualityAssume "90,84,80"
+   prSteps 200
+   prSlow 60, 700, "pics"
+   prCheck "auto gives nothing up where little would be gained", b3kTexturesShown() is true and oiState("smooth") is 2 and oiState("picsgone") is false, \
+         b3kTexturesShown() && oiState("smooth") && oiState("picsgone")
+   -- a choice by hand starts afresh. A machine where the smooth edges
+   -- are what costs (the test's own is one): they go, the pictures stay
+   prAutoAgain
+   prCheck "a choice made by hand has auto measure afresh", oiState("costs") is empty, oiState("costs")
+   oiQualityAssume "90,80,45"
+   prSteps 200
+   prSlow 60, 400, "smooth"
+   prSlow 60, 400, "pics"
+   prCheck "where the smooth edges are what costs, they go and the pictures stay", oiState("smooth") is 1 and b3kTexturesShown() is true and \
+         oiState("picsgone") is false, oiState("smooth") && b3kTexturesShown() && oiState("picsgone")
+   -- and one where both cost a good part of a picture, the pictures
+   -- more: the pictures first, then the smooth edges
+   prAutoAgain
+   oiQualityAssume "90,60,66"
+   prSteps 200
+   prSlow 60, 400, "pics"
+   prCheck "auto gives the pictures up when frames stay slow and they cost the most", b3kTexturesShown() is false and oiState("picsgone") is true, \
+         b3kTexturesShown() && oiState("picsgone")
+   prCheck "before it gives up the smooth edges", oiState("smooth") is 2, oiState("smooth")
+   prSlow 60, 500, "smooth"
+   prCheck "which go next, if frames are still slow", oiState("smooth") is 1 and b3kTexturesShown() is false, oiState("smooth") && b3kTexturesShown()
+   -- a new world this launch keeps the pictures off
+   oiGoWorld 2
+   b3kPause
+   prCheck "and the next isle is begun without them", b3kTexturesShown() is false, b3kTexturesShown()
+   -- an isle's ground is made a piece a frame, and its frames are long for
+   -- that alone: slow frames while it is made, and for three seconds
+   -- after, give nothing up
+   if pR3 then
+      prAutoAgain
+      oiQualityAssume "90,60,66"
+      oiGoWorld 3
+      b3kPause
+      put 0 into tN
+      repeat while oiGroundLeft() > 0 and tN < 3000
+         prSlow 60, 1, "never"
+         add 1 to tN
+      end repeat
+      -- (judged from the isle's first frame, they would go some 330
+      -- frames in: three seconds' grace, three more of slow frames)
+      prSlow 60, 300, "pics"
+      prCheck "auto judges no frame while an isle's ground is being made", b3kTexturesShown() is true and tN > 30, b3kTexturesShown() && tN
+      prSlow 60, 400, "pics"
+      prCheck "(they do go once it is made and frames stay slow)", b3kTexturesShown() is false, b3kTexturesShown()
+   end if
+   oiGoWorld 1
+   b3kPause
+   prAutoAgain
+   prCheck "a choice made by hand tries them again", b3kTexturesShown() is true and oiState("picsgone") is false and oiState("smooth") is 2, \
+         b3kTexturesShown() && oiState("picsgone") && oiState("smooth")
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prPictures
+
+-- G until the quality is auto again: a choice made by hand
+command prAutoAgain
+   repeat 4 times
+      dispatch "keyDown" to stack "OrbIsland" with "g"
+      if word 2 of the label of button "oiGfx" of card 1 of stack "OrbIsland" is "auto" then exit repeat
+   end repeat
+end prAutoAgain
+
+-- up to pFrames frames, each told of three of pMs as well, until pUntil:
+-- "pics" the pictures hidden, "nopics" shown again, "smooth" the smooth
+-- edges gone, "nosmooth" back; anything else runs every frame
+command prSlow pMs, pFrames, pUntil
+   repeat pFrames times
+      oiTickQuality pMs
+      oiTickQuality pMs
+      oiTickQuality pMs
+      prSteps 1
+      if pUntil is "pics" and not b3kTexturesShown() then exit repeat
+      if pUntil is "nopics" and b3kTexturesShown() then exit repeat
+      if pUntil is "smooth" and oiState("smooth") is 1 then exit repeat
+      if pUntil is "nosmooth" and oiState("smooth") is 2 then exit repeat
+   end repeat
+end prSlow
+
 -- What the game says while a graphics card draws: Under the hood's first
 -- line, and the words that name the card. Only a real card is chosen by
 -- the game, which no test machine has, so the card is asked for here as
@@ -704,6 +1006,216 @@ command prGpuWords
    put line 1 of prField("oiStats") into tLine
    prCheck "and not once the processor draws again", not b3kGpuDraws() and not (tLine contains "GPU"), tLine
 end prGpuWords
+
+-- ---------------------------------------------------------------------
+-- 3.2: an isle seen for the first time opens with its tour (the game's
+-- oiSweepBegin): four shots, the keys not the hero's, a key of play ends it
+-- ---------------------------------------------------------------------
+-- how far apart two places are across the ground
+function prFlat pA, pB
+   set the itemDelimiter to comma
+   if item 1 of pA is not a number or item 1 of pB is not a number then return 1e9
+   return sqrt((item 1 of pA - item 1 of pB) ^ 2 + (item 3 of pA - item 3 of pB) ^ 2)
+end prFlat
+
+-- a tour stepped to its end: "shots,frames,frames behind rock", and where
+-- each shot looked as it began in pSpots
+function prSweepRun @pSpots
+   local tShots, tWas, tF, tBad, tE, tT
+   set the itemDelimiter to comma
+   put oiState("sweep") into tWas
+   put tWas into tShots
+   put b3kCamTarget() into pSpots[tWas]
+   put 0 into tF
+   put 0 into tBad
+   repeat while oiState("sweep") is not empty and tF < 1500
+      b3kStepOnce
+      add 1 to tF
+      if oiState("sweep") is empty then exit repeat
+      if oiState("sweep") is not tWas then
+         put oiState("sweep") into tWas
+         put "." & tWas after tShots
+         put b3kCamTarget() into pSpots[tWas]
+      end if
+      put b3kCamEye() into tE
+      put b3kCamTarget() into tT
+      get b3kRayHit(item 1 of tT, item 2 of tT, item 3 of tT, item 1 of tE - item 1 of tT, item 2 of tE - item 2 of tT, item 3 of tE - item 3 of tT)
+      if it is not empty then
+         if b3kNameOf(it) begins with "ground " then add 1 to tBad
+      end if
+   end repeat
+   return tShots & comma & tF & comma & tBad
+end prSweepRun
+
+command prSweep pR3
+   local tHome, tNow, tP, tQ, tSpots, tRun, tI, tOk, tLeft
+   set the itemDelimiter to comma
+   -- the game's own camera at the start of Castle Heights, to compare with
+   oiGoWorld 3
+   b3kPause
+   prCheck "with the tours off an isle begins with its title card", oiState("sweep") is empty and not oiSweeps() and \
+         the visible of field "oiBanner" of card 1 of stack "OrbIsland", oiState("sweep")
+   prSteps 30
+   put b3kCamYaw() & comma & b3kCamPitch() & comma & b3kCamDistance() & comma & b3kCamTarget() into tHome
+   oiSetSweeps true
+   oiGoWorld 3
+   b3kPause
+   prCheck "an isle seen for the first time opens with its tour", oiState("sweep") is 1 and oiSweeps(), oiState("sweep")
+   prCheck "its name is on the ribbon along the top of the view, and no paper lies over the view", \
+         the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and prField("oiBannerTitle") is oiWorldTitle(3) and \
+         the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland" and \
+         not the visible of field "oiBanner" of card 1 of stack "OrbIsland" and not the visible of image "oiBannerCard" of card 1 of stack "OrbIsland" and \
+         the bottom of image "oiBannerRibbon" of card 1 of stack "OrbIsland" < the top of image "b3kView" of card 1 of stack "OrbIsland" + 120, \
+         the rect of image "oiBannerRibbon" of card 1 of stack "OrbIsland"
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "during it the keys do not have the hero", prFlat(tP, tQ) < 0.05, tP && tQ
+   prCheck "and the foot of the view says what to do, and how to skip", oiHint() contains ("Find " & oiState("need") & " orbs") and \
+         oiHint() ends with "Space skips.", oiHint()
+   -- behind the map it waits, and has its ribbon back after
+   oiMapShow
+   prCheck "the map hides its ribbon", not the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland", empty
+   oiMapHide
+   b3kPause
+   prCheck "and back from the map it goes on, its ribbon there again", oiState("sweep") is 1 and \
+         the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and not the visible of field "oiBanner" of card 1 of stack "OrbIsland", oiState("sweep")
+   put prSweepRun(tSpots) into tRun
+   prCheck "its four shots come in order, and it is over in twelve seconds", item 1 of tRun is "1.2.3.4" and item 2 of tRun < 680, tRun
+   prCheck "the second looks along the way, far from the start", prFlat(tSpots[2], oiState("start")) > 30, tSpots[2]
+   prCheck "the third at the gate home", prFlat(tSpots[3], oiState("goal")) < 1, tSpots[3] && oiState("goal")
+   prCheck "the last at the hero again", prFlat(tSpots[4], b3kPosition(b3kPlayer())) < 0.5, tSpots[4]
+   prCheck "in no frame of it is the camera behind rock", item 3 of tRun is 0, tRun
+   prCheck "its time is not time played", prField("oiTime") begins with "Time  0.0 s", prField("oiTime")
+   prCheck "when it is over the isle counts as seen, and the ribbon is gone", oiState("sweep") is empty and oiState("swept") and \
+         not the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and not the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland", oiState("sweep")
+   prSteps 30
+   put b3kCamYaw() & comma & b3kCamPitch() & comma & b3kCamDistance() & comma & b3kCamTarget() into tNow
+   put true into tOk
+   repeat with tI = 1 to 6
+      if not prNear(item tI of tNow, item tI of tHome, 0.05) then put false into tOk
+   end repeat
+   prCheck "and the camera is the game's own, where it would have been without", tOk, tNow && "want" && tHome
+   prCheck "the hint is the game's own again", not (oiHint() contains "skips"), oiHint()
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   prCheck "and the keys have the hero", prFlat(tP, b3kPosition(b3kPlayer())) > 1, tP && b3kPosition(b3kPlayer())
+   prCheck "and the time runs", not (prField("oiTime") begins with "Time  0.0 s"), prField("oiTime")
+   -- seen once: Restart and a second visit begin as they always did
+   dispatch "keyDown" to stack "OrbIsland" with "r"
+   b3kPause
+   prCheck "Restart does not show it again: the title card as ever", oiState("sweep") is empty and \
+         the visible of field "oiBanner" of card 1 of stack "OrbIsland" and oiCardText() contains "Find", oiState("sweep")
+   oiGoWorld 3
+   b3kPause
+   prCheck "nor does a second visit", oiState("sweep") is empty, oiState("sweep")
+   -- a key of play ends it at once; a key of the settings does not
+   oiGoWorld 5
+   b3kPause
+   prSteps 20
+   dispatch "rawKeyDown" to stack "OrbIsland" with 103
+   prCheck "a key of the settings does not end a tour", oiState("sweep") is 1, oiState("sweep")
+   -- Space held from the press that skips, as a finger holds it
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "space"
+   dispatch "rawKeyDown" to stack "OrbIsland" with 32
+   prCheck "Space ends it at once: the game's own camera, the ribbon gone", oiState("sweep") is empty and oiState("swept") and \
+         prNear(b3kCamPitch(), 22, 0.01) and prNear(b3kCamDistance(), 10.5, 0.01) and prFlat(b3kCamTarget(), tP) < 0.05 and \
+         not the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland", oiState("sweep") && b3kCamPitch() && b3kCamDistance() && b3kCamTarget()
+   prSteps 8
+   put b3kPosition(b3kPlayer()) into tQ
+   b3kInputInject empty
+   prCheck "and the press that skipped is not a jump", abs(item 2 of tQ - item 2 of tP) < 0.05 and abs(item 2 of b3kVelocity(b3kPlayer())) < 0.5, tP && tQ && b3kVelocity(b3kPlayer())
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   prCheck "the keys have the hero two frames on", prFlat(tP, b3kPosition(b3kPlayer())) > 1, tP && b3kPosition(b3kPlayer())
+   -- a click on the view, and the pad's buttons of play
+   oiGoWorld 4
+   b3kPause
+   prSteps 5
+   dispatch "mouseUp" to image "b3kView" of card 1 of stack "OrbIsland" with 1
+   prCheck "a click on the view ends a tour", oiState("sweep") is empty and oiState("swept"), oiState("sweep")
+   oiGoWorld 6
+   b3kPause
+   prSteps 5
+   oiPadButton "start"
+   if b3kIsPaused() is false then b3kPause
+   oiPadButton "start"
+   b3kPause
+   put (oiState("sweep") is 1) into tOk
+   oiPadButton "south"
+   prCheck "the pad's Start does not end one, its A does (and is not a jump)", tOk and oiState("sweep") is empty, tOk && oiState("sweep")
+   -- the first island has no path: its second shot is the island from above
+   oiGoWorld 1
+   b3kPause
+   prCheck "the first island has its tour too", oiState("sweep") is 1 and prField("oiBannerTitle") is oiWorldTitle(1), oiState("sweep")
+   put empty into tSpots
+   put prSweepRun(tSpots) into tRun
+   prCheck "four shots, the second over the middle of the island, the third at its gate home", item 1 of tRun is "1.2.3.4" and \
+         prFlat(tSpots[2], "0,0,0") < 0.5 and prFlat(tSpots[3], oiState("goal")) < 1 and item 3 of tRun is 0, tRun && tSpots[2] && tSpots[3]
+   -- rock in a shot's way: no isle has any today (2026-12-04), so a wall
+   -- of ground is set down beside the hero, where the first shot's camera
+   -- stands. The camera is raised over it within half a second.
+   oiGoWorld 8
+   b3kPause
+   put b3kPosition(b3kPlayer()) into tP
+   put b3kCamPitch() into tNow
+   b3kAddStaticBox item 1 of tP + 3.5, item 2 of tP + 1.2, item 3 of tP, 0.6, 4, 16, "120,120,130"
+   b3kName the result, "ground wall of the test"
+   prSteps 40
+   put 0 into tI
+   repeat 70 times
+      b3kStepOnce
+      put b3kCamEye() into tQ
+      put b3kCamTarget() into tHome
+      get b3kRayHit(item 1 of tHome, item 2 of tHome, item 3 of tHome, item 1 of tQ - item 1 of tHome, item 2 of tQ - item 2 of tHome, item 3 of tQ - item 3 of tHome)
+      if it is not empty then
+         if b3kNameOf(it) begins with "ground " then add 1 to tI
+      end if
+   end repeat
+   prCheck "rock in a shot's way: the camera is raised over it", oiState("sweep") is 1 and tI is 0 and b3kCamPitch() > tNow + 15, tI && tNow && b3kCamPitch()
+   oiSweepSkip
+   if pR3 then
+      -- a shot waits for its ground: render3dxt's is made a piece or two a
+      -- frame, nearest the start first. Time passed with no frame made
+      -- (so no ground), the first shot goes on past its 2.4 seconds, and
+      -- the second begins all the same four seconds later.
+      oiGoWorld 11
+      b3kPause
+      put oiGroundLeft() into tLeft
+      repeat 30 times
+         oiTickSweep 100
+      end repeat
+      prCheck "a shot goes on while the next one's ground is not made", tLeft > 100 and oiGroundLeft() is tLeft and oiState("sweep") is 1, tLeft && oiGroundLeft() && oiState("sweep")
+      repeat 36 times
+         oiTickSweep 100
+      end repeat
+      prCheck "for four seconds at most", oiState("sweep") is 2, oiState("sweep")
+      oiSweepSkip
+      -- and with its frames stepped, the ground is there before each shot
+      oiSetSweeps false
+      oiSetSweeps true
+      oiGoWorld 12
+      b3kPause
+      put empty into tSpots
+      put prSweepRun(tSpots) into tRun
+      prCheck "stepped, an isle of ground has its four shots and all its ground", item 1 of tRun is "1.2.3.4" and oiGroundLeft() is 0 and item 3 of tRun is 0, tRun && oiGroundLeft()
+   end if
+   prCheck "no frame of a tour threw", b3kFrameError() is empty, prLine(b3kFrameError())
+   -- off again: the checks below play from an isle's first frame
+   oiSetSweeps false
+   oiGoWorld 9
+   b3kPause
+   prCheck "turned off, an isle not seen yet begins without one", oiState("sweep") is empty and not oiSweeps() and not oiState("swept"), oiState("sweep") && oiState("swept")
+   -- and the first island again, paused, as the checks below expect it
+   oiGoWorld 1
+   b3kPause
+end prSweep
 
 command prButtonsAndKeys
    dispatch "mouseUp" to button "oiPause" of card 1 of stack "OrbIsland" with 1
@@ -843,7 +1355,7 @@ end prLevels
 -- far above the island, drawn where it is by its pose.
 command prLife pAu
    local tThing, tOk, tAt, tNext, tYaw, tBad, tSong, tHome, tBest, tD, tI
-   local tShown, tHidden, tLeaps, tDrift, tMax, tCam
+   local tShown, tHidden, tLeaps, tDrift, tMax, tCam, tFlights
    prCheck "4 gulls, 5 songbirds, 5 butterflies and 2 fish", oiLifeCount("gull") is 4 and oiLifeCount("song") is 5 and \
          oiLifeCount("fly") is 5 and oiLifeCount("fish") is 2 and oiLifeCount() is 16, \
          oiLifeCount("gull") && oiLifeCount("song") && oiLifeCount("fly") && oiLifeCount("fish")
@@ -921,6 +1433,7 @@ command prLife pAu
    prSteps 4
    prCheck "the player comes near and it flies off", oiSongMode(tSong) is "fly" and oiSongFlights() is tI + 1, \
          oiSongMode(tSong) && oiSongFlights()
+   put oiSongFlights() into tFlights
    prCheck "calling", "chirp" is among the lines of oiSoundsPlayed(), prLine(oiSoundsPlayed())
    put 0 into tI
    repeat while oiSongMode(tSong) is "fly" and tI < 400
@@ -946,14 +1459,11 @@ command prLife pAu
    prCheck "once the player has gone it comes back down", oiSongMode(tSong) is "ground" and \
          sqrt((item 1 of tAt + 7) ^ 2 + (item 3 of tAt - 22.5) ^ 2) < 1.5 and prNear(item 2 of tAt, 0.05, 0.16), \
          oiSongMode(tSong) && tAt && tI
-   put true into tOk
-   repeat for each line tThing in oiLifeThings("song")
-      if tThing is not tSong and oiSongMode(tThing) is not "ground" then
-         put false into tOk
-         put tThing && oiSongMode(tThing) && oiLifeAt(tThing) into tBad
-      end if
-   end repeat
-   prCheck "and the birds the player never went near stayed on the ground", tOk, tBad
+   -- counted, not looked for: the summit's bird, sent up when the enemy
+   -- test before this stood beside it, comes down at a time of its own
+   -- choosing and was once caught in the air here (2026-12-03)
+   prCheck "and the birds the player never went near stayed on the ground", oiSongFlights() is tFlights, \
+         oiSongFlights() && tFlights
    -- the fish: two more leaps, with splashes
    put oiFishLeaps() into tLeaps
    put 0 into tI
@@ -1145,7 +1655,8 @@ command prLook pR3
    prSteps 16
    prCheck "and its glow pulses", b3kGlow(tOrb) is not empty and b3kGlow(tOrb) is not tGlow, tGlow && b3kGlow(tOrb)
    put b3kThingNamed("sea north") into tSea
-   prCheck "the sea is a sensor, so a fall passes through it", b3kKind(tSea) is "sensor" and b3kIsVisible(tSea) is true, b3kKind(tSea)
+   -- (3.2) seen only in box3dxt's own picture: render3dxt draws the disc
+   prCheck "the sea is a sensor, so a fall passes through it", b3kKind(tSea) is "sensor" and b3kIsVisible(tSea) is (b3kRenderer() is not "render3dxt"), b3kKind(tSea) && b3kIsVisible(tSea)
    prCheck "the kill floor is below the sea", b3kY(tSea) > -6, b3kY(tSea)
 end prLook
 
@@ -1373,6 +1884,10 @@ command prSwitches
    prAt 0, -10.8
    prSteps 20
    prCheck "by a lever a hint says F", oiHint() contains "Press F", oiHint()
+   prCheck "on its panel, with the key drawn beside the words", the visible of image "oiHintBar" of card 1 of stack "OrbIsland" and \
+         the visible of image "oiHintKey1" of card 1 of stack "OrbIsland" and the visible of image "oiHintKey2" of card 1 of stack "OrbIsland" is false and \
+         prField("oiHint") is oiHint() and the right of image "oiHintKey1" of card 1 of stack "OrbIsland" <= the left of field "oiHint" of card 1 of stack "OrbIsland", \
+         the rect of image "oiHintKey1" of card 1 of stack "OrbIsland" && the rect of field "oiHint" of card 1 of stack "OrbIsland"
    prPress "f"
    prCheck "F by a lever pulls it", oiChannel(94), empty
    prPress "f"
@@ -1776,6 +2291,469 @@ command prLight
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prLight
 
+-- 3.2's pieces: masonry, a key on a ledge of it, a switch wall and a tall
+-- crate in a lamp's light, and a gate that wants seals of three kinds at
+-- once (a gate of one kind keeps its old words: prSwitches asks them)
+command prSeals
+   local tFloorY, tStone, tKeys, tCrate, tBig, tGate
+   prFloor
+   if oiTogState() is "blue" then oiTogFlip
+   put b3kY(b3kPlayer()) into tFloorY
+   put oiState("keys") into tKeys
+   oiWorldBuild "st,brick,.66 .64 .56,-14,61.2,-14,6,2.4,4,0" & return & "i,key,-14,63.3,-14,"
+   put b3kThingNamed("stone") into tStone
+   prAt -14, -9
+   prSteps 30
+   prCheck "by a ledge with a key on it, a hint says what a crate is for", oiHint() contains "up out of reach" and oiHint() contains "crate", oiHint()
+   prCheck "and the key is not had from the ground", oiState("keys") is tKeys, oiState("keys")
+   -- the crate, three metres off, walked up to and lifted
+   oiCarryCrate -14, 60, -6
+   put the result into tCrate
+   b3kCamOrbit 180, 17, 10
+   b3kInputInject "w"
+   prSteps 14
+   b3kInputInject empty
+   prSteps 10
+   b3kResume
+   oiGrab
+   b3kPause
+   prSteps 30
+   prCheck "with the crate in hand it says where to put it", oiHeld() is tCrate and oiHint() contains "by the wall", oiHeld() && oiHint()
+   b3kResume
+   oiGrab
+   b3kPause
+   b3kRemove tCrate
+   b3kPlayerRespawn -16.6, 64, -14
+   prSteps 40
+   prCheck "masonry is solid: its top is stood on", tStone is not empty and abs(b3kY(b3kPlayer()) - tFloorY - 2.4) < 0.15, b3kY(b3kPlayer()) - tFloorY
+   prCheck "and the key waits two metres off", oiState("keys") is tKeys, oiState("keys")
+   b3kPlayerRespawn -14, 63.4, -14
+   prSteps 20
+   prCheck "up there the key is had", oiState("keys") is tKeys + 1, oiState("keys")
+   prCheck "and nothing is said of it after", not (oiHint() contains "out of reach"), oiHint()
+   -- a lamp shining east to its crystal, and a BLUE wall between them
+   oiWorldBuild "beam,-10,60,14,270" & return & "src,eye,82,8,60,14,0,0" & return & "tb,1,0,61.3,14,1.4,2.6,2.6,0"
+   oiDoorMake "door,82,gate,5,3.2,0.6,0,24,61.6,14,24,58,14,0.5"
+   oiWorldBuild "mouth,82,24,60.8,12"
+   prAt 0, 6
+   prSteps 40
+   prCheck "light passes a switch wall whose colour is down", oiTogState() is "red" and oiChannel(82), oiTogState() && oiChannel(82)
+   oiTogFlip
+   prSteps 300
+   prCheck "and is stopped by it while its colour stands", oiTogState() is "blue" and not oiChannel(82), oiTogState() && oiChannel(82)
+   oiTogFlip
+   prSteps 40
+   prCheck "and passes again once it is down", oiChannel(82), oiChannel(82)
+   -- the game's crate is a metre: the light goes over it. The gate of
+   -- three seals' crate is 1.4 m: it stands in the light until it is taken
+   oiWorldBuild "k,-5,60,14"
+   prSteps 300
+   prCheck "a crate of one metre stands under the light", oiChannel(82), oiChannel(82)
+   oiWorldBuild "k,4,60,14,big crate,,1.4"
+   put b3kThingNamed("big crate") into tBig
+   prSteps 300
+   prCheck "a crate of 1.4 m stops it", tBig is not empty and not oiChannel(82), tBig && oiChannel(82)
+   -- the same gate now wants a plate and a torch as well
+   oiSourceMake "plate,82,20,60,4"
+   oiSourceMake "torch,82,14,60,4,3"
+   put b3kThingNamed("door 82") into tGate
+   prAt 24, 10
+   prSteps 30
+   prCheck "a gate of three kinds of seal says so, and names each one wanted", oiHint() contains "A gate of 3 seals" and oiHint() contains "light on its crystal" and \
+         oiHint() contains "crate on its plate" and oiHint() contains "torches lit together", oiHint()
+   b3kMoveTo tBig, 20, 60.75, 4
+   prSteps 90
+   prAt 24, 10
+   prSteps 30
+   prCheck "the crate carried from the light to the plate sets two of them", not oiChannel(82) and oiHint() contains "Still wanted: its torches lit together." and \
+         not (oiHint() contains "crystal") and not (oiHint() contains "plate"), oiHint()
+   prAt 14, 5.4
+   prSteps 20
+   prCheck "and the torch lit last opens it", oiChannel(82), oiChannel(82)
+   prSteps 300
+   prCheck "for good: the torch does not go out on an open gate", oiChannel(82) and b3kY(tGate) < 58.2, oiChannel(82) && b3kPosition(tGate)
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prSeals
+
+-- the player set a step behind a domino that falls toward +x, and walked
+-- into its back
+command prPush pX, pZ
+   b3kPlayerRespawn pX - 1.5, 60.9, pZ
+   prSteps 20
+   b3kCamOrbit -90, 17, 10
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   prSteps 20
+end prPush
+
+-- 3.2's dominoes (Windmill Vale's second half): one that only the one
+-- before it can fell ("held"), a chain of growing ones made fast where it
+-- has come down, a switch wall across a line, and a loose domino in a cage
+-- of switch blocks
+command prChain
+   local tHeld, tFree, tThings, tT, tAll, tWas, tI, tBars, tLoose, tP
+   prFloor
+   if oiTogState() is "blue" then oiTogFlip
+   -- two dominoes alike, each to fall toward +x: the second is "held"
+   oiWorldBuild "dom,71,-10,60,-20,90,1.4,2.4,0.45,4" & return & "dom,72,-10,60,-14,90,1.4,2.4,0.45,4,held"
+   prSteps 30
+   put line 1 of oiDominoThings(71) into tFree
+   put line 1 of oiDominoThings(72) into tHeld
+   prPush -10, -14
+   prCheck "a held domino walked into from behind stands", tHeld is not empty and oiUpright(tHeld) > 0.97, oiUpright(tHeld)
+   prCheck "and a hint says why", oiHint() contains "Too big to push", oiHint()
+   prPush -10, -20
+   prSteps 120
+   prCheck "one that is not held falls to the same walk", tFree is not empty and oiUpright(tFree) < 0.5, oiUpright(tFree)
+   -- a chain of three, each half as tall again as the last and 0.7 of
+   -- its height before the next (the builder's amplifier()): only the
+   -- first is pushed, and the last comes down where the line is for
+   oiWorldBuild "dom,73,-10,60,-6,90,0.7,1,0.16,4" & return & "dom,73,-9.14,60,-6,90,0.875,1.5,0.195,4,held" & return & \
+         "dom,73,-7.9,60,-6,90,1.09,2.25,0.238,4,held" & return & "dl,73,-5.8,60,-6"
+   prSteps 30
+   put oiDominoThings(73) into tThings
+   prPush -10, -6
+   repeat with tI = 1 to 40
+      if item 3 of oiDominoState(73) is true then exit repeat
+      prSteps 20
+   end repeat
+   prCheck "a growing chain pushed at its smallest comes down to its last", oiDominoState(73) is "0,3,true", oiDominoState(73)
+   put true into tAll
+   repeat for each line tT in tThings
+      if b3kType(tT) is not "kinematic" then put false into tAll
+   end repeat
+   prCheck "and every domino of a line that is down is made fast", tAll and the number of lines of tThings is 3, b3kType(line 1 of tThings) && b3kType(line 3 of tThings)
+   -- a heavy crate dropped on the last of them
+   put b3kPosition(line 3 of tThings) into tWas
+   b3kSpawnBox item 1 of tWas, 63, -6, 1.2, 1.2, 1.2, "150,104,60"
+   put the result into tT
+   b3kSetDensity tT, 30
+   prSteps 90
+   prCheck "so that nothing dropped on one shifts it", b3kPosition(line 3 of tThings) is tWas and b3kY(tT) < 62.2, tWas && b3kPosition(line 3 of tThings) && b3kY(tT)
+   b3kRemove tT
+   -- a line of four with a RED wall across it after the second: red
+   -- stands from the start, so the line stops there and stands up again
+   oiWorldBuild "dom,74,-10,60,6,90,1.4,2.4,0.45,4" & return & "dom,74,-8.55,60,6,90,1.4,2.4,0.45,4" & return & \
+         "dom,74,-7.1,60,6,90,1.4,2.4,0.45,4" & return & "dom,74,-5.65,60,6,90,1.4,2.4,0.45,4" & return & \
+         "dl,74,-4.45,60,6" & return & "tb,0,-7.825,61.3,6,0.34,3.4,2.4,0"
+   prSteps 30
+   prCheck "a switch wall that stands in a line is known to be in its way", oiDominoWalled(74) and not oiDominoWalled(73), oiDominoWalled(74) && oiDominoWalled(73)
+   prPush -10, 6
+   prSteps 120
+   prCheck "pushed, the line stops at the wall", item 3 of oiDominoState(74) is not true and item 1 of oiDominoState(74) >= 2, oiDominoState(74)
+   prAt 10, 20
+   repeat with tI = 1 to 40
+      if item 2 of oiDominoState(74) is 0 then exit repeat
+      prSteps 20
+   end repeat
+   prCheck "and stands up again, with a word about the wall", oiDominoState(74) is "4,0,false" and prStatus() contains "switch wall", oiDominoState(74) && prStatus()
+   oiTogFlip
+   prSteps 10
+   prCheck "with its colour down the wall is not in the way", not oiDominoWalled(74), oiDominoWalled(74)
+   prPush -10, 6
+   repeat with tI = 1 to 40
+      if item 3 of oiDominoState(74) is true then exit repeat
+      prSteps 20
+   end repeat
+   prCheck "and the line runs through to its end", item 3 of oiDominoState(74) is true, oiDominoState(74)
+   oiTogFlip
+   prSteps 30
+   prCheck "the wall come back where a domino lies throws nothing: the line is fast", item 3 of oiDominoState(74) is true and b3kFrameError() is empty, oiDominoState(74) && b3kFrameError()
+   -- a loose domino in a cage of red bars (the red stand again now)
+   put empty into tBars
+   repeat with tI = 0 to 7
+      put "tb,0," & (14 - 2.6) & ",61.9," & (-16 - 2.6 + 5.2 * tI / 7) & ",0.3,4.6,0.3,0" & return after tBars
+      put "tb,0," & (14 + 2.6) & ",61.9," & (-16 - 2.6 + 5.2 * tI / 7) & ",0.3,4.6,0.3,0" & return after tBars
+      if tI > 0 and tI < 7 then
+         put "tb,0," & (14 - 2.6 + 5.2 * tI / 7) & ",61.9," & (-16 - 2.6) & ",0.3,4.6,0.3,0" & return after tBars
+         put "tb,0," & (14 - 2.6 + 5.2 * tI / 7) & ",61.9," & (-16 + 2.6) & ",0.3,4.6,0.3,0" & return after tBars
+      end if
+   end repeat
+   oiWorldBuild tBars & "dgap,75,20,60,-6,90,1.4,2.4,0.45,4,14,60,-16,180"
+   prSteps 30
+   put line 1 of oiDominoThings("loose") into tLoose
+   prAt 14, -12.6
+   prCheck "beside a domino shut in a cage of switch blocks, the hint says so", tLoose is not empty and oiHint() contains "behind bars" and oiHint() contains "switch", oiHint()
+   -- walked at, the bars hold: the player is no nearer than they stand
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 60
+   b3kInputInject empty
+   prSteps 10
+   put b3kPosition(b3kPlayer()) into tP
+   prCheck "and the bars are too close together to walk between", item 3 of tP > -13.6, tP
+   oiTogFlip
+   prSteps 10
+   prAt 14, -12.6
+   prCheck "with the bars down it says to take it", oiHint() contains "Pick it up", oiHint()
+   oiTogFlip
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prChain
+
+-- 3.3's Galleon Skies: a swing carries whoever stands on its seat from one
+-- end to the other; a gun's shot flies one way, is gone while the gun is
+-- loaded, and passes over the head of whoever stands a ship's waist below
+-- it; a great ship waits to be boarded, sails, has every deck where the
+-- model shows one, waits to be left, and goes home empty
+command prShipSpot pShip, pX, pZ, pTop, pWhat
+   local tAt, tGot
+   set the itemDelimiter to comma
+   -- the model's own metres: its waist's deck is at 2.10, its middle
+   -- 1.25 aft, and it is drawn 1.6 times its size
+   put oiShipAt(pShip, ((pZ + 1.25) * 1.6) & comma & 0 & comma & (pX * 1.6)) into tAt
+   b3kPlayerRespawn item 1 of tAt, item 2 of tAt + 0.25 + (pTop - 2.1) * 1.6 + 0.8 + 0.5, item 3 of tAt
+   prSteps 45
+   put (b3kY(b3kPlayer()) - 0.8 - b3kY(pShip) - 0.25) / 1.6 + 2.1 into tGot
+   prCheck "the ship is solid at " & pWhat, abs(tGot - pTop) < 0.04, pWhat && "wanted" && pTop && "stood at" && format("%.3f", tGot)
+end prShipSpot
+
+command prSkies
+   local tShip, tSeat, tN, tT, tHome, tNear, tFar, tP, tLow, tStill, tWas, tQ, tHearts, tD, tAway, tOff
+   prFloor
+   -- a gun's shot along x, at the height of a player's middle
+   put oiState("hearts") into tHearts
+   oiWorldBuild "e,shot,p-ball,9,1.1,-12,61.5,10,12,61.5,10,1,0"
+   prAt 0, 10
+   prSteps 70
+   prCheck "a gun's shot hurts who stands in its way", oiState("hearts") is tHearts - 1, tHearts && oiState("hearts")
+   -- had it turned back as a saw does, it would pass again 2.7 s later
+   prAt 0, 10
+   prSteps 200
+   prCheck "and does not come back the way it went", oiState("hearts") is tHearts - 1, oiState("hearts")
+   prSteps 130
+   prCheck "but is fired again once the gun is loaded", oiState("hearts") is tHearts - 2, oiState("hearts")
+   -- one that flies 2.9 m over a deck: nothing to who stands under it
+   oiWorldBuild "e,shot,p-ball,9,1.1,-12,62.9,-10,12,62.9,-10,1,0"
+   put oiState("hearts") into tHearts
+   prAt 0, -10
+   prSteps 340
+   prCheck "a shot over the head of who keeps to the deck does no harm", oiState("hearts") is tHearts, tHearts && oiState("hearts")
+   prSkiesLand
+   prSkiesBoss
+   -- the isle itself: its first swing, and its first ship
+   oiGoWorld 13
+   b3kPause
+   prSteps 30
+   set the itemDelimiter to comma
+   repeat with tN = 1 to 12
+      put b3kThingNamed("mover " & tN) into tT
+      if tT is empty then next repeat
+      if oiShipParts(tT) > 10 and tShip is empty then put tT into tShip
+      if oiShipParts(tT) is 0 and tSeat is empty then put tT into tSeat
+   end repeat
+   prCheck "Galleon Skies has a swing and a ship of many parts", tSeat is not empty and tShip is not empty, tSeat && tShip && oiShipParts(tShip)
+   if tSeat is empty or tShip is empty then exit prSkies
+   put b3kPosition(tShip) into tHome
+   -- the swing over one whole to and fro: its two ends, and how low between
+   put b3kPosition(tSeat) into tNear
+   put tNear into tFar
+   put item 2 of tNear into tLow
+   repeat 560 times
+      prSteps 1
+      put b3kPosition(tSeat) into tP
+      if item 3 of tP > item 3 of tNear then put tP into tNear
+      if item 3 of tP < item 3 of tFar then put tP into tFar
+      if item 2 of tP < tLow then put item 2 of tP into tLow
+   end repeat
+   prCheck "a swing's seat goes to and fro on an arc, level at its ends", abs(item 2 of tNear - item 2 of tFar) < 0.02 and item 3 of tNear - item 3 of tFar > 7.9 and item 2 of tNear - tLow > 1, tNear && tFar && tLow
+   -- stood on at one end as it rests there, and carried to the other
+   put 0 into tStill
+   repeat 700 times
+      put b3kPosition(tSeat) into tWas
+      prSteps 1
+      if b3kPosition(tSeat) is tWas and abs(item 3 of tWas - item 3 of tNear) < 0.02 then
+         add 1 to tStill
+      else
+         put 0 into tStill
+      end if
+      if tStill >= 3 then exit repeat
+   end repeat
+   b3kPlayerRespawn item 1 of tNear, item 2 of tNear + 1.1, item 3 of tNear
+   repeat 420 times
+      prSteps 1
+      if abs(item 3 of b3kPosition(tSeat) - item 3 of tFar) < 0.02 then exit repeat
+   end repeat
+   put b3kPosition(b3kPlayer()) into tP
+   put b3kPosition(tSeat) into tQ
+   prCheck "and carries who stands on it from one end to the other", abs(item 3 of tQ - item 3 of tFar) < 0.02 and abs(item 3 of tP - item 3 of tQ) < 0.6 and item 2 of tP > item 2 of tQ + 0.5, tP && tQ
+   -- the ship has not left her pier in all that time
+   prCheck "a ship that waits is still at her pier with nobody aboard", b3kPosition(tShip) is tHome, tHome && b3kPosition(tShip)
+   prShipSpot tShip, 1.2, -2.0, 2.1, "her waist"
+   prCheck "her bell rings for who comes aboard", prStatus() begins with "All aboard", prStatus()
+   prSteps 20
+   prCheck "and she is still there a second later", b3kPosition(tShip) is tHome, b3kPosition(tShip)
+   -- she sails, and who stands her waist sails with her
+   repeat 2400 times
+      put b3kPosition(tShip) into tWas
+      prSteps 1
+      put b3kPosition(tShip) into tP
+      if tP is tWas and (item 1 of tP - item 1 of tHome) ^ 2 + (item 3 of tP - item 3 of tHome) ^ 2 > 400 then exit repeat
+   end repeat
+   put sqrt((item 1 of tP - item 1 of tHome) ^ 2 + (item 3 of tP - item 3 of tHome) ^ 2) into tAway
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "then she sails to her far pier, and who stands her waist sails with her", tAway > 50 and abs(item 1 of tQ - item 1 of tP) < 3 and abs(item 3 of tQ - item 3 of tP) < 3 and item 2 of tQ > item 2 of tP, tAway && tP && tQ
+   -- every deck, stair and rail of the model, where the model shows it
+   prShipSpot tShip, 0, -1.9, 2.37, "her hatch's cover"
+   prShipSpot tShip, 2.0, -1.9, 2.1, "a gangway's sill"
+   prShipSpot tShip, 2.0, 0, 2.6, "a rail"
+   prShipSpot tShip, -1.35, -0.95, 2.65, "the barrel on deck"
+   prShipSpot tShip, 1.3, -0.9, 2.56, "the crate on deck"
+   prShipSpot tShip, 1.35, -3.25, 2.45, "the first stair aft"
+   prShipSpot tShip, 1.35, -3.62, 2.8, "the second"
+   prShipSpot tShip, 1.35, -4.0, 3.15, "the third"
+   prShipSpot tShip, 1.0, -5.2, 3.5, "her castle"
+   prShipSpot tShip, 0, -3.55, 4.0, "the cabin's front"
+   prShipSpot tShip, 0, 1.2, 2.1, "the way between the bow's stairs"
+   prShipSpot tShip, 1.2, 1.5, 2.8, "the bow's deck by its stair"
+   prShipSpot tShip, 0, 2.4, 2.8, "the bow's deck"
+   prShipSpot tShip, 0, 4.3, 2.8, "her stem"
+   prShipSpot tShip, 0, 1.7, 3.3, "the bulkhead"
+   prShipSpot tShip, -0.02, 5.6, 3.4, "her bowsprit"
+   -- all that took longer than she rests: she has waited for who is aboard
+   prSteps 200
+   prCheck "she does not leave her far pier while someone is aboard", b3kPosition(tShip) is tP, tP && b3kPosition(tShip)
+   -- left, she goes home, and waits there again
+   b3kPlayerRespawn item 1 of tHome, item 2 of tHome + 30, item 3 of tHome + 40
+   b3kSetType b3kPlayer(), "static"
+   repeat 2400 times
+      prSteps 1
+      if b3kPosition(tShip) is tHome then exit repeat
+   end repeat
+   prSteps 500
+   prCheck "left, she goes home empty and waits there", b3kPosition(tShip) is tHome, tHome && b3kPosition(tShip)
+   b3kSetType b3kPlayer(), "dynamic"
+   prCheck "the isle's land floats", b3kThingNamed("isle") is not empty, empty
+   put oiState("bossat") into tQ
+   prCheck "the isle's boss is a ship, long and narrow", oiBossNear(item 1 of tQ, item 3 of tQ + 3, 0) and not oiBossNear(item 1 of tQ + 3, item 3 of tQ, 0), tQ
+end prSkies
+
+-- 3.3's land that floats: a rock made for its size, the same every time,
+-- with a top as wide as the box that is stood on; one nobody reaches adds
+-- nothing solid
+command prSkiesLand
+   local tObj, tLine, tLow, tWide, tBad, tV, tThings, tDecor, tWord
+   put oiIsleObj(8, 3, 6, 3.4, 5) into tObj
+   put 0 into tV
+   put 0 into tLow
+   put 0 into tWide
+   put 0 into tBad
+   repeat for each line tLine in tObj
+      if word 1 of tLine is "v" then
+         add 1 to tV
+         put min(tLow, word 3 of tLine) into tLow
+         put max(tWide, abs(word 2 of tLine)) into tWide
+      end if
+   end repeat
+   set the itemDelimiter to "/"
+   repeat for each line tLine in tObj
+      if word 1 of tLine is not "f" then next repeat
+      repeat for each word tWord in word 2 to 4 of tLine
+         if item 1 of tWord < 1 or item 1 of tWord > tV then add 1 to tBad
+      end repeat
+   end repeat
+   set the itemDelimiter to comma
+   prCheck "a floating isle's rock goes as deep under its box as it is told", abs(tLow - (-1.5 - 3.4)) < 0.01, tLow
+   prCheck "and is nowhere wider than the box that is stood on", abs(tWide - 4) < 0.01, tWide
+   prCheck "every face of it names corners it has", tBad is 0 and tV > 40, tBad && tV
+   prCheck "the same isle is the same rock every time", oiIsleObj(8, 3, 6, 3.4, 5) is tObj, empty
+   prCheck "and another seed's is another", oiIsleObj(8, 3, 6, 3.4, 6) is not tObj, empty
+   put b3kThingCount() into tThings
+   put b3kDecorCount() into tDecor
+   oiWorldBuild "isle,sky,20,70,20,8,3,6,0,3.4,5,1"
+   prCheck "an isle nobody reaches is only its look", b3kThingCount() is tThings and b3kDecorCount() is tDecor + 1, b3kThingCount() - tThings && b3kDecorCount() - tDecor
+   oiWorldBuild "isle,sky,-20,70,20,8,3,6,0,3.4,5,0"
+   prCheck "one that is reached is a thing to stand on", b3kThingCount() is tThings + 1 and b3kDecorCount() is tDecor + 2, b3kThingCount() - tThings && b3kDecorCount() - tDecor
+   b3kPlayerRespawn -17, 73, 22
+   prSteps 60
+   prCheck "the player stands on its grass", b3kPlayerOnGround() and abs(b3kY(b3kPlayer()) - 72.3) < 0.05, b3kPosition(b3kPlayer())
+end prSkiesLand
+
+-- 3.3: a boss may be longer than it is wide, touched within an oval that
+-- turns as it turns, and may float; a round one is touched within the
+-- circle it always was
+command prSkiesBoss
+   local tAt, tN, tUp
+   prFloor
+   oiBossMake "boss,charge,g-skeleton,0,60,0,12,3,2.9,1.8,The round"
+   -- 0.4 + 2.9 * 0.38 is 1.502
+   prCheck "a round boss is touched within the circle it was", oiBossNear(1.45, 0, 0) and oiBossNear(0, -1.45, 0) and oiBossNear(1.05, 1.05, 0) and \
+         not oiBossNear(1.55, 0, 0) and not oiBossNear(0, 1.55, 0) and not oiBossNear(1.1, -1.1, 0), empty
+   prCheck "and a dizzy one a little further out, as it was", oiBossNear(1.8, 0, 0.35) and not oiBossNear(1.9, 0, 0.35), empty
+   prFloor
+   oiBossMake "boss,charge,g-blackship,0,60,0,12,3,5,1,The long,1.7,3.1,0.35"
+   prCheck "a long boss asleep is touched off its bow and its stern", oiBossNear(0, 3, 0) and oiBossNear(0, -3, 0) and not oiBossNear(0, 3.2, 0), empty
+   prCheck "and not as far off its beam", oiBossNear(1.6, 0, 0) and not oiBossNear(1.8, 0, 0) and not oiBossNear(3, 0, 0), empty
+   prCheck "asleep, it lies on the ground", oiState("bosslift") is 0, oiState("bosslift")
+   -- woken by a player to its east, it turns its bow that way (the player
+   -- is then kept ten metres up: its masts reach five)
+   prAt 9, 0
+   put 0 into tN
+   repeat until oiState("bossstate") is "stalk" or tN > 400
+      add 1 to tN
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   repeat 30 times
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   put oiState("bossat") into tAt
+   prCheck "turned to the east, its length is east and west", oiBossNear(item 1 of tAt + 3, item 3 of tAt, 0) and not oiBossNear(item 1 of tAt, item 3 of tAt + 3, 0) and \
+         oiBossNear(item 1 of tAt, item 3 of tAt + 1.6, 0), tAt
+   put oiState("bosslift") into tUp
+   prCheck "awake, it floats over the ground", tUp > 0.15 and tUp < 0.5, tUp
+   put 0 into tN
+   repeat until oiState("bossstate") is "dizzy" or tN > 1500
+      add 1 to tN
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   repeat 60 times
+      b3kPlayerRespawn 9, 70, 0
+      prSteps 1
+   end repeat
+   prCheck "dizzy, it has come down", oiState("bossstate") is "dizzy" and oiState("bosslift") < 0.02, oiState("bossstate") && oiState("bosslift")
+end prSkiesBoss
+
+-- a stack saved with an older file's window keeps that window, and must
+-- still show the map's pictures of the file it now carries (the rebuilt
+-- Emerald Ruins showed its old one in the Windows IDE, 2026-12-04)
+command prMapPictures
+   local tOwn, tOther, tRect
+   put the text of image "oiMapPic11" of card 1 of stack "OrbIsland" into tOwn
+   put the text of image "oiMapPic12" of card 1 of stack "OrbIsland" into tOther
+   put the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" into tRect
+   prCheck "the map has a picture for each far isle, and they differ", tOwn is not empty and tOther is not empty and tOwn is not tOther, the number of chars of tOwn && the number of chars of tOther
+   -- as a stack saved before the isle was rebuilt has it
+   set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOther
+   set the uOiThumbs of stack "OrbIsland" to "an older file's"
+   oiBuildUI
+   prCheck "a window kept from an older file takes the file's pictures", the text of image "oiMapPic11" of card 1 of stack "OrbIsland" is tOwn, \
+         the number of chars of the text of image "oiMapPic11" of card 1 of stack "OrbIsland"
+   prCheck "where the old ones were", the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" is tRect, the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" && tRect
+   -- and a window that has them is not touched: nothing is set at every opening
+   set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOther
+   oiBuildUI
+   prCheck "a window that has the file's pictures is left alone", the text of image "oiMapPic11" of card 1 of stack "OrbIsland" is tOther, empty
+   set the text of image "oiMapPic11" of card 1 of stack "OrbIsland" to tOwn
+   set the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" to tRect
+   -- a window kept from a file with fewer isles has no tile for the newest
+   -- one, whatever its stamp says: it is not this file's, and is built
+   -- again (the map of thirteen isles threw in a window of twelve, in the
+   -- Windows IDE on 2026-12-04; the tile is only renamed here, and put back)
+   prCheck "the window the file built is its own", oiWindowBuilt() is true, oiWindowBuilt()
+   set the name of field "oiMapText13" of card 1 of stack "OrbIsland" to "oiMapTextAway"
+   prCheck "a window with no tile for the last isle is not this file's", oiWindowBuilt() is false, oiWindowBuilt()
+   set the name of field "oiMapTextAway" of card 1 of stack "OrbIsland" to "oiMapText13"
+   set the uOiUIVersion of stack "OrbIsland" to "12"
+   prCheck "nor is one with an older stamp", oiWindowBuilt() is false, oiWindowBuilt()
+   set the uOiUIVersion of stack "OrbIsland" to "13"
+   prCheck "put back, it is", oiWindowBuilt() is true, oiWindowBuilt()
+   prCheck "the map has a picture for the newest isle too", the text of image "oiMapPic13" of card 1 of stack "OrbIsland" is not empty and \
+         the text of image "oiMapPic13" of card 1 of stack "OrbIsland" is not tOwn, the number of chars of the text of image "oiMapPic13" of card 1 of stack "OrbIsland"
+end prMapPictures
+
 command prPortal
    local tToy
    prFloor
@@ -1818,6 +2796,15 @@ command prWind
    prCheck "in it the player is lifted", b3kY(b3kPlayer()) > 64, b3kY(b3kPlayer())
    prSteps 120
    prCheck "to its top and no further", b3kY(b3kPlayer()) > 64 and b3kY(b3kPlayer()) < 70, b3kY(b3kPlayer())
+   -- beside one, a hint says what it does, the first times one is met, and
+   -- not for ever: about six seconds in a game (the audit of 2026-12-03)
+   prFloor
+   oiWorldBuild "wind,0,60,0,3,6,7"
+   prAt 3.4, 0
+   prSteps 30
+   prCheck "beside a column of wind a hint says what it does", oiHint() contains "column of wind", oiHint()
+   prSteps 420
+   prCheck "and goes once it has been up long enough to read", oiHint() is empty, oiHint()
 end prWind
 
 command prCannon
@@ -1937,6 +2924,63 @@ command prGround
    b3kPause
 end prGround
 
+-- (3.2) an isle won leads on to the next one by itself, its card saying
+-- which; only the last isle's win brings up the map
+command prOnward
+   local tN, tLast
+   oiGoWorld 2
+   b3kPause
+   prSteps 20
+   oiBeatWorld
+   prCheck "an isle won says so, and names the next one", oiState("won") is true and \
+         line 1 of oiCardText() is oiWorldTitle(2) & " complete!" and oiCardText() contains ("Next: " & oiWorldTitle(3)) and \
+         prField("oiBannerTitle") is line 1 of oiCardText(), oiCardText()
+   put 0 into tN
+   repeat while oiWorld() is 2 and tN < 60
+      prSteps 10
+      -- the next isle is begun from a message of its own, not from inside
+      -- the frame that saw the time pass
+      wait 30 milliseconds with messages
+      add 1 to tN
+   end repeat
+   b3kPause
+   prCheck "and then the next isle begins by itself", oiWorld() is 3 and not oiMapOn() and oiState("won") is not true and \
+         line 1 of oiCardText() is oiWorldTitle(3), oiWorld() && oiMapOn() && tN && oiCardText()
+   -- a player who opened the map in those seconds is left there
+   oiGoWorld 2
+   b3kPause
+   prSteps 20
+   oiBeatWorld
+   oiMapShow
+   put 0 into tN
+   repeat while tN < 30
+      prSteps 10
+      wait 20 milliseconds with messages
+      add 1 to tN
+   end repeat
+   prCheck "but not from under the map", oiWorld() is 2 and oiMapOn(), oiWorld() && oiMapOn()
+   oiMapHide
+   -- the last isle: nothing follows it
+   put 1 into tLast
+   repeat while oiWorldTitle(tLast + 1) is not empty
+      add 1 to tLast
+   end repeat
+   oiGoWorld tLast
+   b3kPause
+   prSteps 20
+   oiBeatWorld
+   prCheck "the last isle's card thanks the player", line 1 of oiCardText() is "Every isle is lit!" and \
+         oiCardText() contains "Thank you for playing", oiCardText()
+   put 0 into tN
+   repeat while not oiMapOn() and tN < 60
+      prSteps 10
+      wait 20 milliseconds with messages
+      add 1 to tN
+   end repeat
+   prCheck "and the map comes up after it", oiMapOn() and oiWorld() is tLast, oiMapOn() && oiWorld() && tN
+   oiMapHide
+end prOnward
+
 -- the island's own: a crate on the plate raises the bridge, and its boss
 -- keeps the gate home shut
 command prIslandSouth
@@ -1979,6 +3023,11 @@ command prBossFight
       prAt 8, 0
       prCheck "and wakes (" & tStyle & ")", oiState("bossstate") is "wake", oiState("bossstate")
       prCheck "with its strength over the view (" & tStyle & ")", the visible of field "oiBossBar" of card 1 of stack "OrbIsland", empty
+      prCheck "its name on the plate and a pip for each blow it can take (" & tStyle & ")", prField("oiBossBar") is "The " & tStyle and \
+            the visible of image "oiBossPlate" of card 1 of stack "OrbIsland" and the visible of image "oiBossPip2" of card 1 of stack "OrbIsland" and \
+            the visible of image "oiBossPip3" of card 1 of stack "OrbIsland" is false and \
+            the uOiArt of image "oiBossPip1" of card 1 of stack "OrbIsland" is "ui/pip-on.png", \
+            prField("oiBossBar") && the uOiArt of image "oiBossPip1" of card 1 of stack "OrbIsland"
       put empty into tSeen
       put false into tTook
       put 0 into tN
@@ -2010,6 +3059,54 @@ command prBossFight
       prCheck "and no frame threw (" & tStyle & ")", b3kFrameError() is empty, b3kFrameError()
    end repeat
 end prBossFight
+
+-- (3.3) a boss that tires stays dizzy long enough to be run to: its own
+-- time when the player is near, the run at 6 m/s and a second when that
+-- is longer, and never more than two seconds over its own time. Asked
+-- first, then watched: a charge that ends beside the player, and one that
+-- ends a yard's width away. (Old Tusker's yard is 38 m across; his three
+-- and a half seconds were over before the run to him was.)
+command prBossReach
+   local tN, tS, tPx, tRound, tCount, tAsked
+   prFloor
+   oiWorldLook "w,Test,#a8dcf0,#2f8fc4,#cfc3a4,#66788e,34,92,0.4,-0.7,-0.5,-9,-10,0,none"
+   oiBossMake "boss,charge,g-skeleton,0,60,0,40,5,2.9,1.8,The far one"
+   prAt 8, 0
+   prCheck "a boss of five blows, the player 8 m off, would be dizzy 3.55 s, as it was", oiState("bossstate") is "wake" and oiBossDizzyMs() is 3550, \
+         oiState("bossstate") && oiBossDizzyMs()
+   b3kPlayerRespawn 24, 66, 0
+   prSteps 2
+   prCheck "24 m off, the 4 s of the run and a second to jump", prNear(oiBossDizzyMs(), 5000, 20), oiBossDizzyMs()
+   b3kPlayerRespawn 36, 66, 0
+   prSteps 2
+   prCheck "and 36 m off, two seconds over its own time and no more", oiBossDizzyMs() is 5550, oiBossDizzyMs()
+   -- the fight: the player is kept over its head, where it cannot be hurt.
+   -- The first charge ends past the player; as the second begins the
+   -- player is gone to the far side
+   put 24 into tPx
+   put 1 into tRound
+   put 0 into tCount[1]
+   put 0 into tCount[2]
+   put 0 into tN
+   repeat until tRound > 2 or tN > 3000
+      add 1 to tN
+      put oiState("bossstate") into tS
+      if tS is "charge" and tRound is 2 then put -36 into tPx
+      b3kPlayerRespawn tPx, 66, 0
+      prSteps 1
+      if oiState("bossstate") is "dizzy" then
+         add 1 to tCount[tRound]
+         put oiState("bossdizzy") into tAsked[tRound]
+      else if tCount[tRound] > 0 then
+         add 1 to tRound
+      end if
+   end repeat
+   prCheck "a charge that ends by the player leaves it dizzy for its own time", tAsked[1] is 3550 and abs(tCount[1] - 3550 / (1000 / 60)) <= 3, \
+         tAsked[1] && tCount[1]
+   prCheck "one that ends a yard's width away, for two seconds more", tAsked[2] is 5550 and abs(tCount[2] - 5550 / (1000 / 60)) <= 3, \
+         tAsked[2] && tCount[2]
+   prCheck "and nobody was hurt or struck the while", oiState("bosshp") is 5 and b3kFrameError() is empty, oiState("bosshp") && b3kFrameError()
+end prBossReach
 
 command prKeys
    local tTop, tX, tKey, tBox
@@ -2227,7 +3324,46 @@ command prSoundsHeard pAu
    dispatch "mouseUp" to button "oiSound" of card 1 of stack "OrbIsland" with 1
    prCheck "and the Sound button on again", the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: on (M)", \
          the label of button "oiSound" of card 1 of stack "OrbIsland"
+   prSoundKept
 end prSoundsHeard
+
+-- (3.3) M's and N's choices are kept with the stack: a new script has
+-- empty locals (the Windows IDE, 2026-12-04: a muted game played again
+-- when a newer file was set as its script), so the sound's start reads
+-- them from the stack, here as a stack saved quiet would hold them
+command prSoundKept
+   local tStack
+   put the long id of stack "OrbIsland" into tStack
+   prCheck "a stack that never chose keeps no choice, or one of sound on", the uOiSoundOff of tStack is not true and \
+         the uOiMusicOff of tStack is not true, the uOiSoundOff of tStack && the uOiMusicOff of tStack
+   dispatch "keyDown" to stack "OrbIsland" with "m"
+   dispatch "keyDown" to stack "OrbIsland" with "n"
+   prCheck "M and N write their choices on the stack", the uOiSoundOff of tStack is true and the uOiMusicOff of tStack is true, \
+         the uOiSoundOff of tStack && the uOiMusicOff of tStack
+   oiSoundStart -1
+   prCheck "sound started in a quiet stack is silent", auEngineVolume(auSoundEngine(oiMusicSound())) is 0 and \
+         the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: off (M)", \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the label of button "oiSound" of card 1 of stack "OrbIsland"
+   prCheck "and its tune is made and not played", oiMusicSound() > 0 and auSoundIsPlaying(oiMusicSound()) is false and \
+         the label of button "oiMusic" of card 1 of stack "OrbIsland" is "Music: off (N)", \
+         oiMusicSound() && the label of button "oiMusic" of card 1 of stack "OrbIsland"
+   -- the choices as a saved stack hands them to a script that has none of
+   -- its own: only the stack says quiet here
+   set the uOiSoundOff of tStack to false
+   set the uOiMusicOff of tStack to false
+   oiSoundStart -1
+   prCheck "a stack that says sound on plays", auEngineVolume(auSoundEngine(oiMusicSound())) is 1 and auSoundIsPlaying(oiMusicSound()) is true and \
+         the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: on (M)", \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the label of button "oiSound" of card 1 of stack "OrbIsland"
+   set the uOiSoundOff of tStack to true
+   oiSoundStart -1
+   prCheck "one that says sound off does not, though nobody pressed M", auEngineVolume(auSoundEngine(oiMusicSound())) is 0 and \
+         the label of button "oiSound" of card 1 of stack "OrbIsland" is "Sound: off (M)", \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the label of button "oiSound" of card 1 of stack "OrbIsland"
+   dispatch "keyDown" to stack "OrbIsland" with "m"
+   prCheck "M turns it on, and says so on the stack", auEngineVolume(auSoundEngine(oiMusicSound())) is 1 and the uOiSoundOff of tStack is false, \
+         auEngineVolume(auSoundEngine(oiMusicSound())) && the uOiSoundOff of tStack
+end prSoundKept
 
 -- the gamepad: a virtual pad of gamepadxt's, when it is loaded
 command prGamepad pGp

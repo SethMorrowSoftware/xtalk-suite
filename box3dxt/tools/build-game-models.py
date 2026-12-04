@@ -92,6 +92,8 @@ PARTED = [
 #   w   its longer side across made the size, its foot on y 0
 #   c   its longest side made the size, centred on the origin
 #   b   stretched to a box w,h,d centred on the origin: a moving platform
+#   k   size "s,x,y,z": scaled by s, the model's own point x,y,z made the
+#       origin (3.3's sky ships: the middle of the deck the game moves)
 # A last "#rrggbb" paints it in shades of that colour (a white toy brick).
 KITS = os.path.join(SRC, 'kits.zip')
 PACK = '''
@@ -183,7 +185,7 @@ c-fount fantasy fountain-round-detail w 5
 c-lamp fantasy lantern h 3
 c-hedge fantasy hedge-large w 2.4
 c-round fantasy tree-high-round h 6
-c-knight graveyard character-keeper h 1.7
+c-knight arena character-soldier h 1.7
 c-house hexagon building-house w 5
 c-wizard hexagon building-wizard-tower w 6
 # --- haunted
@@ -354,7 +356,6 @@ t-pinball arcade pinball h 2.4
 t-vend arcade vending-machine h 2.6
 t-hockey arcade air-hockey w 3
 t-dance arcade dance-machine w 3
-t-bear furniture bear h 2.2
 t-books furniture books h 1.4
 t-lamp furniture lampRoundFloor h 4
 t-tv furniture televisionVintage h 2
@@ -367,7 +368,6 @@ t-castle golf castle w 5
 t-flag golf flag-red h 4
 t-ball golf ball-red c 1.4
 t-mill golf windmill h 6
-t-crayon blaster target-large h 2.4
 # --- star station
 x-floor station floor-panel u
 x-struct space structure u
@@ -449,15 +449,212 @@ y-racer racing raceCarRed w 3
 y-arch racing overheadLights w 6
 y-fan people character-female-a h 1.7
 y-fan2 people character-male-a h 1.7
+# --- version 3.0: the far isles' puzzle pieces (2026-12-03)
+red platformer coin-gold c 0.75 #ff4433
+torch nature statue_column h 1.45
+saw-plank survival floor-old b 2.4,0.3,7
+saw-post nature statue_column h 1.8
+rope-plank survival floor b 2.4,0.2,1.2
+rope-post platformer poles h 1.5
+# --- emerald ruins (Nature Kit, Survival Kit and Cube Pets)
+j-stone nature cliff_block_stone u
+j-palm nature tree_palmTall h 6
+j-palm2 nature tree_palmBend h 5.4
+j-palm3 nature tree_palmDetailedTall h 6.6
+j-fat nature tree_fat_darkh h 5
+j-plateau nature tree_plateau_dark h 6.4
+j-tree nature tree_detailed_dark h 5.6
+j-bush nature plant_bushLarge w 2.4
+j-bush2 nature plant_bushDetailed w 2
+j-fern nature plant_flatTall w 1.6
+j-head nature statue_head h 3.4
+j-idol nature statue_head h 1.7 #3fc98e
+j-column nature statue_column h 3.8
+j-broken nature statue_columnDamaged h 2.6
+j-obelisk nature statue_obelisk h 4.6
+j-ring nature statue_ring h 3
+j-log nature log_large w 2.8
+j-stump nature stump_oldTall h 2.2
+j-bamboo nature crops_bambooStageB h 3.2
+j-flower nature flower_redA h 1.1
+j-rock nature rock_tallA h 3.6
+j-fire nature campfire_logs w 1.4
+j-tent nature tent_detailedOpen w 3.2
+j-bridge nature bridge_wood w 4
+j-crate survival box-large w 1.4
+j-barrel survival barrel h 1.2
+j-canvas survival tent-canvas w 2.8
+j-stand survival campfire-stand w 1.8
+j-chest survival chest h 1.0
+j-planks survival resource-planks w 1.8
+j-bench survival workbench w 2.2
+j-crab pets animal-crab h 1.0
+j-parrot pets animal-parrot h 1.0
+# 3.2: the temple's own things: pots and urns to carry (they hold a plate
+# down as well as a crate does), a broken wall, a square pillar, rubble,
+# lilies on the streams, a canoe by the camp, more of the jungle's floor,
+# and a caterpillar for the yards (crabs keep to the water's edge)
+j-pot nature pot_large h 1.0
+j-pot2 nature pot_small h 0.75
+j-urn graveyard urn-round h 1.1
+j-wall graveyard stone-wall-damaged w 2.6
+j-pillar graveyard pillar-square h 3.2
+j-debris graveyard debris w 1.8
+j-lily nature lily_large w 1.7
+j-canoe nature canoe w 3.8
+j-leafs nature grass_leafsLarge w 1.7
+j-flower2 nature flower_purpleA h 1.1
+j-rock2 nature rock_largeA w 2.6
+j-bug pets animal-caterpillar h 0.9
+# --- windmill vale (3.1: Fantasy Town, Hexagon, Minigolf, Graveyard,
+# Nature and Castle kits, and Cube Pets): the great mill's tower, cap and
+# the sails that turn on it (centred on their hub), the vale's mills,
+# farm, hay, crops and beasts
+v-sails fantasy windmill c 3.12
+v-tower castle tower-hexagon-base h 7.4
+v-cap castle tower-hexagon-roof h 4.2 #b85a3c
+v-mill golf structure-windmill h 9
+v-mill2 hexagon unit-mill h 7
+v-house hexagon unit-house h 5.6
+v-barn hexagon unit-house w 9 #c0482f
+v-hay graveyard hay-bale w 2.2
+v-hay2 graveyard hay-bale-bundled w 2.2
+v-corn nature crops_cornStageD h 2.6
+v-wheat nature crops_wheatStageB h 1.3 #e2b13c
+v-pumpkin nature crop_pumpkin w 1.1
+v-flower nature flower_yellowA h 1.3
+v-fence fantasy fence w 2.6
+v-tree fantasy tree-high-round h 6.5
+v-tree2 fantasy tree h 5
+v-post fantasy pillar-wood h 3
+v-bench fantasy stall-bench w 2
+v-wheel fantasy wheel h 1.4
+v-hog pets animal-hog h 1.2
+v-chick pets animal-chick h 0.7
+# (the vale rebuilt, 2026-12-04: a market's stall, stool, cart and banners,
+# a trough and a field gate from the Fantasy Town Kit; carrots, turnips,
+# melons, tilled rows, young corn, a sign, logs and a stump from the Nature
+# Kit; a bunny, a dog and a beaver from Cube Pets)
+v-stall fantasy stall h 0.9
+v-stool fantasy stall-stool h 0.8
+v-gate fantasy fence-gate w 2.6
+v-cart fantasy cart-high w 3
+v-banner fantasy banner-red h 3.4
+v-banner2 fantasy banner-green h 3.4
+v-trough fantasy fountain-square-detail w 4.4
+v-carrot nature crop_carrot h 0.8
+v-turnip nature crop_turnip h 0.7
+v-melon nature crop_melon w 1.0
+v-rows nature crops_dirtDoubleRow w 2.6
+v-sign nature sign h 1.6
+v-logs nature log_stackLarge w 2.6
+v-stump nature stump_old h 0.9
+v-corn2 nature crops_cornStageB h 1.6
+v-bunny pets animal-bunny h 0.8
+v-dog pets animal-dog h 1.1
+v-beaver pets animal-beaver h 0.9
+# the vale's village (3.2): houses BUILT of the Fantasy Town kit's walls
+# and roofs (see BUILT below), 3.3 m a storey
+v-cottage fantasy =cottage w 6.9
+v-townhouse fantasy =townhouse w 6.9
+v-inn fantasy =inn w 10.2
+v-longhouse fantasy =longhouse w 10.2
+# --- galleon skies (3.3: the Pirate Kit and Cube Pets): the sky ships, the
+# merchant galleon and the pirates' (fitted to the middle of the deck the
+# game moves, the waist behind the mainmast: see build-game-worlds.py's
+# ship()), the flagship over the last isle, docks, a lookout tower, the
+# swings' seats and the deck's cargo
+g-galleon pirate =galleon k 1.6,0,1.94375,-1.25
+g-corsair pirate =corsair k 1.6,0,1.94375,-1.25
+g-flagship pirate ship-pirate-large h 16
+g-pennant pirate flag-high-pennant h 5
+g-dock pirate structure-platform-dock-small w 3.2
+g-tower pirate tower-complete-large h 9
+g-crate pirate crate h 1.1
+g-cannon pirate cannon w 2.2
+g-seat pirate platform-planks b 2.4,0.35,2
+g-blackship pirate ship-ghost h 5.2
+g-rampart pirate castle-wall w 2
+g-gate pirate castle-gate w 4
+g-window pirate castle-window w 2
+g-rock pirate rocks-a w 3.4
+g-rock2 pirate rocks-b w 3
+g-sloop pirate ship-small h 9
+g-turret pirate tower-complete-small h 6.5
+g-bottle pirate bottle-large h 0.9
+g-hole pirate hole w 2.4
+g-shovel pirate tool-shovel h 1.3
+g-palm pirate palm-detailed-straight h 6.5
+g-shed pirate structure w 4
+g-rail pirate structure-fence w 3
+g-jolly pirate flag-pirate-pennant h 3.4
+g-mast pirate mast h 9
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one
 PLACES = 3          # decimals kept in the OBJ text
 CHUNK = 760         # base64 characters a script line
+
+
+def house(fronts, roof, chimney=None):
+    """A house of the Fantasy Town kit's pieces, one cell deep. The kit is
+    a box of walls and roofs a metre a side, not of houses: a wall stands
+    on its cell's +x edge, a gable roof's ridge runs along x. `fronts` is
+    one tuple a storey, the ground's first, of the front wall's pieces left
+    to right (a door, a window ...): the back and the ends are that
+    storey's plain wall, stone ("wall") or timber ("wall-wood") as its
+    front's first piece is. `roof` is the gable piece each cell is roofed
+    with, and `chimney` the cell whose back slope a chimney stands in.
+    Returns [(file, x, y, z, turn)]: the turn in degrees about y, made
+    before the move, both as chosen() and build() read them."""
+    n, floors, out = len(fronts[0]), len(fronts), []
+    for k, row in enumerate(fronts):
+        plain = 'wall-wood' if row[0].startswith('wall-wood') else 'wall'
+        for i, piece in enumerate(row):
+            x = i - (n - 1) / 2.0
+            out.append((piece, x, k, 0.0, 270))     # the front faces +z
+            out.append((plain, x, k, 0.0, 90))
+        out.append((plain, -(n - 1) / 2.0, k, 0.0, 180))
+        out.append((plain, (n - 1) / 2.0, k, 0.0, 0))
+    for i in range(n):
+        out.append((roof, i - (n - 1) / 2.0, floors, 0.0, 0))
+    if chimney is not None:
+        # its pot a third of a metre over the ridge, whichever roof
+        y = floors + (1.11 if 'high' in roof else 0.57) - 1.3
+        x = chimney - (n - 1) / 2.0
+        out.append(('chimney', x, y, 0.0, 90))
+        out.append(('chimney-top', x, y + 1.0, 0.0, 90))
+    return out
+
+
+# what both great ships carry on deck: see BUILT, and SHIP_PARTS in
+# build-game-worlds.py, which makes each of these solid
+CARGO = [('platform-planks', -0.05, 2.30, -1.885, 0, (0.705, 0.17, 0.545)),
+         ('barrel', -1.35, 2.10, -0.95, 0, (0.45, 0.45, 0.45)),
+         ('crate', 1.3, 2.10, -0.9, 0, (0.6, 0.6, 0.6))]
+
+
+# Models BUILT of a kit's pieces (3.2): a PACK line whose file is "=name"
+# takes its triangles from the recipe here, so a house is ONE model to
+# draw where its walls and roofs put as props would be twenty
+BUILT = {
+    'cottage': house([('wall-door', 'wall-window-shutters')], 'roof-high-gable', 1),
+    'townhouse': house([('wall-window-shutters', 'wall-door'),
+                        ('wall-wood-window-shutters', 'wall-wood-detail-cross')], 'roof-high-gable', 0),
+    'inn': house([('wall-window-glass', 'wall-doorway-round', 'wall-window-glass'),
+                  ('wall-wood-window-shutters', 'wall-wood-detail-cross', 'wall-wood-window-shutters')], 'roof-gable', 2),
+    'longhouse': house([('wall-wood-door', 'wall-wood-window-glass', 'wall-wood-detail-cross')], 'roof-gable', 0),
+    # galleon skies: the kit's two great ships with their cargo hatch
+    # battened down (the kit's is an open pit in the middle of the deck a
+    # player rides on) and a barrel and a crate lashed by the rails.
+    # A piece may end with its scale, "x,y,z" of its own size
+    'galleon': [('ship-large', 0.0, 0.0, 0.0, 0)] + CARGO,
+    'corsair': [('ship-pirate-large', 0.0, 0.0, 0.0, 0)] + CARGO,
+}
 
 
 # ---------------------------------------------------------------- PNG
@@ -572,17 +769,21 @@ def node_matrix(node):
 
 
 def flat_color(doc, prim):
-    """The colour of a material without a picture (linear, made sRGB), or None."""
+    """The colour of a material without a picture, or None.
+
+    glTF calls baseColorFactor linear, but Kenney's kits of flat colours
+    (Nature, Space, Furniture, Racing) carry the colour as it is to be SEEN:
+    the Nature Kit's leaves are 0.16, 0.79, 0.67, the teal green of its own
+    Preview.png. Until 2026-12-03 this made them sRGB a second time, and
+    every such model was drawn washed out: pale cyan palms on peach trunks,
+    peach rocks, a pumpkin the colour of sand (three crops were tinted by
+    hand to hide it)."""
     if 'material' not in prim:
         return (255, 255, 255)
     pbr = doc['materials'][prim['material']].get('pbrMetallicRoughness', {})
     if 'baseColorTexture' in pbr:
         return None
-    out = []
-    for c in pbr.get('baseColorFactor', [1, 1, 1, 1])[:3]:
-        c = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
-        out.append(max(0, min(255, int(round(c * 255)))))
-    return tuple(out)
+    return tuple(max(0, min(255, int(round(c * 255)))) for c in pbr.get('baseColorFactor', [1, 1, 1, 1])[:3])
 
 
 def triangles(path, palette):
@@ -669,6 +870,10 @@ def fitted(mode, size, tris):
     elif mode == 'b':
         want = [float(v) for v in size.split(',')]
         scale = [want[a] / span[a] for a in range(3)]
+    elif mode == 'k':
+        want = [float(v) for v in size.split(',')]
+        scale = [want[0]] * 3
+        mid = want[1:4]
     else:
         across = {'h': span[1], 'w': max(span[0], span[2]), 'c': max(span)}[mode]
         scale = [float(size) / across] * 3
@@ -891,6 +1096,19 @@ def packed(text):
     return base64.b64encode(gzip.compress(text.encode('ascii'), 9, mtime=0)).decode('ascii')
 
 
+def pack_triangles(kit, model, pal):
+    """A PACK line's triangles: a kit's file, or ("=name") a BUILT recipe's
+    pieces put together."""
+    if not model.startswith('='):
+        return triangles(os.path.join(SRC, 'kits', kit, model + '.glb'), pal)
+    out = []
+    for piece, x, y, z, turn, *more in BUILT[model[1:]]:
+        tris = chosen(triangles(os.path.join(SRC, 'kits', kit, piece + '.glb'), pal), {'turn': turn})
+        sx, sy, sz = more[0] if more else (1.0, 1.0, 1.0)
+        out += [([(p[0] * sx + x, p[1] * sy + y, p[2] * sz + z) for p in ps], ns, rgb) for ps, ns, rgb in tris]
+    return out
+
+
 def kit_palette(kit, cache):
     """A kit's palette picture, or None for a kit of flat colours."""
     key = 'kits/%s' % kit
@@ -902,8 +1120,21 @@ def kit_palette(kit, cache):
     return cache[key]
 
 
+def twice_named():
+    """Names that two models share. The game finds a model's text in one
+    switch, where the first case of a name is the only one ever reached:
+    on 2026-12-04 three rows of Galleon Skies took names the graveyard's
+    had (the ghost ship was drawn as the little ghost), and nothing said."""
+    names = [entry[0] for entry in MODELS]
+    names += [line.split()[0] for line in PACK.strip().split('\n') if line.split() and not line.startswith('#')]
+    return sorted(set(n for n in names if names.count(n) > 1))
+
+
 def block():
     palettes, cache, lines = {}, {}, []
+    if twice_named():
+        raise SystemExit('build-game-models: two models share a name, and the game would only ever draw the first: %s'
+                         % ', '.join(twice_named()))
 
     def palette_of(name):
         if name not in palettes:
@@ -937,9 +1168,8 @@ def block():
         if not f or f[0].startswith('#'):
             continue
         name, kit, model, mode, size = (f + ['-'])[:5]
-        path = os.path.join(SRC, 'kits', kit, model + '.glb')
         pal = kit_palette(kit, palettes)
-        tris = triangles(path, pal)
+        tris = pack_triangles(kit, model, pal)
         if len(f) > 5:
             tris = tinted(tris, f[5])
         obj, mtl = build(None, 'keep', fitted(mode, size, tris))

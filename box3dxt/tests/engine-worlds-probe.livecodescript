@@ -1,7 +1,7 @@
 -- engine-worlds-probe.livecodescript - the checks of tests/engine-worlds.lc.
 --
 -- This is the script of a button on the card of the Orb Island stack, as
--- engine-demo-probe.livecodescript is. It PLAYS all ten worlds from their
+-- engine-demo-probe.livecodescript is. It PLAYS all eleven worlds from their
 -- start to their gate home with nothing but keys: W, A, S and D held to
 -- walk as the camera sees it, Q and E to turn the camera, Space to jump (all
 -- through b3kInputInject, which the Kit reads in place of the keyboard), and
@@ -9,8 +9,10 @@
 -- are never placed, aimed or pushed from here (until 2026-11-29's second
 -- draft this set the camera itself and called the pick-up). It goes along
 -- the way tests/orb-routes.txt gives: it walks, jumps, rides, climbs,
--- carries a crate, fetches keys, jumps on foes, waits for saws, and beats
--- the guardians. A world is winnable when the game itself says it is won.
+-- carries a crate, fetches keys, jumps on foes, waits for saws, steps on
+-- the switches of the switch blocks, lights torches, runs the rings of red
+-- coins, crosses rope bridges, sets a crate on a see-saw, and beats the
+-- guardians. A world is winnable when the game itself says it is won.
 --
 -- What it has that a person has not: it knows the way and where every foe
 -- and ferry is to the centimetre, it answers within a frame, and each frame
@@ -32,6 +34,7 @@ local sWhere          -- the place the player is after, for the report
 local sAway, sCameAt  -- whether a ferry was seen away, and when it came in
 local sLastX, sLastZ  -- where the player was a frame ago, at a portal
 local sHold           -- frames Space is still to be held
+local sFight          -- frames of the fight with the boss, every try of it
 
 command prCheck pName, pOk, pDetail
    if pOk is true then
@@ -56,6 +59,9 @@ command prRunAll pR3, pB3
    put 0 into sSteps
    set the randomSeed to 20261129
    prRead
+   -- the worlds are played from their first frame: no isle opens with its
+   -- tour here (tests/engine-demo.lc holds the tours)
+   oiSetSweeps false
    dispatch "openStack" to stack "OrbIsland"
    prCheck "the map greets the player, and the game waits behind it", oiMapOn() and b3kIsPaused(), oiMapOn() && b3kIsPaused()
    prCheck "a locked world does not open", prLocked(), oiWorld()
@@ -65,12 +71,17 @@ command prRunAll pR3, pB3
    -- comes; then the worlds are played the other way, each opening the next
    prHeroes
    if gPrWorlds is not empty and item 1 of gPrWorlds is not 1 then oiOpenAll 2
-   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10" into gPrWorlds
+   if gPrWorlds is empty then put "1,2,3,4,5,6,7,8,9,10,11,12" into gPrWorlds
    repeat for each item tWorld in gPrWorlds
       if not oiWorldOpen(tWorld) then oiOpenAll tWorld
       prBuild tWorld
       prPlay tWorld
    end repeat
+   -- a far isle beaten: the code grows its second half, and reads back
+   if 11 is among the items of gPrWorlds or 12 is among the items of gPrWorlds then
+      put oiCode() into tErr
+      prCheck "a far isle beaten makes the code eleven letters, and it reads back", the number of chars of tErr is 11 and char 6 of tErr is "-" and oiCodeUse(tErr) is true, tErr
+   end if
    prCheck "no frame of the game threw", b3kFrameError() is empty, b3kFrameError()
    b3kInputInjectOff
    b3kTeardown
@@ -90,7 +101,9 @@ command prHeroes
    oiSetAllOpen true
    oiMapHide
    b3kPause
-   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,explorer"
+   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey,cow,explorer"
+      -- the far isles' friends are on the map's second page
+      if (tHero is among the items of "monkey,cow") is not (oiMapPage() is 2) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
       dispatch "mouseUp" to button ("oiHero" & tHero) of card 1 of stack "OrbIsland" with 1
       put oiHeroModel() into tModel
       b3kInputInject "w"
@@ -107,8 +120,11 @@ end prHeroes
 
 function prEveryLevel
    local tI
-   repeat with tI = 1 to 10
+   repeat with tI = 1 to 11
       oiMapShow
+      -- the isle's page of the map turned to, as a player turns it
+      if oiMapPage() is not oiMapPageOf(tI) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+      if oiMapPage() is not oiMapPageOf(tI) or not the visible of button ("oiMapGo" & tI) of card 1 of stack "OrbIsland" then return false
       dispatch "mouseUp" to button ("oiMapGo" & tI) of card 1 of stack "OrbIsland" with 1
       if oiWorld() is not tI or b3kPlayer() is empty or b3kFrameError() is not empty then return false
       b3kPause
@@ -229,7 +245,7 @@ end prShut
 -- The player
 -- ---------------------------------------------------------------------
 command prPlay pWorld
-   local tName, tDone, tLine, tFalls, tPet, tSecs
+   local tName, tDone, tLine, tFalls, tPet, tSecs, tDom
    put oiWorldTitle(pWorld) into tName
    put 0 into sFrames
    put 0 into sHold
@@ -244,6 +260,12 @@ command prPlay pWorld
    prInfo tName & ": " & tSecs & " s of play, " & oiState("found") & " of " & oiState("orbs") & " orbs, " & oiState("coins") & " of " & \
          oiState("coincount") & " coins, " & tFalls & " falls, hearts " & oiState("hearts")
    prCheck tName & ": every orb of it can be reached", oiState("found") is oiState("orbs"), oiState("found") & " of " & oiState("orbs") & ": " & prLeft()
+   -- 3.1's dominoes: every line was brought down on the way (each opens a
+   -- gate or is a bridge, so a win without one would be a way round it)
+   put oiState("dominoes") into tDom
+   if item 1 of tDom > 0 then
+      prCheck tName & ": every line of dominoes came down", item 2 of tDom is item 1 of tDom, item 2 of tDom & " of " & item 1 of tDom
+   end if
 end prPlay
 
 -- the orbs nobody reached, and where they are
@@ -286,7 +308,15 @@ command prSide pName, pN
    put sRoute[pName][pN] into tLines
    put empty into tBack
    repeat with tI = the number of lines of tLines down to 1
-      put "w " & word 2 to -1 of line tI of tLines & return after tBack
+      -- (what carried the player out carries them back: where it was
+      -- ridden to, it is boarded; where it was boarded, it is ridden to)
+      if word 1 of line tI of tLines is "r" then
+         put "b " & word 2 to -1 of line tI of tLines & return after tBack
+      else if word 1 of line tI of tLines is "b" then
+         put "r " & word 2 to -1 of line tI of tLines & return after tBack
+      else
+         put "w " & word 2 to -1 of line tI of tLines & return after tBack
+      end if
    end repeat
    put tLines & tBack into tAll
    repeat 3 times
@@ -360,7 +390,16 @@ function prTo pLine, pNext
    put pLine into sWhere
    put oiState("falls") into tFalls
    put 1500 into tMax
-   if tKind is "q" then put 4200 into tMax
+   -- a boss is given 23 seconds for each blow it can take: the first
+   -- bosses take three, in the 4200 frames every boss once had, and Old
+   -- Tusker, who takes five and tires only at every other charge once he is
+   -- angry, was beaten in 2800 to 3300 frames of them here and in more
+   -- than 4200 in CI (2026-12-04)
+   if tKind is "q" then
+      put oiState("bossmax") into tMax
+      if tMax is not a number or tMax < 3 then put 3 into tMax
+      multiply tMax by 1400
+   end if
    if tKind is "b" or tKind is "r" then put 2400 into tMax
    put empty into sAway
    put empty into sLastX
@@ -390,8 +429,12 @@ function prTo pLine, pNext
             if tD < 1.7 and item 2 of tP > item 2 of tM + 0.5 then
                prSteer item 1 of tM, tY, item 3 of tM, "ride"
             else
-               -- only when it has just come in: seen away, then here
-               if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.6 then
+               -- only when it has just come in: seen away, then here. (A
+               -- ship that waits for whoever comes is here, and stays)
+               if oiMoverWaits(tMover) then
+                  put false into sAway
+                  put sFrames into sCameAt
+               else if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.6 then
                   if sAway is true then
                      put false into sAway
                      put sFrames into sCameAt
@@ -401,6 +444,11 @@ function prTo pLine, pNext
                end if
                if sAway is false and (sFrames - sCameAt < 40 or not tGround) then
                   prSteer item 1 of tM, tY, item 3 of tM, empty
+               else if tDx * tDx + tDz * tDz > 0.09 then
+                  -- wait looking where it comes in, so the camera is round
+                  -- already when it does: a wheel's seat rests only a
+                  -- moment, and the keys walk only once the camera is round
+                  prHold empty, tDx / sqrt(tDx * tDx + tDz * tDz), tDz / sqrt(tDx * tDx + tDz * tDz), false
                else
                   prStand
                end if
@@ -425,7 +473,13 @@ function prTo pLine, pNext
             end if
             break
          case "q"
-            if oiState("boss") is true then return "ok"
+            -- (the fight's length is printed, every try of it added up: a
+            -- player knocked out comes back to a boss as hurt as it was)
+            if oiState("boss") is true then
+               prInfo oiState("bossname") & " was beaten in " & round(sFight / 60) & " s of fighting; the test gives " & round(tMax / 60) & " s a try"
+               return "ok"
+            end if
+            add 1 to sFight
             prBoss word 2 of pLine, word 4 of pLine
             next repeat
          case "m"
@@ -494,6 +548,17 @@ function prTo pLine, pNext
             end if
             prSteer tX, tY, tZ, empty
             next repeat
+         case "p"
+            -- a switch of the switch blocks: stepped on until the colour
+            -- the way needs stands (already so after a fall, perhaps)
+            if oiTogState() is word 5 of pLine then return "ok"
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "i"
+            -- a ring of red coins: through it, and its coins come out
+            if item 1 of oiRingState() is not 0 or item 3 of oiRingState() >= word 5 of pLine then return "ok"
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
          case "v"
             if oiSourceOn(word 5 of pLine) then return "ok"
             if tD < 0.5 then
@@ -534,6 +599,29 @@ function prTo pLine, pNext
                prPressF
                prFrames 60
                return "ok"
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "z"
+            -- 3.1's dominoes: walked into from behind until the first goes
+            -- over, then watched until the line is down where it is for
+            if item 3 of oiDominoState(word 5 of pLine) is true then return "ok"
+            if item 2 of oiDominoState(word 5 of pLine) > 0 then
+               prStand
+               next repeat
+            end if
+            prSteer tX, tY, tZ, "nojump"
+            next repeat
+         case "e"
+            -- a domino out of its line, carried here and put down by its
+            -- outline: it stands in its place
+            if oiDominoGapFilled(word 5 of pLine) then return "ok"
+            if tD < 0.3 and oiHeld() is not empty then
+               b3kInputInject empty
+               prFrames 12
+               prPressF
+               prFrames 30
+               if oiDominoGapFilled(word 5 of pLine) then return "ok"
             end if
             prSteer tX, tY, tZ, "nojump"
             next repeat
@@ -584,8 +672,39 @@ function prTo pLine, pNext
       prSteer tX, tY, tZ, empty
    end repeat
    prInfo "gave up on " & pLine & " at " & tP
+   -- a line of dominoes that stopped: where each stands, to see where
+   if tKind is "z" then prInfo "line " & word 5 of pLine & " (up,down,done) " & oiDominoState(word 5 of pLine) & ": " & prDominoes(word 5 of pLine)
+   -- a gate that never opened: which of the world's openers are on, and
+   -- how its mirrors stand (3.2's gates want several things at once)
+   if tKind is "o" then prInfo "gate " & word 5 of pLine & " shut: openers on " & prSources() & "; mirrors " & prMirrors() & "; blocks " & oiTogState()
    return "lost"
 end prTo
+
+function prSources
+   local tI, tOut
+   repeat with tI = 1 to oiState("sources")
+      put tI & ":" & oiSourceOn(tI) & " " after tOut
+   end repeat
+   return tOut
+end prSources
+
+function prMirrors
+   local tI, tOut
+   repeat with tI = 1 to oiState("mirrors")
+      put tI & ":" & oiMirrorAt(tI) & " " after tOut
+   end repeat
+   return tOut
+end prMirrors
+
+-- a line's dominoes as "x z upright", in their order
+function prDominoes pLine
+   local tThing, tOut
+   repeat for each line tThing in oiDominoThings(pLine)
+      if not b3kIsThing(tThing) then next repeat
+      put format("%.1f %.1f %.2f; ", b3kX(tThing), b3kZ(tThing), oiUpright(tThing)) after tOut
+   end repeat
+   return tOut
+end prDominoes
 
 command prStand
    b3kInputInject empty
@@ -851,7 +970,7 @@ function prCrateNear pX, pZ
    local tThing, tP, tD, tNear, tBest
    put 64 into tNear
    repeat for each line tThing in b3kThings()
-      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" then next repeat
+      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" and b3kNameOf(tThing) is not "loose domino" then next repeat
       put b3kPosition(tThing) into tP
       put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
       if tD < tNear then

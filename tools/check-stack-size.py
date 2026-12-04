@@ -115,6 +115,23 @@ LOOSE_EXEMPT = {
         "restores a height saved in a custom property (uHeight) at open; the "
         "stack's own budgeted size is set beside it",
 }
+# Single sizing lines that are deliberately unreadable in a file whose other
+# lines the loose pass still reads, each with its reason (2026-12-03). An
+# entry whose line is no longer in its file fails, so an excuse cannot
+# outlive what it excused; the same text in another file is still a miss.
+ORB = "box3dxt/examples/box3dxt-orb-island.livecodescript"
+FULL = ("full screen (Orb Island 3.0): the window becomes the game's view in "
+        "the screen's own shape, at most 1094 x 640 by oiFullEnter's own "
+        "bounds (456 high or 768 wide, the shape held between 1.2 and 2.4), "
+        "and the engine then scales it to the screen; the window's own size "
+        "is the uiChrome call this gate measures")
+LOOSE_LINE_EXEMPT = {
+    (ORB, "set the width of this stack to tW"): FULL,
+    (ORB, "set the height of this stack to tH"): FULL,
+    (ORB, 'set the rect of this stack to sOiFullWas["rect"]'):
+        "leaving full screen puts back the window's rect as it was read on "
+        "the way in, which the uiChrome call this gate measures had made",
+}
 # a constant line may declare several names (`constant kW = 1180, kH = 640`),
 # so the line is matched first and each name = number pair is read out of it
 CONST_LINE_RE = re.compile(r'^\s*constant\s+(.+?)\s*(?:--.*)?$')
@@ -131,7 +148,7 @@ SKIP = {os.path.join("tests", "suite-selftest.livecodescript"),
         os.path.join("tools", "harness-scaffold.livecodescript")}
 
 
-def check_file(path, rel, problems, loose_misses=None):
+def check_file(path, rel, problems, loose_misses=None, line_used=None):
     lines = open(path, encoding="utf-8").read().split("\n")
     consts = {}
     str_consts = {}
@@ -243,6 +260,11 @@ def check_file(path, rel, problems, loose_misses=None):
             if (SET_RE.match(line) or RECT_RE.match(line)
                     or CHROME_RE.match(line)):
                 continue
+            key = (rel.replace(os.sep, "/"), line.strip())
+            if key in LOOSE_LINE_EXEMPT:
+                if line_used is not None:
+                    line_used.add(key)
+                continue
             loose_misses.append(
                 "%s:%d: this line sizes a window and none of the three "
                 "patterns could read it, so it was measured by NOTHING:\n"
@@ -253,6 +275,7 @@ def check_file(path, rel, problems, loose_misses=None):
 def main():
     problems = []
     loose_misses = []
+    line_used = set()
     sized = 0
     files = 0
     measured = set()
@@ -261,7 +284,7 @@ def main():
         rel = os.path.relpath(path, ROOT)
         if rel in SKIP:
             continue
-        n = check_file(path, rel, problems, loose_misses)
+        n = check_file(path, rel, problems, loose_misses, line_used)
         if n:
             files += 1
             sized += n
@@ -293,6 +316,10 @@ def main():
             "checking it at all" % rel)
 
     problems.extend(loose_misses)
+    for rel, line in sorted(set(LOOSE_LINE_EXEMPT) - line_used):
+        problems.append(
+            "%s: LOOSE_LINE_EXEMPT excuses %r, which is no longer in the file "
+            "(a stale excuse)" % (rel, line))
     if problems:
         print("check-stack-size: FAILED")
         for p in problems:

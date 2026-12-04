@@ -264,6 +264,18 @@ if not b3kIsGliding(tLift) and b3kY(tLift) < 2 then b3kGlideTo tLift, 0, 4, 0, 2
 if not b3kIsGliding(tLift) and b3kY(tLift) >= 2 then b3kGlideTo tLift, 0, 1, 0, 2
 ```
 
+A platform need not be one slab. `b3kAddPartBox` gives a thing one more
+solid box at a place in its own frame, so a ferry can have a raised deck,
+steps and a rail, and all of it moves and turns as one thing:
+
+```
+b3kAddPartBox tLift, 3, 1, 0.2, 0, 0.7, -1.4   -- a rail along its back edge
+```
+
+A part is solid and is not drawn (give the thing a model with `b3kSetLook`
+for what is seen). Orb Island's galleons are each one platform of some
+fifty such boxes: one thing for the Kit to glide, however many decks.
+
 ### Falling off the world
 
 `b3kKillFloor -6` removes every moving thing whose centre drops below
@@ -277,6 +289,30 @@ b3kSetColor tCrate, "red"
 b3kSetChecker tBall, "white", "red", 8   -- render3dxt only
 b3kSetTexture tCrate, specialFolderPath("resources") & "/crate.png"   -- render3dxt only
 b3kSetVisible tZone, false               -- hide the picture; it still collides
+```
+
+A model you give as text (`b3kSetLook`, `b3kAddLookPart`, `b3kDecorModel`)
+has no folder to find a picture in. Name the picture first, and a material
+that says `map_Kd grass.png` wears it, repeated by the model's texture
+coordinates and tinted by the material's `Kd`:
+
+```
+b3kTexture "grass.png", URL ("binfile:" & tFolder & "/grass.png")   -- render3dxt only
+b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
+```
+
+A picture costs the processor a little for every pixel it covers.
+`b3kShowTextures false` takes the named pictures off every model at once,
+each material left its colour alone, and `b3kShowTextures true` puts them
+back; `b3kTexturesShown()` says which. A picture that is a pattern and not
+a colour (grey, say, about 0.9 of white) can say so: give its mean
+brightness as `b3kTexture`'s fifth parameter and the Kit lightens the
+material's colour by it while the picture is worn, so a model is as bright
+with its pictures as without:
+
+```
+b3kTexture "pattern.png", tPatternBytes, false, false, 0.9   -- sharp, no cutout, mean 0.9
+if b3kFrameMS() > 30 then b3kShowTextures false              -- a slow machine goes plain
 ```
 
 `b3kColor(tCrate)` reads a colour back and `b3kIsVisible(tZone)` whether a
@@ -436,7 +472,9 @@ still turn the view. `b3kCamUnfollow` lets go. `b3kPlayerMake` follows the
 player for you.
 
 **Shaking.** `b3kCamShake 0.2, 250` jolts the eye by up to 0.2 metres for a
-quarter of a second: a thump, a landing, an explosion.
+quarter of a second: a thump, a landing, an explosion. The quarter second is
+the world's own, counted in its steps, so a paused world holds its shake and
+a test that steps the world by hand sees the same shake every time.
 
 **Turning with the mouse.** `b3kCamMouseOrbit true` lets a drag on the view
 turn the camera (sideways) and tilt it (up and down). A click that did not
@@ -819,6 +857,7 @@ Each part of the Kit carries part of the game:
 | the sweeper and the wrecking ball | a motor-driven `b3kHinge`, a `b3kRope`, `b3kNoCollide` |
 | the orbs, the jump pad, the sea, the flags, the plate and the crumbling platforms | sensors, on `b3kSensorEnter` and `b3kSensorExit` |
 | the vault's gate and its pressure plate, the turning platform | `b3kAddPlatform` with `b3kGlideTo`, and `b3kSetSpin` |
+| the galleons of Galleon Skies, every deck, stair and rail solid, and the swings' seats | `b3kAddPlatform` with `b3kAddPartBox`, `b3kSetRotation` and `b3kGlideTo` |
 | crumbling platforms that fall and come back | `b3kAddStaticBox`, then `b3kSetType "dynamic"` and `b3kSetDensity` |
 | the flags, platforms, gate, clouds, trees, grass, round isles, lifts and vault walls as Kenney's models | `b3kSetLook` |
 | the player's idle, walk and jump, his squash, lean and the orbs' bob | `b3kAddLookPart`, `b3kPoseLookPart`, `b3kSetLookPose` |

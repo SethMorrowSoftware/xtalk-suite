@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 197 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 202 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -65,7 +65,8 @@ SPAWN   b3kSpawnBox x,y,z,w,h,d[,color] / b3kSpawnBall x,y,z,diam[,color] /
 SCENERY b3kAddGround [size,y,colorA,colorB] / b3kAddWalls [height] /
         b3kAddStaticBox x,y,z,w,h,d[,color] / b3kAddRamp x,y,z,w,h,d,tilt[,yaw,color] /
         b3kAddStaticModel x,y,z,objTextOrPath[,scale,color] /
-        b3kAddPlatform x,y,z,w,h,d[,color] / b3kGlideTo thing,x,y,z,seconds /
+        b3kAddPlatform x,y,z,w,h,d[,color] / b3kAddPartBox thing,w,h,d,x,y,z /
+        b3kGlideTo thing,x,y,z,seconds /
         b3kIsGliding(thing)
 SENSOR  b3kAddSensorBox x,y,z,w,h,d / b3kAddSensorBall x,y,z,diam
 LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cells] /
@@ -76,6 +77,8 @@ LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cel
         b3kAddLookPart thing,part,objTextOrPath[,mtlText,scale] /
         b3kPoseLookPart thing,part,x,y,z[,rx,ry,rz,sx,sy,sz] /
         b3kSetLookPose thing,x,y,z[,rx,ry,rz,sx,sy,sz]
+        b3kTexture name,pictureBytes[,smooth,cutout,mean] / b3kTextures() /
+        b3kShowTextures flag / b3kTexturesShown()
 DECOR   b3kDecorModel name,objTextOrPath[,mtlText] /
         b3kAddDecor name,x,y,z[,turn,sx,sy,sz] (-> decor) /
         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
@@ -1160,11 +1163,13 @@ Shake the camera for a moment.
 - `pAmount`: How far the eye jumps, in metres; 0.2 is a thump.
 - `pMilliseconds`: How long it lasts.
 
+The time is the world's own, counted in its steps, not the wall clock's: a paused world holds its shake, and a world stepped by hand ([`b3kStepOnce`](#b3ksteponce)) shakes for the same frames on any machine. Until 2026-12-04 it was the wall clock's. The eye's jumps are random numbers, drawn each frame the shake lasts, so a test that stepped faster or slower drew more or fewer of them, and whatever asked for a random number next got a different one: Orb Island's test player met a different Windmill Vale on a busy machine than on an idle one.
+
 ```
 b3kCamShake 0.3, 250
 ```
 
-See also: [`b3kExplode`](#b3kexplode)
+See also: [`b3kExplode`](#b3kexplode), [`b3kStepOnce`](#b3ksteponce)
 
 ### `b3kCamMouseOrbit`
 
@@ -1741,6 +1746,35 @@ b3kGlideTo tLift, 0, 4, 0, 2
 
 See also: [`b3kGlideTo`](#b3kglideto), [`b3kSetType`](#b3ksettype)
 
+### `b3kAddPartBox`
+
+`b3kAddPartBox pThing, pW, pH, pD, pX, pY, pZ`
+
+Give a thing one more solid box, at a place in its own frame.
+
+- `pThing`: The thing: a platform ([`b3kAddPlatform`](#b3kaddplatform)) is what this is for.
+- `pW`: The box's width, along the thing's own x.
+- `pH`: Its height.
+- `pD`: Its depth, along the thing's own z.
+- `pX`: Where its middle is along the thing's own x, from the thing's middle.
+- `pY`: How far above the thing's middle its middle is.
+- `pZ`: Where its middle is along the thing's own z.
+
+Returns: (through the result) true, or empty when the thing is not one or the box was refused (see [`b3kLastError`](#b3klasterror)).
+
+A thing is made with one shape. This adds another to the same body, so a platform can have decks at several heights, steps, rails and posts, and all of it moves and turns together: what stands on any part of it is carried. The box is solid but not drawn; give the thing a model with [`b3kSetLook`](#b3ksetlook) for what is seen. [`b3kSetFriction`](#b3ksetfriction) and [`b3kSetBounce`](#b3ksetbounce) still speak of the thing's first shape only: a part has a platform's friction.
+
+```
+-- a ferry with a raised deck aft and a mast: one thing, moved as one
+b3kAddPlatform 0, 1, 0, 4, 0.4, 8
+put the result into tFerry
+b3kAddPartBox tFerry, 4, 1.2, 2, 0, 0.8, -3
+b3kAddPartBox tFerry, 0.4, 6, 0.4, 0, 3.2, 1
+b3kGlideTo tFerry, 0, 1, 40, 12
+```
+
+See also: [`b3kAddPlatform`](#b3kaddplatform), [`b3kGlideTo`](#b3kglideto), [`b3kSetLook`](#b3ksetlook)
+
 ### `b3kGlideTo`
 
 `b3kGlideTo pThing, pX, pY, pZ, pSeconds`
@@ -2020,6 +2054,73 @@ b3kSetLookPose b3kPlayer(), 0, -0.1, 0, 0, 0, 0, 1.2, 0.8, 1.2
 ```
 
 See also: [`b3kSetLook`](#b3ksetlook), [`b3kPoseLookPart`](#b3kposelookpart)
+
+### `b3kTexture`
+
+`b3kTexture pName, pData, pSmooth, pCutout, pMean`
+
+Name a picture, for the materials of models given as text to wear (render3dxt only).
+
+- `pName`: The name a material asks for: what follows map_Kd in the model's materials text.
+- `pData`: The bytes of a PNG, JPEG, BMP or TGA picture; empty forgets the name.
+- `pSmooth`: false draws its pixels hard-edged, as pixel art wants; empty means true.
+- `pCutout`: true leaves out the parts of a PNG that are see-through (leaves, a fence, a sprite); empty means false.
+- `pMean`: For a picture that is a pattern in light greys laid over a material's colour: its mean brightness, above 0 and under 1. A material wearing it is lightened by that much (to white at most), so the model is as light as its colour says, with the picture shown or hidden. Empty leaves the colour as it is.
+
+A model read from a file finds its own pictures beside it. A model given as TEXT ([`b3kSetLook`](#b3ksetlook), [`b3kAddLookPart`](#b3kaddlookpart), [`b3kDecorModel`](#b3kdecormodel)) has no folder to look in: a material of its that names a picture (map_Kd) wears the one given here under that name, repeated across the model by its texture coordinates (vt) and tinted by the material's colour (Kd). Name the picture before the first model that asks for it is drawn. The names are kept until they are set again or the stack closes, as [`b3kDecorModel`](#b3kdecormodel)'s are. box3dxt's own renderer draws the colour alone, and so does render3dxt while [`b3kShowTextures`](#b3kshowtextures) has them hidden.
+
+```
+b3kTexture "grass.png", url ("binfile:" & tFolder & "/grass.png")
+b3kDecorModel "lawn", tLawnObj, "newmtl turf" & return & "Kd 1 1 1" & return & "map_Kd grass.png"
+b3kAddDecor "lawn", 0, 0, 0
+```
+
+See also: [`b3kTextures`](#b3ktextures), [`b3kShowTextures`](#b3kshowtextures), [`b3kDecorModel`](#b3kdecormodel), [`b3kSetLook`](#b3ksetlook), [`b3kSetTexture`](#b3ksettexture)
+
+### `b3kShowTextures`
+
+`b3kShowTextures pFlag`
+
+Show or hide the pictures named with [`b3kTexture`](#b3ktexture), on every model that wears one.
+
+- `pFlag`: false hides them; anything else shows them.
+
+A picture costs the processor a little for every pixel it covers, so a game on a slow machine may want its models plain. Hidden, each material is its colour alone; shown again, it wears its picture as before. It works at once, on the models already made and on those made later, and is kept until it is set again. Pictures a model read from its own folder are not touched.
+
+```
+-- a slow machine: the ground keeps its colours and loses its pattern
+if b3kFrameMS() > 30 then b3kShowTextures false
+```
+
+See also: [`b3kTexturesShown`](#b3ktexturesshown), [`b3kTexture`](#b3ktexture)
+
+### `b3kTexturesShown`
+
+`b3kTexturesShown()`
+
+Whether the pictures named with [`b3kTexture`](#b3ktexture) are shown.
+
+Returns: true or false; true until [`b3kShowTextures`](#b3kshowtextures) hides them.
+
+```
+b3kShowTextures not b3kTexturesShown()
+```
+
+See also: [`b3kShowTextures`](#b3kshowtextures)
+
+### `b3kTextures`
+
+`b3kTextures()`
+
+The names of the pictures given with [`b3kTexture`](#b3ktexture).
+
+Returns: The names, one a line.
+
+```
+if "grass.png" is not among the lines of b3kTextures() then b3kTexture "grass.png", tBytes
+```
+
+See also: [`b3kTexture`](#b3ktexture)
 
 ### `b3kDecorModel`
 
