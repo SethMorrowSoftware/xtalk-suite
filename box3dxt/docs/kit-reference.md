@@ -1163,11 +1163,13 @@ Shake the camera for a moment.
 - `pAmount`: How far the eye jumps, in metres; 0.2 is a thump.
 - `pMilliseconds`: How long it lasts.
 
+The time is the world's own, counted in its steps, not the wall clock's: a paused world holds its shake, and a world stepped by hand ([`b3kStepOnce`](#b3ksteponce)) shakes for the same frames on any machine. Until 2026-12-04 it was the wall clock's. The eye's jumps are random numbers, drawn each frame the shake lasts, so a test that stepped faster or slower drew more or fewer of them, and whatever asked for a random number next got a different one: Orb Island's test player met a different Windmill Vale on a busy machine than on an idle one.
+
 ```
 b3kCamShake 0.3, 250
 ```
 
-See also: [`b3kExplode`](#b3kexplode)
+See also: [`b3kExplode`](#b3kexplode), [`b3kStepOnce`](#b3ksteponce)
 
 ### `b3kCamMouseOrbit`
 

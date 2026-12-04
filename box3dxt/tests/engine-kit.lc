@@ -406,7 +406,7 @@ command testPicking
 end testPicking
 
 command testCamera
-   local tYaw, tThing
+   local tYaw, tThing, tEye, tDrawn
    freshWorld
    b3kViewMake 0, 0, 160, 120
    b3kCamOrbit 0, 30, 10, 0, 0, 0
@@ -442,8 +442,31 @@ command testCamera
    check "b3kCamFollow brings the target to the thing", nearList(b3kCamTarget(), (6 & comma & b3kY(tThing) + 1 & comma & -4), 0.05), \
          b3kCamTarget() && b3kPosition(tThing)
    b3kCamUnfollow
-   b3kCamShake 0.2, 100
+   -- a shake lasts its time on the WORLD's clock: 100 ms is six steps,
+   -- however long the wall clock says they took. (It was the wall
+   -- clock's until 2026-12-04, and a test on a busy machine drew fewer
+   -- of its random numbers than one on an idle machine.)
    b3kStepOnce
+   put b3kCamEye() into tEye
+   b3kCamShake 0.2, 100
+   wait 160 milliseconds
+   b3kStepOnce
+   check "a shake waits for the world's clock, not the wall's", not nearList(b3kCamEye(), tEye, 0.0001), b3kCamEye() && tEye
+   stepN 3
+   check "four steps in, 67 ms of its 100, it still shakes", not nearList(b3kCamEye(), tEye, 0.0001), b3kCamEye() && tEye
+   stepN 4
+   check "eight steps in, it is over, and the eye is where it was", nearList(b3kCamEye(), tEye, 0.0001), b3kCamEye() && tEye
+   set the randomSeed to 4242
+   b3kCamShake 0.2, 100
+   stepN 8
+   put random(1000000) into tDrawn
+   set the randomSeed to 4242
+   b3kCamShake 0.2, 100
+   wait 60 milliseconds
+   stepN 4
+   wait 60 milliseconds
+   stepN 4
+   check "and it draws the same random numbers however slowly it is stepped", random(1000000) is tDrawn, tDrawn
    b3kCamMouseOrbit true
    b3kStepOnce
    check "b3kCamDragged is false with no press", b3kCamDragged() is false, b3kCamDragged()

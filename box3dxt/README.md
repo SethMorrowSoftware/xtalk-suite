@@ -301,7 +301,8 @@ Joined the suite on 2026-11-20. What has run, and where:
   the chain's fall and the lamp court on Windows, and how hard the puzzles are for a
   person: verified statically; needs an OXT pass.
 - **Orb Island 3.3, Galleon Skies** (2026-12-04; the Kit gains `b3kAddPartBox`, one more
-  solid box on a thing's one body): the third far isle (world 13) is harbours on rocks that
+  solid box on a thing's one body, and its `b3kCamShake` counts the world's clock, not the
+  wall's): the third far isle (world 13) is harbours on rocks that
   float over a sea of cloud at sundown, and the ships that sail between them. Its new pieces
   carry the player. A swing is a seat on two ropes: one alone over a short gap, then two
   with a rock between, then three that hand on to one another. A great ship is Kenney's
@@ -340,7 +341,7 @@ Joined the suite on 2026-11-20. What has run, and where:
   two models having shared a name, which `tools/build-game-models.py` now refuses. No IDE
   has run this isle: its swings and ships by hand, the guns' timing for a person, and the
   halo and the orbs' lamps over it on a graphics card are verified statically; needs an
-  OXT pass. Four things were put right the same day, after that build. The Windows IDE
+  OXT pass. Five things were put right the same day, after that build. The Windows IDE
   (OXT-Beyond with render3dxt 0.2.0) was handed the file as the script of a stack saved by
   3.2: the window's stamp had not been bumped with the thirteenth isle, so the window of
   twelve tiles was kept and the map threw for want of the thirteenth; setting the script
@@ -355,17 +356,27 @@ Joined the suite on 2026-11-20. What has run, and where:
   the player one heart). Every boss, on every isle, now stays dizzy for the run to it at
   6 m/s and a second where that is longer than its own time, and never more than two
   seconds longer (`oiBossDizzyMs`); the test gives a boss 23 s for each blow it can take
-  and prints how long each fight was. On the Linux server engine, on the build that
-  carries all four: all thirteen worlds won again (with the boss's change in, Old Tusker
-  fell in 42 to 51 s in each of eight plays, none with a fall); `tests/engine-demo.lc`
-  passed with box3dxt (636 checks), over render3dxt (650), with no extension (6) and, for
-  the sound's checks, which no CI lane runs, with render3dxt, gamepadxt and audioxt loaded
-  together, audioxt on its silent device (700); ten of the new checks' reasons were put
-  wrong one at a time and each was seen to fail. The Windows IDE then took the build
-  before the footer's fix and this one after it, from script and with no game started: the
-  sound engine freed first and none left alive; the window of twelve tiles found not to be
-  the file's and built again in 0.6 s; and on this build the map shown on the Far Isles
-  with Galleon Skies' picture and the parrot, the footer reading "Thirteen isles". Nobody
+  and prints how long each fight was. CI's next run lost Windmill Vale again, at a line of
+  dominoes this time, where no play here had: the isle played differently from run to run
+  (three plays on an idle and a busy machine: three lengths). The Kit's camera shake
+  lasted its time on the wall clock and drew three random numbers each frame it lasted,
+  so a run stepped by hand on a busy machine drew fewer than one on an idle machine, and
+  whatever asked for a random number next got another. `b3kCamShake` now counts the
+  world's own clock (the same three plays: one length), and the Phantom Galleon's float
+  the game's. On the Linux server engine, on the build that carries all five: all thirteen
+  worlds won, and won again with every isle's frames and counts the same as the first
+  time (Old Tusker in 43 s; before the clock's fix but with the boss's change, in 42 to
+  51 s in each of eight plays, none with a fall); `tests/engine-demo.lc` passed with
+  box3dxt (636 checks), over render3dxt (650), with no extension (6) and, for the
+  sound's checks, which no CI lane runs, with render3dxt, gamepadxt and audioxt loaded
+  together, audioxt on its silent device (700); `tests/engine-kit.lc` passed with
+  box3dxt's renderer (282) and over render3dxt (341), its camera case now stepping a
+  shake slowly and quickly; eleven of the new checks' reasons were put wrong one at a
+  time and each was seen to fail. The Windows IDE then took the builds as they came,
+  from script and with no game started: the sound engine freed first and none left
+  alive; the window of twelve tiles found not to be the file's and built again in 0.6 s;
+  and on this build the map shown on the Far Isles with Galleon Skies' picture and the
+  parrot, the footer reading "Thirteen isles", the window kept as the file's own. Nobody
   has played the build there: the kept sound choices, a boss's longer dizziness and the
   isle itself by hand are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and

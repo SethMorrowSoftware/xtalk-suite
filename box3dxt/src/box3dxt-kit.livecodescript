@@ -2226,7 +2226,8 @@ private command b3kCamApply
    put item 1 of sCamTarget + sCamDist * tCp * sin(tYaw) into tEx
    put item 2 of sCamTarget + sCamDist * sin(tPitch) into tEy
    put item 3 of sCamTarget + sCamDist * tCp * cos(tYaw) into tEz
-   if sShakeAmp > 0 and the milliseconds < sShakeUntil then
+   -- (the world's clock: b3kCamShake says why)
+   if sShakeAmp > 0 and b3kSimMs() < sShakeUntil then
       add sShakeAmp * (random(2001) - 1001) / 1000 to tEx
       add sShakeAmp * (random(2001) - 1001) / 1000 to tEy
       add sShakeAmp * (random(2001) - 1001) / 1000 to tEz
@@ -2446,11 +2447,21 @@ pMilliseconds: How long it lasts.
 Example:
 b3kCamShake 0.3, 250
 
-References: b3kExplode (handler)
+Description:
+The time is the world's own, counted in its steps, not the wall clock's:
+a paused world holds its shake, and a world stepped by hand
+(<b3kStepOnce>) shakes for the same frames on any machine. Until
+2026-12-04 it was the wall clock's. The eye's jumps are random numbers,
+drawn each frame the shake lasts, so a test that stepped faster or slower
+drew more or fewer of them, and whatever asked for a random number next
+got a different one: Orb Island's test player met a different Windmill
+Vale on a busy machine than on an idle one.
+
+References: b3kExplode (handler), b3kStepOnce (handler)
 */
 command b3kCamShake pAmount, pMilliseconds
    put max(0, b3kNum(pAmount, 0.2)) into sShakeAmp
-   put the milliseconds + max(0, b3kNum(pMilliseconds, 250)) into sShakeUntil
+   put b3kSimMs() + max(0, b3kNum(pMilliseconds, 250)) into sShakeUntil
 end b3kCamShake
 
 /**

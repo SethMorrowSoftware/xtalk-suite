@@ -472,7 +472,9 @@ still turn the view. `b3kCamUnfollow` lets go. `b3kPlayerMake` follows the
 player for you.
 
 **Shaking.** `b3kCamShake 0.2, 250` jolts the eye by up to 0.2 metres for a
-quarter of a second: a thump, a landing, an explosion.
+quarter of a second: a thump, a landing, an explosion. The quarter second is
+the world's own, counted in its steps, so a paused world holds its shake and
+a test that steps the world by hand sees the same shake every time.
 
 **Turning with the mouse.** `b3kCamMouseOrbit true` lets a drag on the view
 turn the camera (sideways) and tilt it (up and down). A click that did not
