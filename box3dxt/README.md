@@ -428,6 +428,26 @@ Joined the suite on 2026-11-20. What has run, and where:
   that engine and looked at. No IDE has run this isle: riding by hand, the trestle's
   timing and the beams for a person, the whistle and the bell as sounds, and the look of
   it on a graphics card are verified statically; needs an OXT pass.
+- **Orb Island 3.4.1, a jump rides** (2026-12-04; the Kit's player gains the `airCarry` knob
+  and a second setting of `carry`, neither in force unless it is asked for): until this
+  version the air steered a moving deck's speed away, and a deck that turned sent whoever
+  stood on it the way its middle went. Measured with 3.4 on OXT-Beyond's Linux server
+  engine, on a train at 9 m/s round a curve of 12 m: a jump on a deck came down some 10 m
+  behind where it left, off the train; and who stood 3 m from a car's middle slid 2.5 m in
+  a second and off its side. With `airCarry` 1 the platform last stood on goes on lending
+  its speed, as it is at each moment, until the feet find other ground; with `carry` 2 a
+  platform also lends what its turning adds where the player stands. The game sets both,
+  for every isle: a train, a ship's deck, a swing, a ferry. On that engine with the
+  committed `x86_64-linux` libraries, on one build of the file: `tests/engine-kit.lc`
+  passed with box3dxt's renderer (305) and over render3dxt (364), its new case jumping on
+  a platform that runs, on one whose way changes under the jump and on one that turns,
+  each with its knob and without, and five of its reasons were put wrong one at a time and
+  seen to fail; `tests/engine-demo.lc` passed with box3dxt (680 checks), over render3dxt
+  (694), with no extension (6) and with render3dxt, gamepadxt and audioxt together (744),
+  its railway section standing the player at a deck's end round the turn and jumping
+  there at the train's full speed, each seen to fail with its knob taken out of the game;
+  and `tests/engine-worlds.lc` won all fourteen worlds with its keys-only player. No
+  desktop IDE has played it: verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

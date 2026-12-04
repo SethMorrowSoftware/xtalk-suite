@@ -2514,6 +2514,19 @@ end prChain
 -- lost comes back at the player's last flag, and any other crate where
 -- it stood. Then the isle itself: its trains, its first ride, and a
 -- freight too far off to see that is still where its line says.
+-- where the player is in a car's own frame: "along,across,up" from its
+-- middle
+function prInCar pCar
+   local tP, tQ, tA, tDx, tDz
+   set the itemDelimiter to comma
+   put b3kPosition(pCar) into tP
+   put b3kPosition(b3kPlayer()) into tQ
+   put b3kYaw(pCar) * pi / 180 into tA
+   put item 1 of tQ - item 1 of tP into tDx
+   put item 3 of tQ - item 3 of tP into tDz
+   return (tDx * sin(tA) + tDz * cos(tA)) & comma & (tDx * cos(tA) - tDz * sin(tA)) & comma & (item 2 of tQ - item 2 of tP)
+end prInCar
+
 function prTrainUntil pTrain, pKind, pMost
    local tN
    set the itemDelimiter to comma
@@ -2608,6 +2621,40 @@ command prRailway
    prCheck "left, it waits two seconds more and goes on", tS is "a" and item 4 of oiTrainState(1) is empty, tS && oiTrainState(1)
    put prTrainUntil(1, "b", 3600) into tN
    prCheck "and comes round to where it is boarded again", tN <= 3600 and abs(item 2 of oiTrainState(1) - 34) < 0.06, tN && oiTrainState(1)
+   -- 3.4.1: who stands at a deck's END is carried round the turn too (the
+   -- Kit's carry 2: the car turns under them; with carry 1 they were sent
+   -- the way its middle went, and slid off its side). And a jump there,
+   -- at the train's full speed on the turn, comes down on the deck where
+   -- it left it (the Kit's airCarry: until then the air steered the
+   -- deck's speed away and the train ran on from under whoever jumped)
+   put b3kPosition(tCar) into tP
+   b3kPlayerRespawn item 1 of tP - 3, item 2 of tP + 1.3, item 3 of tP
+   prSteps 30
+   put prInCar(tCar) into tWas
+   put 0 into tStray
+   put 0 into tFast
+   repeat with tN = 1 to 900
+      prSteps 1
+      put prInCar(tCar) into tQ
+      put max(tStray, sqrt((item 1 of tQ - item 1 of tWas) ^ 2 + (item 2 of tQ - item 2 of tWas) ^ 2)) into tStray
+      -- (a second more at its full speed: a third of the turn)
+      if tFast is 0 and item 3 of oiTrainState(1) > 8.9 then put tN into tFast
+      if tFast > 0 and tN >= tFast + 60 then exit repeat
+   end repeat
+   prCheck "who stands at a deck's end is carried round the turn as well", tN < 900 and tStray < 0.3 and abs(item 1 of tWas + 3) < 0.3 and item 3 of tQ > 0.5 and \
+         abs(((b3kYaw(tCar) - 90 + 540) mod 360) - 180) > 40, tN && tStray && tWas && tQ && b3kYaw(tCar)
+   put prInCar(tCar) into tWas
+   b3kPlayerJump
+   put 0 into tTop
+   repeat with tS = 1 to 110
+      prSteps 1
+      put max(tTop, item 3 of prInCar(tCar)) into tTop
+      if tS > 20 and b3kPlayerOnGround() then exit repeat
+   end repeat
+   put prInCar(tCar) into tQ
+   prCheck "a jump on a deck at speed, on the turn, comes down on the deck where it left it", tTop > item 3 of tWas + 1.7 and b3kPlayerOnGround() and \
+         abs(item 1 of tQ - item 1 of tWas) < 0.5 and abs(item 2 of tQ - item 2 of tWas) < 0.5 and abs(item 3 of tQ - item 3 of tWas) < 0.1 and \
+         item 3 of oiTrainState(1) > 8.9, tTop && tWas && tQ && oiTrainState(1)
    -- beside a line, and on it. A train of two runs 50 m along the floor
    -- to the end of its line
    prFloor
