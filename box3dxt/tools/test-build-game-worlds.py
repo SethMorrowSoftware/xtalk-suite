@@ -20,6 +20,18 @@ far scenery stands in a ship's lane, and one is seen to when the lanes
 are forgotten; land is floating rock where a world asks for it and blocks
 where it does not; and a boss that floats without saying how wide it is
 is refused.
+
+And 3.4's (Copper Canyon): a track's places are the ones the engine test
+pins for the game's own (oiTrackAt), round a turn either way and past its
+ends; a crossing, a train to ride, a siding and a walk along a trestle are
+let through as they are laid, every train with its cars and every car
+with the boxes of CARS, a ring of track with a butte and a timbered mouth
+at each end, a train that only rests resting out of sight, a bell for
+every bell the way waits at; a trestle stands nowhere there is land; a canyon's land, its stepping
+pillars too, is rock that goes down into the river, and its planks are
+not; a line that runs into a butte it was not given, a butte that stands
+in the way's own land, and a plate that is not the one its crate was sent
+to are refused.
 """
 import base64
 import gzip
@@ -271,6 +283,139 @@ def skies_faults():
     return faults
 
 
+def canyon_small(side=-1):
+    """A crossing, a train to ride, a siding, pillars to hop and a walk
+    along a trestle: 3.4's pieces. With the siding on the ride's own side
+    (1) its line runs through the butte the ride's train goes into."""
+    w = small()
+    w.pave, w.wall, w.isle = 'p-dock', 'r-block', 'mesa'
+    w.crossing()
+    w.island(14, 14, 0.0, 0.0)
+    w.ride([('s', 40.0)], ('r-loco', 'r-deck', 'r-box'), 1, 1)
+    w.island(14, 14, 0.0, 0.0)
+    w.siding(side=side, land=12.0)
+    w.island(12, 12, 0.0, 0.0)
+    w.hops(4, 3.2, 2.6, 0.0, 1.3, True, None, 3.0)
+    w.island(12, 12, 2.6, 0.0)
+    w.trestle_walk(3, 13.0, -1)
+    w.island(14, 14, 0.0, 0.0)
+    w.goal(-3)
+    return w.trestles()
+
+
+def canyon_faults():
+    faults = []
+    # a track's places: the numbers tests/engine-demo-probe.livecodescript
+    # pins for the game's oiTrackAt, so the two cannot drift apart unseen
+    oval = NS['Track'](1, -18.0, 60.3, 12.0, 90.0, [('s', 36.0), ('c', 180), ('s', 36.0), ('c', 180)])
+    turn = NS['Track'](2, 0.0, 60.3, 0.0, 0.0, [('c', -90)])
+    for track, d, want in ((oval, 0.0, (-18, 12, 90)), (oval, 36.0, (18, 12, 90)), (oval, 36 + 6 * math.pi, (30, 0, 180)),
+                           (oval, 36 + 12 * math.pi, (18, -12, 270)), (oval, -5.0, (-23, 12, 90)),
+                           (turn, 6 * math.pi, (-12, 12, -90)), (turn, 6 * math.pi + 4, (-16, 12, -90))):
+        got = track.at(d)
+        if max(abs(a - b) for a, b in zip(got, want)) > 0.001:
+            faults.append('track %d at %.1f m is at %s, and the game has it at %s' % (track.number, d, got, want))
+    if max(abs(a - b) for a, b in zip(oval.beside(0.0, 2.0, 1.0), (-17, 14))) > 0.001:
+        faults.append('the right of a train that runs east is not south of it: %s' % (oval.beside(0.0, 2.0, 1.0),))
+    if abs(oval.length - (72 + 24 * math.pi)) > 0.001 or NS['World'].behind(1) != 11.85 or NS['World'].train_long(('a', 'b', 'c')) != 23.7:
+        faults.append('a track\'s length, a car\'s place behind the head or a train\'s length is not what it was measured to be')
+    w = canyon_small()
+    errors = w.check()
+    if errors:
+        faults.append('a canyon as it is laid was refused: %s' % errors)
+    rows = [line.split(',') for line in w.lines]
+    kinds = [r[0] for r in rows]
+    # every train has cars, every car the boxes of its model, and every car is a mover
+    cars = 0
+    for i, r in enumerate(rows):
+        if r[0] == 'train' and kinds[i + 1] != 'car':
+            faults.append('a train with no car: %s' % r)
+        if r[0] == 'car':
+            cars += 1
+            parts = 0
+            while i + 1 + parts < len(rows) and kinds[i + 1 + parts] == 'shippart':
+                parts += 1
+            if parts != len(NS['CARS'][r[1]]):
+                faults.append('a %s of %d boxes where CARS has %d' % (r[1], parts, len(NS['CARS'][r[1]])))
+    if cars != w.movers or kinds.count('train') != 4:
+        faults.append('%d cars for %d movers, in %d trains' % (cars, w.movers, kinds.count('train')))
+    if 'car,r-deck,3,0.5,7.5,11.85,1.13' not in w.lines:
+        faults.append('a second car is not where the engine test puts one')
+    # a ring of track: a butte and a mouth at each end, the ends laid bare
+    # of rails, and a halt of the train's own in the dark; the spur ends
+    rings = [r for r in rows if r[0] == 'track' and r[5] == 'loop']
+    if len(rings) != 4 or kinds.count('tunnel') != 8 or [r[5] for r in rows if r[0] == 'track'].count('stop') != 1:
+        faults.append('%d rings of track with %d tunnel mouths' % (len(rings), kinds.count('tunnel')))
+    for t in w.tracks:
+        ring = [r for r in rows if r[0] == 'track'][t.number - 1][5] == 'loop'
+        if ring != (len(t.bare) == 2):
+            faults.append('track %d: a ring whose ends are not hidden, or a spur whose are' % t.number)
+        # (a train that only rests between its runs rests in the dark)
+        for h in rows:
+            if h[0] == 'halt' and int(h[1]) == t.number and h[3] == 't' and not any(lo <= float(h[2]) <= hi for lo, hi in t.bare):
+                faults.append('track %d: its train rests at %s m, where it is seen' % (t.number, h[2]))
+    if [r[3] for r in rows if r[0] == 'halt' and r[1] == '2'] != ['b', 'a'] or [r[3] for r in rows if r[0] == 'halt'].count('t') != 3:
+        faults.append('a train to ride does not wait to be boarded and then to be left, or one that is not ridden does not rest')
+    if kinds.count('points') != 1 or kinds.count('signal') != 1 or not any(r[0] == 'src' and r[1] == 'lever' for r in rows):
+        faults.append('a siding without its points, its signal or its lever')
+    # bells: one line for each, and the way waits only at bells there are
+    waits = [node[4] for node in w.route if len(node) > 4 and node[3] == 'bell']
+    if kinds.count('bell') != w.bells or len(waits) < 3:
+        faults.append('%d bells laid for %d counted; the way waits at %d' % (kinds.count('bell'), w.bells, len(waits)))
+    for arg in waits:
+        if any(int(k) < 1 or int(k) > w.bells for k in str(arg).split('-')):
+            faults.append('the way waits at a bell that is not there: %s' % arg)
+    # land: rock into the river, pillars too; planks are planks
+    mesas = [r for r in rows if r[0] == 'isle']
+    if any(r[1] != 'mesa' for r in mesas) or len([r for r in mesas if r[-1] == '0' and float(r[5]) <= 3.5]) < 4:
+        faults.append('a canyon whose land, or whose stepping pillars, are not buttes')
+    for r in mesas:
+        foot = float(r[3]) - float(r[6]) / 2 - float(r[9])
+        if abs(foot - (w.sea_y - 2.0)) > 0.11:
+            faults.append('a butte whose rock ends at %.1f, not under the river at %.1f' % (foot, w.sea_y - 2.0))
+            break
+    if not any(r[0] == 'b' and r[1] == 'p-dock' for r in rows):
+        faults.append('a platform of planks was made rock')
+    if any(line.startswith('isle,') for line in small().island(8, 8, 3, 0).lines):
+        faults.append('a world that asked for none has buttes')
+    # a trestle stands nowhere there is land (asked of the lines, not of
+    # the method that placed them)
+    stands = [r for r in rows if r[0] == 'trestle']
+    if len(stands) < 20:
+        faults.append('only %d trestles under four rings of track over the deep' % len(stands))
+    for r in stands:
+        x, y, z = float(r[1]), float(r[2]), float(r[3])
+        for m in mesas:
+            mx, mz, mw, md = float(m[2]), float(m[4]), float(m[5]), float(m[7])
+            if int(float(m[8])) % 180 == 90:
+                mw, md = md, mw
+            if abs(x - mx) < mw / 2 - 0.3 and abs(z - mz) < md / 2 - 0.3 and float(m[3]) + float(m[6]) / 2 > y - 0.8:
+                faults.append('a trestle at %.1f,%.1f stands in the land at %.1f,%.1f' % (x, z, mx, mz))
+    # refusals: a line through a butte that is not its own, a butte in the
+    # way's land, and a plate that is not its crate's
+    errors = canyon_small(1).check()
+    for want in ('runs into a mesa', 'a butte at', 'stands in a mesa'):
+        if not any(want in e for e in errors):
+            faults.append('a siding laid through another line\'s butte was let through: no "%s" in %s' % (want, errors))
+
+    def wrong_plate():
+        w = small().island(16, 16, 3, 0)
+        w.crate_here(-5.0, 4.0)
+        w.source('lever', w.channel(), -9.0, 4.0, 0.0)
+        w.plate_here(w.channel(), -5.0, -4.0)
+    said = refused(wrong_plate)
+    if said is None or 'not the one its crate' not in said:
+        faults.append('a plate that is not its crate\'s was let through (%s)' % said)
+
+    def right_plate():
+        w = small().island(16, 16, 3, 0)
+        w.crate_here(-5.0, 4.0)
+        w.plate_here(w.channel(), -5.0, -4.0)
+    if refused(right_plate) is not None:
+        faults.append('a crate and its plate as they are laid were refused: %s' % refused(right_plate))
+    return faults
+
+
 def repack(text, change):
     out, data = [], []
 
@@ -353,7 +498,7 @@ def main():
         if want is not None and not any(want in e for e in errors):
             print('  FAIL %s was let through (%s)' % (name, errors))
             fails += 1
-    for fault in skies_faults():
+    for fault in skies_faults() + canyon_faults():
         print('  FAIL %s' % fault)
         fails += 1
     made = NS['block'](NS['make_worlds']())
@@ -373,7 +518,7 @@ def main():
     if fails:
         print('test-build-game-worlds: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; repacked worlds match; a changed one is refused)')
+    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; repacked worlds match; a changed one is refused)')
     return 0
 
 

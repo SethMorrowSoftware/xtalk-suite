@@ -639,6 +639,20 @@ function prTo pLine, pNext
          case "k"
             if tD < 0.6 and tGround then return "ok"
             break
+         case "bell"
+            -- 3.4: a railway's bell: stand by it until it is quiet, and
+            -- only then go on over (or along) the line
+            -- ("4-3": two bells, both quiet)
+            if tD < 0.5 and tGround then
+               put word 5 of pLine into tM
+               set the itemDelimiter to "-"
+               put (oiBellOn(item 1 of tM) or (item 2 of tM is not empty and oiBellOn(item 2 of tM))) into tGo
+               set the itemDelimiter to comma
+               if not tGo then return "ok"
+               prStand
+               next repeat
+            end if
+            break
          case "h"
             -- into the gate home
             if tD < 0.4 then

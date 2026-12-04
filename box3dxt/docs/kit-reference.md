@@ -66,7 +66,7 @@ SCENERY b3kAddGround [size,y,colorA,colorB] / b3kAddWalls [height] /
         b3kAddStaticBox x,y,z,w,h,d[,color] / b3kAddRamp x,y,z,w,h,d,tilt[,yaw,color] /
         b3kAddStaticModel x,y,z,objTextOrPath[,scale,color] /
         b3kAddPlatform x,y,z,w,h,d[,color] / b3kAddPartBox thing,w,h,d,x,y,z /
-        b3kGlideTo thing,x,y,z,seconds /
+        b3kGlideTo thing,x,y,z,seconds[,yaw] /
         b3kIsGliding(thing)
 SENSOR  b3kAddSensorBox x,y,z,w,h,d / b3kAddSensorBall x,y,z,diam
 LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cells] /
@@ -1777,7 +1777,7 @@ See also: [`b3kAddPlatform`](#b3kaddplatform), [`b3kGlideTo`](#b3kglideto), [`b3
 
 ### `b3kGlideTo`
 
-`b3kGlideTo pThing, pX, pY, pZ, pSeconds`
+`b3kGlideTo pThing, pX, pY, pZ, pSeconds, pYaw`
 
 Move a thing to a place over a time, by moving it.
 
@@ -1786,8 +1786,11 @@ Move a thing to a place over a time, by moving it.
 - `pY`: The y to arrive at.
 - `pZ`: The z to arrive at.
 - `pSeconds`: How long the trip takes; empty means 1.
+- `pYaw`: Optional: the heading to turn to on the way, upright, in degrees as [`b3kTurnTo`](#b3kturnto) counts them. Empty keeps the thing turned as it is.
 
 The thing is given the speed that brings it there in time, and is stopped exactly there when the time is up, so what it carries rides along. It is meant for kinematic things; a dynamic one is pushed the same way, but gravity and collisions still act on it.
+
+With pYaw the thing turns as it goes, at the pace that has it facing that way on arrival, and what stands on it is carried round with it: a railway car on a curve is a glide a frame, each to the place and the heading a moment further along its track. (Orb Island's trains: a car that came up to 9 m/s at 2.5 m/s2 and went round a curve of 12 m kept a player and a crate on its deck, on the engine, 2026-12-04.)
 
 ```
 -- in your b3kFrame handler: a lift that rises and falls

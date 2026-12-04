@@ -63,7 +63,7 @@
 --         b3kAddStaticBox x,y,z,w,h,d[,color] / b3kAddRamp x,y,z,w,h,d,tilt[,yaw,color] /
 --         b3kAddStaticModel x,y,z,objTextOrPath[,scale,color] /
 --         b3kAddPlatform x,y,z,w,h,d[,color] / b3kAddPartBox thing,w,h,d,x,y,z /
---         b3kGlideTo thing,x,y,z,seconds /
+--         b3kGlideTo thing,x,y,z,seconds[,yaw] /
 --         b3kIsGliding(thing)
 -- SENSOR  b3kAddSensorBox x,y,z,w,h,d / b3kAddSensorBall x,y,z,diam
 -- LOOK    b3kSetColor thing,color / b3kColor(thing) / b3kSetChecker thing,a,b[,cells] /
@@ -3839,6 +3839,8 @@ pZ: The z to arrive at.
 
 pSeconds: How long the trip takes; empty means 1.
 
+pYaw: Optional: the heading to turn to on the way, upright, in degrees as <b3kTurnTo> counts them. Empty keeps the thing turned as it is.
+
 Example:
 -- in your b3kFrame handler: a lift that rises and falls
 if not b3kIsGliding(tLift) and b3kY(tLift) < 2 then b3kGlideTo tLift, 0, 4, 0, 2
@@ -3850,12 +3852,22 @@ exactly there when the time is up, so what it carries rides along. It is
 meant for kinematic things; a dynamic one is pushed the same way, but
 gravity and collisions still act on it.
 
+With pYaw the thing turns as it goes, at the pace that has it facing that
+way on arrival, and what stands on it is carried round with it: a railway
+car on a curve is a glide a frame, each to the place and the heading a
+moment further along its track. (Orb Island's trains: a car that came up
+to 9 m/s at 2.5 m/s2 and went round a curve of 12 m kept a player and a
+crate on its deck, on the engine, 2026-12-04.)
+
 References: b3kIsGliding (handler), b3kAddPlatform (handler)
 */
-command b3kGlideTo pThing, pX, pY, pZ, pSeconds
+command b3kGlideTo pThing, pX, pY, pZ, pSeconds, pYaw
    if sKind[pThing] is empty then exit b3kGlideTo
    put b3kNum(pX, 0) & comma & b3kNum(pY, 0) & comma & b3kNum(pZ, 0) & comma & \
          (b3kSimMs() + 1000 * max(0.02, b3kNum(pSeconds, 1))) into sGlide[pThing]
+   -- a fifth item only when a heading was given: without one the tick
+   -- keeps the thing's own turn, as it always did
+   if pYaw is a number then put comma & pYaw after sGlide[pThing]
 end b3kGlideTo
 
 /**
@@ -3888,12 +3900,18 @@ private command b3kGlideTick
       if tLeft <= kB3kStepS or not b3BodyIsValid(tThing) then
          if b3BodyIsValid(tThing) then
             b3BodySetPosition tThing, item 1 of tG, item 2 of tG, item 3 of tG
+            if item 5 of tG is a number then
+               put b3kQuat(0, item 5 of tG, 0) into tQ
+               b3BodySetRotation tThing, item 1 of tQ, item 2 of tQ, item 3 of tQ, item 4 of tQ
+               b3BodySetAngularVelocity tThing, 0, 0, 0
+            end if
             b3BodySetVelocity tThing, 0, 0, 0
             b3kNodeSync tThing
          end if
          put tThing & return after tDone
       else
          put b3BodyRotation(tThing) into tQ
+         if item 5 of tG is a number then put b3kQuat(0, item 5 of tG, 0) into tQ
          b3BodySetTargetTransform tThing, item 1 of tG, item 2 of tG, item 3 of tG, \
                item 1 of tQ, item 2 of tQ, item 3 of tQ, item 4 of tQ, tLeft, true
       end if

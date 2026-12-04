@@ -264,6 +264,13 @@ if not b3kIsGliding(tLift) and b3kY(tLift) < 2 then b3kGlideTo tLift, 0, 4, 0, 2
 if not b3kIsGliding(tLift) and b3kY(tLift) >= 2 then b3kGlideTo tLift, 0, 1, 0, 2
 ```
 
+A sixth word turns the platform as it goes: `b3kGlideTo tCar, 12, 1, 0, 2, 90`
+has it at that place and facing heading 90 (as `b3kTurnTo` counts headings)
+two seconds on, and what stands on it is carried round. A railway car on a
+curve is one such glide a frame, each to the place and the heading a moment
+further along its track; Orb Island's trains run that way. Without the word
+a glide keeps the turn the thing has, as it always did.
+
 A platform need not be one slab. `b3kAddPartBox` gives a thing one more
 solid box at a place in its own frame, so a ferry can have a raised deck,
 steps and a rail, and all of it moves and turns as one thing:
@@ -858,6 +865,7 @@ Each part of the Kit carries part of the game:
 | the orbs, the jump pad, the sea, the flags, the plate and the crumbling platforms | sensors, on `b3kSensorEnter` and `b3kSensorExit` |
 | the vault's gate and its pressure plate, the turning platform | `b3kAddPlatform` with `b3kGlideTo`, and `b3kSetSpin` |
 | the galleons of Galleon Skies, every deck, stair and rail solid, and the swings' seats | `b3kAddPlatform` with `b3kAddPartBox`, `b3kSetRotation` and `b3kGlideTo` |
+| the trains of Copper Canyon, each car carrying who stands on it round a curve | `b3kAddPlatform` with `b3kAddPartBox`, and `b3kGlideTo` with a heading, a glide a frame; `b3kMoveTo` where a car goes into one tunnel and comes out of another |
 | crumbling platforms that fall and come back | `b3kAddStaticBox`, then `b3kSetType "dynamic"` and `b3kSetDensity` |
 | the flags, platforms, gate, clouds, trees, grass, round isles, lifts and vault walls as Kenney's models | `b3kSetLook` |
 | the player's idle, walk and jump, his squash, lean and the orbs' bob | `b3kAddLookPart`, `b3kPoseLookPart`, `b3kSetLookPose` |
