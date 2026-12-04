@@ -589,10 +589,47 @@ g-shed pirate structure w 4
 g-rail pirate structure-fence w 3
 g-jolly pirate flag-pirate-pennant h 3.4
 g-mast pirate mast h 9
+# --- copper canyon (3.4: the Train Kit, with the Nature Kit's cacti and the
+# Survival Kit's red rocks and camp): the trains the player rides, each
+# car three times its size and fitted to the middle of the deck slab the
+# game moves (its deck is at 0.46 of the kit's metres over the rails, the
+# slab half a metre thick: see build-game-worlds.py's CARS); the track,
+# its rails' top at y 0 and its beginning at the origin, heading +z; and
+# the canyon's own things
+r-loco train train-locomotive-a k 3,0,0.376667,0
+r-flat train train-carriage-flatbed k 3,0,0.376667,0
+r-deck train train-carriage-flatbed-wood k 3,0,0.376667,0
+r-lumber train train-carriage-lumber k 3,0,0.376667,0
+r-cont train train-carriage-container-red k 3,0,0.376667,0
+r-cont2 train train-carriage-container-blue k 3,0,0.376667,0
+r-cont3 train train-carriage-container-green k 3,0,0.376667,0
+r-box train train-carriage-box k 3,0,0.376667,0
+r-coal train train-carriage-coal k 3,0,0.376667,0
+r-tank train train-carriage-tank k 3,0,0.376667,0
+r-block nature cliff_block_stone u - #c9744a
+r-rail train railroad-straight k 3,0,-0.9,0
+r-bend train railroad-corner-large k 3,0,-0.9,0
+r-iron train train-locomotive-c h 5
+r-cactus nature cactus_tall h 3.4
+r-cactus2 nature cactus_short h 2.2
+r-prickle nature cactus_short h 0.95
+r-weed nature plant_bushDetailed c 1.5 #b8935a
+r-buzzard pets animal-parrot h 1.1 #4e3f3a
+r-spire nature rock_tallB h 6 #c8683e
+r-rock survival rock-sand-b w 3.2
+r-rock2 survival rock-sand-c w 2.6
+r-rock3 survival rock-sand-a w 1.8
+r-tent survival tent w 3.4
+r-shelter survival structure-roof w 3.2
+r-canvas survival structure-canvas w 3
+r-fence survival fence w 3
+r-pick survival tool-pickaxe h 1.3
+r-bucket survival bucket h 0.7
+r-bedroll survival bedroll w 0.9
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot deer'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one

@@ -883,6 +883,46 @@ command testParts
    noFrameError "parts"
 end testParts
 
+-- b3kGlideTo's sixth word (2026-12-04): a heading to turn to on the way.
+-- A platform turned on the spot is half way round half way through and
+-- faces the heading, stopped, when the time is up; a box standing off its
+-- middle is carried round with it; a glide that goes somewhere and turns
+-- does both; a glide with no heading, or one that is no number, keeps the
+-- turn the thing has, as every glide did before the word was there.
+command testGlideTurns
+   local tPlat, tBox, tYaw
+   freshWorld
+   b3kAddPlatform 0, 2, 0, 4, 0.4, 4
+   put the result into tPlat
+   b3kSpawnBox 1.5, 2.45, 0, 0.5, 0.5, 0.5
+   put the result into tBox
+   stepN 30
+   b3kGlideTo tPlat, 0, 2, 0, 1.5, 90
+   stepN 45
+   put b3kYaw(tPlat) into tYaw
+   check "a glide with a heading turns the thing as it goes", tYaw > 30 and tYaw < 60 and b3kIsGliding(tPlat) is true, tYaw
+   stepN 55
+   check "and has it facing that way when the time is up", near(b3kYaw(tPlat), 90, 0.05) and b3kIsGliding(tPlat) is false, b3kYaw(tPlat)
+   check "a thing turned on the spot has not left it", nearList(b3kPosition(tPlat), "0,2,0", 0.01), b3kPosition(tPlat)
+   stepN 30
+   check "it is stopped there, and turns no further", near(b3kYaw(tPlat), 90, 0.05), b3kYaw(tPlat)
+   -- yaw 90 takes the thing's own z to the world's x, so its x to -z
+   check "what stands on it is carried round", near(b3kX(tBox), 0, 0.35) and near(b3kZ(tBox), -1.5, 0.35) and near(b3kY(tBox), 2.45, 0.03), b3kPosition(tBox)
+   b3kGlideTo tPlat, 3, 2, 1, 1, 180
+   stepN 70
+   check "a glide that goes somewhere and turns does both", nearList(b3kPosition(tPlat), "3,2,1", 0.01) and near(abs(b3kYaw(tPlat)), 180, 0.05), b3kPosition(tPlat) && b3kYaw(tPlat)
+   b3kGlideTo tPlat, 3, 3, 1, 0.5
+   stepN 40
+   check "a glide with no heading keeps the turn the thing has", near(b3kY(tPlat), 3, 0.01) and near(abs(b3kYaw(tPlat)), 180, 0.05), b3kPosition(tPlat) && b3kYaw(tPlat)
+   -- a list is no number, though its first item is one
+   b3kGlideTo tPlat, 3, 2, 1, 0.5, "90,0"
+   stepN 40
+   check "and so does one whose heading is no number", near(b3kY(tPlat), 2, 0.01) and near(abs(b3kYaw(tPlat)), 180, 0.05) and b3kLastError() is empty, b3kPosition(tPlat) && b3kYaw(tPlat) && b3kLastError()
+   b3kGlideTo "nothing made", 0, 0, 0, 1, 45
+   check "a turning glide for a thing that is not there is nothing", b3kIsGliding("nothing made") is false, b3kIsGliding("nothing made")
+   noFrameError "glide turns"
+end testGlideTurns
+
 command testRenderers
    local tCounts, tBox
    if not sR3 then
@@ -1836,6 +1876,7 @@ try
       testPlayer
       testGlideAndMore
       testParts
+      testGlideTurns
       testRenderers
       testLampsAndGlow
       testLook

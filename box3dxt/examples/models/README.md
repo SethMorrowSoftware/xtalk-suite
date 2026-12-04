@@ -121,6 +121,30 @@ would only ever draw the first): the builder refuses that since
 2026-12-04, when three of this isle's rows had taken names the graveyard's
 had and the ghost ship was drawn as the little ghost.
 
+Version 3.4's Copper Canyon is built of the Train Kit, with more of its
+files than the Toy Box took: an engine and nine cars (two flat cars, one
+of them decked with planks; a car of logs; red, blue and green
+containers; a box car, a coal car and a tank car), the straight rail and
+the large corner, and a second engine, which is Big Iron. Each car is
+carried with its origin at the middle of its deck, at three times the
+kit's size (the `PACK` mode `k`), and what is walked on is not the model:
+`tools/build-game-worlds.py` holds each car's deck and load as boxes
+measured off it (`CARS`). The straight rail is one piece 12 m long,
+stretched to the straight it lies on; the corner is a quarter turn of 12 m
+and turns one way only, so a turn the other way is the same piece laid
+from its far end. From the Nature Kit: the tall cactus and the short one
+(which, small, is also the prickly pear that hurts), a tall rock tinted
+red for the spires on the buttes, a bush tinted straw for the tumbleweed,
+and the cliff block tinted red. From the Survival Kit, the prospectors'
+camps: three sand rocks, a tent, a roof on posts, a canvas, a fence, a
+pickaxe, a bucket and a bedroll. From Cube Pets: the deer, who is rescued
+here, and the parrot again, tinted dark, as the buzzards. The buttes, the
+trestles, the tunnels' timbered mouths, the crossing bells and the signal
+posts are no files: the game makes them (`oiIsleObj`'s "mesa",
+`oiTrestleMake`, `oiTunnelMake`, `oiBellMake`, `oiSignalMake`), the buttes
+wearing `art.zip`'s sand, dirt and rock. The dock planks, barrels, crates,
+lanterns, the water tower and the hog are models earlier isles brought.
+
 ## The game's art: `art.zip`
 
 Version 3.2's overlays, key pictures, title font and ground pictures are

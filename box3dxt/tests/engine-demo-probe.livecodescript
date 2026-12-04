@@ -163,6 +163,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prSeals
    prChain
    prSkies
+   prRailway
    prMapPictures
    prPortal
    prWind
@@ -293,7 +294,11 @@ command prBuild pR3
          oiHintKeys("A fox, a foe and an exit.") is empty and oiHintKeys("Jump over the wave!") is "key/space" and \
          oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).") is "key/f" & return & "key/x", \
          oiHintKeys("Jump over the wave!") && oiHintKeys("It is dizzy! Jump on it, or throw a crate at it (F, then X).")
-   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is 13, the uOiUIVersion of stack "OrbIsland"
+   -- (a new isle is a new window, so the stamp is never under the count
+   -- of isles: asked of the map, not written here as a number, which was
+   -- wrong the day the fourteenth isle was built)
+   prCheck "the chrome carries its version stamp", the uOiUIVersion of stack "OrbIsland" is a number and \
+         the uOiUIVersion of stack "OrbIsland" >= prTiles() and prTiles() >= 14, the uOiUIVersion of stack "OrbIsland" && prTiles()
    -- (the footer said "Twelve isles" over a map of thirteen: the Windows
    -- IDE, 2026-12-04. The word is asked of the game's own count now, and
    -- the count is asked of the map here)
@@ -2496,6 +2501,294 @@ end prChain
 -- loaded, and passes over the head of whoever stands a ship's waist below
 -- it; a great ship waits to be boarded, sails, has every deck where the
 -- model shows one, waits to be left, and goes home empty
+-- 3.4's railway (Copper Canyon). A track's places are where its straights
+-- and turns put them. A train waits where it is boarded, whistles for who
+-- comes aboard, takes up its speed no faster than it should, carries who
+-- stands on a deck round a turn, waits where it is left for as long as
+-- somebody is aboard, and comes round again. Whoever stands on the line
+-- before one is hurt and thrown clear; whoever stands beside it is not. A
+-- signal stops it, points send it another way with its tail behind it, a
+-- line's end holds it, a treadle knows it is there, a bell rings for it
+-- only once it has set out, and a tunnel puts each car at the other end.
+-- A loose crate on a deck rides it, at the express's speed; cargo that is
+-- lost comes back at the player's last flag, and any other crate where
+-- it stood. Then the isle itself: its trains, its first ride, and a
+-- freight too far off to see that is still where its line says.
+function prTrainUntil pTrain, pKind, pMost
+   local tN
+   set the itemDelimiter to comma
+   repeat with tN = 1 to pMost
+      if item 4 of oiTrainState(pTrain) is pKind then return tN
+      prSteps 1
+   end repeat
+   return pMost + 1
+end prTrainUntil
+
+command prRailway
+   local tCar, tLoco, tN, tP, tQ, tDx, tDz, tStray, tWas, tHearts, tJump, tYawWas, tTurn, tV, tPush, tTop, tS, tAt, tOk, tHome, tWrap, tFast, tSeen, tQuiet, tSp, tPast, tTread, tOver, tGone, tCrate
+   prFloor
+   set the itemDelimiter to comma
+   -- an oval: 36 m east, half round to the north side, 36 m west, half round
+   oiWorldBuild "track,-18,60.3,12,90,loop,s36,c12:180,s36,c12:180" & return & "track,0,60.3,0,0,stop,c12:-90"
+   put oiTrackAt(1, 0) && oiTrackAt(1, 36) && oiTrackAt(1, 36 + 6 * pi) && oiTrackAt(1, 36 + 12 * pi) && oiTrackAt(1, -5) && oiTrackAt(2, 6 * pi) && oiTrackAt(2, 6 * pi + 4) into tAt
+   put true into tOk
+   put 0 into tN
+   repeat for each word tP in "-18,60.3,12,90 18,60.3,12,90 30,60.3,0,180 18,60.3,-12,270 -23,60.3,12,90 -12,60.3,12,-90 -16,60.3,12,-90"
+      add 1 to tN
+      put word tN of tAt into tQ
+      repeat with tS = 1 to 4
+         if abs(item tS of tQ - item tS of tP) > 0.001 then put false into tOk
+      end repeat
+   end repeat
+   prCheck "a track's places: along its straights, round its turns either way, and straight on past its ends", tOk, tAt
+   -- a train of three on the oval, at the 9 m/s of the canyon's express:
+   -- faster than any train that is ridden there
+   oiWorldBuild "halt,1,34,b," & return & "halt,1,110,a,2" & return & "train,1,30,9" & return & \
+         "car,r-loco,3,0.5,7.5,3.75,1.13" & return & "car,r-deck,3,0.5,7.5,11.85,1.13" & return & \
+         "car,r-cont,3,0.5,7.5,19.95,1.13" & return & "shippart,3,2.7,7.5,0,1.6,0"
+   put b3kThingNamed("mover " & (oiMoverCount() - 2)) into tLoco
+   put b3kThingNamed("mover " & (oiMoverCount() - 1)) into tCar
+   prCheck "a train is its cars, each a mover", oiTrainCount() is 1 and item 5 of oiTrainState(1) is 3 and tLoco is not empty and tCar is not empty, oiTrainState(1)
+   prSteps 540
+   put oiTrainState(1) into tS
+   prCheck "it comes to where it is boarded, and waits there with nobody aboard", item 4 of tS is "b" and abs(item 2 of tS - 34) < 0.06 and item 3 of tS is 0 and oiMoverWaits(tCar), tS
+   put b3kPosition(tCar) into tP
+   prCheck "its cars stand behind its head, where the track is", abs(item 1 of tP - (-18 + 34 - 11.85)) < 0.1 and abs(item 3 of tP - 12) < 0.1 and abs(item 2 of tP - 61.43) < 0.05, tP
+   -- (a loose crate on the deck with them, 2.2 m further forward)
+   oiWorldBuild "k," & (item 1 of tP + 2.2) & comma & (item 2 of tP + 0.25) & comma & item 3 of tP & ",rail crate"
+   put b3kThingNamed("rail crate") into tCrate
+   b3kPlayerRespawn item 1 of tP, item 2 of tP + 1.3, item 3 of tP
+   prSteps 30
+   prCheck "its whistle blows for who comes aboard", prStatus() begins with "All aboard" and "whistle" is among the lines of oiSoundsPlayed(), prStatus() && prLine(oiSoundsPlayed())
+   prCheck "and it has not gone yet", item 4 of oiTrainState(1) is "b", oiTrainState(1)
+   -- the run to the far halt: how hard it pushes, how far who rides it
+   -- strays from the middle of the deck, how a car moves and turns
+   put 0 into tStray
+   put 0 into tJump
+   put 0 into tTurn
+   put 0 into tPush
+   put 0 into tTop
+   put 0 into tV
+   put b3kYaw(tCar) into tYawWas
+   repeat with tN = 1 to 2400
+      put b3kPosition(tCar) into tWas
+      prSteps 1
+      put b3kPosition(b3kPlayer()) into tQ
+      put b3kPosition(tCar) into tP
+      put sqrt((item 1 of tP - item 1 of tWas) ^ 2 + (item 3 of tP - item 3 of tWas) ^ 2) into tSp
+      put max(tJump, tSp) into tJump
+      -- the push is the car's own, as who rides it feels it: how much
+      -- its speed changes in a frame, as m/s2
+      put max(tPush, abs(tSp * 60 - tV) * 60) into tPush
+      put tSp * 60 into tV
+      put max(tTurn, abs(((b3kYaw(tCar) - tYawWas + 540) mod 360) - 180)) into tTurn
+      put b3kYaw(tCar) into tYawWas
+      put max(tStray, sqrt((item 1 of tQ - item 1 of tP) ^ 2 + (item 3 of tQ - item 3 of tP) ^ 2)) into tStray
+      put max(tTop, item 3 of oiTrainState(1)) into tTop
+      if item 4 of oiTrainState(1) is "a" then exit repeat
+   end repeat
+   put oiTrainState(1) into tS
+   prCheck "a moment after the whistle it goes, and stops where it is left", tN > 60 and tN < 2400 and item 4 of tS is "a" and abs(item 2 of tS - 110) < 0.06, tN && tS
+   prCheck "it takes up its speed and loses it gently, and runs at the speed it was given", tPush > 2 and tPush < 5.2 and abs(tTop - 9) < 0.01, tPush && tTop
+   prCheck "who stands on a deck is carried round a turn", tStray < 0.3 and item 2 of tQ > item 2 of tP + 0.5, tStray && tQ && tP
+   -- (what the Kit's guide says of these trains: 9 m/s round 12 m)
+   put b3kPosition(tCrate) into tWas
+   prCheck "and so is a loose crate that stands on it", tCrate is not empty and sqrt((item 1 of tWas - item 1 of tP) ^ 2 + (item 3 of tWas - item 3 of tP) ^ 2) < 3.2 and \
+         item 2 of tWas > item 2 of tP + 0.5, tWas && tP
+   -- (its head is at the fourth leg's beginning; the car behind it is on
+   -- the third, which runs west)
+   prCheck "and the car has turned with its track: it heads west along the oval's far side", abs(((b3kYaw(tCar) - 270 + 540) mod 360) - 180) < 2, b3kYaw(tCar)
+   prCheck "a car never moves more than its speed's worth in a frame, and never spins", tJump < 0.17 and tJump > 0.14 and tTurn < 1, tJump && tTurn
+   prSteps 300
+   prCheck "it does not leave while someone is aboard", item 4 of oiTrainState(1) is "a", oiTrainState(1)
+   b3kPlayerRespawn 0, 61, 0
+   prSteps 100
+   put item 4 of oiTrainState(1) into tS
+   prSteps 60
+   prCheck "left, it waits two seconds more and goes on", tS is "a" and item 4 of oiTrainState(1) is empty, tS && oiTrainState(1)
+   put prTrainUntil(1, "b", 3600) into tN
+   prCheck "and comes round to where it is boarded again", tN <= 3600 and abs(item 2 of oiTrainState(1) - 34) < 0.06, tN && oiTrainState(1)
+   -- beside a line, and on it. A train of two runs 50 m along the floor
+   -- to the end of its line
+   prFloor
+   prCheck "a world left takes its railway with it", oiTrainCount() is 0, oiTrainCount()
+   oiWorldBuild "track,-25,60.12,-10,90,stop,s50" & return & "train,1,8,6" & return & \
+         "car,r-loco,3,0.5,7.5,3.75,1.13" & return & "car,r-deck,3,0.5,7.5,11.85,1.13"
+   put b3kThingNamed("mover " & oiMoverCount()) into tCar
+   b3kPlayerRespawn 0, 60.9, -7.3
+   put oiState("hearts") into tHearts
+   put prTrainUntil(1, "x", 1200) into tN
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "who stands clear beside the line is passed by", oiState("hearts") is tHearts and abs(item 1 of tQ) < 0.5 and abs(item 3 of tQ + 7.3) < 0.5, tHearts && oiState("hearts") && tQ
+   prCheck "at the end of its line a train rests, for good", tN <= 1200 and abs(item 2 of oiTrainState(1) - 50) < 0.06 and oiMoverWaits(tCar), tN && oiTrainState(1)
+   -- on the engine's own front, over where it hits: who rides there is
+   -- not who stands before it
+   prFloor
+   oiWorldBuild "track,-25,60.12,-10,90,stop,s50" & return & "train,1,8,6" & return & \
+         "car,r-loco,3,0.5,7.5,3.75,1.13" & return & "car,r-deck,3,0.5,7.5,11.85,1.13"
+   put b3kThingNamed("mover " & (oiMoverCount() - 1)) into tLoco
+   b3kPlayerRespawn -17.4, 62.6, -10
+   put oiState("hearts") into tHearts
+   put prTrainUntil(1, "x", 1200) into tN
+   put b3kPosition(b3kPlayer()) into tQ
+   put b3kPosition(tLoco) into tP
+   prCheck "who rides on the front of the engine is not hit by it", tN <= 1200 and oiState("hearts") is tHearts and item 2 of tQ > item 2 of tP + 0.5 and \
+         abs(item 1 of tQ - item 1 of tP - 3.35) < 0.5 and abs(item 3 of tQ + 10) < 0.5, tN && tHearts && oiState("hearts") && tQ && tP
+   prFloor
+   oiWorldBuild "track,-25,60.12,-10,90,stop,s50" & return & "train,1,8,6" & return & \
+         "car,r-loco,3,0.5,7.5,3.75,1.13" & return & "car,r-deck,3,0.5,7.5,11.85,1.13"
+   b3kPlayerRespawn 4, 60.9, -10.4
+   put oiState("hearts") into tHearts
+   repeat with tN = 1 to 600
+      prSteps 1
+      if oiState("hearts") < tHearts then exit repeat
+   end repeat
+   prSteps 40
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "who stands on the line before a train is hurt, and thrown clear to the side", oiState("hearts") is tHearts - 1 and item 3 of tQ < -11.9, tHearts && oiState("hearts") && tQ
+   -- a signal, a bell, a tunnel, points, a line's end and a treadle. The
+   -- main line runs 56 m east along z 6 and its end leads to its
+   -- beginning: a tunnel's jump. A spur leaves it half way and turns
+   -- south (track 2), and its turn leads on to 10 m of straight that end
+   -- (track 3): two tracks, so that a train on them has its head on one
+   -- and its tail on another, twice. Plate 91 (prFloor's) throws the
+   -- points; plate 92 is the signal's; the treadle is on the turn
+   prFloor
+   oiWorldBuild "track,-28,60.12,6,90,loop,s56" & return & "track,0,60.12,6,90,3:0,c12:-90" & return & "track,12,60.12,18,0,stop,s10" & return & \
+         "points,1,28,2,0,91" & return & "src,plate,92,-12,60,0,0,0" & return & "halt,1,14,s,92" & return & \
+         "signal,-16,60,9,0,92" & return & "src,treadle,93,11.4,60,14.2,2,15" & return & "bell,6,60,3,0,1,40" & return & "bell,2,60,3,0,1,30" & return & \
+         "train,1,6,5" & return & "car,r-loco,3,0.5,7.5,3.75,1.13" & return & "car,r-deck,3,0.5,7.5,11.85,1.13"
+   put b3kThingNamed("mover " & (oiMoverCount() - 1)) into tLoco
+   put b3kThingNamed("mover " & oiMoverCount()) into tCar
+   put oiState("sources") into tTread
+   put prTrainUntil(1, "s", 600) into tN
+   prSteps 60
+   put oiTrainState(1) into tS
+   prCheck "a train stops at a signal that is red", item 4 of tS is "s" and abs(item 2 of tS - 14) < 0.06 and oiSignalsGreen() is 0, tS && oiSignalsGreen()
+   prCheck "a bell is quiet for a train that stands at a halt, near as it is", not oiBellOn(1), oiBellOn(1)
+   prAt -12, 0
+   prSteps 40
+   prCheck "the signal turns green and the train goes", oiSignalsGreen() is 1 and item 4 of oiTrainState(1) is empty and item 3 of oiTrainState(1) > 0, oiSignalsGreen() && oiTrainState(1)
+   prCheck "and the bell rings for it now that it is coming", oiBellOn(1), oiBellOn(1)
+   -- off the plate: the signal is red again by the time it has been round
+   prAt 0, -20
+   put 0 into tWrap
+   put 0 into tFast
+   put false into tQuiet
+   put false into tSeen
+   put false into tPast
+   put false into tOver
+   put false into tGone
+   repeat with tN = 1 to 1500
+      put b3kPosition(tLoco) into tWas
+      prSteps 1
+      put b3kPosition(tLoco) into tP
+      if abs(item 1 of tP - item 1 of tWas) > tWrap then
+         put abs(item 1 of tP - item 1 of tWas) into tWrap
+         put b3kVelocity(tLoco) into tV
+         put sqrt(item 1 of tV ^ 2 + item 3 of tV ^ 2) into tFast
+      end if
+      put oiTrainState(1) into tS
+      if item 1 of tS is not 1 then put true into tSeen
+      -- the bell is 40 m along a ring of 56 m: the tail is past it as
+      -- the head comes to the ring's end, and round again the train is
+      -- "coming" from 35 m short of it, 5 m along
+      if item 2 of tS > 50 then put true into tPast
+      -- the second bell is 30 m along: the train's tail is over it
+      -- until its head is 45.6 m along, and it rings 3 m more
+      if item 2 of tS > 35 and item 2 of tS < 44 and oiBellOn(2) then put true into tOver
+      if item 2 of tS > 50 and item 2 of tS < 55.5 and not oiBellOn(2) then put true into tGone
+      if tPast and item 2 of tS < 4.5 and item 4 of tS is empty and not oiBellOn(1) then put true into tQuiet
+      if tWrap > 40 and item 4 of tS is "s" then exit repeat
+   end repeat
+   prCheck "a bell rings on while the train's cars are over it, and is quiet once the last is past", tOver and tGone, tOver && tGone
+   prCheck "and a bell it will not come to for a while yet, round its ring, is quiet", tQuiet, tQuiet
+   prCheck "with the points not thrown it keeps to its line", not tSeen, tSeen
+   prCheck "into one tunnel and out of the other: a car is PUT there, in a frame, not flung there", tWrap > 40 and tFast < 20, tWrap && tFast
+   prCheck "and it stops at the signal again, red by then", item 4 of tS is "s" and abs(item 2 of tS - 14) < 0.06, tS
+   prCheck "a treadle is off while no train is over it", tTread > 2 and not oiSourceOn(tTread), tTread && oiSourceOn(tTread)
+   -- a crate on the signal's plate, and the player on the points'
+   oiWorldBuild "k,-12,60,0"
+   prAt -6, 0
+   prSteps 30
+   put 0 into tStray
+   put 0 into tSeen
+   repeat with tN = 1 to 1500
+      prSteps 1
+      put oiTrainState(1) into tS
+      if item 1 of tS is 3 and item 2 of tS > 1 and item 2 of tS < 3 then
+         -- its head is on the straight: the car behind is still on the
+         -- turn that led to it, not out along the main line, and not on
+         -- the straight's own line drawn back
+         put oiTrackAt(2, 6 * pi + item 2 of tS - 11.85) into tAt
+         put b3kPosition(tCar) into tP
+         put max(tStray, sqrt((item 1 of tP - item 1 of tAt) ^ 2 + (item 3 of tP - item 3 of tAt) ^ 2)) into tStray
+         add 1 to tSeen
+      end if
+      if item 4 of tS is "x" then exit repeat
+   end repeat
+   prCheck "points that are thrown send a train the other way, and its tail follows it round the turn it took", tSeen > 5 and tStray < 0.3, tSeen && tStray
+   prCheck "it rests at the end of the spur", item 1 of tS is 3 and abs(item 2 of tS - 10) < 0.06 and item 4 of tS is "x", tS
+   prSteps 20
+   prCheck "a treadle is on while a train's tail stands over it, its head on the next track", oiSourceOn(tTread), oiSourceOn(tTread)
+   prCheck "and the bell of the line it turned off is quiet: it never came that way", not oiBellOn(1), oiBellOn(1)
+   -- cargo that is taken along by train: lost, it comes back at the
+   -- player's last flag (no train goes back to where it stood); any other
+   -- crate, and this one before a flag was reached, where it stood
+   prFloor
+   oiWorldBuild "i,flag,6,60,6,0" & return & "i,flag,-9,60,9,0" & return & "k,-4,60,-4,,,,follow" & return & "k,-4,60,4,plain crate"
+   prSteps 10
+   b3kMoveTo b3kThingNamed("heavy crate"), -4, -500, -4
+   prSteps 30
+   put b3kPosition(b3kThingNamed("heavy crate")) into tP
+   prCheck "cargo lost before any flag is back where it stood", abs(item 1 of tP + 4) < 0.3 and abs(item 3 of tP + 4) < 0.3 and abs(item 2 of tP - 60.5) < 0.2, tP
+   prAt 6, 6
+   put oiState("check") into tHome
+   b3kMoveTo b3kThingNamed("heavy crate"), -4, -500, -4
+   b3kMoveTo b3kThingNamed("plain crate"), -4, -500, 4
+   prSteps 30
+   put b3kPosition(b3kThingNamed("heavy crate")) into tP
+   put b3kPosition(b3kThingNamed("plain crate")) into tQ
+   prCheck "lost with a flag reached, it waits beside that flag", item 1 to 3 of tHome is "6,61,6" and abs(item 1 of tP - 7.5) < 0.3 and abs(item 3 of tP - 6) < 0.3 and abs(item 2 of tP - 60.5) < 0.2, tHome && tP
+   prCheck "and a crate that is not cargo is back where it stood, as ever", abs(item 1 of tQ + 4) < 0.3 and abs(item 3 of tQ - 4) < 0.3, tQ
+   -- (on to a second flag, and lost again: it stays cargo)
+   prAt -9, 9
+   b3kMoveTo b3kThingNamed("heavy crate"), -4, -500, -4
+   prSteps 30
+   put b3kPosition(b3kThingNamed("heavy crate")) into tP
+   prCheck "lost again further on, it is at the flag reached since: it stays cargo", abs(item 1 of tP + 7.5) < 0.3 and abs(item 3 of tP - 9) < 0.3, tP
+   -- the isle itself: its trains, its buttes, and its first ride
+   oiGoWorld 14
+   b3kPause
+   prSteps 30
+   prCheck "Copper Canyon has its trains, its bells and its buttes", oiTrainCount() >= 7 and oiBellOn(1) is false and b3kThingNamed("isle") is not empty and oiState("bossname") is "Big Iron", oiTrainCount() && oiState("bossname")
+   put b3kThingNamed("mover 5") into tCar
+   put b3kPosition(tCar) into tHome
+   prCheck "its first train waits at its platform", oiMoverWaits(tCar) and item 4 of oiTrainState(2) is "b", oiTrainState(2)
+   b3kPlayerRespawn item 1 of tHome, item 2 of tHome + 1.3, item 3 of tHome
+   put prTrainUntil(2, "a", 2400) into tN
+   put b3kPosition(tCar) into tP
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "and carries who boards it to the next, far down the canyon", tN <= 2400 and sqrt((item 1 of tP - item 1 of tHome) ^ 2 + (item 3 of tP - item 3 of tHome) ^ 2) > 50 and \
+         abs(item 1 of tQ - item 1 of tP) < 0.5 and abs(item 3 of tQ - item 3 of tP) < 0.5 and item 2 of tQ > item 2 of tP, tN && tHome && tP && tQ
+   -- the freight, out of sight from here, is where its line says it is
+   -- (looked at nine times in fifteen seconds, in which it runs most of
+   -- its ring: never far from its place, and not standing still)
+   put b3kThingNamed("mover 11") into tLoco
+   put b3kPosition(tLoco) into tWas
+   put 0 into tStray
+   put 0 into tJump
+   repeat 9 times
+      prSteps 100
+      put oiTrainState(4) into tS
+      put oiTrackAt(item 1 of tS, item 2 of tS - 3.75) into tAt
+      put b3kPosition(tLoco) into tP
+      put max(tStray, sqrt((item 1 of tP - item 1 of tAt) ^ 2 + (item 3 of tP - item 3 of tAt) ^ 2)) into tStray
+      put max(tJump, sqrt((item 1 of tP - item 1 of tWas) ^ 2 + (item 3 of tP - item 3 of tWas) ^ 2)) into tJump
+   end repeat
+   prCheck "a train too far off to see is still where its line says, near enough", tStray < 2.5 and tJump > 20, tStray && tJump && tS && tWas
+end prRailway
+
 command prShipSpot pShip, pX, pZ, pTop, pWhat
    local tAt, tGot
    set the itemDelimiter to comma
@@ -2720,7 +3013,7 @@ end prSkiesBoss
 -- still show the map's pictures of the file it now carries (the rebuilt
 -- Emerald Ruins showed its old one in the Windows IDE, 2026-12-04)
 command prMapPictures
-   local tOwn, tOther, tRect
+   local tOwn, tOther, tRect, tLast, tStamp
    put the text of image "oiMapPic11" of card 1 of stack "OrbIsland" into tOwn
    put the text of image "oiMapPic12" of card 1 of stack "OrbIsland" into tOther
    put the rect of image "oiMapPic11" of card 1 of stack "OrbIsland" into tRect
@@ -2742,16 +3035,22 @@ command prMapPictures
    -- one, whatever its stamp says: it is not this file's, and is built
    -- again (the map of thirteen isles threw in a window of twelve, in the
    -- Windows IDE on 2026-12-04; the tile is only renamed here, and put back)
-   prCheck "the window the file built is its own", oiWindowBuilt() is true, oiWindowBuilt()
-   set the name of field "oiMapText13" of card 1 of stack "OrbIsland" to "oiMapTextAway"
+   -- (which isle is the last is asked of the map: written here as 13, these
+   -- checks failed the day the fourteenth was built, 2026-12-04)
+   put prTiles() into tLast
+   put the uOiUIVersion of stack "OrbIsland" into tStamp
+   prCheck "the window the file built is its own", oiWindowBuilt() is true and tLast >= 14, oiWindowBuilt() && tLast
+   set the name of field ("oiMapText" & tLast) of card 1 of stack "OrbIsland" to "oiMapTextAway"
    prCheck "a window with no tile for the last isle is not this file's", oiWindowBuilt() is false, oiWindowBuilt()
-   set the name of field "oiMapTextAway" of card 1 of stack "OrbIsland" to "oiMapText13"
-   set the uOiUIVersion of stack "OrbIsland" to "12"
+   set the name of field "oiMapTextAway" of card 1 of stack "OrbIsland" to ("oiMapText" & tLast)
+   set the uOiUIVersion of stack "OrbIsland" to (tStamp - 1)
    prCheck "nor is one with an older stamp", oiWindowBuilt() is false, oiWindowBuilt()
-   set the uOiUIVersion of stack "OrbIsland" to "13"
+   set the uOiUIVersion of stack "OrbIsland" to tStamp
    prCheck "put back, it is", oiWindowBuilt() is true, oiWindowBuilt()
-   prCheck "the map has a picture for the newest isle too", the text of image "oiMapPic13" of card 1 of stack "OrbIsland" is not empty and \
-         the text of image "oiMapPic13" of card 1 of stack "OrbIsland" is not tOwn, the number of chars of the text of image "oiMapPic13" of card 1 of stack "OrbIsland"
+   prCheck "the map has a picture for the newest isle too", the text of image ("oiMapPic" & tLast) of card 1 of stack "OrbIsland" is not empty and \
+         the text of image ("oiMapPic" & tLast) of card 1 of stack "OrbIsland" is not tOwn and \
+         the text of image ("oiMapPic" & tLast) of card 1 of stack "OrbIsland" is not the text of image ("oiMapPic" & (tLast - 1)) of card 1 of stack "OrbIsland", \
+         the number of chars of the text of image ("oiMapPic" & tLast) of card 1 of stack "OrbIsland"
 end prMapPictures
 
 command prPortal

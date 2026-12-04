@@ -379,6 +379,55 @@ Joined the suite on 2026-11-20. What has run, and where:
   parrot, the footer reading "Thirteen isles", the window kept as the file's own. Nobody
   has played the build there: the kept sound choices, a boss's longer dizziness and the
   isle itself by hand are verified statically; needs an OXT pass.
+- **Orb Island 3.4, Copper Canyon** (2026-12-04; the Kit's `b3kGlideTo` takes a sixth
+  word, a heading, and a platform then turns as it glides and carries what stands on it
+  round): the fourth far isle (world 14) is red buttes standing in a green river, and the
+  railway that threads them. Its trains are Kenney's Train Kit on tracks of straights and
+  quarter turns of 12 m: an engine and its cars, each a platform told every frame where it
+  will be a tenth of a second on and which way it will head. A train takes up its speed
+  and loses it at 2.5 m/s2, waits at its platform until the player is aboard, blows its
+  whistle, and does not leave where it sets them down until they have stepped off. It is
+  met first on foot, at a crossing whose bell rings while the express is coming; then it
+  is ridden; then ridden past low beams, with coins up on a load of logs and a container,
+  once a lever has turned its signal green; then a lever throws the points and sends a
+  freight up a siding, whose flat cars are the bridge; then a trestle is walked from bay
+  to bay between the express's runs; and last a crate is taken through a change of trains
+  to the plate of the gate. Big Iron, an engine off its rails, keeps the roundhouse. The
+  land is a butte, banded rock down into the river, which the stepping pillars are made of
+  too; lines go into buttes by timbered mouths and over the deep on trestles. The deer is
+  rescued here, and is a hero. On OXT-Beyond's Linux server engine with the committed
+  `x86_64-linux` libraries, on one build of the file: `tests/engine-worlds.lc` won all
+  fourteen worlds and reached every orb with its keys-only player, which in Copper Canyon
+  waited at each bell until it was quiet, rode four trains, pulled both levers, crossed
+  the freight's flat cars, walked the trestle, carried the crate through the change of
+  trains and beat Big Iron (440 s of play, 24 of 24 orbs; two plays, the same frames; it
+  never fell, and twice lost its three hearts to Big Iron, which took 54 s of fighting);
+  `tests/engine-demo.lc` passed with box3dxt (678 checks), over render3dxt (692), with
+  no extension (6) and with render3dxt, gamepadxt and audioxt loaded together, audioxt on
+  its silent device (742); `tests/engine-kit.lc` passed with box3dxt's renderer (292) and
+  over render3dxt (351), its new case turning a platform as it glides, a box and the
+  player on it. The game's new section runs a train round an oval at the express's 9 m/s
+  with the player and a loose crate on a deck, stands the player beside a line, on the
+  front of an engine and before one, and holds a signal, points, a line's end, a treadle,
+  two bells and a tunnel's jump to what they should do; twenty-eight of its checks'
+  reasons were put wrong one at a time, and each was seen to fail, two of them only after
+  their checks were made stricter (a bell that rang on long after a train had passed, and
+  cargo that stopped being cargo once it had come back). Writing that section found four
+  things, each put right the same day: a train's hit did not throw the player clear (the
+  knock's sideways speed is steered away within a few frames, half a metre on, and the
+  engine then pushed them along the line), so the throw is now kept up for 380 ms; a bell
+  would have rung for a train that had turned off at points before reaching it; a crate
+  set down on a deck slid off the back of every train, because the game's crates are
+  damped against the world, so a crate over a car is not damped; and a crate lost beyond
+  the trains could not be fetched again, no train going back, so that crate comes back at
+  the player's last flag. A step of the game on the isle, as the tests step it, took
+  15.7 ms on that engine with box3dxt's renderer, against 28.4 on Windmill Vale and 11.8
+  on Galleon Skies: a train too far off to see is placed every eighth frame, not driven.
+  render3dxt's pictures of the isle (the camp, the crossing, a station, the siding's
+  curve, the pillars, the trestle with the express on it, Big Iron's yard) were drawn on
+  that engine and looked at. No IDE has run this isle: riding by hand, the trestle's
+  timing and the beams for a person, the whistle and the bell as sounds, and the look of
+  it on a graphics card are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
