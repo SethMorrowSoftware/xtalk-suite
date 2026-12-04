@@ -279,4 +279,9 @@ if(RENDER3DXT_BUILD_TESTS)
     # launches ctest's commands runs it as ctest does)
     add_test(NAME smoke_canary COMMAND render3dxt_smoke --canary)
     add_test(NAME smoke_canary_floor COMMAND render3dxt_smoke --canary drop-a-triangle)
+    # a begun GPU picture the GPU fails to hand over is drawn by the
+    # processor, and RENDER3DXT_GPU=off set after the library loaded is seen
+    # (the audit of 2026-12-01): each in its own process, as the canaries are
+    add_test(NAME smoke_lost_picture COMMAND render3dxt_smoke --canary fail-a-readback)
+    add_test(NAME smoke_gpu_off COMMAND render3dxt_smoke --gpu-off)
 endif()

@@ -192,7 +192,7 @@ be given to the other (`r3SceneSetCameraText`).
 | A mesh | at most 4,000,000 vertices and 4,000,000 triangles |
 | A model file | at most 1,333,333 triangles |
 | Material slots of a mesh | 1024 |
-| Lights in a scene | 8 |
+| Lights in a scene | 32 (8 before 0.3.0) |
 | A size (radius, half-size) | 0.0001 to 100,000 |
 | Slices and stacks of a round shape | 3 to 256 (stacks from 2) |
 | The field of view | 5 to 150 degrees |
@@ -217,14 +217,26 @@ put r3SceneRenderer(sScene) into field "Drawn by"   -- "gpu" or "cpu"
 - The GPU lights every pixel, so a lamp over the middle of a large floor lights it, and fog
   is worked out per pixel too. Smooth edges (`r3SceneSetSupersample`) become multisampling,
   far cheaper than on the processor, and smooth textures are filtered with mipmaps.
-- Two things only the GPU draws (the processor leaves them out and draws the rest):
+- Three things only the GPU draws (the processor leaves them out and draws the rest):
 
   ```livecodescript
   r3LightSetCastsShadows r3SceneLight(sScene, 1), true   -- the sun casts shadows
   r3NodeSetShadowCaster tFloor, false                     -- the floor needs to cast none
   r3SceneSetShadowDistance sScene, 25                     -- shorter is sharper
   r3MaterialSetNormalMap tBrick, r3TextureLoad(tNormalMapFile)
+  r3SceneSetBloom sScene, 2.5, 1, 0.2                     -- glowing things glow (0.3.0)
   ```
+
+- Bloom (0.3.0) spreads bright light past the edges of what gives it off: every material's
+  emissive light (`r3MaterialSetEmissive`), and the part of a lit surface brighter than the
+  threshold (1 is brighter than white, which only strong lights and highlights reach). The
+  strength is 0 to 4 (0, where a scene starts, is off) and the spread a share of the
+  picture's height (0.01 to 0.5). The processor's picture is the same with it or without
+  it, so a stack can set it once and let the renderer decide; the strength at 0 gives the
+  GPU's picture without bloom, to the byte.
+- A scene holds 32 lights since 0.3.0 (8 before), on both renderers. The GPU lights every
+  pixel with all of them; on the processor a lamp with a range lights only the things
+  within it, so many short-range lamps cost it little.
 
 - If the GPU fails (a driver error, a lost context, a browser taking WebGL back), the scene
   goes back to the processor for good and keeps drawing; `r3LastError()` after

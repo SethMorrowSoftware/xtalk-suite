@@ -81,8 +81,8 @@
 
 /* Bump when the exported ABI changes; src/render3dxt.lcb's checkABI() names
  * the same number and refuses a library that answers another. */
-#define R3X_ABI_VERSION 2
-#define R3X_VERSION_TEXT "0.2.0"
+#define R3X_ABI_VERSION 3
+#define R3X_VERSION_TEXT "0.3.0"
 
 /* ------------------------------------------------------------------ */
 /* Limits. Every size that allocates is bounded, so no argument can    */
@@ -95,7 +95,7 @@
 #define R3X_MAX_VERTICES    4000000     /* one mesh                      */
 #define R3X_MAX_TRIANGLES   4000000     /* one mesh                      */
 #define R3X_MAX_SLOTS       1024        /* material slots of one mesh    */
-#define R3X_MAX_LIGHTS      8           /* lights of one scene           */
+#define R3X_MAX_LIGHTS      32          /* lights of one scene (8 to ABI 2) */
 #define R3X_MAX_SEGMENTS    256         /* a primitive's tessellation    */
 #define R3X_MAX_VALUE       1.0e7       /* any coordinate, metres        */
 #define R3X_MIN_SIZE        1.0e-4      /* a primitive's dimension       */
@@ -297,6 +297,7 @@ typedef struct Scene {
     int statTris; double statPixels; double statMs;
     int renderer;                    /* R3X_RENDERER_*: which draws it   */
     double shadowDist;               /* metres of the view with shadows  */
+    double bloom[3];                 /* strength, threshold, spread (GPU) */
     void *gpu;                       /* render3d_gpu.c's GpuScene, or NULL */
 } Scene;
 
@@ -311,6 +312,9 @@ typedef struct Scene {
 static void gpu_forget_mesh(int h);
 static void gpu_forget_texture(int h);
 static void gpu_forget_scene(Scene *s);
+/* and the processor's half of render_scene, which a begun GPU picture the
+ * GPU could not hand over is drawn by */
+static int render_cpu(Scene *s, int scene, int w, int h, int pBackground);
 
 DEFINE_TABLE(scenes, Scene *)
 DEFINE_TABLE(nodes, Node *)
@@ -1638,6 +1642,7 @@ LC_API int r3x_scene_create(void)
     s->ss = 1;
     s->renderer = R3X_RENDERER_CPU;
     s->shadowDist = 50;
+    s->bloom[0] = 0; s->bloom[1] = 1; s->bloom[2] = 0.1;
     int h = scenes_add(s);
     if (!h) { free(s); return fail(k_no_memory); }
     /* the light box3dxt's renderer starts with, so a scene looks the same in
@@ -1734,6 +1739,38 @@ LC_API void r3x_scene_set_shadow_distance(int scene, double distance)
     s->shadowDist = distance;
 }
 LC_API double r3x_scene_shadow_distance(int scene) { Scene *s = scenes_get(scene); return s ? s->shadowDist : 0; }
+
+/* Bloom: bright light spreading past the edges of what gives it off, a
+ * glow the GPU adds after the picture is drawn (the processor ignores it:
+ * its pictures are what they were). What spreads is every material's
+ * emissive light, and whatever of a lit surface's colour, before it is
+ * clipped to white, lies above `threshold` (0 to 4; 1 is "brighter than
+ * white", which only strong lights and highlights reach). `strength` (0 to
+ * 4; 0, the default, is off) is how much of that spread light is added;
+ * `spread` (0.01 to 0.5) how far it reaches, as a share of the picture's
+ * height. A scene starts at 0, 1, 0.1. */
+LC_API void r3x_scene_set_bloom(int scene, double strength, double threshold, double spread)
+{
+    ok_clear();
+    Scene *s = scenes_get(scene);
+    if (!s) { fail(k_bad_handle); return; }
+    if (!isfinite(strength) || strength < 0 || strength > 4) {
+        fail("render3dxt: the bloom's strength is 0 to 4");
+        return;
+    }
+    if (!isfinite(threshold) || threshold < 0 || threshold > 4) {
+        fail("render3dxt: the bloom's threshold is 0 to 4");
+        return;
+    }
+    if (!isfinite(spread) || spread < 0.01 || spread > 0.5) {
+        fail("render3dxt: the bloom's spread is 0.01 to 0.5");
+        return;
+    }
+    s->bloom[0] = strength; s->bloom[1] = threshold; s->bloom[2] = spread;
+}
+/* "strength,threshold,spread", or empty for a stale scene. */
+LC_API const char *r3x_scene_bloom(int scene)
+{ Scene *s = scenes_get(scene); return s ? text_of(s->bloom, 3) : text_empty(); }
 
 static int camera_ok(double ex, double ey, double ez, double tx, double ty, double tz, double fov)
 {
@@ -1878,7 +1915,7 @@ static int light_add(int scene, Light *L)
 {
     Scene *s = scenes_get(scene);
     if (!s) { free(L); return fail(k_bad_handle); }
-    if (s->lightCount >= R3X_MAX_LIGHTS) { free(L); return fail("render3dxt: a scene has at most 8 lights"); }
+    if (s->lightCount >= R3X_MAX_LIGHTS) { free(L); return fail("render3dxt: a scene has at most 32 lights"); }
     int h = lights_add(L);
     if (!h) { free(L); return fail(k_no_memory); }
     L->scene = scene;
@@ -3338,16 +3375,39 @@ static int render_scene(int scene, int w, int h, int pBackground)
     if (W * H > (size_t)R3X_MAX_PIXELS) {
         return fail("render3dxt: the picture times the supersampling is more than 4096 x 4096");
     }
-    size_t outBytes = (size_t)w * (size_t)h * 4;
     /* The GPU's picture, when the scene asks for it and a GPU is there.
      * Anything it cannot draw (a card that cannot make a picture that size,
      * or a failure, which turns it off for good) is drawn below, as every
      * picture was before the GPU renderer: the call is never refused. */
     if (s->renderer != R3X_RENDERER_CPU && gpu_wanted(s)) {
+#if defined(__EMSCRIPTEN__)
+        /* the web reads a begun GPU picture back at once, so it is ready
+         * before the begin returns, as every web picture is. Until
+         * 2026-12-01 it waited behind a fence, which WebGL 2 signals only
+         * once the browser's event loop has turned, so a script that asked
+         * r3SceneIsRenderReady in a loop would never have been answered
+         * (the audit of 2026-12-01); r3SceneFrame read it at once anyway */
+        int n = gpu_render(s, w, h, 0);
+#else
         int n = gpu_render(s, w, h, pBackground);
+#endif
         ok_clear();
         if (n > 0) return n;
     }
+    /* a begun GPU picture is not this scene's picture any more
+     * (gpu_drop_pending says why) */
+    gpu_drop_pending(s);
+    return render_cpu(s, scene, w, h, pBackground);
+}
+
+/* render_scene's processor half: the picture drawn by this library's own
+ * renderer, w and h already checked. A begun GPU picture the GPU could not
+ * hand over is drawn here too (gpu_collect), at once, with no handle. */
+static int render_cpu(Scene *s, int scene, int w, int h, int pBackground)
+{
+    int ss = s->ss;
+    size_t W = (size_t)w * (size_t)ss, H = (size_t)h * (size_t)ss;
+    size_t outBytes = (size_t)w * (size_t)h * 4;
     if (!frame_reserve(s, W * H, outBytes)) return 0;
     double t0 = now_ms();
 

@@ -116,6 +116,13 @@
 -- and Under the hood says "on the GPU" while one draws. Where there is no
 -- real card the game starts at "auto" and draws as it always did.
 --
+-- Version 2.5.1 (2026-12-01) gives the card two things only it can draw,
+-- where render3dxt 0.3.0 or later is loaded: what shines (the orbs, the
+-- crystals, the beacon) glows with a soft halo (b3kSetBloom), and the
+-- orbs nearest the player each hang a small warm lamp, so the ground
+-- under an orb is lit gold (oiTickOrbLamps). The processor's picture,
+-- and the game wherever the card does not draw, are what they were.
+--
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
 --   * the world and the loop: b3kSetup, b3kSetStepMode, b3kStart, b3kPause,
@@ -839,6 +846,9 @@ local sOiOrbPhase     -- [orb] -> its bob's phase
 local sOiOrbAt        -- [orb] -> "x,y,z", where it stands (orbs never move)
 local sOiBobFrame     -- counts the frames, for the far orbs' quarters
 local sOiOrbBobAt     -- [orb] -> the frame (sOiBobFrame) it last bobbed in
+-- version 2.5.1's lamps at the nearest orbs, while the card draws
+local sOiOrbLamp      -- [lamp] -> the orb it lights
+local sOiOrbLampAt    -- the clock time (sOiClockMS) they are next chosen
 -- version 1.4's three levels: the shore, the terraces (9 m) and the summit
 local sOiOrbTier      -- [orb] -> its level, 1 to 3
 local sOiTierCount    -- [level] -> how many orbs it has
@@ -1183,6 +1193,8 @@ command oiNewGame
    put 0 into sOiDustAt
    put empty into sOiOrbPhase
    put empty into sOiOrbAt
+   put empty into sOiOrbLamp
+   put 0 into sOiOrbLampAt
    put 0 into sOiBobFrame
    put empty into sOiOrbBobAt
    put empty into sOiOrbTier
@@ -2335,6 +2347,108 @@ command oiTickOrbBob
       put sOiBobFrame into sOiOrbBobAt[tOrb]
    end repeat
 end oiTickOrbBob
+
+-- version 2.5.1: a small warm lamp at each of the orbs nearest the player
+-- while the graphics card draws with render3dxt 0.3.0 or later. The card
+-- lights every pixel, so a lamp 3 m across lights the ground under its
+-- orb; the processor lights a triangle's corners, misses a lamp that
+-- small inside a big triangle, and had room for seven lamps a world,
+-- which the worlds use, so where the processor draws there are none.
+-- The world's own seven keep their room (b3kMaxLamps less seven), and
+-- kOiOrbLamps of the rest are used, for orbs within kOiOrbLampNear m.
+-- Every kOiOrbLampEvery ms the nearest orbs not yet found are chosen
+-- again: a lamp whose orb is still chosen stays, one whose orb is not
+-- moves to one that is, and what is left over goes. They all go once the
+-- card stops drawing.
+constant kOiOrbLamps = 8
+constant kOiOrbLampNear = 30
+constant kOiOrbLampEvery = 400
+constant kOiOrbLampColor = "255,200,90"
+constant kOiOrbLampRange = 3
+constant kOiOrbLampPower = 1.4
+
+command oiTickOrbLamps
+   local tWant, tP, tOrb, tAt, tDx, tDy, tDz, tList, tLine, tChosen
+   local tKit, tLamp, tFree, tN
+   if sOiClockMS < sOiOrbLampAt then exit oiTickOrbLamps
+   put sOiClockMS + kOiOrbLampEvery into sOiOrbLampAt
+   put 0 into tWant
+   if b3kMaxLamps() > 7 then
+      if b3kPlayer() is not empty then
+         if b3kGpuDraws() then put min(kOiOrbLamps, b3kMaxLamps() - 7) into tWant
+      end if
+   end if
+   if tWant is 0 and sOiOrbLamp is empty then exit oiTickOrbLamps
+   set the itemDelimiter to comma
+   -- the nearest orbs not yet found, within reach
+   put empty into tList
+   if tWant > 0 then
+      put b3kPosition(b3kPlayer()) into tP
+      repeat for each key tOrb in sOiOrb
+         put sOiOrbAt[tOrb] into tAt
+         if tAt is empty or tP is empty then next repeat
+         put item 1 of tAt - item 1 of tP into tDx
+         put item 2 of tAt - item 2 of tP into tDy
+         put item 3 of tAt - item 3 of tP into tDz
+         put tDx * tDx + tDy * tDy + tDz * tDz into tDx
+         if tDx > kOiOrbLampNear * kOiOrbLampNear then next repeat
+         put tDx & comma & tOrb & return after tList
+      end repeat
+      sort lines of tList numeric by item 1 of each
+   end if
+   put empty into tChosen
+   put 0 into tN
+   repeat for each line tLine in tList
+      if tN >= tWant then exit repeat
+      add 1 to tN
+      put true into tChosen[item 2 of tLine]
+   end repeat
+   -- the lamps that still light a chosen orb stay; the others are free
+   put b3kLamps() into tKit
+   put empty into tFree
+   repeat for each key tLamp in sOiOrbLamp
+      if tLamp is not among the lines of tKit then
+         delete variable sOiOrbLamp[tLamp]
+      else if tChosen[sOiOrbLamp[tLamp]] is true then
+         delete variable tChosen[sOiOrbLamp[tLamp]]
+      else
+         put tLamp & return after tFree
+      end if
+   end repeat
+   -- each chosen orb without one takes a free lamp, or a new one
+   repeat for each key tOrb in tChosen
+      put sOiOrbAt[tOrb] into tAt
+      if tFree is not empty then
+         put line 1 of tFree into tLamp
+         delete line 1 of tFree
+         b3kMoveLamp tLamp, item 1 of tAt, item 2 of tAt, item 3 of tAt
+      else
+         b3kAddLamp item 1 of tAt, item 2 of tAt, item 3 of tAt, kOiOrbLampColor, kOiOrbLampRange, kOiOrbLampPower
+         put the result into tLamp
+         if tLamp is empty then exit repeat
+      end if
+      put tOrb into sOiOrbLamp[tLamp]
+   end repeat
+   repeat for each line tLamp in tFree
+      b3kRemoveLamp tLamp
+      delete variable sOiOrbLamp[tLamp]
+   end repeat
+end oiTickOrbLamps
+
+-- the lamps oiTickOrbLamps hangs at the orbs, one a line (for the tests,
+-- which count the world's own lamps apart from them)
+function oiOrbLamps
+   local tKeys
+   put the keys of sOiOrbLamp into tKeys
+   sort lines of tKeys numeric
+   return tKeys
+end oiOrbLamps
+
+-- the orb a lamp of oiOrbLamps lights
+function oiOrbLampOrb pLamp
+   if pLamp is empty then return empty
+   return sOiOrbLamp[pLamp]
+end oiOrbLampOrb
 
 -- which way the camera looks, "x,y,z" of length 1, or empty when there
 -- is no camera yet
@@ -7061,6 +7175,22 @@ function oiGpuWhyNot
    return empty
 end oiGpuWhyNot
 
+-- the halo on the card (version 2.5.1): a little under the Kit's 2.5, so
+-- the orbs' gold stays gold at its heart, and a spread of an eighth of
+-- the picture, so a far orb's halo is a few pixels and a near one's a
+-- hand's width (the threshold is the Kit's 1: only what shines, and lit
+-- colour past white, gives off any)
+constant kOiBloomStrength = 2.2
+constant kOiBloomSpread = 0.12
+
+-- what the card draws that the processor does not: the sun's shadows
+-- (2.4) and, since 2.5.1, a soft halo round what shines where render3dxt
+-- 0.3.0 or later draws (an older one keeps the setting and draws none)
+command oiGpuLook
+   b3kSetShadows true, 45
+   b3kSetBloom kOiBloomStrength, kOiBloomSpread
+end oiGpuLook
+
 command oiQualitySet
    -- the first choice: the graphics card where a real one can draw, since
    -- 2.5 (it draws the same island, every pixel lit, with the sun's
@@ -7082,10 +7212,12 @@ command oiQualitySet
    -- was ever "gpu" calls nothing of render3dxt's)
    if sOiQuality is "gpu" then
       b3kUseGpu "auto"
-      b3kSetShadows true, 45
+      oiGpuLook
    else if sOiGpuAsked is true then
       b3kUseGpu "cpu"
    end if
+   -- the orbs' lamps follow the card at the next frame (oiTickOrbLamps)
+   put 0 into sOiOrbLampAt
    put (sOiQuality is "gpu") into sOiGpuAsked
    b3kSetSmooth sOiSmoothNow
    put 18 into sOiAvgMs
@@ -7492,6 +7624,7 @@ on b3kFrame
    oiTickHero tMs
    oiTickDust tMs
    oiTickOrbBob
+   oiTickOrbLamps
    oiTickCrumble
    oiTickPlate
    oiTickGlow
@@ -7549,6 +7682,7 @@ on b3kSensorEnter pSensor, pVisitor
    if sOiOrb[pSensor] is not empty then
       oiSparks b3kX(pSensor), b3kY(pSensor), b3kZ(pSensor)
       delete variable sOiOrb[pSensor]
+      put 0 into sOiOrbLampAt
       add 1 to sOiTierFound[b3kNum(sOiOrbTier[pSensor], 1)]
       delete variable sOiOrbTier[pSensor]
       b3kRemove pSensor
@@ -14735,7 +14869,8 @@ end oiModelData
 --         b3kSetBackground color / b3kSetLight dx,dy,dz[,color] / b3kSetAmbient color /
 --         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
 --         b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
---         b3kSetShadows flag[,metres] / b3kDraw / b3kSync
+--         b3kSetShadows flag[,metres] / b3kSetBloom strength[,spread,threshold] /
+--         b3kBloom() / b3kDraw / b3kSync
 -- CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
 --         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
 --         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
@@ -14765,7 +14900,7 @@ end oiModelData
 --         b3kPlaceDecor decor,x,y,z[,rx,ry,rz,sx,sy,sz] /
 --         b3kShowDecor decor,flag / b3kRemoveDecor decor / b3kDecorCount()
 -- LAMPS   b3kAddLamp x,y,z[,color,range,intensity] (-> lamp) / b3kMoveLamp lamp,x,y,z /
---         b3kRemoveLamp lamp / b3kLamps()
+--         b3kRemoveLamp lamp / b3kLamps() / b3kMaxLamps()
 -- MATERIAL b3kSetBounce thing,0..1 / b3kSetFriction thing,f / b3kSetDensity thing,d
 -- BODY    b3kSetType thing,"static"|"kinematic"|"dynamic" / b3kType(thing) /
 --         b3kSetGravityScale thing,s / b3kSetDamping thing,lin[,ang] /
@@ -14850,6 +14985,9 @@ local sBg, sAmbient, sLight, sFog, sSmooth, sMode
 -- the graphics card (render3dxt 0.2.0 on): what was asked for (empty until
 -- b3kUseGpu, and then nothing of it is called), the sun's shadows, their reach
 local sGpuWant, sShadows, sShadowDist
+-- bloom (render3dxt 0.3.0 on): "strength,spread,threshold", empty until
+-- b3kSetBloom
+local sBloom
 -- the sun's colour, each thing's glow, and the lamps: sLamp[n] is
 -- "x,y,z;r,g,b;intensity;range" and sLampR3[n] its render3dxt light
 local sSunColor, sGlow, sLamp, sLampR3, sLampCount
@@ -14998,6 +15136,17 @@ private function b3kHasGpuApi
    end try
    return tAbi is a number and tAbi >= 2
 end b3kHasGpuApi
+
+-- render3dxt's ABI 3 added bloom and raised a scene's lights from 8 to 32.
+private function b3kHasR3Abi3
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 3
+end b3kHasR3Abi3
 
 /**
 Summary: The reason the last Kit call that failed gave.
@@ -16123,7 +16272,7 @@ end b3kSceneLook
 -- its pictures are the processor's, exactly as before. Each typed call
 -- takes a local of its own (engine note 2.5)
 private command b3kSceneGpu
-   local tOn, tReach
+   local tOn, tReach, tStrength, tSpread, tCut
    if sRenderer is not "render3dxt" or sScene is empty then exit b3kSceneGpu
    if sGpuWant is empty then exit b3kSceneGpu
    if not b3kHasGpuApi() then exit b3kSceneGpu
@@ -16134,6 +16283,13 @@ private command b3kSceneGpu
       r3LightSetCastsShadows sSun, tOn
    end if
    r3SceneSetShadowDistance sScene, tReach
+   -- bloom: only a render3dxt that has it is asked (the processor ignores it)
+   if sBloom is empty then exit b3kSceneGpu
+   if not b3kHasR3Abi3() then exit b3kSceneGpu
+   put item 1 of sBloom into tStrength
+   put item 2 of sBloom into tSpread
+   put item 3 of sBloom into tCut
+   r3SceneSetBloom sScene, tStrength, tCut, tSpread
 end b3kSceneGpu
 
 -- everything render3dxt holds for the Kit goes back: the scene (with its
@@ -16385,6 +16541,50 @@ command b3kSetShadows pFlag, pMetres
 end b3kSetShadows
 
 /**
+Summary: Make glowing things glow into the picture around them (graphics card only, render3dxt 0.3.0 or later).
+
+pStrength: How much glow, 0 to 4; 0 turns it off. 2.5 when it is left out.
+
+pSpread: optional: how far the glow reaches, as a share of the picture's height, 0.01 to 0.5; 0.15 when it is left out.
+
+pThreshold: optional: how bright a lit surface must be to glow as well, 0 to 4; 1 (brighter than white, which only strong lamps and shine reach) when it is left out.
+
+Example:
+b3kSetBloom 2.5, 0.2
+
+Description:
+The light of everything given a glow (<b3kSetGlow>) spreads past its
+edges, so an orb, a lantern or a lit window shines in the dark around it.
+Only a graphics card draws it (<b3kUseGpu>): the processor, box3dxt's
+renderer and a render3dxt from before 0.3.0 draw the same picture without
+it, so a game can ask once and let the machine decide.
+
+References: b3kUseGpu (handler), b3kSetGlow (handler), b3kBloom (handler)
+*/
+command b3kSetBloom pStrength, pSpread, pThreshold
+   put max(0, min(4, b3kNum(pStrength, 2.5))) & comma & \
+         max(0.01, min(0.5, b3kNum(pSpread, 0.15))) & comma & \
+         max(0, min(4, b3kNum(pThreshold, 1))) into sBloom
+   b3kSceneGpu
+   put true into sStale
+end b3kSetBloom
+
+/**
+Summary: The bloom asked for.
+
+Returns: "strength,spread,threshold"; "0,0.15,1" until <b3kSetBloom> is called.
+
+Example:
+if item 1 of b3kBloom() is 0 then b3kSetBloom 2
+
+References: b3kSetBloom (handler)
+*/
+function b3kBloom
+   if sBloom is empty then return "0,0.15,1"
+   return sBloom
+end b3kBloom
+
+/**
 Summary: Choose how box3dxt's own renderer draws.
 
 pMode: "solid" (the default), "wireframe" or "outline" (solid with edges).
@@ -16429,7 +16629,8 @@ pRange: How far its light reaches, in metres; empty means 8.
 pIntensity: How bright, 0 to 4; empty means 1.
 
 Returns: (through the result) the lamp, a whole number, or empty when there
-is no world or the world already has seven lamps.
+is no world or the world already has as many lamps as it can hold
+(<b3kMaxLamps>).
 
 Example:
 b3kAddLamp 0, 2.5, 0, "255,200,120", 6
@@ -16439,17 +16640,24 @@ Description:
 Things within the range are lit from the lamp as well as the sun, more
 the nearer they are. Lighting is worked out at the corners of each shape,
 so a lamp shows best on rounded things and small boxes; a big flat box
-whose corners are all out of range is not lit by it. A world holds at most
-seven lamps beside the sun. Lamps go with <b3kClear> and <b3kTeardown>,
-and come back when the renderer changes. box3dxt's renderer has no lamps.
+whose corners are all out of range is not lit by it (a graphics card
+lights every pixel, <b3kUseGpu>). A world holds 31 lamps beside the sun
+with render3dxt 0.3.0 or later, and seven with anything older
+(<b3kMaxLamps>). Lamps go with <b3kClear> and <b3kTeardown>, and come back
+when the renderer changes. box3dxt's renderer has no lamps.
 
-References: b3kMoveLamp (handler), b3kRemoveLamp (handler), b3kSetGlow (handler)
+References: b3kMoveLamp (handler), b3kRemoveLamp (handler), b3kSetGlow (handler), b3kMaxLamps (handler)
 */
 command b3kAddLamp pX, pY, pZ, pColor, pRange, pIntensity
-   local tId
+   local tId, tRoom
    if sWorld is empty then return empty
-   if the number of lines of the keys of sLamp >= 7 then
-      put "a world holds at most seven lamps" into sLastError
+   put b3kMaxLamps() into tRoom
+   if the number of lines of the keys of sLamp >= tRoom then
+      if tRoom is 7 then
+         put "a world holds at most seven lamps" into sLastError
+      else
+         put "a world holds at most" && tRoom && "lamps" into sLastError
+      end if
       return empty
    end if
    add 1 to sLampCount
@@ -16532,6 +16740,25 @@ function b3kLamps
    sort lines of tKeys numeric
    return tKeys
 end b3kLamps
+
+/**
+Summary: How many lamps a world can hold.
+
+Returns: 31 with render3dxt 0.3.0 or later loaded (its scenes hold 32 lights: the sun and 31 lamps); 7 otherwise.
+
+Example:
+if the number of lines of b3kLamps() < b3kMaxLamps() then b3kAddLamp 0, 2, 0
+
+Description:
+The lamps are kept whichever renderer draws, so the number is the loaded
+render3dxt's, not the renderer's of the moment.
+
+References: b3kAddLamp (handler), b3kLamps (handler)
+*/
+function b3kMaxLamps
+   if b3kHasR3Abi3() then return 31
+   return 7
+end b3kMaxLamps
 
 -- a lamp's render3dxt light, when render3dxt draws
 private command b3kLampMake pLamp
