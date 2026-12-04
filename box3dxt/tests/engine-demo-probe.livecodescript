@@ -124,6 +124,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prRenderers pR3
    prGraphics pR3
    prPictures pR3
+   prSweep pR3
    prButtonsAndKeys
    prGamepad pGp
    prPlatformer
@@ -163,6 +164,9 @@ command prBuild pR3
    -- the game opened on the real one, and whoever ran the tests heard it
    oiSoundStart -1
    oiSoundStop
+   -- no isle opens with its tour here: every check below plays from an
+   -- isle's first frame. prSweep turns the tours on for its own checks.
+   oiSetSweeps false
    try
       dispatch "openStack" to stack "OrbIsland"
    catch tErr
@@ -232,6 +236,22 @@ command prBuild pR3
          the layer of image "b3kView" of card 1 of stack "OrbIsland" < the layer of image "oiBannerCard" of card 1 of stack "OrbIsland", \
          the layer of image "oiBannerCard" of card 1 of stack "OrbIsland" && the layer of field "oiBanner" of card 1 of stack "OrbIsland" && \
          the layer of group "oiMap" of card 1 of stack "OrbIsland"
+   -- a title too long for the ribbon: smaller, on its one line. Until
+   -- 2026-12-03 it wrapped at its largest size and its second line was
+   -- cut off under the ribbon ("Clockwork Works complete!" in Kenney's
+   -- Future, on Windows; no font file loads on this engine, so the title
+   -- here is a wide one in the window's own font)
+   put oiCardText() into tName
+   oiCard "MMMMMMMM WWWWWWWW MMMMMMM complete!" & return & "Orbs 12 / 12", 2600
+   prCheck "a title too long for the ribbon is made smaller, and stays on its one line", \
+         the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland" < 20 and \
+         the formattedWidth of field "oiBannerTitle" of card 1 of stack "OrbIsland" <= the width of field "oiBannerTitle" of card 1 of stack "OrbIsland" and \
+         the formattedHeight of field "oiBannerTitle" of card 1 of stack "OrbIsland" < 34, \
+         the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland" && the formattedWidth of field "oiBannerTitle" of card 1 of stack "OrbIsland" && \
+         the formattedHeight of field "oiBannerTitle" of card 1 of stack "OrbIsland"
+   oiCard tName, 2600
+   prCheck "and a short one is back at its largest", the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland" is 20 and \
+         prField("oiBannerTitle") is "Orb Island", the textSize of field "oiBannerTitle" of card 1 of stack "OrbIsland"
    put true into tOk
    put empty into tBad
    set the itemDelimiter to comma
@@ -842,6 +862,216 @@ command prGpuWords
    put line 1 of prField("oiStats") into tLine
    prCheck "and not once the processor draws again", not b3kGpuDraws() and not (tLine contains "GPU"), tLine
 end prGpuWords
+
+-- ---------------------------------------------------------------------
+-- 3.2: an isle seen for the first time opens with its tour (the game's
+-- oiSweepBegin): four shots, the keys not the hero's, a key of play ends it
+-- ---------------------------------------------------------------------
+-- how far apart two places are across the ground
+function prFlat pA, pB
+   set the itemDelimiter to comma
+   if item 1 of pA is not a number or item 1 of pB is not a number then return 1e9
+   return sqrt((item 1 of pA - item 1 of pB) ^ 2 + (item 3 of pA - item 3 of pB) ^ 2)
+end prFlat
+
+-- a tour stepped to its end: "shots,frames,frames behind rock", and where
+-- each shot looked as it began in pSpots
+function prSweepRun @pSpots
+   local tShots, tWas, tF, tBad, tE, tT
+   set the itemDelimiter to comma
+   put oiState("sweep") into tWas
+   put tWas into tShots
+   put b3kCamTarget() into pSpots[tWas]
+   put 0 into tF
+   put 0 into tBad
+   repeat while oiState("sweep") is not empty and tF < 1500
+      b3kStepOnce
+      add 1 to tF
+      if oiState("sweep") is empty then exit repeat
+      if oiState("sweep") is not tWas then
+         put oiState("sweep") into tWas
+         put "." & tWas after tShots
+         put b3kCamTarget() into pSpots[tWas]
+      end if
+      put b3kCamEye() into tE
+      put b3kCamTarget() into tT
+      get b3kRayHit(item 1 of tT, item 2 of tT, item 3 of tT, item 1 of tE - item 1 of tT, item 2 of tE - item 2 of tT, item 3 of tE - item 3 of tT)
+      if it is not empty then
+         if b3kNameOf(it) begins with "ground " then add 1 to tBad
+      end if
+   end repeat
+   return tShots & comma & tF & comma & tBad
+end prSweepRun
+
+command prSweep pR3
+   local tHome, tNow, tP, tQ, tSpots, tRun, tI, tOk, tLeft
+   set the itemDelimiter to comma
+   -- the game's own camera at the start of Castle Heights, to compare with
+   oiGoWorld 3
+   b3kPause
+   prCheck "with the tours off an isle begins with its title card", oiState("sweep") is empty and not oiSweeps() and \
+         the visible of field "oiBanner" of card 1 of stack "OrbIsland", oiState("sweep")
+   prSteps 30
+   put b3kCamYaw() & comma & b3kCamPitch() & comma & b3kCamDistance() & comma & b3kCamTarget() into tHome
+   oiSetSweeps true
+   oiGoWorld 3
+   b3kPause
+   prCheck "an isle seen for the first time opens with its tour", oiState("sweep") is 1 and oiSweeps(), oiState("sweep")
+   prCheck "its name is on the ribbon along the top of the view, and no paper lies over the view", \
+         the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and prField("oiBannerTitle") is oiWorldTitle(3) and \
+         the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland" and \
+         not the visible of field "oiBanner" of card 1 of stack "OrbIsland" and not the visible of image "oiBannerCard" of card 1 of stack "OrbIsland" and \
+         the bottom of image "oiBannerRibbon" of card 1 of stack "OrbIsland" < the top of image "b3kView" of card 1 of stack "OrbIsland" + 120, \
+         the rect of image "oiBannerRibbon" of card 1 of stack "OrbIsland"
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   put b3kPosition(b3kPlayer()) into tQ
+   prCheck "during it the keys do not have the hero", prFlat(tP, tQ) < 0.05, tP && tQ
+   prCheck "and the foot of the view says what to do, and how to skip", oiHint() contains ("Find " & oiState("need") & " orbs") and \
+         oiHint() ends with "Space skips.", oiHint()
+   -- behind the map it waits, and has its ribbon back after
+   oiMapShow
+   prCheck "the map hides its ribbon", not the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland", empty
+   oiMapHide
+   b3kPause
+   prCheck "and back from the map it goes on, its ribbon there again", oiState("sweep") is 1 and \
+         the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and not the visible of field "oiBanner" of card 1 of stack "OrbIsland", oiState("sweep")
+   put prSweepRun(tSpots) into tRun
+   prCheck "its four shots come in order, and it is over in twelve seconds", item 1 of tRun is "1.2.3.4" and item 2 of tRun < 680, tRun
+   prCheck "the second looks along the way, far from the start", prFlat(tSpots[2], oiState("start")) > 30, tSpots[2]
+   prCheck "the third at the gate home", prFlat(tSpots[3], oiState("goal")) < 1, tSpots[3] && oiState("goal")
+   prCheck "the last at the hero again", prFlat(tSpots[4], b3kPosition(b3kPlayer())) < 0.5, tSpots[4]
+   prCheck "in no frame of it is the camera behind rock", item 3 of tRun is 0, tRun
+   prCheck "its time is not time played", prField("oiTime") begins with "Time  0.0 s", prField("oiTime")
+   prCheck "when it is over the isle counts as seen, and the ribbon is gone", oiState("sweep") is empty and oiState("swept") and \
+         not the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland" and not the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland", oiState("sweep")
+   prSteps 30
+   put b3kCamYaw() & comma & b3kCamPitch() & comma & b3kCamDistance() & comma & b3kCamTarget() into tNow
+   put true into tOk
+   repeat with tI = 1 to 6
+      if not prNear(item tI of tNow, item tI of tHome, 0.05) then put false into tOk
+   end repeat
+   prCheck "and the camera is the game's own, where it would have been without", tOk, tNow && "want" && tHome
+   prCheck "the hint is the game's own again", not (oiHint() contains "skips"), oiHint()
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   prCheck "and the keys have the hero", prFlat(tP, b3kPosition(b3kPlayer())) > 1, tP && b3kPosition(b3kPlayer())
+   prCheck "and the time runs", not (prField("oiTime") begins with "Time  0.0 s"), prField("oiTime")
+   -- seen once: Restart and a second visit begin as they always did
+   dispatch "keyDown" to stack "OrbIsland" with "r"
+   b3kPause
+   prCheck "Restart does not show it again: the title card as ever", oiState("sweep") is empty and \
+         the visible of field "oiBanner" of card 1 of stack "OrbIsland" and oiCardText() contains "Find", oiState("sweep")
+   oiGoWorld 3
+   b3kPause
+   prCheck "nor does a second visit", oiState("sweep") is empty, oiState("sweep")
+   -- a key of play ends it at once; a key of the settings does not
+   oiGoWorld 5
+   b3kPause
+   prSteps 20
+   dispatch "rawKeyDown" to stack "OrbIsland" with 103
+   prCheck "a key of the settings does not end a tour", oiState("sweep") is 1, oiState("sweep")
+   -- Space held from the press that skips, as a finger holds it
+   put b3kPosition(b3kPlayer()) into tP
+   b3kInputInject "space"
+   dispatch "rawKeyDown" to stack "OrbIsland" with 32
+   prCheck "Space ends it at once: the game's own camera, the ribbon gone", oiState("sweep") is empty and oiState("swept") and \
+         prNear(b3kCamPitch(), 22, 0.01) and prNear(b3kCamDistance(), 10.5, 0.01) and prFlat(b3kCamTarget(), tP) < 0.05 and \
+         not the visible of field "oiBannerTitle" of card 1 of stack "OrbIsland", oiState("sweep") && b3kCamPitch() && b3kCamDistance() && b3kCamTarget()
+   prSteps 8
+   put b3kPosition(b3kPlayer()) into tQ
+   b3kInputInject empty
+   prCheck "and the press that skipped is not a jump", abs(item 2 of tQ - item 2 of tP) < 0.05 and abs(item 2 of b3kVelocity(b3kPlayer())) < 0.5, tP && tQ && b3kVelocity(b3kPlayer())
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   prCheck "the keys have the hero two frames on", prFlat(tP, b3kPosition(b3kPlayer())) > 1, tP && b3kPosition(b3kPlayer())
+   -- a click on the view, and the pad's buttons of play
+   oiGoWorld 4
+   b3kPause
+   prSteps 5
+   dispatch "mouseUp" to image "b3kView" of card 1 of stack "OrbIsland" with 1
+   prCheck "a click on the view ends a tour", oiState("sweep") is empty and oiState("swept"), oiState("sweep")
+   oiGoWorld 6
+   b3kPause
+   prSteps 5
+   oiPadButton "start"
+   if b3kIsPaused() is false then b3kPause
+   oiPadButton "start"
+   b3kPause
+   put (oiState("sweep") is 1) into tOk
+   oiPadButton "south"
+   prCheck "the pad's Start does not end one, its A does (and is not a jump)", tOk and oiState("sweep") is empty, tOk && oiState("sweep")
+   -- the first island has no path: its second shot is the island from above
+   oiGoWorld 1
+   b3kPause
+   prCheck "the first island has its tour too", oiState("sweep") is 1 and prField("oiBannerTitle") is oiWorldTitle(1), oiState("sweep")
+   put empty into tSpots
+   put prSweepRun(tSpots) into tRun
+   prCheck "four shots, the second over the middle of the island, the third at its gate home", item 1 of tRun is "1.2.3.4" and \
+         prFlat(tSpots[2], "0,0,0") < 0.5 and prFlat(tSpots[3], oiState("goal")) < 1 and item 3 of tRun is 0, tRun && tSpots[2] && tSpots[3]
+   -- rock in a shot's way: no isle has any today (2026-12-04), so a wall
+   -- of ground is set down beside the hero, where the first shot's camera
+   -- stands. The camera is raised over it within half a second.
+   oiGoWorld 8
+   b3kPause
+   put b3kPosition(b3kPlayer()) into tP
+   put b3kCamPitch() into tNow
+   b3kAddStaticBox item 1 of tP + 3.5, item 2 of tP + 1.2, item 3 of tP, 0.6, 4, 16, "120,120,130"
+   b3kName the result, "ground wall of the test"
+   prSteps 40
+   put 0 into tI
+   repeat 70 times
+      b3kStepOnce
+      put b3kCamEye() into tQ
+      put b3kCamTarget() into tHome
+      get b3kRayHit(item 1 of tHome, item 2 of tHome, item 3 of tHome, item 1 of tQ - item 1 of tHome, item 2 of tQ - item 2 of tHome, item 3 of tQ - item 3 of tHome)
+      if it is not empty then
+         if b3kNameOf(it) begins with "ground " then add 1 to tI
+      end if
+   end repeat
+   prCheck "rock in a shot's way: the camera is raised over it", oiState("sweep") is 1 and tI is 0 and b3kCamPitch() > tNow + 15, tI && tNow && b3kCamPitch()
+   oiSweepSkip
+   if pR3 then
+      -- a shot waits for its ground: render3dxt's is made a piece or two a
+      -- frame, nearest the start first. Time passed with no frame made
+      -- (so no ground), the first shot goes on past its 2.4 seconds, and
+      -- the second begins all the same four seconds later.
+      oiGoWorld 11
+      b3kPause
+      put oiGroundLeft() into tLeft
+      repeat 30 times
+         oiTickSweep 100
+      end repeat
+      prCheck "a shot goes on while the next one's ground is not made", tLeft > 100 and oiGroundLeft() is tLeft and oiState("sweep") is 1, tLeft && oiGroundLeft() && oiState("sweep")
+      repeat 36 times
+         oiTickSweep 100
+      end repeat
+      prCheck "for four seconds at most", oiState("sweep") is 2, oiState("sweep")
+      oiSweepSkip
+      -- and with its frames stepped, the ground is there before each shot
+      oiSetSweeps false
+      oiSetSweeps true
+      oiGoWorld 12
+      b3kPause
+      put empty into tSpots
+      put prSweepRun(tSpots) into tRun
+      prCheck "stepped, an isle of ground has its four shots and all its ground", item 1 of tRun is "1.2.3.4" and oiGroundLeft() is 0 and item 3 of tRun is 0, tRun && oiGroundLeft()
+   end if
+   prCheck "no frame of a tour threw", b3kFrameError() is empty, prLine(b3kFrameError())
+   -- off again: the checks below play from an isle's first frame
+   oiSetSweeps false
+   oiGoWorld 9
+   b3kPause
+   prCheck "turned off, an isle not seen yet begins without one", oiState("sweep") is empty and not oiSweeps() and not oiState("swept"), oiState("sweep") && oiState("swept")
+   -- and the first island again, paused, as the checks below expect it
+   oiGoWorld 1
+   b3kPause
+end prSweep
 
 command prButtonsAndKeys
    dispatch "mouseUp" to button "oiPause" of card 1 of stack "OrbIsland" with 1

@@ -183,7 +183,13 @@
 -- seconds (b3kShowTextures; oiTickQuality): whichever costs more of a
 -- picture on this machine, which it measures first (oiQualityMeasure),
 -- and neither if neither costs a good part of one; a quality chosen by
--- hand starts it afresh.
+-- hand starts it afresh. And an isle seen for the first time in a launch
+-- opens with its tour (oiSweepBegin): the camera in four shots, the hero
+-- close, the stretch of the way with the most on it, the gate home, and
+-- round the hero to where the game's own camera stands, the isle's name
+-- on the ribbon along the top of the view and what to do at its foot. A
+-- key of play, a click or a button of the pad ends it; the keys do not
+-- have the hero until it is over, and its time is not time played.
 --
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
@@ -195,7 +201,8 @@
 --     (the orbs pulse, the crystals and the beacon shine), b3kAddLamp
 --     (lanterns, the altar, the crystals, the beacon)
 --   * the camera: b3kCamFollow (from b3kPlayerMake), b3kCamMouseOrbit,
---     b3kCamShake
+--     b3kCamShake; b3kCamUnfollow, b3kCamOrbit and b3kPlayerControl for
+--     an isle's tour
 --   * scenery: b3kAddGround, b3kAddStaticBox, b3kAddRamp, b3kAddPlatform
 --     with b3kGlideTo (the lift and the sky lift), b3kAddStaticModel (the
 --     hill, made here as OBJ text), b3kSpawn... with b3kSetType "static"
@@ -1170,6 +1177,20 @@ local sOiRailAt       -- the clock time it may turn again
 local sOiRailNext
 local sOiRailI        -- the path's place the player is nearest
 local sOiRailYaw      -- where the camera would look
+local sOiPathAt       -- [place] -> metres along the path to it (oiPathPlace)
+local sOiSweeps       -- false: no isle opens with its tour (oiSetSweeps)
+local sOiSwept        -- [world] -> true once its tour was seen, or skipped
+local sOiSweep        -- the tour's shot now, 1 to 4; empty: there is none
+local sOiSweepT       -- milliseconds into the shot
+local sOiSweepA       -- the shot: [fx] [fy] [fz] what it looks at, [yaw0]
+                      -- [yaw1] [pitch0] [pitch1] [dist0] [dist1] from and to,
+                      -- [ms] how long, [u0] [u1] metres along the path
+local sOiSweepSpot    -- [shot] -> "x,y,z" it looks at; [u] where 2 sets out
+local sOiSweepHome    -- "yaw,pitch,distance": the game's own camera
+local sOiSweepLift    -- degrees the camera is raised to see over rock
+local sOiSweepLiftTo  -- and the degrees it is on its way to
+local sOiSweepYaw     -- the turn of the way under shot 2, eased
+local sOiSweepHold    -- frames until the keys have the hero, after a skip
 local sOiRailSet      -- where this last left it
 local sOiGrip         -- whether the player's feet grip (they do on the ground)
 local sOiPadGround    -- the clock time the player last stood, for the pad
@@ -1436,10 +1457,19 @@ command oiNewGame
    else
       b3kCamOrbit sOiStartYaw, 22, 10.5, item 1 of sOiStart, item 2 of sOiStart + 0.8, item 3 of sOiStart
    end if
+   -- an isle seen for the first time opens with its tour (oiSweepBegin);
+   -- begun here, so that what is shown first is what its first shot sees
+   oiSweepBegin
    oiGroundShow
    oiCellsDeal
    oiMotesMake
-   oiCard sOiWorldName & return & "Find " & sOiNeed & " orbs, and reach the gate home", 2600
+   if sOiSweep is empty then
+      oiCard sOiWorldName & return & "Find " & sOiNeed & " orbs, and reach the gate home", 2600
+   else
+      -- the tour keeps the name on its ribbon until it is over, and says
+      -- the rest shot by shot (oiSweepWords)
+      oiCard sOiWorldName & return & "Find " & sOiNeed & " orbs, and reach the gate home", 3600000
+   end if
    -- two steps, not one `and`: the engine may evaluate both sides of an
    -- `and` (suite engine note 2.5), and the hilite of a missing button throws
    put true into tLook
@@ -1474,6 +1504,9 @@ command oiWorldForget
    put 0 into sOiStartYaw
    put empty into sOiPath
    put 0 into sOiPathN
+   put empty into sOiPathAt
+   put empty into sOiSweep
+   put 0 into sOiSweepHold
    put 0 into sOiNeed
    put empty into sOiGoal
    put empty into sOiGoalItem
@@ -5139,7 +5172,7 @@ end oiGroundNext
 -- the ground counts: a tree, a crate or a wall nobody sees does not move it.
 command oiTickCam pMs
    local tE, tT, tDx, tDy, tDz, tLen, tHit, tTries, tOx, tOy, tOz, tFree, tNow, tWas
-   if sOiGroundN is 0 then exit oiTickCam
+   if sOiGroundN is 0 or sOiSweep is not empty then exit oiTickCam
    put b3kCamDistance() into tNow
    if sOiCamWant is empty then put tNow into sOiCamWant
    set the itemDelimiter to comma
@@ -7029,14 +7062,16 @@ function oiCardText
 end oiCardText
 
 command oiCardShow pOn
-   local tName
+   local tPaper
    if there is no field "oiBanner" then exit oiCardShow
    if pOn is not true then put false into pOn
-   repeat for each item tName in "oiBannerCard,oiBannerRibbon"
-      if there is an image tName then set the visible of image tName to pOn
-   end repeat
+   -- an isle's tour has the ribbon and the name alone, along the top of
+   -- the view: the paper would lie over what the camera shows
+   put (pOn and sOiSweep is empty) into tPaper
+   if there is an image "oiBannerCard" then set the visible of image "oiBannerCard" to tPaper
+   if there is an image "oiBannerRibbon" then set the visible of image "oiBannerRibbon" to pOn
    if there is a field "oiBannerTitle" then set the visible of field "oiBannerTitle" to pOn
-   set the visible of field "oiBanner" to pOn
+   set the visible of field "oiBanner" to tPaper
 end oiCardShow
 
 -- the card's pieces about the middle of the view. The paper's rect is the
@@ -7048,15 +7083,23 @@ command oiCardPlace
    set the itemDelimiter to comma
    put item 1 of oiOverRect() + item 3 of oiOverRect() div 2 into tX
    put item 2 of oiOverRect() + item 4 of oiOverRect() div 2 - 52 into tTop
+   -- during an isle's tour, the ribbon along the top of the view
+   if sOiSweep is not empty then put item 2 of oiOverRect() + 64 into tTop
    if there is an image "oiBannerCard" then set the rect of image "oiBannerCard" to (tX - 250) & comma & tTop & comma & (tX + 250) & comma & (tTop + 160)
    if there is an image "oiBannerRibbon" then set the rect of image "oiBannerRibbon" to (tX - 200) & comma & (tTop - 58) & comma & (tX + 200) & comma & (tTop + 42)
    set the rect of field "oiBanner" to (tX - 228) & comma & (tTop + 46) & comma & (tX + 228) & comma & (tTop + 144)
    oiWordsCentre "oiBanner", tTop + 95, 98
    if there is a field "oiBannerTitle" then
       set the rect of field "oiBannerTitle" to (tX - 172) & comma & (tTop - 28) & comma & (tX + 172) & comma & (tTop + 8)
-      repeat for each item tSize in "20,17,14,12"
+      -- one line, and as large as fits on the ribbon. Never wrapped: a
+      -- field that wraps measures no wider than itself, so until 2026-12-03
+      -- a title too long for the ribbon in Kenney's wide Future stayed at
+      -- its largest and went onto a second line, cut off under the ribbon
+      -- (seth, on Windows: an isle's "complete!")
+      set the dontWrap of field "oiBannerTitle" to true
+      repeat for each item tSize in "20,18,17,16,15,14,13,12,11,10"
          set the textSize of field "oiBannerTitle" to tSize
-         if the formattedWidth of field "oiBannerTitle" <= 344 then exit repeat
+         if the formattedWidth of field "oiBannerTitle" <= 340 then exit repeat
       end repeat
       oiWordsCentre "oiBannerTitle", tTop - 10, 36
    end if
@@ -7272,6 +7315,7 @@ function oiHintNow
    local tI, tS, tLine, tThing, tP
    put empty into sOiHintKind
    set the itemDelimiter to comma
+   if sOiSweep is not empty then return oiSweepWords()
    if sOiBoss is an array then
       if sOiBoss["state"] is "dizzy" then
          if sOiHeld is not empty then return "Now! Press X to throw it at " & sOiBoss["name"] & "."
@@ -8593,7 +8637,7 @@ end oiPathOff
 
 command oiTickRail pMs
    local tN, tI, tBest, tNear, tD, tX, tZ, tTo, tTurn, tStep, tMax, tV, tAlong
-   if sOiPathN is 0 or sOiRailOff is true then exit oiTickRail
+   if sOiPathN is 0 or sOiRailOff is true or sOiSweep is not empty then exit oiTickRail
    -- turned by anything but this (the keys, the mouse, the pad): hands off
    -- for two seconds. Not "the mouse": asked a second time in a frame the
    -- engine waits 10 ms before it answers (seth's PC, 2026-11-29).
@@ -8648,18 +8692,431 @@ command oiTickRail pMs
    end if
 end oiTickRail
 
+-- ---------------------------------------------------------------------
+-- The tour (3.2): an isle seen for the first time in a launch opens with
+-- the camera going round it, in four shots with a cut between them: the
+-- hero, close; the stretch of the way with the most to see on it; the
+-- gate home; and the hero again, round to where the game's own camera
+-- stands, so that play begins without a jump of the view (seth,
+-- 2026-12-03: "if each level could start with the camera panning around
+-- first"). A key of play, a click on the view or a button of the pad ends
+-- it at once. While it runs the keys do not have the hero, nothing may
+-- knock the hero about, its time is not time played, and the two things
+-- that move the camera in play (oiTickCam, oiTickRail) stand aside.
+-- Restart does not show it a second time. oiSetSweeps false turns it off:
+-- the tests play from an isle's first frame.
+-- ---------------------------------------------------------------------
+command oiSetSweeps pFlag
+   put (pFlag is not false) into sOiSweeps
+   if sOiSweeps is false then oiSweepEnd
+end oiSetSweeps
+
+function oiSweeps
+   return sOiSweeps is not false
+end oiSweeps
+
+-- from oiNewGame, the game's own camera just set: remembered, and left
+command oiSweepBegin
+   local tU
+   put empty into sOiSweep
+   put 0 into sOiSweepHold
+   if sOiSweeps is false or sOiSwept[sOiWorld] is true then exit oiSweepBegin
+   if b3kPlayer() is empty then exit oiSweepBegin
+   set the itemDelimiter to comma
+   put b3kCamYaw() & comma & b3kCamPitch() & comma & b3kCamDistance() into sOiSweepHome
+   put empty into sOiSweepSpot
+   put b3kCamTarget() into sOiSweepSpot[1]
+   -- an isle with no path (the first) is looked at whole, over its middle
+   put "0,2,0" into sOiSweepSpot[2]
+   if b3kNum(sOiPathN, 0) > 1 then
+      put oiSweepBusy() into tU
+      put tU into sOiSweepSpot["u"]
+      put oiPathPlace(tU + 15) into sOiSweepSpot[2]
+   end if
+   if sOiGoal is not empty then
+      put item 1 of sOiGoal & comma & (item 2 of sOiGoal + 2.2) & comma & item 3 of sOiGoal into sOiSweepSpot[3]
+   end if
+   b3kPlayerControl false
+   b3kCamUnfollow
+   oiSweepShot 1
+end oiSweepBegin
+
+-- a shot begins: its numbers, its first picture's camera, and (it is a
+-- cut) every cell looked at from the new place at once
+private command oiSweepShot pN
+   local tYaw, tAt, tP
+   set the itemDelimiter to comma
+   -- an isle with no gate home has no shot of one
+   if pN is 3 and sOiSweepSpot[3] is empty then put 4 into pN
+   put pN into sOiSweep
+   put 0 into sOiSweepT
+   put 0 into sOiSweepLiftTo
+   put empty into sOiSweepYaw
+   put empty into sOiSweepA
+   put item 1 of sOiSweepHome into tYaw
+   put sOiSweepSpot[pN] into tAt
+   switch pN
+      case 1
+         -- the hero close and from low down, the camera going round its
+         -- front (a hero just set down faces the game's own camera), with
+         -- the way ahead behind it
+         oiSweepSet tAt, tYaw + 80, tYaw + 22, 9, 14, 6.5, 9, 2400
+         break
+      case 2
+         if sOiSweepSpot["u"] is not empty then
+            -- along the way at twice a run, behind what it looks at and
+            -- a little to one side
+            oiSweepSet tAt, 30, 12, 27, 23, 19, 16, 2800
+            put sOiSweepSpot["u"] into sOiSweepA["u0"]
+            put sOiSweepSpot["u"] + 30 into sOiSweepA["u1"]
+         else
+            oiSweepSet tAt, tYaw + 70, tYaw + 5, 33, 30, 40, 36, 3000
+         end if
+         break
+      case 3
+         -- the gate home, from the side the way comes to it, closing in
+         put oiSweepSide() into tYaw
+         oiSweepSet tAt, tYaw - 32, tYaw + 20, 12, 16, 15, 11, 2600
+         break
+      default
+         -- the hero where it stands now, from its other side round to the
+         -- game's own camera
+         put sOiSweepSpot[1] into tAt
+         if b3kPlayer() is not empty then
+            put b3kPosition(b3kPlayer()) into tP
+            if tP is not empty then put item 1 of tP & comma & (item 2 of tP + 0.8) & comma & item 3 of tP into tAt
+         end if
+         oiSweepSet tAt, tYaw - 65, tYaw, 13, item 2 of sOiSweepHome, 8.5, item 3 of sOiSweepHome, 1500
+   end switch
+   oiSweepCam empty
+   if pN > 1 then
+      repeat 6 times
+         oiTickCells
+      end repeat
+   end if
+   put 0 into sOiHintAt
+end oiSweepShot
+
+private command oiSweepSet pAt, pYaw0, pYaw1, pPitch0, pPitch1, pDist0, pDist1, pMs
+   set the itemDelimiter to comma
+   put item 1 of pAt into sOiSweepA["fx"]
+   put item 2 of pAt into sOiSweepA["fy"]
+   put item 3 of pAt into sOiSweepA["fz"]
+   put pYaw0 into sOiSweepA["yaw0"]
+   put pYaw1 into sOiSweepA["yaw1"]
+   put pPitch0 into sOiSweepA["pitch0"]
+   put pPitch1 into sOiSweepA["pitch1"]
+   put pDist0 into sOiSweepA["dist0"]
+   put pDist1 into sOiSweepA["dist1"]
+   put pMs into sOiSweepA["ms"]
+end oiSweepSet
+
+-- the camera's turn that sees the gate home from where the way comes to
+-- it; on an isle with no path, from the start's side
+private function oiSweepSide
+   local tP, tDx, tDz
+   set the itemDelimiter to comma
+   put sOiStart into tP
+   if b3kNum(sOiPathN, 0) > 1 then put oiPathPlace(oiPathLength() - 16) into tP
+   put item 1 of tP - item 1 of sOiGoal into tDx
+   put item 3 of tP - item 3 of sOiGoal into tDz
+   if abs(tDx) + abs(tDz) < 0.5 then return item 1 of sOiSweepHome
+   return atan2(tDx, tDz) * 180 / pi
+end oiSweepSide
+
+-- Where along the way the stretch with the most to see sets out: the foes,
+-- the switches and levers, the platforms that move and the things to pick
+-- up within 20 m of each stretch, from a fifth to three quarters of the
+-- way; of two alike, the one nearer the middle.
+private function oiSweepBusy
+   local tLen, tU, tBest, tBestU, tP, tX, tZ, tScore, tI, tAt, tKey
+   set the itemDelimiter to comma
+   put oiPathLength() into tLen
+   put 0.4 * tLen into tBestU
+   put -1 into tBest
+   put 0.2 * tLen into tU
+   repeat while tU <= 0.72 * tLen
+      put oiPathPlace(tU + 15) into tP
+      put item 1 of tP into tX
+      put item 3 of tP into tZ
+      put 0.3 - abs(tU - 0.42 * tLen) / tLen into tScore
+      repeat with tI = 1 to b3kNum(sOiFoeCount, 0)
+         put oiFoeAt(tI) into tAt
+         if tAt is empty then next repeat
+         if abs(item 1 of tAt - tX) < 20 and abs(item 3 of tAt - tZ) < 20 then add 3 to tScore
+      end repeat
+      repeat with tI = 1 to b3kNum(sOiSrcCount, 0)
+         put sOiSrc[tI] into tAt
+         if abs(item 3 of tAt - tX) < 20 and abs(item 5 of tAt - tZ) < 20 then add 3 to tScore
+      end repeat
+      if sOiMover is an array then
+         repeat for each key tKey in sOiMover
+            put sOiMover[tKey] into tAt
+            if abs(item 3 of tAt - tX) < 20 and abs(item 5 of tAt - tZ) < 20 then add 2 to tScore
+         end repeat
+      end if
+      repeat with tI = 1 to b3kNum(sOiItemCount, 0)
+         put sOiItemAt[tI] into tAt
+         if tAt is empty then next repeat
+         if abs(item 1 of tAt - tX) < 20 and abs(item 3 of tAt - tZ) < 20 then add 0.25 to tScore
+      end repeat
+      if tScore > tBest then
+         put tScore into tBest
+         put tU into tBestU
+      end if
+      add 10 to tU
+   end repeat
+   return tBestU
+end oiSweepBusy
+
+-- whether the ground a shot shows has been made: oiTickGround makes it a
+-- piece or two a frame, nearest the start first, and what a camera can see
+-- of it ends in the mist some 80 m from what it looks at
+private function oiSweepReady pShot
+   local tAt
+   if sOiGroundJobs is empty or b3kRenderer() is not "render3dxt" then return true
+   put sOiSweepSpot[pShot] into tAt
+   if pShot >= 4 or tAt is empty then return true
+   set the itemDelimiter to comma
+   return item 1 of line 1 of sOiGroundJobs > 80 + sqrt((item 1 of tAt - item 1 of sOiStart) ^ 2 + (item 3 of tAt - item 3 of sOiStart) ^ 2)
+end oiSweepReady
+
+-- whether the ground stands between a place and the eye that would look
+-- at it from that turn, tilt and distance. The ground alone, as for the
+-- game's own camera (oiTickCam): a tree in the way is passed.
+private function oiSweepBlocked pFx, pFy, pFz, pYaw, pPitch, pDist
+   local tDx, tDy, tDz, tWas, tTries, tHit, tQ
+   put cos(pPitch * pi / 180) * sin(pYaw * pi / 180) into tDx
+   put sin(pPitch * pi / 180) into tDy
+   put cos(pPitch * pi / 180) * cos(pYaw * pi / 180) into tDz
+   put 0 into tWas
+   put 0 into tTries
+   set the itemDelimiter to comma
+   repeat while tTries < 4 and tWas < pDist
+      add 1 to tTries
+      put b3kRayHit(pFx + tWas * tDx, pFy + tWas * tDy, pFz + tWas * tDz, (pDist + 1 - tWas) * tDx, (pDist + 1 - tWas) * tDy, (pDist + 1 - tWas) * tDz) into tHit
+      if tHit is empty then return false
+      if b3kNameOf(tHit) begins with "ground " then return true
+      put b3kHitPoint() into tQ
+      put 0.1 + sqrt((item 1 of tQ - pFx) ^ 2 + (item 2 of tQ - pFy) ^ 2 + (item 3 of tQ - pFz) ^ 2) into tWas
+   end repeat
+   return false
+end oiSweepBlocked
+
+-- The shot's camera for where it is in its time; pMs empty for a shot's
+-- first picture. Over rock it is raised, six degrees at a time, until the
+-- ground is between it and what it looks at neither now nor half a second
+-- on; it goes up quickly and, in that shot, does not come down again.
+private command oiSweepCam pMs
+   local tK, tC, tYaw, tPitch, tDist, tFx, tFy, tFz, tU, tP, tQ, tWant, tTurn, tAhead
+   set the itemDelimiter to comma
+   put sOiSweepT / sOiSweepA["ms"] into tK
+   put min(1, tK) into tC
+   if sOiSweep >= 4 then
+      -- quick away from the cut, gentle into the game's own camera
+      put 1 - (1 - tC) ^ 3 into tC
+      put tC into tK
+   end if
+   put sOiSweepA["fx"] into tFx
+   put sOiSweepA["fy"] into tFy
+   put sOiSweepA["fz"] into tFz
+   put 0 into tYaw
+   if sOiSweepA["u1"] is not empty then
+      -- what it looks at travels along the way, and it keeps behind: the
+      -- way's turn taken over 22 m of it and eased, so a corner is a curve
+      put sOiSweepA["u0"] + (sOiSweepA["u1"] - sOiSweepA["u0"]) * tK into tU
+      put oiPathPlace(tU) into tP
+      put item 1 of tP into tFx
+      put item 2 of tP + 1.5 into tFy
+      put item 3 of tP into tFz
+      put oiPathPlace(tU - 8) into tP
+      put oiPathPlace(tU + 14) into tQ
+      if abs(item 1 of tQ - item 1 of tP) + abs(item 3 of tQ - item 3 of tP) > 0.5 then
+         put atan2(item 1 of tP - item 1 of tQ, item 3 of tP - item 3 of tQ) * 180 / pi into tWant
+         if sOiSweepYaw is empty or pMs is empty then put tWant into sOiSweepYaw
+         put ((tWant - sOiSweepYaw + 900) mod 360) - 180 into tTurn
+         add tTurn * min(1, 2.5 * b3kNum(pMs, 0) / 1000) to sOiSweepYaw
+      end if
+      put b3kNum(sOiSweepYaw, 0) into tYaw
+   end if
+   add sOiSweepA["yaw0"] + (sOiSweepA["yaw1"] - sOiSweepA["yaw0"]) * tK to tYaw
+   put sOiSweepA["pitch0"] + (sOiSweepA["pitch1"] - sOiSweepA["pitch0"]) * tC into tPitch
+   put sOiSweepA["dist0"] + (sOiSweepA["dist1"] - sOiSweepA["dist0"]) * tC into tDist
+   put (sOiSweepA["yaw1"] - sOiSweepA["yaw0"]) * 500 / sOiSweepA["ms"] into tAhead
+   put b3kNum(sOiSweepLiftTo, 0) into tWant
+   repeat while tWant < 48
+      if not oiSweepBlocked(tFx, tFy, tFz, tYaw, tPitch + tWant, tDist) then
+         if not oiSweepBlocked(tFx, tFy, tFz, tYaw + tAhead, tPitch + tWant, tDist) then exit repeat
+      end if
+      add 6 to tWant
+   end repeat
+   put tWant into sOiSweepLiftTo
+   if pMs is empty then
+      put tWant into sOiSweepLift
+   else
+      add (tWant - sOiSweepLift) * min(1, 6 * pMs / 1000) to sOiSweepLift
+   end if
+   b3kCamOrbit tYaw, tPitch + sOiSweepLift, tDist, tFx, tFy, tFz
+end oiSweepCam
+
+-- once a frame, before the cells are looked at (they go by the camera)
+command oiTickSweep pMs
+   if sOiSweepHold > 0 then
+      -- two frames after a skip the keys have the hero again: by then the
+      -- press that skipped is no longer a fresh one, and is not a jump
+      subtract 1 from sOiSweepHold
+      if sOiSweepHold is 0 and b3kPlayer() is not empty then b3kPlayerControl true
+   end if
+   if sOiSweep is empty then exit oiTickSweep
+   put max(b3kNum(sOiHitAt, 0), sOiClockMS + 600) into sOiHitAt
+   add pMs to sOiSweepT
+   if sOiSweepT >= sOiSweepA["ms"] then
+      if sOiSweep >= 4 then
+         oiSweepEnd
+         exit oiTickSweep
+      end if
+      -- on to the next shot once its ground is there; until then this one
+      -- goes on, for four seconds more at most
+      if oiSweepReady(sOiSweep + 1) or sOiSweepT >= sOiSweepA["ms"] + 4000 then
+         oiSweepShot sOiSweep + 1
+         exit oiTickSweep
+      end if
+   end if
+   oiSweepCam pMs
+end oiTickSweep
+
+-- the tour is over, by itself or (pHold) by a key: the game's own camera,
+-- on the hero where it stands
+command oiSweepEnd pHold
+   local tP
+   if sOiSweep is empty then exit oiSweepEnd
+   put empty into sOiSweep
+   put true into sOiSwept[sOiWorld]
+   set the itemDelimiter to comma
+   put sOiSweepSpot[1] into tP
+   if b3kPlayer() is not empty then
+      if b3kPosition(b3kPlayer()) is not empty then
+         put b3kPosition(b3kPlayer()) into tP
+         put item 2 of tP + 0.8 into item 2 of tP
+      end if
+      b3kCamFollow b3kPlayer()
+   end if
+   b3kCamOrbit item 1 of sOiSweepHome, item 2 of sOiSweepHome, item 3 of sOiSweepHome, item 1 of tP, item 2 of tP, item 3 of tP
+   if pHold is true then
+      put 2 into sOiSweepHold
+   else if b3kPlayer() is not empty then
+      b3kPlayerControl true
+   end if
+   -- the name goes from the top of the view, the hint is the game's own
+   -- again, and every cell is looked at from where the camera stands now
+   put empty into sOiCardAt
+   oiCardShow false
+   put 0 into sOiHintAt
+   if sOiCellParts is not empty then
+      repeat 6 times
+         oiTickCells
+      end repeat
+   end if
+end oiSweepEnd
+
+command oiSweepSkip
+   oiSweepEnd true
+end oiSweepSkip
+
+-- whether a key, by its raw code, is one of play: Space, Return, Esc (out
+-- of full screen it ends the tour; in it, it leaves full screen), the
+-- arrows, and the letters that walk, jump, turn, pick up, blast and drop.
+-- The keys of the settings (G, V, M, N, P, Tab, F11) do what they always do.
+function oiSweepKey pCode
+   if pCode is not an integer then return false
+   if pCode is 32 then return true
+   if pCode >= 65361 and pCode <= 65364 then return true
+   if pCode is 65293 or pCode is 65421 then return the optionKey is not down
+   if pCode is 65307 then return sOiFull is not true
+   if pCode >= 65 and pCode <= 90 then add 32 to pCode
+   if pCode < 97 or pCode > 122 then return false
+   return offset(numToChar(pCode), "wasdzjkfxcqe") > 0
+end oiSweepKey
+
+-- what the foot of the view says during each shot
+function oiSweepWords
+   local tText
+   switch sOiSweep
+      case 2
+         put "The orbs lie all over the island." into tText
+         if b3kNum(sOiPathN, 0) > 1 then put "Follow the path: it leads to the gate home." into tText
+         break
+      case 3
+         put "The gate home opens with " & sOiNeed & " orbs." into tText
+         if sOiBossDown is false then put "The gate home opens with " & sOiNeed & " orbs, once its guardian is beaten." into tText
+         break
+      default
+         put "Find " & sOiNeed & " orbs, then reach the gate home." into tText
+   end switch
+   return tText & "  Space skips."
+end oiSweepWords
+
+-- metres along the path to each of its places, worked out once a world
+private command oiPathMeasure
+   local tI, tLen
+   put empty into sOiPathAt
+   put 0 into tLen
+   repeat with tI = 1 to b3kNum(sOiPathN, 0)
+      if tI > 1 then
+         add sqrt((sOiPathX[tI] - sOiPathX[tI - 1]) ^ 2 + (sOiPathY[tI] - sOiPathY[tI - 1]) ^ 2 + (sOiPathZ[tI] - sOiPathZ[tI - 1]) ^ 2) to tLen
+      end if
+      put tLen into sOiPathAt[tI]
+   end repeat
+end oiPathMeasure
+
+function oiPathLength
+   local tN
+   put b3kNum(sOiPathN, 0) into tN
+   if tN < 2 then return 0
+   if sOiPathAt[tN] is empty then oiPathMeasure
+   return sOiPathAt[tN]
+end oiPathLength
+
+-- the place pU metres along the path, "x,y,z"; its ends for less or more
+function oiPathPlace pU
+   local tI, tN, tT, tSeg
+   put b3kNum(sOiPathN, 0) into tN
+   if tN is 0 then return empty
+   if tN is 1 then return sOiPathX[1] & comma & sOiPathY[1] & comma & sOiPathZ[1]
+   put max(0, min(oiPathLength(), pU)) into pU
+   put 1 into tI
+   repeat while tI < tN - 1 and sOiPathAt[tI + 1] < pU
+      add 1 to tI
+   end repeat
+   put sOiPathAt[tI + 1] - sOiPathAt[tI] into tSeg
+   put 0 into tT
+   if tSeg > 0 then put (pU - sOiPathAt[tI]) / tSeg into tT
+   return (sOiPathX[tI] + tT * (sOiPathX[tI + 1] - sOiPathX[tI])) & comma & (sOiPathY[tI] + tT * (sOiPathY[tI + 1] - sOiPathY[tI])) & comma & \
+         (sOiPathZ[tI] + tT * (sOiPathZ[tI + 1] - sOiPathZ[tI]))
+end oiPathPlace
+
 -- The sea follows in steps of four metres; wearing a picture, in whole
 -- tiles (so the picture stays where it is on the water), and it drifts:
 -- a disc with no edge in sight shows only its picture moving
 command oiTickSea
+   local tX, tZ
    if sOiSeaDecor is empty then exit oiTickSea
+   put sOiPx into tX
+   put sOiPz into tZ
+   if sOiSweep is not empty then
+      -- an isle's tour goes far from the player: the sea lies under what
+      -- the camera looks at
+      set the itemDelimiter to comma
+      put b3kNum(item 1 of b3kCamTarget(), tX) into tX
+      put b3kNum(item 3 of b3kCamTarget(), tZ) into tZ
+   end if
    if b3kTexturesShown() and b3kRenderer() is "render3dxt" then
-      b3kPlaceDecor sOiSeaDecor, kOiSeaTile * round(sOiPx / kOiSeaTile) + (sOiClockMS * 0.00028) mod kOiSeaTile, sOiSeaY, \
-            kOiSeaTile * round(sOiPz / kOiSeaTile) + (sOiClockMS * 0.00016) mod kOiSeaTile
-   else if abs(sOiPx - sOiSeaX) > 4 or abs(sOiPz - sOiSeaZ) > 4 then
-      put sOiPx into sOiSeaX
-      put sOiPz into sOiSeaZ
-      b3kPlaceDecor sOiSeaDecor, sOiPx, sOiSeaY, sOiPz
+      b3kPlaceDecor sOiSeaDecor, kOiSeaTile * round(tX / kOiSeaTile) + (sOiClockMS * 0.00028) mod kOiSeaTile, sOiSeaY, \
+            kOiSeaTile * round(tZ / kOiSeaTile) + (sOiClockMS * 0.00016) mod kOiSeaTile
+   else if abs(tX - sOiSeaX) > 4 or abs(tZ - sOiSeaZ) > 4 then
+      put tX into sOiSeaX
+      put tZ into sOiSeaZ
+      b3kPlaceDecor sOiSeaDecor, tX, sOiSeaY, tZ
    end if
 end oiTickSea
 
@@ -8774,6 +9231,7 @@ command oiTickWorld pMs
    oiTickIce
    oiTickLocks
    oiTickRail pMs
+   oiTickSweep pMs
    oiTickCells
    if sOiGoalItem is not empty then oiTickGoal
    oiTickQuality pMs
@@ -8914,6 +9372,7 @@ command oiPathRead pText
    put empty into sOiPathX
    put empty into sOiPathY
    put empty into sOiPathZ
+   put empty into sOiPathAt
    put 0 into sOiPathN
    put 0 into tN
    set the itemDelimiter to comma
@@ -8964,7 +9423,8 @@ command oiTickQuality pMs
    -- are long for that reason alone: nothing is judged until three seconds
    -- after the last piece (on the Windows IDE the bay began at 22 pictures
    -- a second and played at 32, 2026-12-03)
-   if sOiGroundJobs is not empty then
+   -- nor during an isle's tour: its camera sees more than the game's does
+   if sOiGroundJobs is not empty or sOiSweep is not empty then
       put 0 into sOiSlowRun
       put sOiClockMS + 3000 into sOiQualityAt
       exit oiTickQuality
@@ -9378,6 +9838,8 @@ command oiMapHide
    focus on nothing
    if b3kWorld() is not empty and b3kIsPaused() then b3kResume
    if there is a button "oiPause" then set the label of button "oiPause" to "Pause (P)"
+   -- an isle's tour that waited behind the map has its ribbon again
+   if sOiSweep is not empty then oiCardShow true
 end oiMapHide
 
 command oiMapToggle
@@ -9688,6 +10150,14 @@ function oiState pName
          return the keys of sOiPets
       case "path"
          return sOiPath
+      case "sweep"
+         -- the shot an isle's tour is at, 1 to 4; empty when there is none
+         return sOiSweep
+      case "swept"
+         return sOiSwept[sOiWorld] is true
+      case "sweepspot"
+         -- what its shots look at: "x,y,z" a line, shots 1 to 3
+         return sOiSweepSpot[1] & return & sOiSweepSpot[2] & return & sOiSweepSpot[3]
       case "start"
          return sOiStart
       case "goal"
@@ -9738,7 +10208,8 @@ on b3kFrame
    -- a tenth of a second at most
    put min(100, b3kFrameMS()) into tMs
    add tMs to sOiClockMS
-   if sOiDone is not true then
+   -- the time of an isle's tour is not time played
+   if sOiDone is not true and sOiSweep is empty then
       add tMs to sOiPlayMS
    end if
    oiPadTick
@@ -10043,6 +10514,14 @@ end resumeStack
 
 on rawKeyDown pCode
    oiKeyHeard pCode, true, empty
+   -- a key of the game's during an isle's tour ends the tour and does
+   -- nothing else: X sets off no blast, C drops nothing
+   if sOiSweep is not empty and sOiMapOn is not true then
+      if oiSweepKey(pCode) then
+         oiSweepSkip
+         exit rawKeyDown
+      end if
+   end if
    pass rawKeyDown
 end rawKeyDown
 
@@ -10267,6 +10746,10 @@ on mouseUp pButton
          oiToggleLook
          break
       case "b3kView"
+         if sOiSweep is not empty then
+            oiSweepSkip
+            break
+         end if
          if pButton is 1 then oiKick the mouseH, the mouseV
          break
       default
@@ -10535,6 +11018,13 @@ command oiPadTick
 end oiPadTick
 
 command oiPadButton pButton
+   -- during an isle's tour a button of play ends it, and does nothing else
+   if sOiSweep is not empty and sOiMapOn is not true then
+      if pButton is among the items of "south,west,north,east" then
+         oiSweepSkip
+         exit oiPadButton
+      end if
+   end if
    switch pButton
       case "south"
          if sOiMapOn is true then

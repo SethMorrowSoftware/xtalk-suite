@@ -58,6 +58,9 @@ command prRunAll pR3, pB3
    put 0 into sSteps
    set the randomSeed to 20261129
    prRead
+   -- the worlds are played from their first frame: no isle opens with its
+   -- tour here (tests/engine-demo.lc holds the tours)
+   oiSetSweeps false
    dispatch "openStack" to stack "OrbIsland"
    prCheck "the map greets the player, and the game waits behind it", oiMapOn() and b3kIsPaused(), oiMapOn() && b3kIsPaused()
    prCheck "a locked world does not open", prLocked(), oiWorld()

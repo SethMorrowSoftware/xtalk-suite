@@ -50,7 +50,7 @@ member's CLAUDE.md for the reasons behind the shared shape.
    a binding change passes `lc-compile -Werror` and `tests/engine-selftest.lc` on the server
    engine; a Kit change passes `tests/engine-kit.lc` with and without render3dxt and
    `tests/engine-demo.lc` with box3dxt, with render3dxt and with `-` (no extension); a change to
-   Orb Island's player or its worlds passes `tests/engine-worlds.lc`, which plays all eleven from
+   Orb Island's player or its worlds passes `tests/engine-worlds.lc`, which plays every world from
    start to end with keys alone (each world in its own process, some 30 s); all pass
    `bash tools/run-gates.sh`. An ABI change bumps `B3X_ABI_VERSION`, the two literals in
    `checkABI()` and the one in `b3ABIVersion`'s doc block together (the signature gate holds

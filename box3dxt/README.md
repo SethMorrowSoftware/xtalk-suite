@@ -198,11 +198,20 @@ Joined the suite on 2026-11-20. What has run, and where:
   without them, and "auto", when frames have been slow for three seconds (never while an
   isle's ground is still being made), measures what the pictures and the smooth edges cost
   on that machine and gives up whichever costs more, or neither if neither costs a good
-  part of a picture.
+  part of a picture. An isle seen for the first time in a launch opens with its tour: the
+  camera in four shots with cuts between them (the hero close, the stretch of the way with
+  the most on it, the gate home, and round the hero to where the game's own camera stands),
+  the isle's name on the ribbon along the top of the view and what to do at its foot; a key
+  of play, a click on the view or a button of the pad ends it, the keys do not have the hero
+  until it is over, its time is not time played, and a shot waits for ground render3dxt has
+  not made yet. And a title too long for the ribbon is made smaller on its one line: in
+  Kenney's Future an isle's "complete!" had wrapped under the ribbon and was cut off (seen
+  in the Windows IDE, 2026-12-03).
   On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library:
   `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its keys-only
-  player, `tests/engine-demo.lc` passed with box3dxt (504 checks), over render3dxt (515,
-  where hiding the pictures changed the grass and left it as bright) and with no extension, and
+  player, `tests/engine-demo.lc` passed with box3dxt (537 checks), over render3dxt (551,
+  where hiding the pictures changed the grass and left it as bright, and every tour was
+  stepped to its end with no frame of its camera behind rock) and with no extension, and
   `tests/engine-kit.lc` passed without render3dxt (265 checks) and with it (323), where a
   model wore the picture its material named and lost it and had it back. The overlays were
   drawn on that engine as a snapshot of the card, in the window's own font.
