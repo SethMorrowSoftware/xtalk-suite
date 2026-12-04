@@ -260,8 +260,46 @@ Joined the suite on 2026-11-20. What has run, and where:
   51 to 56 pictures a second. The stack there, saved with an older file's window, still
   showed the isle's old picture on the map: a window now takes the map's pictures of the
   file it carries (`oiMapPicsFresh`), which `tests/engine-demo.lc` holds (seen to fail
-  without it) and which has not been seen on Windows. Played by hand in an IDE, and how
-  hard its puzzles are for a person: verified statically; needs an OXT pass.
+  without it) and which was seen on Windows with the next build (the vale's record below).
+  Played by hand in an IDE, and how hard its puzzles are for a person: verified statically;
+  needs an OXT pass.
+- **Orb Island 3.2, Windmill Vale rebuilt** (2026-12-04; the Kit is unchanged): the second far
+  isle's second half is a village now, and the longest stretch of the game. Past the last
+  farm the valley widens to 60 m: a cobbled market square with six houses round it, a quay on
+  the mill race, crop fields in beds on the far bank, a lamp court and a wider yard for Old
+  Tusker. The houses are Kenney's Fantasy Town kit, which is a box of walls and roofs a metre
+  a side: `tools/build-game-models.py` puts them together (its `BUILT` table) into a cottage,
+  a town house, an inn and a long house, each ONE model in the game. Its two new puzzles take
+  the dominoes further, and ask for several things at once. The chain on the quay is seven
+  dominoes, each half as tall again as the last, from one a metre high to a giant of twelve
+  that falls across the water and is the bridge; only the smallest can be pushed (the rest
+  are "held", each felled by the one before), and it lies back in the market. The lamp
+  court's gate wants two things of one line: its last domino on the plate, and a lamp's
+  light on the crystal, which that domino stands in until it falls; the line has a domino
+  gone, shut in a cage of red switch bars, and a blue switch wall across it further on, so
+  the cage opens only in blue and the line runs only in red. What is new in the game is
+  small: a domino can be "held", every domino of a line that is down is made fast where it
+  lies (the giants alone were), a line stopped by a switch wall says so when it stands up
+  again, and a domino behind bars says to find the switch. The chain's gap was measured on
+  the engine before it was laid (seven fell in about eleven seconds at 0.65 to 0.75 of each
+  one's height before the next; at 0.45 the first leant on the second and stopped), and
+  the builder refuses a chain at any other. On OXT-Beyond's Linux server engine with the
+  committed `x86_64-linux` library, on one build of the file: `tests/engine-worlds.lc` won
+  all twelve worlds and reached every orb with its keys-only player, which in the vale
+  fetched both dominoes, stepped on the switch twice, turned the mirror and pushed both
+  lines itself (496 s of play, one fall, in Old Tusker's yard); `tests/engine-demo.lc` passed with box3dxt (574
+  checks), over render3dxt (588) and with no extension. Its new section holds what the two
+  puzzles rest on; four of its checks were seen to fail with the game changed (a held
+  domino pushed like any other, the giants alone made fast, a wall in a line never seen,
+  the cage's hint taken out). render3dxt's pictures of the village and of both lines,
+  standing and fallen, were drawn on that engine and looked at. In the Windows IDE of 3.2's
+  record above, the same day, driven from script and looked at in pictures of the card,
+  render3dxt 0.2.0 drawing on the graphics card: the isle built in 1.7 s with its 27 orbs
+  and six lines of dominoes, the market square drew with its houses and their shadows at
+  37 pictures a second, and the map showed Emerald Ruins' new picture in the window kept
+  from the older file (`oiMapPicsFresh`, now seen on Windows). Played by hand in an IDE,
+  the chain's fall and the lamp court on Windows, and how hard the puzzles are for a
+  person: verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

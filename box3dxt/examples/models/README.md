@@ -85,6 +85,20 @@ the urn are loose things, to pick up and throw. The isle's masonry (its
 bridges, ledges, islets and pyramid) is no model: the game makes each
 block and papers it with `art.zip`'s brick tile.
 
+Windmill Vale's second half, rebuilt the same day (still 3.2), takes
+thirty more files of the same pack. From the Fantasy Town Kit: a plain
+stall (a trestle table), a stool, a fence gate, a high cart, two banners
+and the square fountain (the market's trough); and fourteen of its walls
+and roofs (plain, with doors, with shuttered and glazed windows and with
+cross timbers, in stone and in timber; two gable roofs; a chimney and its
+pot). The kit is a box of walls and roofs a metre a side, not of houses:
+`tools/build-game-models.py` puts them together (its `BUILT` table) into
+the village's four houses, a cottage, a town house, an inn and a long
+house, each ONE model in the game. From the Nature Kit: a carrot, a
+turnip, a melon, young corn, tilled rows, a sign, a stack of logs and an
+old stump. And a beaver from Cube Pets, by the mill race. The stools and
+the melons are loose things, to pick up and throw.
+
 ## The game's art: `art.zip`
 
 Version 3.2's overlays, key pictures, title font and ground pictures are

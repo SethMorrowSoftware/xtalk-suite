@@ -29,6 +29,11 @@ a lamp's light (swall), a lamp whose mirrors have exactly one way home
 reached in one colour of the switch blocks each), fire_crossing (torches
 and the blocks against one clock), crate_step (a key on a ledge, a crate
 the step up) and three_seals (a crystal, a plate and torches on one gate).
+The vale's second half adds two of dominoes: amplifier (a chain of growing
+ones, each felled by the one before, whose giant falls across a stream and
+is the bridge; laid only at the gap and the growth the engine was seen to
+fell) and shuttered_lamp (one line with a domino caged in switch bars, a
+switch wall across it and a lamp its last domino stands in).
 tools/test-build-game-worlds.py lays each one, and each refusal.
 
 Standard library only. Randomness is seeded: the same source always makes
@@ -88,6 +93,8 @@ TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-
         # 2026-12-03: what else looks loose in the worlds
         's-cream': (1.2, 0.8), 's-mushroom': (1.1, 1.1), 't-banana': (1.2, 0.9), 't-tv': (1.6, 1.1),
         'j-crate': (1.2, 0.6), 'j-barrel': (0.85, 1.2), 'v-pumpkin': (1.1, 0.8), 'v-hay': (1.5, 0.9), 'v-hay2': (1.5, 0.95),
+        # 3.2: the market's stools and the fields' melons
+        'v-stool': (0.7, 0.8), 'v-melon': (1.0, 0.9),
         # 3.2: the temple's pots and urns
         'j-pot': (0.9, 1.0), 'j-pot2': (0.7, 0.75), 'j-urn': (0.8, 1.1)}
 # sleeping bodies cost a world little, and one loose thing a frame is asked
@@ -1447,7 +1454,7 @@ class World:
         return self
 
     # ---- 3.1: Windmill Vale's dominoes and its great mill
-    def dominoes(self, pts, plate=True, gap=None, loose=None, lane=None, spacing=1.45, w=1.4, h=2.4, d=0.45):
+    def dominoes(self, pts, plate=True, gap=None, loose=None, lane=None, spacing=1.45, w=1.4, h=2.4, d=0.45, wall=None, route=True):
         """A line of dominoes along `pts` ((fwd, side) on the piece just
         put, in the order they fall), one every `spacing` metres, each
         facing the next. With `plate` the last falls on a plate that opens
@@ -1456,7 +1463,12 @@ class World:
         domino's place empty, an outline, and lays it at `loose` (fwd,
         side) to be carried back (F). The test's player fetches the loose
         one, sets it down by its outline, walks round behind the first and
-        into it, waits for the line to be down, and goes on by `lane`."""
+        into it, waits for the line to be down, and goes on by `lane`.
+        3.2: `wall` (an index, 'r' or 'b') stands a thin wall of the
+        switch blocks between that domino and the next, which stops the
+        line while its colour stands; and with `route` False the way is
+        the caller's to write (self.dspots, self.dline and self.dgap say
+        where things are)."""
         self.flush()
         world = [self.at(f, s) for f, s in pts]
         # the line resampled along its length
@@ -1487,6 +1499,10 @@ class World:
                 self.line('dgap', line, x, y, z, float(yaw), w, h, d, 4.0, lx, y, lz, float((yaw + 90) % 360))
             else:
                 self.line('dom', line, x, y, z, float(yaw), w, h, d, 4.0)
+        if wall is not None:
+            (ax, az, yaw), (bx, bz, _) = spots[wall[0]], spots[wall[0] + 1]
+            self.line('tb', 0 if wall[1] == 'r' else 1, (ax + bx) / 2, y + 1.3, (az + bz) / 2, w + 1.0, 3.4, 0.34, float(yaw % 360))
+            self.colours.append((wall[1], (ax + bx) / 2, y, (az + bz) / 2, w + 1.0))
         x, z, yaw = spots[-1]
         a = math.radians(yaw)
         tx, tz = x + math.sin(a) * (h + d) / 2, z + math.cos(a) * (h + d) / 2
@@ -1499,23 +1515,165 @@ class World:
             self.sources += 1
             self.openers.append((self.sources, 'domino', ch, tx, tz))
             self.opener_y[self.sources] = y
-        # the test's way: the loose one fetched and set by its outline
+        self.dspots, self.dline, self.dgap = spots, line, None
         if gap is not None:
-            lx, lz = self.at(*loose)
-            self.add_node(lx, y, lz, 'g', '')
             x, z, yaw = spots[gap]
             a = math.radians(yaw)
             # beside its place, on the side the way is
             out = 1.0 if (math.cos(a) * (self.x - x) - math.sin(a) * (self.z - z)) > 0 else -1.0
-            self.add_node(x + out * math.cos(a) * 1.0, y, z - out * math.sin(a) * 1.0, 'e', line)
-        x, z, yaw = spots[0]
-        a = math.radians(yaw)
-        self.add_node(x - math.sin(a) * 2.2, y, z - math.cos(a) * 2.2, 'w')
-        self.add_node(x + math.sin(a) * 1.0, y, z + math.cos(a) * 1.0, 'z', line)
+            self.dgap = (x + out * math.cos(a) * 1.0, z - out * math.sin(a) * 1.0)
+        if not route:
+            return self
+        # the test's way: the loose one fetched and set by its outline
+        if gap is not None:
+            lx, lz = self.at(*loose)
+            self.add_node(lx, y, lz, 'g', '')
+            self.add_node(self.dgap[0], y, self.dgap[1], 'e', line)
+        self.push_nodes()
         if lane:
             self.node(*self._p(*lane))
-        self.dspots = spots
         return self
+
+    def push_nodes(self):
+        """The test's player round behind the last line's first domino,
+        and into it until the line is down."""
+        x, z, yaw = self.dspots[0]
+        a = math.radians(yaw)
+        self.add_node(x - math.sin(a) * 2.2, self.y, z - math.cos(a) * 2.2, 'w')
+        self.add_node(x + math.sin(a) * 1.0, self.y, z + math.cos(a) * 1.0, 'z', self.dline)
+
+    def amplifier(self, length, loose, grow=1.5, count=7, share=0.7, side=1.0):
+        """A chain of GROWING dominoes on the near bank of a stream put
+        just before (river()): each half as tall again as the one before
+        it, from one a metre high to a giant that falls across the stream
+        and lies there, a bridge. Only the smallest can be pushed (the
+        rest are "held": each is felled by the one before), and it is not
+        in its place: it lies at `loose` (fwd, side), to be carried back.
+        Measured on the engine, 2026-12-04: with a gap of 0.65 to 0.75 of
+        each one's height before the next, seven fell in about eleven
+        seconds; at 0.45 the first leant on the second and stopped.
+        The chain's last links come to lie on the giant's foot, so the way
+        onto the bridge is a stone jetty beside it, a step lower than the
+        bank (nothing that falls can land on it). The turtle goes to the
+        far bank."""
+        y = self.y
+        if not 0.65 <= share <= 0.75 or abs(grow - 1.5) > 1e-6 or count > 7:
+            self.errors.append('%s: a chain of growing dominoes at a gap, a growth or a length the engine has not seen fall' % self.name)
+        hs = [(length + 1.9) / grow ** (count - 1 - i) for i in range(count)]
+        ds = [0.16 * 1.22 ** i for i in range(count)]
+        ws = [min(2.7, 0.7 * 1.25 ** i) for i in range(count)]
+        # the giant stands where giant() stands one; the rest behind it
+        fs = [0.0] * count
+        fs[-1] = -ds[-1] / 2 - 0.9
+        for i in range(count - 2, -1, -1):
+            fs[i] = fs[i + 1] - share * hs[i] - ds[i]
+        # the field's way marks down the chain's lane would walk the test's
+        # player through the dominoes: left out
+        a = math.radians(self.h)
+
+        def lane(p):
+            off = cos(a) * (p[1] - self.x) - sin(a) * (p[3] - self.z)
+            return p[4] == 'w' and p[0] > fs[0] - 3.0 and abs(off) < 3.0
+        self.pend = [p for p in self.pend if not lane(p)]
+        self.flush()
+        self.dlines = getattr(self, 'dlines', 0) + 1
+        line = self.dlines
+        yaw = (self.h + 180.0) % 360
+        lx, lz = self.at(*loose)
+        self.clear(lx, lz, 1.8)
+        for i in range(count):
+            x, z = self.at(fs[i])
+            if abs(self.hill(x, z)) > 0.04:
+                self.errors.append('%s: a domino on a hill at %.1f,%.1f' % (self.name, x, z))
+            self.clear(x, z, max(1.3, ws[i] / 2 + 0.8))
+            if i == 0:
+                self.line('dgap', line, x, y, z, yaw, ws[i], hs[i], ds[i], 4.0, lx, y, lz, float((yaw + 90) % 360))
+            else:
+                self.line('dom', line, x, y, z, yaw, ws[i], hs[i], ds[i], 4.0 if i < count - 1 else 2.0, 'held')
+        tx, tz = self.at(-0.9 + hs[-1] / 2)
+        self.line('dl', line, tx, y, tz)
+        self.gaps.append((float(length), y))
+        # the jetty
+        self.stone(1.9, side * 3.6, 3.2, 4.8, 6.0, -6.3)
+        # the test's way
+        self.add_node(lx, y, lz, 'g', '')
+        x, z = self.at(fs[0], side * 1.0)
+        self.add_node(x, y, z, 'e', line)
+        x, z = self.at(fs[0] - 2.2)
+        self.add_node(x, y, z, 'w')
+        x, z = self.at(fs[0] + 1.0)
+        self.add_node(x, y, z, 'z', line)
+        for f, s_, up in ((-2.0, side * 3.6, 0.0), (2.6, side * 3.6, -0.3), (2.9, 0.0, ds[-1]),
+                          (length / 2, 0.0, ds[-1]), (length - 0.6, 0.0, ds[-1])):
+            x, z = self.at(f, s_)
+            self.add_node(x, y + up, z, 'w')
+        ex, ez = self.at(-0.9 + hs[-1])
+        self.keep_off.append((ex, ez, 2.5))
+        mx, mz = self.at(length / 2)
+        h = hs[-1]
+        self.move(length)
+        self.mark(-0.9 + h + 2.8 - length)
+        self.put_piece((mx, mz, ws[-1], length, y + ds[-1], y, self.h, 'giant domino'))
+        self.run_up = -fs[0] + 3.0
+        return self
+
+    def shuttered_lamp(self, off=0.0, bars=8):
+        """The last piece (a court 60 wide, 40 deep) becomes the vale's
+        last gate, which wants two things of one line of dominoes: its
+        last domino on the plate, and the light on the crystal, which that
+        same domino stands in until it falls. The line has a domino gone,
+        shut in a pen of RED switch walls, and a BLUE wall standing in its
+        way further on: the pen opens only while the blue stand, the line
+        runs only while the red do. So: the switch (blue), the domino out
+        of the pen, the switch again (red), the domino into its gap, the
+        mirror turned, and the push. Pushed in blue, the line stops at the
+        wall and stands up again: nothing is ever stuck. (`off` moves the
+        lamp along the line from its last domino, and `bars` is how many
+        bars a side of the pen has: the fixture test's, to show what is
+        refused.)"""
+        w, d, y = self.cw, self.cd, self.y
+        self.pend = [p for p in self.pend if p[0] < -d + 2.0 or p[4] != 'w']
+        self.flush()
+        f0, s0, n, step = -31.0, 9.0, 16, 1.45
+        last = f0 + (n - 1) * step
+        pen = (-30.0, -16.0)
+        self.dominoes(((f0, s0), (last + 0.01, s0)), gap=4, loose=pen, wall=(10, 'b'), route=False)
+        ch = self.dch
+        # the pen: a cage of red bars, higher than a jump from anything
+        # loose and closer than the player is wide (0.44 m between two, to its 0.6),
+        # so the domino is SEEN in it, which four walls would hide
+        if 5.2 / (bars - 1) - 0.3 > 0.5:
+            self.errors.append('%s: a cage whose bars the player walks between' % self.name)
+        for i in range(bars):
+            t = -2.6 + 5.2 * i / (bars - 1)
+            for f, s in ((pen[0] - 2.6, pen[1] + t), (pen[0] + 2.6, pen[1] + t)) + (
+                    ((pen[0] + t, pen[1] - 2.6), (pen[0] + t, pen[1] + 2.6)) if 0 < i < bars - 1 else ()):
+                self.swall('r', f, s, 0.3, 0.3, 4.2, 0.4)
+        sx, sy, sz = self.toggle(-22.0, -7.0)
+        # the lamp shines across the court through the last domino's place
+        # (a leg of light reaches 26 m in the game: the lamp stands 23 m
+        # from its mirror)
+        todo = self.lamp_and_mirrors((last + off, 12.5), 90.0, ((last + off, -10.5),), (-2.8, -10.5))
+        # the light must be stopped by the last domino while it stands (it
+        # is 0.45 m thick), or the crystal is lit before the line is run
+        if abs(off) > 0.45 / 2 - 0.05:
+            self.errors.append("%s: a lamp's light that the line's last domino does not stand in" % self.name)
+        self.source('eye', ch, -2.8, -10.5)
+
+        def nd(f, s, kind='w', arg=''):
+            x, z = self.at(f, s)
+            self.add_node(x, y, z, kind, arg)
+        (m1, p1, mf, ms), = todo
+        nd(mf - 1.3, ms + 0.6)
+        nd(mf - 1.3, ms + 0.6, 'm', '%d-%d' % (m1, p1))
+        self.add_node(sx, y, sz, 'p', 'blue')
+        nd(pen[0], pen[1], 'g', '')
+        self.add_node(sx, y, sz, 'p', 'red')
+        self.add_node(self.dgap[0], y, self.dgap[1], 'e', self.dline)
+        self.push_nodes()
+        nd(f0 - 2.2, 0.0)
+        self.gate(ch)
+        return self.wait_gate(ch)
 
     def giant(self, length, w=2.6, d=0.6):
         """A giant domino on the near bank of a stream put just before
@@ -2134,6 +2292,15 @@ class World:
                 for sx, sy, sz, sw, sh, sd in solid:
                     if abs(x - sx) < sw / 2 + 0.3 and abs(z - sz) < sd / 2 + 0.3 and abs(y - sy) < sh / 2 + 0.3 and sh < 9:
                         self.errors.append('%s: something solid where the %s at %.1f,%.1f is' % (self.name, v[1] if v[0] == 'i' else v[0], x, z))
+        # a "held" domino falls only to the one before it: the first of a
+        # line (or of what follows a gap's place) cannot be one
+        first = set()
+        for l in self.lines:
+            v = l.split(',')
+            if v[0] in ('dom', 'dgap') and v[1] not in first:
+                first.add(v[1])
+                if v[0] == 'dom' and v[-1] == 'held':
+                    self.errors.append('%s: a held domino that nothing can fell' % self.name)
         # a lamp's light is off its crystal at the start, and some way of
         # turning its mirrors brings it there
         for beam in self.beams:
@@ -3191,7 +3358,7 @@ def vale():
     place before the line will fall. Between them the vale's great mill,
     whose sails carry the player up its cliff, and the hogs of the farms.
     Old Tusker keeps the barn."""
-    w = World('Windmill Vale', '#bfe3f5', '#3f8fc4', '#fff0c8', '#6a7e8e', (40, 110), (0.45, -0.8, -0.35), -2.6, -10, 16, 'none', 'block-grass', 12)
+    w = World('Windmill Vale', '#bfe3f5', '#3f8fc4', '#fff0c8', '#6a7e8e', (40, 110), (0.45, -0.8, -0.35), -2.6, -10, 18, 'none', 'block-grass', 12)
     # turf for what stands on its own (stones in the pond, the plinths),
     # warm sandstone for what is built: the ruins' cliff stone read as ice
     # under this sky
@@ -3283,12 +3450,105 @@ def vale():
     w.dominoes(((-28, -4.2), (-20, -6.4), (-12, -6.4), (-6.0, -4.2)), gap=6, loose=(-20.5, 9.6), lane=(-26, -0.8))
     w.orb(-30, -9.4).orb(-20.5, 11.6)
     w.gate(w.dch).wait_gate(w.dch)
-    # Old Tusker's yard, before the great barn
+    # ---- 3.2: the vale opens out, and its second half asks for what the
+    # first taught, together
     w.field(36, 8, 0).flag(-5, 3.4).heart(-5, -3)
-    w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
-    w.cap(36, 0.001)
+    w.taper(60)
+    # the market square, cobbled: stalls round it, a trough, hedges,
+    # lanterns and banners, hogs loose among the stalls. The smallest
+    # domino of the quay's chain lies here, by the trough
+    w.field(60, 44, 0, (), lambda s, f: 's' if abs(s) < 21 and 5 < f < 40 and not (abs(s) < 2.1) else None)
+    for i, (f, s, turn) in enumerate(((-36, -17, 90), (-27, -18.5, 90), (-36, 17, -90), (-27, 18.5, -90), (-13, -18.5, 90), (-13, 18.5, -90))):
+        kind = ('v-stall', 'c-stall', 'c-stall2')[i % 3]
+        # (the plain stall is a trestle table, with something on it to carry off)
+        w.prop(kind, f, s, 0, turn, 1.0, (1.6, 0.9, 2.4) if kind == 'v-stall' else (3.0, 2.8, 2.4))
+        if kind == 'v-stall':
+            w.prop('v-melon' if s < 0 else 'v-pumpkin', f, s - 0.5, 0.95, 0).prop('v-pumpkin' if s < 0 else 'v-melon', f, s + 0.5, 0.95, 70)
+    w.prop('v-trough', -22, -8, 0, 0, 1.0, (4.2, 1.2, 4.2))
+    for f, s in ((-39, 8), (-39, -8), (-6, 9), (-6, -9)):
+        w.prop('c-lamp', f, s, 0, 0, 1.0, (0.5, 3.0, 0.5))
+    for s in (-25, -22.6, -20.2, 20.2, 22.6, 25):
+        w.prop('c-hedge', -42.4, s, 0, 0, 1.0, (2.4, 1.6, 1.0))
+    w.prop('v-banner', -41.5, -4.6, 0, 0).prop('v-banner2', -41.5, 4.6, 0, 0)
+    w.prop('v-cart', -19, 15, 0, 200, 1.0, (2.8, 1.8, 1.6)).prop('v-logs', -8, -21, 0, 20, 1.0, (2.4, 1.2, 1.2))
+    w.prop('v-stool', -33.5, -14.6, 0, 10).prop('v-stool', -25.2, 16, 0, 60).prop('v-stool', -14.6, -15.8, 0, 30)
+    w.prop('v-melon', -29.5, -15.8, 0, 0).prop('v-melon', -28.2, -15, 0, 80).prop('v-pumpkin', -34.5, 14.8, 0, 40)
+    w.prop('v-dog', -24.5, 15.4, 0, 160).prop('v-chick', -17, -4.5, 0, 30).prop('v-chick', -31, 6, 0, 200)
+    w.prop('v-hay', -6, 21.5, 0, 30).prop('v-hay2', -8.4, 22.6, 0, 100)
+    # the village round it: houses built of the Fantasy Town kit's walls
+    # and roofs (build-game-models.py's BUILT), their doors on the square,
+    # and what a market day leaves at them
+    for f, s, model, long in ((-37, -26.2, 'v-townhouse', 6.6), (-25.4, -26.2, 'v-inn', 9.9), (-12, -26.2, 'v-cottage', 6.6),
+                              (-38, 26.2, 'v-cottage', 6.6), (-27, 26.2, 'v-longhouse', 9.9), (-13, 26.2, 'v-townhouse', 6.6)):
+        w.prop(model, f, s, 0, 90 if s < 0 else -90, 1.0, (long, 6.0, 3.3))
+    w.prop('y-fruit', -32.6, -18.4, 0, 90).prop('y-bread', -23.4, 19.6, 0, -90).prop('y-fruit', -16.6, 19.4, 0, -90)
+    w.prop('p-barrel', -20.6, -23.4, 0, 0).prop('p-barrel', -19.4, -22.6, 0, 40).prop('j-crate', -30.2, -23.6, 0, 15)
+    w.prop('j-crate', -33.4, 23.4, 0, 60).prop('p-crate', -21.2, 23.2, 0, 20).prop('j-barrel', -9.2, -23.2, 0, 0)
+    w.prop('j-pot', -40.2, -23.2, 0, 0).prop('j-pot', -16.2, 23.4, 0, 0).prop('v-flower', -14.6, -23.6, 0, 0).prop('v-flower', -35.2, 23.6, 0, 120)
+    # an orb down the alley between two houses, another behind the hay
+    w.orb(-32.1, -27.2).orb(-7.4, 26.6).coins_row(5, -38, 2.4, 2.8)
+    w.walker('v-hog', 1.2, 2.2, True, -32).walker('v-hog', 1.2, 2.5, True, -10)
+    w.flag(-4, 3.4)
+    # the quay on the mill race: seven dominoes, each half as tall again
+    # as the last, and the giant that falls across the water
+    w.field(60, 24, 0, (), lambda s, f: 's' if abs(s) < 4.2 and not (abs(s) < 2.1) else None)
+    w.prop('v-sign', -20.5, 2.6, 0, 200).prop('v-bench', -11, -8.5, 0, 90).prop('v-bench', -6, 9.5, 0, -90)
+    w.prop('c-water', -4, -23, 0, 90, 1.0, (3.4, 4.6, 3.0)).prop('v-beaver', -1.6, -9, 0, 30).prop('v-logs', -3, -13, 0, 80, 1.0, (2.4, 1.2, 1.2))
+    w.prop('v-stump', -8, 14, 0, 0).prop('v-stump', -15, -12.5, 0, 50).prop('v-flower', -18, 12, 0, 0).prop('v-flower', -2.4, 16, 0, 90)
+    w.prop('v-cottage', -14.5, -26.2, 0, 90, 1.0, (6.6, 6.0, 3.3)).prop('j-barrel', -10.2, -24, 0, 0).prop('v-hay', -19.4, -24.4, 0, 70)
+    w.prop('v-longhouse', -12, 26.2, 0, -90, 1.0, (9.9, 3.4, 3.3)).prop('p-crate', -5.8, 23.6, 0, 30).prop('v-cart', -19.6, 22, 0, 140, 1.0, (2.8, 1.8, 1.6))
+    w.heart(-21, -3.4)
+    w.river(10)
+    w.amplifier(10, (-46, -4.4))
+    w.cw, w.cd = 60.0, 8.0
+    # the far bank's fields, in beds: carrots, turnips and young corn on
+    # one hand, wheat gone gold and melons on the other. A ring of red
+    # coins runs the lanes between the beds
+    def beds(s, f):
+        if 4 < f < 30 and 6 < abs(s) < 26:
+            return 'h' if s > 0 and f < 18 else 'g'
+        return None
+    w.field(60, 34, 0, (), beds).flag(-31, 3.4)
+    for k, (model, s0) in enumerate((('v-carrot', -9.0), ('v-turnip', -14.0), ('v-corn2', -19.0), ('v-corn', -24.0))):
+        for j in range(15):
+            for row in (-0.7, 0.7):
+                w.prop(model, -28.6 + 1.7 * j + (0.4 if row > 0 else 0.0), s0 + row, 0, 37 * j + 50 * k + 90 * (row > 0))
+    for i, s0 in enumerate((8.0, 10.2, 12.4, 14.6, 16.8, 19.0, 21.2, 23.4, 25.2)):
+        for j in range(7):
+            w.prop('v-wheat', -15.4 + 1.6 * j + (0.5 if i % 2 else 0.0), s0, 0, 53 * j + 20 * i)
+    for f, s in ((-27.5, 9.5), (-24, 13), (-27, 17), (-22.5, 21), (-26, 24.5)):
+        w.prop('v-melon', f, s, 0, 40 * f)
+    w.prop('v-rows', -21, 11, 0, 0).prop('v-rows', -21, 19, 0, 0).prop('v-rows', -27, 14, 0, 90)
+    w.prop('v-bunny', -9, -11.5, 0, 120).prop('v-bunny', -20, 11.2, 0, 300).prop('v-bunny', -3, 5, 0, 40)
+    w.prop('v-gate', -32.6, -9, 0, 0, 1.0, (2.6, 1.2, 0.3)).prop('v-gate', -32.6, 9, 0, 0, 1.0, (2.6, 1.2, 0.3))
+    for s in (-11.6, -14.2, -16.8, 11.6, 14.2, 16.8):
+        w.prop('v-fence', -32.6, s, 0, 0, 1.0, (2.6, 1.2, 0.3))
+    w.ring(-29, 0, 24, ((-25, -11.5, 0), (-16, -11.5, 0), (-7, -11.5, 0), (-3.4, -16.5, 0), (-7, -21.5, 0), (-16, -21.5, 0), (-25, -21.5, 0), (-29.6, -16.5, 0)))
+    w.prop('v-cottage', -3.2, 22, 0, 180, 1.0, (6.6, 6.0, 3.3)).prop('v-hay', -5.6, 16.6, 0, 20).prop('v-hay2', -3.4, 15.2, 0, 80)
+    w.prop('v-cart', -3.4, -22, 0, 60, 1.0, (2.8, 1.8, 1.6)).prop('v-logs', -2.6, -15, 0, 95, 1.0, (2.4, 1.2, 1.2))
+    w.orb(-4, -27).orb(-30, 27.5).walker('v-hog', 1.2, 2.3, True, -3)
+    # the lamp court: one line of dominoes, a pen of red walls, a blue
+    # wall in the line, and a lamp the line's last domino stands in
+    w.field(60, 8, 0).flag(-5, -3.4).heart(-5, 3)
+    w.field(60, 40, 0, (), lambda s, f: 's' if 3 < f < 37 and 2.1 < abs(s) < 27 and (abs(abs(s) - 14.5) > 11 or f < 6 or f > 34) else None)
+    for f, s in ((-36, 22), (-36, -24), (-4, 26), (-4, -26)):
+        w.prop('c-lamp', f, s, 0, 0, 1.0, (0.5, 3.0, 0.5))
+    w.prop('v-banner2', -38.5, -4.6, 0, 0).prop('v-banner', -38.5, 4.6, 0, 0)
+    w.prop('v-tree2', -37, 27, 0, 0, 1.0, (0.8, 3.0, 0.8)).prop('v-tree', -20, 27.5, 0, 90, 0.8, (0.8, 3.0, 0.8)).prop('v-tree2', -3, -22, 0, 0, 1.0, (0.8, 3.0, 0.8))
+    w.prop('v-wheel', -18, -26, 0, 20).prop('v-post', -12, -27, 0, 0, 1.0, (0.5, 3.0, 0.5)).prop('v-sign', -34.5, 5.2, 0, 160)
+    w.prop('v-inn', -24, 26.4, 0, -90, 1.0, (9.9, 6.0, 3.3)).prop('v-townhouse', -8, -26.4, 0, 90, 1.0, (6.6, 6.0, 3.3))
+    for f in (-33.6, -31.2, -28.8, -14.4, -12, -9.6):
+        w.prop('c-hedge', f, 28.4 if f > -20 else -28.4, 0, 90, 1.0, (2.4, 1.6, 1.0))
+    w.prop('v-bench', -14, 24.6, 0, -90).prop('j-pot', -29.6, 24.2, 0, 0).prop('p-barrel', -4.4, -24, 0, 0)
+    w.orb(-16, -22).orb(-36, 16)
+    w.shuttered_lamp()
+    # Old Tusker's yard, before the great barn
+    w.field(60, 8, 0).flag(-5, 3.4).heart(-5, -3)
+    w.field(60, 40, 0, (), lambda s, f: 's' if 4 < f < 36 and abs(s) < 22 and (f - 20.0) ** 2 + s * s > 196 else None)
+    w.orb(-33, 14).orb(-33, -14).coins_ring(-20, 0, 10, 14)
+    w.cap(60, 0.001)
     w.landmark('v-barn', 8.5, 0, 1.5, None, 10.0, 180.0)
-    w.landmark('v-mill', 7.5, -12, 1.2).landmark('v-mill', 7.5, 12, 1.2)
+    w.landmark('v-mill', 7.5, -16, 1.2).landmark('v-mill', 7.5, 16, 1.2)
     w.pillars(('v-post', 'v-hay', 'v-tree', 'v-hay2'))
     w.boss('charge', 'v-hog', 5, 2.8, 2.2, 'Old Tusker')
     w.goal(-4)

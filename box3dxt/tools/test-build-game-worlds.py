@@ -3,9 +3,12 @@
 before gate). Proves that its checks bite: a jump too far, a step too high,
 a path that blocks itself and a world without a gate home are refused, a
 good one is not; that 3.2's pieces (mirrors and torches over switch blocks,
-a key on a ledge, a gate of three seals, a pyramid) are let through as they
-are laid and refused with a ledge too low or too high, a light with no way
-home, or a torch far from its gate that nothing excuses; that the carried
+a key on a ledge, a gate of three seals, a pyramid, a chain of growing
+dominoes, a line of them with a cage, a switch wall and a lamp) are let
+through as they are laid and refused with a ledge too low or too high, a
+light with no way home, a torch far from its gate that nothing excuses, a
+chain set closer than the engine saw fall, a held domino with none before
+it, a lamp its line does not stand in, or a cage the player walks into; that the carried
 block, packed another way, still matches; and that a world changed by a
 byte does not.
 """
@@ -149,6 +152,28 @@ def cases():
     w.field(60, 62, 0)
     w.pyramid(-30.0)
     yield 'a pyramid with the gate home on it', w.cap(60, 0.001), None
+    # 3.2: the vale's dominoes: a chain that grows to a bridge, and a line
+    # with a cage, a switch wall and a lamp in it
+    for share, want in ((0.7, None), (0.45, 'has not seen fall')):
+        w = valley()
+        w.taper(60)
+        w.field(60, 30, 0)
+        w.field(60, 24, 0)
+        w.river(10)
+        w.amplifier(10, (-40.0, -4.4), share=share)
+        w.cw, w.cd = 60.0, 8.0
+        yield 'a chain of growing dominoes at %s of each one\'s height' % share, home(w), want
+    w = valley()
+    w.field(36, 20, 0)
+    x, z = w.at(-10, 6)
+    w.line('dom', 9, x, w.y, z, 0.0, 1.4, 2.4, 0.45, 4.0, 'held')
+    yield 'a held domino with none before it', home(w), 'nothing can fell'
+    for off, bars, want in ((0.0, 8, None), (1.0, 8, 'does not stand in'), (0.0, 7, 'walks between')):
+        w = valley()
+        w.taper(60)
+        w.field(60, 40, 0)
+        w.shuttered_lamp(off, bars)
+        yield 'a line, a cage of %d bars a side and a lamp %s m off its last domino' % (bars, off), home(w), want
 
 
 def repack(text, change):

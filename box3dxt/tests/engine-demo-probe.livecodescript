@@ -143,6 +143,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prWater
    prLight
    prSeals
+   prChain
    prMapPictures
    prPortal
    prWind
@@ -2229,6 +2230,122 @@ command prSeals
    prCheck "for good: the torch does not go out on an open gate", oiChannel(82) and b3kY(tGate) < 58.2, oiChannel(82) && b3kPosition(tGate)
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prSeals
+
+-- the player set a step behind a domino that falls toward +x, and walked
+-- into its back
+command prPush pX, pZ
+   b3kPlayerRespawn pX - 1.5, 60.9, pZ
+   prSteps 20
+   b3kCamOrbit -90, 17, 10
+   b3kInputInject "w"
+   prSteps 40
+   b3kInputInject empty
+   prSteps 20
+end prPush
+
+-- 3.2's dominoes (Windmill Vale's second half): one that only the one
+-- before it can fell ("held"), a chain of growing ones made fast where it
+-- has come down, a switch wall across a line, and a loose domino in a cage
+-- of switch blocks
+command prChain
+   local tHeld, tFree, tThings, tT, tAll, tWas, tI, tBars, tLoose, tP
+   prFloor
+   if oiTogState() is "blue" then oiTogFlip
+   -- two dominoes alike, each to fall toward +x: the second is "held"
+   oiWorldBuild "dom,71,-10,60,-20,90,1.4,2.4,0.45,4" & return & "dom,72,-10,60,-14,90,1.4,2.4,0.45,4,held"
+   prSteps 30
+   put line 1 of oiDominoThings(71) into tFree
+   put line 1 of oiDominoThings(72) into tHeld
+   prPush -10, -14
+   prCheck "a held domino walked into from behind stands", tHeld is not empty and oiUpright(tHeld) > 0.97, oiUpright(tHeld)
+   prCheck "and a hint says why", oiHint() contains "Too big to push", oiHint()
+   prPush -10, -20
+   prSteps 120
+   prCheck "one that is not held falls to the same walk", tFree is not empty and oiUpright(tFree) < 0.5, oiUpright(tFree)
+   -- a chain of three, each half as tall again as the last and 0.7 of
+   -- its height before the next (the builder's amplifier()): only the
+   -- first is pushed, and the last comes down where the line is for
+   oiWorldBuild "dom,73,-10,60,-6,90,0.7,1,0.16,4" & return & "dom,73,-9.14,60,-6,90,0.875,1.5,0.195,4,held" & return & \
+         "dom,73,-7.9,60,-6,90,1.09,2.25,0.238,4,held" & return & "dl,73,-5.8,60,-6"
+   prSteps 30
+   put oiDominoThings(73) into tThings
+   prPush -10, -6
+   repeat with tI = 1 to 40
+      if item 3 of oiDominoState(73) is true then exit repeat
+      prSteps 20
+   end repeat
+   prCheck "a growing chain pushed at its smallest comes down to its last", oiDominoState(73) is "0,3,true", oiDominoState(73)
+   put true into tAll
+   repeat for each line tT in tThings
+      if b3kType(tT) is not "kinematic" then put false into tAll
+   end repeat
+   prCheck "and every domino of a line that is down is made fast", tAll and the number of lines of tThings is 3, b3kType(line 1 of tThings) && b3kType(line 3 of tThings)
+   -- a heavy crate dropped on the last of them
+   put b3kPosition(line 3 of tThings) into tWas
+   b3kSpawnBox item 1 of tWas, 63, -6, 1.2, 1.2, 1.2, "150,104,60"
+   put the result into tT
+   b3kSetDensity tT, 30
+   prSteps 90
+   prCheck "so that nothing dropped on one shifts it", b3kPosition(line 3 of tThings) is tWas and b3kY(tT) < 62.2, tWas && b3kPosition(line 3 of tThings) && b3kY(tT)
+   b3kRemove tT
+   -- a line of four with a RED wall across it after the second: red
+   -- stands from the start, so the line stops there and stands up again
+   oiWorldBuild "dom,74,-10,60,6,90,1.4,2.4,0.45,4" & return & "dom,74,-8.55,60,6,90,1.4,2.4,0.45,4" & return & \
+         "dom,74,-7.1,60,6,90,1.4,2.4,0.45,4" & return & "dom,74,-5.65,60,6,90,1.4,2.4,0.45,4" & return & \
+         "dl,74,-4.45,60,6" & return & "tb,0,-7.825,61.3,6,0.34,3.4,2.4,0"
+   prSteps 30
+   prCheck "a switch wall that stands in a line is known to be in its way", oiDominoWalled(74) and not oiDominoWalled(73), oiDominoWalled(74) && oiDominoWalled(73)
+   prPush -10, 6
+   prSteps 120
+   prCheck "pushed, the line stops at the wall", item 3 of oiDominoState(74) is not true and item 1 of oiDominoState(74) >= 2, oiDominoState(74)
+   prAt 10, 20
+   repeat with tI = 1 to 40
+      if item 2 of oiDominoState(74) is 0 then exit repeat
+      prSteps 20
+   end repeat
+   prCheck "and stands up again, with a word about the wall", oiDominoState(74) is "4,0,false" and prStatus() contains "switch wall", oiDominoState(74) && prStatus()
+   oiTogFlip
+   prSteps 10
+   prCheck "with its colour down the wall is not in the way", not oiDominoWalled(74), oiDominoWalled(74)
+   prPush -10, 6
+   repeat with tI = 1 to 40
+      if item 3 of oiDominoState(74) is true then exit repeat
+      prSteps 20
+   end repeat
+   prCheck "and the line runs through to its end", item 3 of oiDominoState(74) is true, oiDominoState(74)
+   oiTogFlip
+   prSteps 30
+   prCheck "the wall come back where a domino lies throws nothing: the line is fast", item 3 of oiDominoState(74) is true and b3kFrameError() is empty, oiDominoState(74) && b3kFrameError()
+   -- a loose domino in a cage of red bars (the red stand again now)
+   put empty into tBars
+   repeat with tI = 0 to 7
+      put "tb,0," & (14 - 2.6) & ",61.9," & (-16 - 2.6 + 5.2 * tI / 7) & ",0.3,4.6,0.3,0" & return after tBars
+      put "tb,0," & (14 + 2.6) & ",61.9," & (-16 - 2.6 + 5.2 * tI / 7) & ",0.3,4.6,0.3,0" & return after tBars
+      if tI > 0 and tI < 7 then
+         put "tb,0," & (14 - 2.6 + 5.2 * tI / 7) & ",61.9," & (-16 - 2.6) & ",0.3,4.6,0.3,0" & return after tBars
+         put "tb,0," & (14 - 2.6 + 5.2 * tI / 7) & ",61.9," & (-16 + 2.6) & ",0.3,4.6,0.3,0" & return after tBars
+      end if
+   end repeat
+   oiWorldBuild tBars & "dgap,75,20,60,-6,90,1.4,2.4,0.45,4,14,60,-16,180"
+   prSteps 30
+   put line 1 of oiDominoThings("loose") into tLoose
+   prAt 14, -12.6
+   prCheck "beside a domino shut in a cage of switch blocks, the hint says so", tLoose is not empty and oiHint() contains "behind bars" and oiHint() contains "switch", oiHint()
+   -- walked at, the bars hold: the player is no nearer than they stand
+   b3kCamOrbit 0, 17, 10
+   b3kInputInject "w"
+   prSteps 60
+   b3kInputInject empty
+   prSteps 10
+   put b3kPosition(b3kPlayer()) into tP
+   prCheck "and the bars are too close together to walk between", item 3 of tP > -13.6, tP
+   oiTogFlip
+   prSteps 10
+   prAt 14, -12.6
+   prCheck "with the bars down it says to take it", oiHint() contains "Pick it up", oiHint()
+   oiTogFlip
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prChain
 
 -- a stack saved with an older file's window keeps that window, and must
 -- still show the map's pictures of the file it now carries (the rebuilt

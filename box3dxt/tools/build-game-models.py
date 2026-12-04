@@ -531,6 +531,34 @@ v-bench fantasy stall-bench w 2
 v-wheel fantasy wheel h 1.4
 v-hog pets animal-hog h 1.2
 v-chick pets animal-chick h 0.7
+# (the vale rebuilt, 2026-12-04: a market's stall, stool, cart and banners,
+# a trough and a field gate from the Fantasy Town Kit; carrots, turnips,
+# melons, tilled rows, young corn, a sign, logs and a stump from the Nature
+# Kit; a bunny, a dog and a beaver from Cube Pets)
+v-stall fantasy stall h 0.9
+v-stool fantasy stall-stool h 0.8
+v-gate fantasy fence-gate w 2.6
+v-cart fantasy cart-high w 3
+v-banner fantasy banner-red h 3.4
+v-banner2 fantasy banner-green h 3.4
+v-trough fantasy fountain-square-detail w 4.4
+v-carrot nature crop_carrot h 0.8
+v-turnip nature crop_turnip h 0.7
+v-melon nature crop_melon w 1.0
+v-rows nature crops_dirtDoubleRow w 2.6
+v-sign nature sign h 1.6
+v-logs nature log_stackLarge w 2.6
+v-stump nature stump_old h 0.9
+v-corn2 nature crops_cornStageB h 1.6
+v-bunny pets animal-bunny h 0.8
+v-dog pets animal-dog h 1.1
+v-beaver pets animal-beaver h 0.9
+# the vale's village (3.2): houses BUILT of the Fantasy Town kit's walls
+# and roofs (see BUILT below), 3.3 m a storey
+v-cottage fantasy =cottage w 6.9
+v-townhouse fantasy =townhouse w 6.9
+v-inn fantasy =inn w 10.2
+v-longhouse fantasy =longhouse w 10.2
 # --- galleon skies (3.2: the Pirate Kit and Cube Pets): the sky ships, the
 # merchant galleon and the pirates' (fitted to the middle of the deck the
 # game moves, the waist behind the mainmast: see build-game-worlds.py's
@@ -554,6 +582,50 @@ PET_ANIMS = ('idle', 'walk')
 MERGE = 26          # colours nearer than this (RGB distance) become one
 PLACES = 3          # decimals kept in the OBJ text
 CHUNK = 760         # base64 characters a script line
+
+
+def house(fronts, roof, chimney=None):
+    """A house of the Fantasy Town kit's pieces, one cell deep. The kit is
+    a box of walls and roofs a metre a side, not of houses: a wall stands
+    on its cell's +x edge, a gable roof's ridge runs along x. `fronts` is
+    one tuple a storey, the ground's first, of the front wall's pieces left
+    to right (a door, a window ...): the back and the ends are that
+    storey's plain wall, stone ("wall") or timber ("wall-wood") as its
+    front's first piece is. `roof` is the gable piece each cell is roofed
+    with, and `chimney` the cell whose back slope a chimney stands in.
+    Returns [(file, x, y, z, turn)]: the turn in degrees about y, made
+    before the move, both as chosen() and build() read them."""
+    n, floors, out = len(fronts[0]), len(fronts), []
+    for k, row in enumerate(fronts):
+        plain = 'wall-wood' if row[0].startswith('wall-wood') else 'wall'
+        for i, piece in enumerate(row):
+            x = i - (n - 1) / 2.0
+            out.append((piece, x, k, 0.0, 270))     # the front faces +z
+            out.append((plain, x, k, 0.0, 90))
+        out.append((plain, -(n - 1) / 2.0, k, 0.0, 180))
+        out.append((plain, (n - 1) / 2.0, k, 0.0, 0))
+    for i in range(n):
+        out.append((roof, i - (n - 1) / 2.0, floors, 0.0, 0))
+    if chimney is not None:
+        # its pot a third of a metre over the ridge, whichever roof
+        y = floors + (1.11 if 'high' in roof else 0.57) - 1.3
+        x = chimney - (n - 1) / 2.0
+        out.append(('chimney', x, y, 0.0, 90))
+        out.append(('chimney-top', x, y + 1.0, 0.0, 90))
+    return out
+
+
+# Models BUILT of a kit's pieces (3.2): a PACK line whose file is "=name"
+# takes its triangles from the recipe here, so a house is ONE model to
+# draw where its walls and roofs put as props would be twenty
+BUILT = {
+    'cottage': house([('wall-door', 'wall-window-shutters')], 'roof-high-gable', 1),
+    'townhouse': house([('wall-window-shutters', 'wall-door'),
+                        ('wall-wood-window-shutters', 'wall-wood-detail-cross')], 'roof-high-gable', 0),
+    'inn': house([('wall-window-glass', 'wall-doorway-round', 'wall-window-glass'),
+                  ('wall-wood-window-shutters', 'wall-wood-detail-cross', 'wall-wood-window-shutters')], 'roof-gable', 2),
+    'longhouse': house([('wall-wood-door', 'wall-wood-window-glass', 'wall-wood-detail-cross')], 'roof-gable', 0),
+}
 
 
 # ---------------------------------------------------------------- PNG
@@ -995,6 +1067,18 @@ def packed(text):
     return base64.b64encode(gzip.compress(text.encode('ascii'), 9, mtime=0)).decode('ascii')
 
 
+def pack_triangles(kit, model, pal):
+    """A PACK line's triangles: a kit's file, or ("=name") a BUILT recipe's
+    pieces put together."""
+    if not model.startswith('='):
+        return triangles(os.path.join(SRC, 'kits', kit, model + '.glb'), pal)
+    out = []
+    for piece, x, y, z, turn in BUILT[model[1:]]:
+        tris = chosen(triangles(os.path.join(SRC, 'kits', kit, piece + '.glb'), pal), {'turn': turn})
+        out += [([(p[0] + x, p[1] + y, p[2] + z) for p in ps], ns, rgb) for ps, ns, rgb in tris]
+    return out
+
+
 def kit_palette(kit, cache):
     """A kit's palette picture, or None for a kit of flat colours."""
     key = 'kits/%s' % kit
@@ -1041,9 +1125,8 @@ def block():
         if not f or f[0].startswith('#'):
             continue
         name, kit, model, mode, size = (f + ['-'])[:5]
-        path = os.path.join(SRC, 'kits', kit, model + '.glb')
         pal = kit_palette(kit, palettes)
-        tris = triangles(path, pal)
+        tris = pack_triangles(kit, model, pal)
         if len(f) > 5:
             tris = tinted(tris, f[5])
         obj, mtl = build(None, 'keep', fitted(mode, size, tris))
