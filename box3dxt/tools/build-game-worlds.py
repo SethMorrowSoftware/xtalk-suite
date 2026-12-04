@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""build-game-worlds.py - make Orb Island's worlds 2 to 11 and carry them
+"""build-game-worlds.py - make Orb Island's worlds 2 to 12 and carry them
 into the game script.
 
 World 1 is the island, built by hand in the game. The others are laid out
@@ -19,6 +19,17 @@ Two checks run on every world: no piece may stand in the way of another
 (a later stretch of path must pass well over or under an earlier one, or
 beside it), and no jump may be longer or higher than the player makes
 with room to spare.
+
+Since 3.2 a far isle is laid with pieces that ask for several things at
+once, each a method below with its reasons: a valley that widens (taper)
+into courts 60 m across, masonry of any size with a real texture (stone,
+stone_bridge, pyramid, ruin_wall), a wall of the switch blocks that stops
+a lamp's light (swall), a lamp whose mirrors have exactly one way home
+(lamp_and_mirrors), and the puzzles built of them: sun_crossing (mirrors
+reached in one colour of the switch blocks each), fire_crossing (torches
+and the blocks against one clock), crate_step (a key on a ledge, a crate
+the step up) and three_seals (a crystal, a plate and torches on one gate).
+tools/test-build-game-worlds.py lays each one, and each refusal.
 
 Standard library only. Randomness is seeded: the same source always makes
 the same worlds.
@@ -76,7 +87,9 @@ TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-
         't-radio': (1.2, 0.9), 't-ball': (1.2, 1.2), 'y-board': (1.4, 0.5), 'x-planet': (1.0, 1.3),
         # 2026-12-03: what else looks loose in the worlds
         's-cream': (1.2, 0.8), 's-mushroom': (1.1, 1.1), 't-banana': (1.2, 0.9), 't-tv': (1.6, 1.1),
-        'j-crate': (1.2, 0.6), 'j-barrel': (0.85, 1.2), 'v-pumpkin': (1.1, 0.8), 'v-hay': (1.5, 0.9), 'v-hay2': (1.5, 0.95)}
+        'j-crate': (1.2, 0.6), 'j-barrel': (0.85, 1.2), 'v-pumpkin': (1.1, 0.8), 'v-hay': (1.5, 0.9), 'v-hay2': (1.5, 0.95),
+        # 3.2: the temple's pots and urns
+        'j-pot': (0.9, 1.0), 'j-pot2': (0.7, 0.75), 'j-urn': (0.8, 1.1)}
 # sleeping bodies cost a world little, and one loose thing a frame is asked
 # whether it is near enough to draw; still, a ceiling
 TOYS_MOST = 110
@@ -114,6 +127,9 @@ class World:
         # world, so no two lands of it are dressed alike (2026-12-03)
         self.vign = 0
         self.marks, self.eyes = [], []
+        # 3.2: openers that may stand far from their gate (a crossing's
+        # torches, back over the water): no dots are laid from them
+        self.far_ok = set()
 
     # ---- where things are
     def at(self, fwd, side=0.0):
@@ -744,7 +760,7 @@ class World:
         x, z = self.at(-0.6)
         self.mouth(ch, x, z)
         for n, kind, c, sx, sz in self.openers:
-            if c == ch and kind != 'arena':
+            if c == ch and kind != 'arena' and n not in self.far_ok:
                 self.trail(n, kind, sx, sz, (x, z))
         land = self.cw
         if self.ground:
@@ -802,12 +818,16 @@ class World:
         self.gate(ch)
         return self.wait_gate(ch)
 
-    def carry(self, ch, pf, ps, kf, ks):
-        """A plate, a crate, and the way the test's player brings it."""
+    def carry(self, ch, pf, ps, kf, ks, size=None):
+        """A plate, a crate (of `size` metres when not the usual one), and
+        the way the test's player brings it."""
         n, px, pz = self.source('plate', ch, pf, ps)
         kx, kz = self.at(kf, ks)
         self.clear(kx, kz, 2.4)
-        self.line('k', kx, self.y, kz)
+        if size:
+            self.line('k', kx, self.y, kz, 'heavy crate', '', float(size))
+        else:
+            self.line('k', kx, self.y, kz)
         a = math.radians(self.h)
         self.add_node(kx + sin(a) * 1.5, self.y, kz + cos(a) * 1.5, 'w')
         self.route.append((kx, self.y, kz, 'g', n))
@@ -927,10 +947,12 @@ class World:
                 self.decor_at(self.trees[(i + (s > 0)) % len(self.trees)], px, self.y + self.CLIFF - 0.4, pz,
                               self.h + 70 * i, 1.0 + 0.12 * (i % 3))
 
-    def field(self, w, d, hills=6, avoid=()):
+    def field(self, w, d, hills=6, avoid=(), paved=None):
         """Open ground between two cliffs. Hills, no steeper than is walked,
         keep off the way and off the places in `avoid`, (side, forward from
-        the near edge)."""
+        the near edge). `paved(s, f)` gives the letter of a place that is
+        paved (a court's flagstones), or None where the ground is left as
+        it grows."""
         self.flush()
         rng, bumps, tries = self.rng, [], 0
         while len(bumps) < hills and tries < 400:
@@ -954,7 +976,11 @@ class World:
                 if k < 1:
                     h += up * (0.5 + 0.5 * cos(math.pi * k))
             return h
-        self.earth(w, d, height, self.letter)
+
+        def letter(s, f, h, slope):
+            got = self.letter(s, f, h, slope)
+            return (paved(s, f) or got) if paved and got in 'abp' else got
+        self.earth(w, d, height, letter)
         for q, p, r, up in bumps:
             bx, bz = self.at(p, q)
             self.bumps.append((bx, bz, r, up))
@@ -1607,6 +1633,372 @@ class World:
         self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'mill cliff'))
         return self
 
+    # ---- 3.2: wider valleys, masonry, and gates that ask for several
+    # things at once. A channel opens when ALL its sources are on (the
+    # game's oiDoorsMove), and a lamp's light is a ray that anything solid
+    # stops: so a switch wall can stand in the light, a crate can, and one
+    # gate can want a crystal lit, a plate held down and torches burning.
+    def taper(self, w_to, d=6.0):
+        """The valley widens, or narrows, to `w_to` over `d` metres: the
+        cliffs of the one width run into those of the other, and walls
+        nobody sees close the corners' slopes where they are still low."""
+        w0 = self.cw
+        self.flush()
+        lo, wide = min(w0, w_to), max(w0, w_to)
+
+        def height(s, f):
+            k = min(1.0, max(0.0, f / d))
+            k = k * k * (3 - 2 * k)
+            return self.edge(s, w0) * (1 - k) + self.edge(s, w_to) * k
+        self.earth(wide, d, height, self.letter)
+        cut = (0.72 if w_to > w0 else 0.28) * d
+        for s in (-1, 1):
+            self.side(cut, s * ((lo + wide) / 4.0 + 0.7), (wide - lo) / 2.0 + 1.4, 0.6)
+            self.side(cut / 2.0, s * (w0 / 2.0 + 1.4), 0.6, cut)
+            self.side((cut + d) / 2.0, s * (w_to / 2.0 + 1.4), 0.6, d - cut)
+        self.rim_trees(wide, d)
+        x, z = self.at(d / 2.0)
+        self.move(d)
+        self.put_piece((x, z, wide, d, self.y, self.y - 1.0, self.h, 'taper'))
+        self.cx, self.cz, self.cw, self.cd = x, z, float(w_to), float(d)
+        return self
+
+    STONE = ('brick', '.66 .64 .56')
+
+    def stone(self, fwd, side, w, d, high, up=0.0, turn=0.0, tex=None):
+        """Masonry: a block `w` across, `d` along and `high` tall, its foot
+        `up` above the turtle, that wears one of the ground's pictures in
+        tiles (the game's "st"). Blocks of whole tiles (4 m) laid side by
+        side read as one wall. Kept to 12 m or less a side: what the game
+        shows is asked a 12 m cell at a time (oiTickCells)."""
+        px, pz = self.at(fwd, side)
+        self.clear(px, pz, max(w, d) / 2.0 + 0.5)
+        name, rgb = tex or self.STONE
+        self.line('st', name, rgb, px, self.y + up + high / 2.0, pz, float(w), float(high), float(d), float((self.h + turn) % 360))
+        return self
+
+    def stone_bridge(self, length, w=3.2):
+        """A bridge of stone over a stream put just before (river()), on
+        piers. The turtle goes to the far bank."""
+        self.flush()
+        k = int(math.ceil(length / 6.0))
+        each = length / k
+        for i in range(k):
+            self.stone(each * (i + 0.5), 0.0, w, each, 0.8, -0.8)
+            if i:
+                self.stone(each * i, 0.0, 2.0, 2.0, 3.6, -4.4)
+        for i in range(1, k + 1):
+            x, z = self.at(each * (i - 0.5))
+            self.add_node(x, self.y, z, 'w')
+        mx, mz = self.at(length / 2.0)
+        self.move(length)
+        self.put_piece((mx, mz, w, length, self.y, self.y - 0.8, self.h, 'stone bridge'))
+        return self
+
+    def swall(self, colour, fwd, side, across, along, high=2.6, deep=5.0):
+        """A switch WALL: a red or blue block that stands `high` over the
+        turtle's level (and `deep` under it, out of a stream), so that it
+        stops a lamp's light while its colour stands."""
+        px, pz = self.at(fwd, side)
+        self.line('tb', 0 if colour == 'r' else 1, px, self.y + (high - deep) / 2.0, pz, float(across), float(high + deep), float(along), float(self.h % 360))
+        self.colours.append((colour, px, self.y, pz, max(across, along)))
+        return self
+
+    def toggle(self, fwd, side):
+        """A switch of the switch blocks, with no place in the way: the
+        piece that puts it says when the test's player steps on it."""
+        px, pz = self.at(fwd, side)
+        self.clear(px, pz, 2.0)
+        py = self.y + self.hill(px, pz)
+        self.line('tog', px, py, pz)
+        self.switches.append((px, self.y, pz))
+        return px, py, pz
+
+    def lamp_and_mirrors(self, lamp, turn, mirrors, eye):
+        """A lamp at `lamp` (fwd, side) shining along `turn` (0 ahead, 90 to
+        the left), the mirrors at `mirrors` and the crystal's place `eye`:
+        the lamp and the mirrors are put, each mirror turned away from
+        where it must stand, and the presses of F each needs are returned
+        with its number, [(number, presses, fwd, side)]. The crystal itself
+        is the caller's (source('eye', ...) at `eye`)."""
+        lx, lz = self.at(*lamp)
+        self.clear(lx, lz, 2.0)
+        self.line('beam', lx, self.y, lz, float((self.h + turn) % 360))
+        first = len(self.mirrors) + 1
+        mine = list(range(first, first + len(mirrors)))
+        spots = [self.at(*m) for m in mirrors]
+        for mx, mz in spots:
+            self.clear(mx, mz, 1.8)
+            self.mirrors.append((mx, mz, 0, 0))
+        beam = ((lx, lz, self.h + turn), mine, self.at(*eye))
+        # the one way of standing the mirrors that brings the light home
+        good = []
+        for code in range(4 ** len(mine)):
+            turns = {m: (code // 4 ** i) % 4 for i, m in enumerate(mine)}
+            if self.trace(beam, turns):
+                good.append(turns)
+        if len(good) != 1:
+            self.errors.append('%s: a light with %d ways home, not one' % (self.name, len(good)))
+            good = good or [{m: 0 for m in mine}]
+        out = []
+        for i, m in enumerate(mine):
+            done = good[0][m]
+            # two presses from home, then one, then two ...: never there
+            presses = 2 if i % 2 == 0 else 1
+            start = (done - presses) % 4
+            self.mirrors[m - 1] = (spots[i][0], spots[i][1], start, done)
+            self.line('mirror', spots[i][0], self.y, spots[i][1], start)
+            out.append((m, presses, mirrors[i][0], mirrors[i][1]))
+        self.beams.append(beam)
+        return out
+
+    def sun_crossing(self, length=15.0, bank=12.0, out=7.5, wide=12.0, dress=None):
+        """A stream with a stone bridge, and a gate on its far bank that
+        the light opens. The lamp's light must go by two mirrors, each on
+        an islet in the stream: the left one is reached over a BLUE block,
+        the right one over a RED block, and a blue wall stands in the
+        light between them. So both mirrors are turned, one in each
+        colour, and the blocks are left red for the light to pass: three
+        things worked together (switch blocks, mirrors, a door of light).
+        Nothing can be left so that it cannot be put right."""
+        w, y = self.cw, self.y
+        ch = self.channel()
+        self.flush()
+        self.river(length)
+        todo = self.lamp_and_mirrors((-4.0, -wide), 0.0, ((out, -wide), (out, wide)), (length + 4.0, wide))
+        for s, colour in ((-wide, 'b'), (wide, 'r')):
+            self.stone(out + 0.2, s, 4.0, 4.4, 7.0, -7.0)
+            self.sblock(colour, 2.5, s, 2.4, 0.8, route=False)
+        self.swall('b', out, -wide * 0.42, 1.4, 2.6, 2.6, 1.8)
+        sx, sy, sz = self.toggle(-3.2, 3.6)
+
+        def nd(f, s, kind='w', arg=''):
+            x, z = self.at(f, s)
+            self.add_node(x, y, z, kind, arg)
+        for (m, presses, mf, ms), colour in ((todo[1], 'red'), (todo[0], 'blue')):
+            self.add_node(sx, sy, sz, 'p', colour)
+            nd(-1.6, ms)
+            nd(2.5, ms)
+            nd(mf - 1.3, ms)
+            nd(mf - 1.3, ms, 'm', '%d-%d' % (m, presses))
+            nd(2.5, ms)
+            nd(-1.6, ms)
+        self.add_node(sx, sy, sz, 'p', 'red')
+        nd(-1.2, 0.0)
+        self.stone_bridge(length)
+        self.cd = 8.0
+        self.field(w, bank, 0)
+        if dress:
+            dress(self)
+        self.source('eye', ch, -bank + 4.0, wide)
+        self.gate(ch)
+        return self.wait_gate(ch)
+
+    def fire_crossing(self, secs=25.0, bank=10.0, dress=None):
+        """A stream crossed on switch blocks, with a torch on each bank and
+        one on the pillar in the middle: the gate on the far bank opens
+        when all three burn at once, so the whole crossing, its two
+        switches and its jumps, is made against the first torch's time.
+        (The chasm before taught the crossing with nothing at stake.)"""
+        w, y = self.cw, self.y
+        ch = self.channel()
+        self.flush()
+        length = 30.0
+        self.river(length)
+
+        def nd(f, s, kind='w', arg=''):
+            x, z = self.at(f, s)
+            self.add_node(x, y, z, kind, arg)
+        self.source('torch', ch, -3.0, 4.2, float(secs))
+        self.far_ok.add(self.sources)
+        nd(-3.0, 2.6)
+        sx, sy, sz = self.toggle(-3.0, -3.6)
+        self.add_node(sx, sy, sz, 'p', 'blue')
+        for f, s in ((2.3, 0.0), (6.9, -1.2), (11.5, 0.0)):
+            self.sblock('b', f, s)
+        self.stone(16.6, 0.0, 5.0, 5.0, 7.0, -7.0)
+        px, pz = self.at(16.6, 0.0)
+        self.put_piece((px, pz, 5.0, 5.0, y, y - 7.0, self.h, 'pillar'))
+        nd(15.3, 0.0)
+        self.source('torch', ch, 17.8, -1.5, float(secs))
+        self.far_ok.add(self.sources)
+        nd(16.7, -0.9)
+        sx, sy, sz = self.toggle(17.7, 1.2)
+        self.add_node(sx, sy, sz, 'p', 'red')
+        for f, s in ((21.6, 0.0), (25.6, -1.0)):
+            self.sblock('r', f, s)
+        self.coins_row(3, 2.3, 4.6, 0, 1.6).coins_row(2, 21.6, 4.0, 0, 1.6)
+        self.move(length)
+        self.cd = 8.0
+        self.field(w, bank, 0)
+        if dress:
+            dress(self)
+        self.source('torch', ch, -bank + 3.4, 3.6, float(secs))
+        nd(-bank + 3.4, 2.0)
+        self.gate(ch)
+        return self.wait_gate(ch)
+
+    def crate_step(self, fwd, side, toward=1, w=5.0, d=4.0, high=2.4, crate=(0.0, 0.0), find='key'):
+        """A ledge of stone `high` up, too high to jump onto, with
+        something on it, and a crate out on the land: carried to the
+        ledge's foot and set down there, the crate is the step up. The
+        test's player comes at the ledge going forward (`toward` 1) or
+        back along the way (-1)."""
+        top = JUMP * JUMP / (2 * -self.gravity)
+        if high <= top + 0.2:
+            self.errors.append('%s: a ledge of %.2f m, which is jumped without its crate' % (self.name, high))
+        if high - 1.0 > top * RISE_SHARE:
+            self.errors.append("%s: a ledge of %.2f m, too high from its crate's top" % (self.name, high))
+        self.flush()
+        y = self.y
+        self.stone(fwd, side, w, d, high)
+        px, pz = self.at(fwd, side)
+        if find == 'key':
+            self.line('i', 'key', px, y + high + 0.9, pz, '')
+            self.keys += 1
+        else:
+            self.line('o', px, y + high + 1.1, pz)
+            self.orbs += 1
+        kx, kz = self.at(*crate)
+        self.clear(kx, kz, 2.4)
+        self.line('k', kx, y, kz)
+        face = fwd - toward * d / 2.0
+
+        def nd(f, kind='w', arg='', up=0.0, s=side):
+            x, z = self.at(f, s)
+            self.add_node(x, y + up, z, kind, arg)
+        x, z = self.at(crate[0] - toward * 1.5, crate[1])
+        self.add_node(x, y, z, 'w')
+        self.route.append((kx, y, kz, 'g', 'step'))
+        nd(face - toward * 3.8)
+        x, z = self.at(face - toward * 1.72, side)
+        self.route.append((x, y, z, 'd', 'step'))
+        nd(face - toward * 1.72, 'l')
+        nd(face - toward * 0.57, 'w', '', 1.0)
+        nd(face + toward * 1.3, 'w', '', high)
+        self.add_node(px, y + high, pz, 'c')
+        nd(face + toward * 1.0, 'w', '', high)
+        nd(face - toward * 4.4)
+        return self
+
+    def three_seals(self, secs=14.0):
+        """The last piece (a court 60 wide) becomes the gate of three
+        seals: one gate that wants a crystal lit, a plate held down and
+        two torches burning, all at once. The light goes by two mirrors,
+        and the court's one crate stands in it: carried to the plate, it
+        is out of the light's way and on the plate at a stroke. The
+        torches burn only a while until all three seals are made, so they
+        are lit last."""
+        w, d, y = self.cw, self.cd, self.y
+        ch = self.channel()
+        self.pend = [p for p in self.pend if p[0] < -d + 2.0 or p[4] != 'w']
+        self.flush()
+        back, left = -d + 12.0, -w / 2.0 + 8.0
+        todo = self.lamp_and_mirrors((back, -8.0), 90.0, ((back, left), (-8.0, left)), (-8.0, left + 9.0))
+        self.source('eye', ch, -8.0, left + 9.0)
+
+        def nd(f, s, kind='w', arg=''):
+            x, z = self.at(f, s)
+            self.add_node(x, y, z, kind, arg)
+        (m1, p1, f1, s1), (m2, p2, f2, s2) = todo
+        nd(f1, s1 + 1.3)
+        nd(f1, s1 + 1.3, 'm', '%d-%d' % (m1, p1))
+        # the big crate, in the light between the mirrors (a crate of one
+        # metre would stand under it)
+        self.carry(ch, -11.0, w / 2.0 - 18.0, (f1 + f2) / 2.0, left, 1.4)
+        nd(f2 - 1.3, s2 + 0.6)
+        nd(f2 - 1.3, s2 + 0.6, 'm', '%d-%d' % (m2, p2))
+        for s in (-7.5, 7.5):
+            self.source('torch', ch, -4.6, s, float(secs))
+            nd(-4.6, s - 1.6 if s > 0 else s + 1.6)
+        self.gate(ch)
+        return self.wait_gate(ch)
+
+    def pyramid(self, fwd, base=48.0, tiers=4, high=2.4, orbs=True):
+        """A stepped pyramid of masonry, its middle `fwd` from the turtle:
+        each tier 6 m in from the one under it, in blocks of 12 m (three
+        tiles of its picture, so the courses run on from block to block),
+        a stair of three steps up the middle of each near face, and the
+        gate home on its top between four pillars. An orb waits at each
+        near corner of the first tier. Blocks that the tier above covers
+        whole are left out."""
+        # the field's last mark would walk the test's player into its side
+        self.pend = [p for p in self.pend if p[0] < fwd - base / 2.0 - 4.0 or p[4] != 'w']
+        self.flush()
+        y = self.y
+
+        def nd(f, s, up, kind='w', arg=''):
+            x, z = self.at(f, s)
+            self.add_node(x, y + up, z, kind, arg)
+        for t in range(tiers):
+            size = base - 12.0 * t
+            k = int(round(size / 12.0))
+            for i in range(k):
+                for j in range(k):
+                    if t < tiers - 1 and 1 <= i <= k - 2 and 1 <= j <= k - 2:
+                        continue
+                    self.stone(fwd - size / 2.0 + 12.0 * (i + 0.5), -size / 2.0 + 12.0 * (j + 0.5), 12.0, 12.0, high, t * high)
+            face = fwd - size / 2.0
+            for q in (1, 2):
+                self.stone(face - 1.2 * (3 - q) + 0.6, 0.0, 4.8, 1.2, 0.8 * q, t * high)
+            # a fire in a basket either side of the stair's foot
+            for s in (-3.6, 3.6):
+                x, z = self.at(face - 1.2, s)
+                self.decor_at('g-fire', x, y + t * high, z, self.h, 1.0)
+                self.line('n', x, y + t * high + 0.6, z, 0.8, 1.2, 0.8, 0.0)
+            nd(face - 3.8, 0.0, t * high)
+            nd(face - 1.8, 0.0, t * high + 0.8)
+            nd(face - 0.6, 0.0, t * high + 1.6)
+            nd(face + 1.3, 0.0, (t + 1) * high)
+            if t == 0 and orbs:
+                for s in (-size / 2.0 + 2.6, size / 2.0 - 2.6):
+                    x, z = self.at(face + 2.0, s)
+                    self.line('o', x, y + high + 1.1, z)
+                    self.orbs += 1
+                    nd(face + 2.0, s, high, 'c')
+                nd(face + 1.3, 0.0, high)
+        top = tiers * high
+        for f, s in ((-4.2, -4.2), (-4.2, 4.2), (4.2, -4.2), (4.2, 4.2)):
+            x, z = self.at(fwd + f, s)
+            self.decor_at('j-pillar', x, y + top, z, self.h, 1.0)
+            self.line('n', x, y + top + 1.6, z, 1.0, 3.2, 1.0, float(self.h % 360))
+        px, pz = self.at(fwd)
+        self.put_piece((px, pz, base, base, y + top, y, self.h, 'pyramid'))
+        self.line('i', 'goal', px, y + top, pz, float(self.h % 360))
+        # the tour's shot of the gate home shows the pyramid under it
+        self.line('gv', top * 0.45 + 2.2, base * 1.15, base * 0.85)
+        self.add_node(px, y + top, pz, 'h')
+        self.goal_put = True
+        return self
+
+    def ruin_wall(self, fwd, side, heights, along=False, each=2.0, thick=1.0):
+        """A broken wall of masonry from (fwd, side) on, across the way or
+        `along` it: one block for each of `heights`, 0 a gap."""
+        for i, high in enumerate(heights):
+            if not high:
+                continue
+            if along:
+                self.stone(fwd + each * (i + 0.5), side, thick, each, high)
+            else:
+                self.stone(fwd, side + each * (i + 0.5), each, thick, high)
+        return self
+
+    def colonnade(self, f0, f1, side, step=6.0, models=('j-pillar',), box=(1.0, 3.2, 1.0)):
+        """Pillars in a row along the way, either side of it, from f0 to f1."""
+        k = int((f1 - f0) // step) + 1
+        for i in range(k):
+            for q, s in enumerate((-side, side)):
+                self.prop(models[(i + q) % len(models)], f0 + step * i, s, 0, 0, 1.0, box)
+        return self
+
+    def lilies(self, length, spots):
+        """Lily pads on a stream put just before (river()), at `spots`
+        (fwd, side) from its near bank."""
+        for i, (f, s) in enumerate(spots):
+            x, z = self.at(f, s)
+            self.decor_at('j-lily', x, self.y - 1.56, z, 47.0 * i, 1.0 + 0.15 * (i % 3), far=True)
+        return self
+
     def _p(self, fwd, side=0.0):
         px, pz = self.at(fwd, side)
         return (px, self.y, pz)
@@ -1772,7 +2164,7 @@ class World:
             if not mine:
                 self.errors.append('%s: a door nothing opens' % self.name)
             for n, kind, _, sx, sz in mine:
-                if kind != 'arena' and (math.hypot(sx - x, sz - z) > 17 or abs(self.opener_y[n] - y) > 0.1):
+                if kind != 'arena' and n not in self.far_ok and (math.hypot(sx - x, sz - z) > 17 or abs(self.opener_y[n] - y) > 0.1):
                     self.errors.append('%s: a door whose %s is too far off' % (self.name, kind))
                 for l in self.lines:
                     v = l.split(',')
@@ -1848,9 +2240,9 @@ PLANS = {
     'station': {'posts': 'x-turret', 'border': ['x-barrel', 'x-planet'],
         'places': [['x-comp', 'x-dish2', 'x-gen', 'x-dish2', 'x-comp'], ['y-tank', 'x-cont', 'x-barrel', 'x-cont', 'y-tank'],
                    ['x-rock', 'x-crater', 'x-rover', 'x-crater', 'x-rock2'], ['x-turret', 'x-barrel', 'x-ring', 'x-barrel', 'x-turret']]},
-    'ruins': {'posts': 'j-broken', 'border': ['j-bush', 'j-fern', 'j-bush2', 'j-fern'],
+    'ruins': {'posts': 'j-broken', 'border': ['j-bush', 'j-fern', 'j-bush2', 'j-leafs', 'j-fern', 'j-flower2'],
         'places': [['j-broken', 'j-flower', 'j-head', 'j-flower', 'j-broken'], ['j-chest', 'j-planks', 'j-stand', 'j-planks', 'j-crate'],
-                   ['j-bamboo', 'j-fern', 'j-obelisk', 'j-fern', 'j-bamboo'], ['j-rock', 'j-stump', 'j-log', 'j-stump', 'j-rock']]},
+                   ['j-pot', 'j-leafs', 'j-urn', 'j-leafs', 'j-pot2'], ['j-rock', 'j-stump', 'j-log', 'j-stump', 'j-rock']]},
     'vale': {'posts': 'v-post', 'border': ['v-fence', 'v-flower', 'v-fence', 'v-wheat'],
         'places': [['v-hay', 'v-hay2', 'c-cart', 'v-hay2', 'v-hay'], ['v-pumpkin', 'v-wheel', 'v-bench', 'v-wheel', 'v-pumpkin'],
                    ['v-flower', 'v-chick', 'v-wheat', 'v-chick', 'v-flower'], ['v-fence', 'v-corn', 'v-hay2', 'v-corn', 'v-fence']]},
@@ -2634,13 +3026,20 @@ def station():
 
 
 def ruins():
-    """World 11, the first of the far isles (3.0): a jungle valley up to a
-    ruined temple. Each new thing is met first where a mistake costs
-    nothing and then asked for again with more at stake: two torches by
-    the camp, then four across a court; switch blocks over a chasm, then a
-    lagoon where they swap twice on the way; a rope bridge; a see-saw and
-    its crate; a ring of red coins. The Jade Idol waits at the top."""
-    w = World('Emerald Ruins', '#a6dccb', '#2c8a74', '#e4e8b8', '#5c7a72', (36, 100), (0.35, -0.8, -0.45), -2.6, -10, 15, 'none', 'j-stone', 11)
+    """World 11, the first of the far isles (3.0, rebuilt bigger in 3.2):
+    a jungle valley up to a temple precinct 60 m wide and a pyramid with
+    the gate home on its top. Its first half teaches one thing at a time
+    where a mistake costs nothing: two torches by the camp, switch blocks
+    over a chasm, a rope bridge, a see-saw and its crate. Its second half
+    asks for them TOGETHER, each puzzle harder than the last: the sun
+    crossing (mirrors reached in one colour of the switch blocks each, a
+    switch wall in the light between them), the key on a ledge that a
+    crate is the step up to, the ring of red coins, the fire crossing
+    (three torches and the switch blocks' whole crossing against one
+    clock) and the gate of three seals (a crystal lit, a plate held down
+    and torches burning, on one gate). The Jade Idol keeps the court
+    under the pyramid."""
+    w = World('Emerald Ruins', '#a6dccb', '#2c8a74', '#e4e8b8', '#5c7a72', (36, 100), (0.35, -0.8, -0.45), -2.6, -10, 16, 'none', 'j-stone', 11)
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'j-stone', 'jungle', ('j-palm', 'j-plateau', 'j-palm2', 'j-tree', 'j-palm3', 'j-fat')
     plan = PLANS['ruins']
     # the explorers' camp, under the cliff the boat came round. Its gate
@@ -2650,28 +3049,35 @@ def ruins():
     w.prop('j-stand', -23, -6.8).prop('j-bench', -14, 10.5, 0, -90, 1.0, (2.0, 1.2, 1.2)).prop('j-chest', -17, 11, 0, -100)
     w.prop('j-crate', -30, 9, 0, 10, 1.0, (1.4, 0.9, 0.9)).prop('j-planks', -27, 11.5, 0, 40).prop('j-log', -10, -11, 0, 30, 1.0, (2.6, 0.8, 0.9))
     w.prop('j-head', -33, 13, 0, 200, 1.1, (2.4, 3.4, 2.4)).prop('j-rock', -34, -13, 0, 60, 1.0, (2.4, 3.4, 2.4))
+    w.prop('j-pot', -12.5, -5.2, 0, 20).prop('j-pot2', -11.4, -6.1, 0, 70).prop('j-leafs', -36, 4, 0, 30).prop('j-flower2', -35, -6, 0, 0)
     for s, f in ((-4, -24), (4, -24), (-4, -13), (4, -13)):
         w.prop('j-column', f, s, 0, 0, 0.7, (0.8, 2.8, 0.8))
     w.coins_row(5, -22, 1.8, -2.2).orb(-31, 5).orb(-19, -10).orb(-13, 9)
     w.torches(((-8, -9), (-8, 9)), 15)
-    # the ruin yard, and the crabs that keep it
+    # the ruin yard, and what keeps it: the jungle's caterpillars and a
+    # guard of bones (crabs keep to the water's edge, 3.2)
     w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).flag(-27, 3.4)
     k = w.foes
-    w.foe('walk', 'j-crab', 1.0, 2.4, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.0, -8, 7, -8, -7).foe('walk', 'j-crab', 1.0, 2.2, -22, 5, -22, -8)
+    w.foe('walk', 'j-bug', 0.9, 2.4, -16, -7, -16, 7).foe('walk', 'g-skeleton', 1.6, 2.0, -8, 7, -8, -7).foe('walk', 'j-bug', 0.9, 2.2, -22, 5, -22, -8)
     w.coins_ring(-12, 0, 4, 8).arena(k)
-    # the gorge: a rope bridge, a flag before it and one after
+    # the gorge: a rope bridge, a flag before it and one after; a canoe
+    # drawn up on the bank, lilies on the water
     w.field(36, 8, 0).flag(-4, 3.4)
+    w.prop('j-canoe', -3.6, -11.5, 0, 80, 1.0, (1.2, 0.7, 3.6))
     w.river(22)
+    w.lilies(22, ((4, -9), (7, 12), (11, -13), (15, 8), (18, -6), (9, 5.5)))
     w.rope_bridge(22)
     w.cw, w.cd = 36.0, 8.0
     w.field(36, 14, 0).flag(-11, 3.2).orb(-6, 9).heart(-11, -3)
     w.prop('j-bridge', -13, -13, 0, 90, 1.0)
+    w.foe('walk', 'j-crab', 1.0, 2.0, -3.4, -13, -3.4, -5)
     # the valley turns by a stone face; a monkey waits on a ledge of it
+    w.landmark('j-obelisk', 42, 7, 2.4, None, 7.0)
     w.bend(-90)
     for i, (s, f) in enumerate(((-11, -27), (-7, -30), (9, -29), (13, -22), (-13, -15), (13, -9), (-10, -6), (8, -5))):
         w.prop(w.trees[i % 6], f, s, 0, 50 * i, 1.0 + 0.1 * (i % 3), (0.9, 4.0, 0.9))
     w.prop('j-head', -30, 0, 0, 180, 1.6, (3.6, 5.4, 3.6))
-    w.coins_ring(-17, 0, 5, 10).orb(-24, -11).walker('j-crab', 1.0, 2.2, True, -13)
+    w.coins_ring(-17, 0, 5, 10).orb(-24, -11).walker('j-bug', 0.9, 2.2, True, -13)
     w.plinth(-23, 11, 1.2, 2.4).pet('monkey', -23, 11, 1.2)
     # the switch temple's chasm. On the near bank a switch swaps the
     # blocks at no risk, and both colours' blocks are in sight: the red
@@ -2679,6 +3085,7 @@ def ruins():
     # are outlines over the drop
     w.field(36, 8, 0).flag(-5, -3.4)
     w.river(30)
+    w.lilies(30, ((5, -12), (12, 9), (20, -10), (26, 13), (15, -14), (3, 15)))
     w.pillar(10.8, 11.6, 3.4, 3.4)
     w.branch()
     w.sblock('r', 2.3, 6.4).sblock('r', 6.5, 9.4)
@@ -2697,13 +3104,32 @@ def ruins():
     # the far bank, a crate on it, and the see-saw before the cliff
     w.field(36, 22, 0).flag(-19, 3.4).heart(-19, -3)
     w.seesaw()
-    w.field(36, 16, 0).orb(-10, 9).orb(-4, -9).flag(-12, 3.2)
-    w.prop('j-obelisk', -14, -12, 0, 0, 1.0, (1.6, 4.6, 1.6))
-    # the valley turns again; the key to the plaza lies among the stones
+    # THE SUN CROSSING (3.2), the first of the isle's combined puzzles: a
+    # lamp, a mirror on an islet either side of a stone bridge, and a blue
+    # wall in the light between them. Each islet is reached in one colour
+    # of the switch blocks, and the light passes only in red
+    w.field(36, 18, 0).orb(-12, 9).orb(-9, -9).flag(-14, 3.2)
+    w.prop('j-obelisk', -15, -14, 0, 0, 1.0, (1.6, 4.6, 1.6)).prop('j-broken', -15, 14, 0, 40, 1.0, (1.0, 2.6, 1.0))
+    w.prop('j-pot', -7, -15.6, 0, 10).prop('j-pot2', -5.8, -16.4, 0, 50).prop('j-urn', -8, 15.5, 0, 0).prop('j-wall', -16.6, -7.5, 0, 0, 1.0, (2.6, 1.4, 0.6))
+    w.prop('j-leafs', -3, 15, 0, 0).prop('j-flower2', -2.4, -6.5, 0, 30)
+    w.lilies(15, ((3, -6), (11, -4), (5, 6), (12.5, 5), (10.5, 16), (2.5, -16.5)))
+
+    def far_bank(w):
+        w.flag(-9, -3.4).orb(-5, -10)
+        w.prop('j-urn', -2.6, -5.2, 0, 0).prop('j-urn', -2.6, 5.2, 0, 0).prop('j-pillar', -10, -15, 0, 0, 1.0, (1.0, 3.2, 1.0)).prop('j-debris', -7, -15.5, 0, 60)
+    w.sun_crossing(dress=far_bank)
+    # the valley turns again, through what is left of a house of stone.
+    # The key to the plaza lies on a ledge of its wall, too high to jump
+    # onto: the crate by the way is the step up
+    w.landmark('j-head', 44, -7, 2.0, None, 7.0)
     w.bend(90)
-    for i, (s, f) in enumerate(((-12, -27), (-8, -30), (10, -29), (13, -21), (-13, -14), (12, -10), (-9, -6), (9, -5))):
+    for i, (s, f) in enumerate(((10, -29), (13, -21), (12, -10), (-9, -6), (9, -5), (-13, -16))):
         w.prop(('j-column', 'j-palm', 'j-broken', 'j-palm3', 'j-obelisk', 'j-bamboo')[i % 6], f, s, 0, 40 * i, 1.0, (0.9, 4.0, 0.9))
-    w.coins_ring(-17, 0, 5, 10).orb(-25, 11).walker('j-crab', 1.0, 2.4, True, -12).item('key', -25, -11)
+    w.ruin_wall(-33.6, -16.0, (3.6, 3.2, 4.0, 0, 2.8, 3.4, 1.6))
+    w.ruin_wall(-32.0, -16.6, (3.2, 2.4, 0, 1.6, 2.8), True)
+    w.prop('j-pillar', -27.2, -6.9, 0, 0, 1.0, (1.0, 3.2, 1.0)).prop('j-debris', -25.5, -15, 0, 20).prop('j-pot', -31, -5.6, 0, 0).prop('j-leafs', -22, -15.5, 0, 0)
+    w.coins_ring(-17, 0, 5, 10).orb(-25, 11).walker('j-bug', 0.9, 2.4, True, -12)
+    w.crate_step(-30.0, -11.5, -1, 6.0, 4.0, 2.4, (-20.0, -4.0))
     w.locked(3.4, 4.0)
     # the plaza of the red ring: eight coins about it, three up on blocks
     w.land(36, 34, 0, 0, plan).place(-11.5, -8.4).flag(-30, 3.4)
@@ -2711,38 +3137,48 @@ def ruins():
         w.plinth(f, s, 1.2)
     w.ring(-27, 0, 25, ((-23, -4, 0), (-19, -8.4, 1.2), (-15.5, -2.5, 0), (-7, -4, 0), (-3.8, -8.4, 1.2), (-4.4, 6, 0), (-11.5, 8.4, 0), (-19, 8.4, 1.2)))
     w.timed(7, -14, 4.6)
-    # the lagoon: the switches swap the blocks twice on the way over, and
-    # the near bank's switch sets them right whatever was done before
+    # THE FIRE CROSSING (3.2): the lagoon's switch blocks and the torches
+    # in one. A torch on each bank and one in the middle, and one gate for
+    # the three: the crossing is made against the first torch's time
+    w.field(36, 8, 0).flag(-6, -8).heart(-6, 8)
+    w.lilies(30, ((4, -8), (9, 7), (14, -9), (20, 9), (25, -8), (27, 12), (8, -14)))
+
+    def fire_bank(w):
+        w.flag(-7, -3.4).orb(-5, 11)
+        w.prop('j-broken', -6, -12, 0, 0, 1.0, (1.0, 2.6, 1.0)).prop('j-pot', -2.8, -5.4, 0, 0).prop('j-pot2', -3.6, -6.4, 0, 40)
+    w.fire_crossing(dress=fire_bank)
+    # the valley opens into the temple's precinct, 60 m from cliff to cliff
     w.field(36, 8, 0).flag(-5, 3.4).heart(-5, -3)
-    w.river(44)
-    w.switch(-3.0, -4.0, 'red')
-    w.sblock('r', 2.3, 0).sblock('r', 6.9, 1.2)
-    w.pillar(13.0, 0, 4.0, 4.0)
-    w.node(*w._p(11.8, 0.8)).orb(13.4, 1.2)
-    w.switch(14.1, -0.6, 'blue')
-    w.sblock('b', 17.3, 0).sblock('b', 21.9, -1.2).sblock('b', 26.5, 0)
-    w.pillar(31.8, 0, 4.0, 4.0)
-    w.node(*w._p(30.6, -0.8)).flag(30.4, 1.4).orb(31.8, -1.2)
-    w.switch(32.9, 0.6, 'red')
-    w.sblock('r', 36.4, 0).sblock('r', 40.4, 1.0)
-    w.coins_row(3, 17.3, 4.6, 0, 1.6).coins_row(2, 2.3, 4.6, 0, 1.6)
-    w.move(44)
-    w.cw, w.cd = 36.0, 8.0
-    # the torch court: four torches, and the time to light them all only
-    # for one who goes the short way round
-    w.field(36, 8, 0).flag(-5, 3.4)
-    w.land(36, 30, 0, 0, plan).place(-21, -8.4)
-    w.foe('walk', 'j-crab', 1.0, 2.0, -21, 0, -7, 0, 0.0)
-    w.plinth(-24, 0, 1.2).orb(-24, 0, 1.1, 1.2)
-    w.torches(((-13, -8.4), (-13, 8.4), (-3.6, 8.4), (-3.6, -8.4)), 14)
-    # the temple's court, and its guardian
-    w.field(36, 8, 0).flag(-5, 3.4).heart(-5, -3)
-    w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
-    w.cap(36, 0.001)
-    w.prop('j-head', 7, 0, 6, 180, 2.4)
+    w.taper(60)
+    # THE GATE OF THREE SEALS (3.2): light, weight and fire, on one gate.
+    # The court's one crate stands in the light and belongs on the plate.
+    # A court of flagstones between two rows of pillars
+    w.field(60, 40, 0, (), lambda s, f: None if abs(s) < 2.1 else ('s' if abs(s) < 15 and 2 < f < 38 else ('g' if abs(s) < 17 and f < 40 else None)))
+    w.orb(-34, 22).orb(-22, 4)
+    w.colonnade(-36, -6, 27, 6.0, ('j-pillar', 'j-pillar', 'j-broken'))
+    w.ruin_wall(-38.6, -28.0, (2.8, 3.4, 0, 2.2, 1.4)).ruin_wall(-38.6, 18.0, (1.6, 2.6, 0, 3.2, 2.4))
+    w.prop('j-head', -4, -15.5, 0, 180, 1.5, (3.2, 5.0, 3.2)).prop('j-head', -4, 15.5, 0, 180, 1.5, (3.2, 5.0, 3.2))
+    w.prop('j-pot', -30, 16, 0, 0).prop('j-pot2', -31, 17.2, 0, 30).prop('j-urn', -36, -4.6, 0, 0).prop('j-urn', -6, 21, 0, 0).prop('j-pot', -13, -27.4, 0, 0)
+    w.prop('j-leafs', -20, 26, 0, 0).prop('j-flower2', -33, -25, 0, 0).prop('j-debris', -37, 14, 0, 30)
+    w.foe('walk', 'g-skeleton', 1.6, 2.0, -24, 6, -24, 22).foe('walk', 'g-skeleton', 1.6, 2.2, -16, 24, -16, 8)
+    w.three_seals()
+    # the temple's court, and its guardian: a ring of flagstones round
+    # worn gravel
+    w.field(60, 8, 0).flag(-5, 3.4).heart(-5, -3)
+    w.field(60, 40, 0, (), lambda s, f: None if abs(s) < 2.1 else ('g' if math.hypot(s, f - 20) < 17 else ('s' if math.hypot(s, f - 20) < 19.6 else None)))
+    w.orb(-33, 14).orb(-33, -14).coins_ring(-20, 0, 12, 16)
     w.pillars(('j-column', 'j-broken', 'j-obelisk', 'j-palm'))
     w.boss('mixed', 'j-idol', 5, 3.0, 1.9, 'The Jade Idol')
-    w.goal(-4)
+    # the pyramid, on a court paved from cliff to cliff, and the gate home
+    # on its top
+    w.field(60, 62, 0, (), lambda s, f: None if abs(s) < 2.1 and f < 8 else 's')
+    w.flag(-59, 3.4)
+    for s in (-27, 27):
+        w.prop('j-obelisk', -58, s, 0, 0, 1.3, (1.8, 5.6, 1.8)).prop('j-palm', -44, s + (1.2 if s > 0 else -1.2), 0, 40, 1.0, (0.9, 4.0, 0.9))
+        w.prop('j-palm3', -20, s + (1.0 if s > 0 else -1.0), 0, 100, 1.1, (0.9, 4.0, 0.9)).prop('j-urn', -57, s * 0.2, 0, 0)
+    w.pyramid(-30.0)
+    w.cap(60, 0.001)
+    w.prop('j-head', 7, 0, 6, 180, 2.8)
     return w
 
 

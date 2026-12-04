@@ -646,8 +646,27 @@ function prTo pLine, pNext
    prInfo "gave up on " & pLine & " at " & tP
    -- a line of dominoes that stopped: where each stands, to see where
    if tKind is "z" then prInfo "line " & word 5 of pLine & " (up,down,done) " & oiDominoState(word 5 of pLine) & ": " & prDominoes(word 5 of pLine)
+   -- a gate that never opened: which of the world's openers are on, and
+   -- how its mirrors stand (3.2's gates want several things at once)
+   if tKind is "o" then prInfo "gate " & word 5 of pLine & " shut: openers on " & prSources() & "; mirrors " & prMirrors() & "; blocks " & oiTogState()
    return "lost"
 end prTo
+
+function prSources
+   local tI, tOut
+   repeat with tI = 1 to oiState("sources")
+      put tI & ":" & oiSourceOn(tI) & " " after tOut
+   end repeat
+   return tOut
+end prSources
+
+function prMirrors
+   local tI, tOut
+   repeat with tI = 1 to oiState("mirrors")
+      put tI & ":" & oiMirrorAt(tI) & " " after tOut
+   end repeat
+   return tOut
+end prMirrors
 
 -- a line's dominoes as "x z upright", in their order
 function prDominoes pLine

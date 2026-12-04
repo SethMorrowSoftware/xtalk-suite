@@ -2,8 +2,12 @@
 """Fixture test for tools/build-game-worlds.py (root CLAUDE.md: fixture
 before gate). Proves that its checks bite: a jump too far, a step too high,
 a path that blocks itself and a world without a gate home are refused, a
-good one is not; that the carried block, packed another way, still matches;
-and that a world changed by a byte does not.
+good one is not; that 3.2's pieces (mirrors and torches over switch blocks,
+a key on a ledge, a gate of three seals, a pyramid) are let through as they
+are laid and refused with a ledge too low or too high, a light with no way
+home, or a torch far from its gate that nothing excuses; that the carried
+block, packed another way, still matches; and that a world changed by a
+byte does not.
 """
 import base64
 import gzip
@@ -19,6 +23,20 @@ exec(compile(open(NS['__file__'], encoding='utf-8').read(), NS['__file__'], 'exe
 def small():
     w = NS['World']('Fixture', '#000000', '#000000', '#ffffff', '#808080', (30, 90), (0, -1, 0), -9, -10, 1, -4, 'block-grass', 1)
     return w.begin(12, 12).orb(-4)
+
+
+def valley():
+    """A valley of the far isles' kind, as wide as the jungle's, with the
+    orbs a gate home needs: what 3.2's pieces are laid in."""
+    w = NS['World']('Fixture', '#000000', '#000000', '#ffffff', '#808080', (30, 90), (0, -1, 0), -9, -10, 1, 'none', 'j-stone', 1)
+    w.pave, w.wall, w.ground, w.trees = 'g-wall', 'j-stone', 'jungle', ('j-palm',)
+    w.opening(36, 24, 16, 4, [])
+    return w.orb(-6, 6).orb(-10, 6).orb(-14, 6)
+
+
+def home(w):
+    w.field(36, 14, 0)
+    return w.goal(-6)
 
 
 def cases():
@@ -88,6 +106,49 @@ def cases():
     w = small()
     w.need = 5
     yield 'too few orbs', w.island(8, 8, 2, 0).goal(-2), 'needed'
+    # 3.2: gates that ask for several things at once, masonry, wide courts
+    w = valley()
+    w.field(36, 18, 0)
+    w.sun_crossing()
+    yield 'mirrors over switch blocks', home(w), None
+    w = valley()
+    w.field(36, 18, 0)
+    w.fire_crossing()
+    yield 'torches over switch blocks', home(w), None
+    w = valley()
+    w.field(36, 18, 0)
+    w.fire_crossing()
+    w.far_ok = set()
+    yield 'a torch far from its gate, and not said to be', home(w), 'is too far off'
+    w = valley()
+    w.field(36, 30, 0)
+    w.crate_step(-15.0, -11.5, -1, 6.0, 4.0, 2.4, (-8.0, -4.0))
+    w.locked(3.4, 4.0)
+    yield 'a key on a ledge, a crate its step', home(w), None
+    w = valley()
+    w.field(36, 30, 0)
+    w.crate_step(-15.0, -11.5, -1, 6.0, 4.0, 2.0, (-8.0, -4.0))
+    w.locked(3.4, 4.0)
+    yield 'a ledge low enough to jump', home(w), 'jumped without its crate'
+    w = valley()
+    w.field(36, 30, 0)
+    w.crate_step(-15.0, -11.5, -1, 6.0, 4.0, 3.0, (-8.0, -4.0))
+    w.locked(3.4, 4.0)
+    yield 'a ledge too high from its crate', home(w), "too high from its crate's top"
+    w = valley()
+    w.field(36, 30, 0)
+    w.lamp_and_mirrors((-24.0, -8.0), 0.0, ((-12.0, -8.0),), (-20.0, 6.0))
+    yield 'a light no turn of its mirror brings home', home(w), 'ways home, not one'
+    w = valley()
+    w.taper(60)
+    w.field(60, 40, 0)
+    w.three_seals()
+    yield 'a gate of three seals in a wide court', home(w), None
+    w = valley()
+    w.taper(60)
+    w.field(60, 62, 0)
+    w.pyramid(-30.0)
+    yield 'a pyramid with the gate home on it', w.cap(60, 0.001), None
 
 
 def repack(text, change):

@@ -142,6 +142,7 @@ command prRunAll pR3, pB3, pGp, pAu
    prCamera
    prWater
    prLight
+   prSeals
    prPortal
    prWind
    prCannon
@@ -2143,6 +2144,90 @@ command prLight
    prCheck "taken away, the light is back", oiChannel(81), oiChannel(81)
    prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
 end prLight
+
+-- 3.2's pieces: masonry, a key on a ledge of it, a switch wall and a tall
+-- crate in a lamp's light, and a gate that wants seals of three kinds at
+-- once (a gate of one kind keeps its old words: prSwitches asks them)
+command prSeals
+   local tFloorY, tStone, tKeys, tCrate, tBig, tGate
+   prFloor
+   if oiTogState() is "blue" then oiTogFlip
+   put b3kY(b3kPlayer()) into tFloorY
+   put oiState("keys") into tKeys
+   oiWorldBuild "st,brick,.66 .64 .56,-14,61.2,-14,6,2.4,4,0" & return & "i,key,-14,63.3,-14,"
+   put b3kThingNamed("stone") into tStone
+   prAt -14, -9
+   prSteps 30
+   prCheck "by a ledge with a key on it, a hint says what a crate is for", oiHint() contains "up out of reach" and oiHint() contains "crate", oiHint()
+   prCheck "and the key is not had from the ground", oiState("keys") is tKeys, oiState("keys")
+   -- the crate, three metres off, walked up to and lifted
+   oiCarryCrate -14, 60, -6
+   put the result into tCrate
+   b3kCamOrbit 180, 17, 10
+   b3kInputInject "w"
+   prSteps 14
+   b3kInputInject empty
+   prSteps 10
+   b3kResume
+   oiGrab
+   b3kPause
+   prSteps 30
+   prCheck "with the crate in hand it says where to put it", oiHeld() is tCrate and oiHint() contains "by the wall", oiHeld() && oiHint()
+   b3kResume
+   oiGrab
+   b3kPause
+   b3kRemove tCrate
+   b3kPlayerRespawn -16.6, 64, -14
+   prSteps 40
+   prCheck "masonry is solid: its top is stood on", tStone is not empty and abs(b3kY(b3kPlayer()) - tFloorY - 2.4) < 0.15, b3kY(b3kPlayer()) - tFloorY
+   prCheck "and the key waits two metres off", oiState("keys") is tKeys, oiState("keys")
+   b3kPlayerRespawn -14, 63.4, -14
+   prSteps 20
+   prCheck "up there the key is had", oiState("keys") is tKeys + 1, oiState("keys")
+   prCheck "and nothing is said of it after", not (oiHint() contains "out of reach"), oiHint()
+   -- a lamp shining east to its crystal, and a BLUE wall between them
+   oiWorldBuild "beam,-10,60,14,270" & return & "src,eye,82,8,60,14,0,0" & return & "tb,1,0,61.3,14,1.4,2.6,2.6,0"
+   oiDoorMake "door,82,gate,5,3.2,0.6,0,24,61.6,14,24,58,14,0.5"
+   oiWorldBuild "mouth,82,24,60.8,12"
+   prAt 0, 6
+   prSteps 40
+   prCheck "light passes a switch wall whose colour is down", oiTogState() is "red" and oiChannel(82), oiTogState() && oiChannel(82)
+   oiTogFlip
+   prSteps 300
+   prCheck "and is stopped by it while its colour stands", oiTogState() is "blue" and not oiChannel(82), oiTogState() && oiChannel(82)
+   oiTogFlip
+   prSteps 40
+   prCheck "and passes again once it is down", oiChannel(82), oiChannel(82)
+   -- the game's crate is a metre: the light goes over it. The gate of
+   -- three seals' crate is 1.4 m: it stands in the light until it is taken
+   oiWorldBuild "k,-5,60,14"
+   prSteps 300
+   prCheck "a crate of one metre stands under the light", oiChannel(82), oiChannel(82)
+   oiWorldBuild "k,4,60,14,big crate,,1.4"
+   put b3kThingNamed("big crate") into tBig
+   prSteps 300
+   prCheck "a crate of 1.4 m stops it", tBig is not empty and not oiChannel(82), tBig && oiChannel(82)
+   -- the same gate now wants a plate and a torch as well
+   oiSourceMake "plate,82,20,60,4"
+   oiSourceMake "torch,82,14,60,4,3"
+   put b3kThingNamed("door 82") into tGate
+   prAt 24, 10
+   prSteps 30
+   prCheck "a gate of three kinds of seal says so, and names each one wanted", oiHint() contains "A gate of 3 seals" and oiHint() contains "light on its crystal" and \
+         oiHint() contains "crate on its plate" and oiHint() contains "torches lit together", oiHint()
+   b3kMoveTo tBig, 20, 60.75, 4
+   prSteps 90
+   prAt 24, 10
+   prSteps 30
+   prCheck "the crate carried from the light to the plate sets two of them", not oiChannel(82) and oiHint() contains "Still wanted: its torches lit together." and \
+         not (oiHint() contains "crystal") and not (oiHint() contains "plate"), oiHint()
+   prAt 14, 5.4
+   prSteps 20
+   prCheck "and the torch lit last opens it", oiChannel(82), oiChannel(82)
+   prSteps 300
+   prCheck "for good: the torch does not go out on an open gate", oiChannel(82) and b3kY(tGate) < 58.2, oiChannel(82) && b3kPosition(tGate)
+   prCheck "and no frame threw", b3kFrameError() is empty, b3kFrameError()
+end prSeals
 
 command prPortal
    local tToy

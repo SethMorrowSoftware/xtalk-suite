@@ -227,6 +227,34 @@ Joined the suite on 2026-11-20. What has run, and where:
   on its one line at size 16, 333 of the ribbon's 344 pixels. Everything played by
   hand, a tour in its own time and ended by a key, and what "auto" does on a machine it finds
   slow: verified statically; needs an OXT pass.
+- **Orb Island 3.2, Emerald Ruins rebuilt** (2026-12-04; the Kit is unchanged): the first far
+  isle is the longest of the game now. Its valley widens into temple courts 60 m across under
+  a pyramid of four tiers with the gate home on its top, in real masonry (blocks of any size
+  papered with the art's brick tile: bridges, ledges, islets, colonnades, the pyramid) and
+  twelve more of Kenney's models. Its first half still teaches one thing at a time; its
+  second asks for several at once, each harder than the last: the sun crossing (two mirrors,
+  each on an islet reached in one colour of the switch blocks, and a blue wall standing in
+  the light between them), a key on a ledge too high to jump, which a crate at its wall is
+  the step up to, the fire crossing (three torches and the switch blocks' whole crossing
+  against one clock) and the gate of three seals (a crystal lit by two mirrors, a plate held
+  down by the big crate that stood in that light, and two torches lit last). None needed a
+  new kind of thing in the game: a gate has always opened when every source of its channel
+  is on, and light has always been a ray that anything solid stops. What is new is small: a
+  gate with seals of more than one kind names the ones still wanted, a key out of a jump's
+  reach says what a crate is for, a crate can be made 1.4 m (tall enough to stand in the
+  light), and the tour's shot of a gate home on a monument stands back to show it whole.
+  On OXT-Beyond's Linux server engine with the committed `x86_64-linux` library, on one build
+  of the file: `tests/engine-worlds.lc` won all twelve worlds and reached every orb with its
+  keys-only player, which in Emerald Ruins turned each mirror, carried each crate and lit
+  each torch itself (397 s of play, one fall); `tests/engine-demo.lc` passed with box3dxt
+  (554 checks), over render3dxt (568) and with no extension. Its new section holds the
+  pieces to what the isle rests on: a switch wall stops the light only while its colour
+  stands, a crate of 1.4 m stops it and a crate of one metre does not, a gate of three kinds
+  of seal opens only with all three and then stays open; four of its checks were seen to
+  fail with the game changed (the crate's size ignored, the seals' words taken out, the
+  key's hint, a blue wall that always stands). render3dxt's pictures of the isle and of its
+  tour were drawn on that engine and looked at. Played by hand in an IDE, and how hard its
+  puzzles are for a person: verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

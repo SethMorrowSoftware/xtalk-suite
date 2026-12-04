@@ -490,6 +490,22 @@ j-planks survival resource-planks w 1.8
 j-bench survival workbench w 2.2
 j-crab pets animal-crab h 1.0
 j-parrot pets animal-parrot h 1.0
+# 3.2: the temple's own things: pots and urns to carry (they hold a plate
+# down as well as a crate does), a broken wall, a square pillar, rubble,
+# lilies on the streams, a canoe by the camp, more of the jungle's floor,
+# and a caterpillar for the yards (crabs keep to the water's edge)
+j-pot nature pot_large h 1.0
+j-pot2 nature pot_small h 0.75
+j-urn graveyard urn-round h 1.1
+j-wall graveyard stone-wall-damaged w 2.6
+j-pillar graveyard pillar-square h 3.2
+j-debris graveyard debris w 1.8
+j-lily nature lily_large w 1.7
+j-canoe nature canoe w 3.8
+j-leafs nature grass_leafsLarge w 1.7
+j-flower2 nature flower_purpleA h 1.1
+j-rock2 nature rock_largeA w 2.6
+j-bug pets animal-caterpillar h 0.9
 # --- windmill vale (3.1: Fantasy Town, Hexagon, Minigolf, Graveyard,
 # Nature and Castle kits, and Cube Pets): the great mill's tower, cap and
 # the sails that turn on it (centred on their hub), the vale's mills,

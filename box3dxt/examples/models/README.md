@@ -75,6 +75,16 @@ skeleton pirate and the Survival Kit's barrel. The flat-coloured kits (Nature, S
 keep the colours their files give: the builder had read them as linear
 light and lightened every one.
 
+The Emerald Ruins rebuilt on 2026-12-04 (still 3.2) take twelve more
+files of the same pack: from the Nature Kit two clay pots, a lily pad, a
+canoe, a clump of broad leaves, a purple flower and a large rock; from
+the Graveyard Kit an urn, a square pillar, a damaged stone wall and a
+heap of debris; and a caterpillar from Cube Pets, which keeps the ruin
+yard where a crab did (crabs keep to the water's edge now). The pots and
+the urn are loose things, to pick up and throw. The isle's masonry (its
+bridges, ledges, islets and pyramid) is no model: the game makes each
+block and papers it with `art.zip`'s brick tile.
+
 ## The game's art: `art.zip`
 
 Version 3.2's overlays, key pictures, title font and ground pictures are
