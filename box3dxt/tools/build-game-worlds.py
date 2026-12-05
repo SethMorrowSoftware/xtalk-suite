@@ -1373,6 +1373,82 @@ class World:
         self.put_piece((x, z, w, 4.0, self.y, self.y - rise, self.h, 'climb'))
         return self
 
+    def stair_up(self, rise, tex=None, ledge=1, dress=None, each=0.8):
+        """3.8's polish pass, where the near isles climb: a cliff across the
+        valley and a stair of masonry up the middle of its face, steps of
+        no more than `each` (a run and a jump each, as the pyramid's), so
+        the valley goes on `rise` higher. Halfway up, a pillar beside the
+        stair (to the right for `ledge` 1, the left for -1, none for 0)
+        holds an orb a jump up from its step. `dress(w, top)` puts what
+        stands round the stair's foot (w.y still the foot's) and gets the
+        depth of the cliff band."""
+        w = self.cw
+        self.flush()
+        k = int(math.ceil(rise / each - 1e-9))
+        step = rise / k
+        run = 1.4
+        f0 = 1.2
+        last = f0 + (k - 1) * run
+        # the face is a slope over one cell of the ground (CELL): the last
+        # step reaches through it, so the stair meets the top flush
+        face = self.CELL * math.ceil(last / self.CELL)
+        d = face + 2 * self.CELL
+        y0 = self.y
+
+        def height(s, f):
+            return self.edge(s, w) + (rise if f > face + 0.01 else 0.0)
+        self.earth(w, d, height, self.letter)
+        for s in (-1, 1):
+            self.side(d / 2, s * (w / 2 + 1.4), 0.6, d, 22.0)
+        if dress:
+            dress(self, d)
+        for i in range(k):
+            fa = f0 + i * run
+            fb = fa + run if i < k - 1 else face + self.CELL
+            self.stone((fa + fb) / 2.0, 0.0, 4.0, fb - fa, (i + 1) * step, 0.0, 0.0, tex)
+        # the turtle's places: the foot, each step, the top
+        x, z = self.at(f0 - 1.0)
+        self.add_node(x, y0, z, 'w')
+        mid = k // 2 if ledge else -1
+        for i in range(k):
+            x, z = self.at(f0 + i * run + 0.7)
+            self.add_node(x, y0 + (i + 1) * step, z, 'w')
+            if i == mid:
+                top = (i + 1) * step + each
+                lx, lz = self.at(f0 + i * run + 0.7, ledge * 3.9)
+                self.stone(f0 + i * run + 0.7, ledge * 3.9, 2.2, 2.2, top, 0.0, 0.0, tex)
+                self.line('o', lx, y0 + top + 1.1, lz)
+                self.orbs += 1
+                self.add_node(lx, y0 + top, lz, 'c')
+                self.add_node(x, y0 + (i + 1) * step, z, 'w')
+        mx, mz = self.at(d / 2)
+        self.put_piece((mx, mz, w, d, y0 + rise, y0, self.h, 'stair'))
+        self.y = y0 + rise
+        self.move(d)
+        x, z = self.at(-self.CELL)
+        self.add_node(x, self.y, z, 'w')
+        return self
+
+    def battlements(self, d, model='g-rampart', each=2.0, tower='g-turret', every=7, scale=1.0):
+        """3.8: walls along both cliff tops of the last `d` metres (the
+        turtle at their far end), a tower every `every` lengths: a valley
+        that is the inside of a castle. Scenery only, out of reach. (Not
+        the Castle Kit's own wall and tower, which are plain tan blocks
+        without their tops: the Pirate Kit's grey stone reads as a castle.)"""
+        w = self.cw
+        top = self.y + self.CLIFF - 0.7
+        for i in range(int(d // each)):
+            f = -d + each * (i + 0.5)
+            for s in (-1, 1):
+                if s == self.coast:
+                    continue
+                x, z = self.at(f, s * (w / 2 + 4.8))
+                if tower and i % every == 0:
+                    self.decor_at(tower, x, top, z, self.h, scale, far=True)
+                else:
+                    self.decor_at(model, x, top, z, self.h + 90, 1.0, far=True)
+        return self
+
     def bend(self, deg):
         """A square of ground where the valley turns, right for deg above 0.
         Its far cliff and the one on the outside close it; the next piece
@@ -1540,14 +1616,15 @@ class World:
         self.plat(w, d, 0.1, 0.0, 0, block, jump=False)
         return self
 
-    def phase_hops(self, count, size=2.8, gap=1.5, rise=0.3):
-        """A row of blocks that take turns to be there."""
+    def phase_hops(self, count, size=2.8, gap=1.5, rise=0.3, style='x'):
+        """A row of blocks that take turns to be there (`style` 'g', 3.8: a
+        ghost's floors, pale, for the Haunted Hollow)."""
         for k in range(count):
             self.check_jump(gap, rise)
             self.flush()
             self.y += rise
             px, pz = self.at(gap + size / 2)
-            self.line('phase', 'x', px, self.y - 0.3, pz, float(size), 0.6, float(size), float(self.h % 360), k % 2)
+            self.line('phase', style, px, self.y - 0.3, pz, float(size), 0.6, float(size), float(self.h % 360), k % 2)
             self.phases += 1
             self.keep(px, pz, size, size, self.y, self.y - 0.6, self.h, 'phase block')
             self.coin(gap + size / 2, 0, 1.0)
@@ -4001,6 +4078,23 @@ def bay():
     w.x, w.z = w.at(0, 0.0)
     w.cw, w.cd = 34.0, 8.0
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8).heart(-11, -3)
+    # THE HARBOUR (3.8): the Captain's galleon lies at a pier, and once the
+    # player is aboard she sails the length of the harbour to the far
+    # quay, its mouth open to the sea on the coast's side. A quay of crates
+    # and barrels on either bank
+    w.field(34, 12, 0).flag(-5, -3.4)
+    for s, f, m in ((-9, -9, 'g-crate'), (-10.6, -7.6, 'p-barrel'), (-12, -10, 'g-crate'), (9, -8, 'p-barrel'), (11, -9.6, 'g-crate')):
+        w.prop(m, f, s, 0, 30 * f, 1.0, (1.2, 1.2, 1.2))
+    w.prop('g-cannon', -3, -12, 0, 200).prop('p-flag', -2, 3, 0, 0).prop('p-flag', -2, -3, 0, 0)
+    w.river(61)
+    w.pier(12)
+    ship = w.ship(40, 'g-galleon')
+    w.ashore(ship)
+    w.cw, w.cd = 34.0, 8.0
+    w.field(34, 14, 0).flag(-11, -3.2).orb(-6, -9).heart(-6, 9)
+    for s, f, m in ((10, -12, 'g-crate'), (11.6, -10.6, 'p-barrel'), (-11, -6, 'p-barrel'), (-12.4, -7.4, 'g-crate')):
+        w.prop(m, f, s, 0, 25 * f, 1.0, (1.2, 1.2, 1.2))
+    w.prop('g-mast', -13, 14, 0, 0, 1.0).prop('p-boat', -4, 14, 0, 70)
     # inland, through the palms: the pirates' camp, and a wreck thrown up
     # on the cliff ahead to steer by
     w.landmark('p-wreck', 42, 7, 1.2, None, 7.0)
@@ -4031,7 +4125,16 @@ def bay():
     w.pend = [p for p in w.pend if p[0] > -8]
     w.route.append((cx, w.y, cz, 'n', '%s_%s_%s' % (n(tx), n(w.y), n(tz))))
     w.flag(-5, 3.2).orb(-5, -8).orb(-5, 8)
-    # the captain's beach
+    # THE CAPTAIN'S CLIFF (3.8): a stair of planks up to where the captain
+    # keeps watch over the bay, an orb on a post beside it halfway up
+    w.field(34, 6, 0)
+
+    def foot(w, d):
+        for s in (-1, 1):
+            w.prop('p-barrel', 0.6, s * 3.4, 0, 30 * s, 1.0, (1.0, 1.2, 1.0)).prop('p-flag', 0.2, s * 2.8, 0, 0)
+            w.prop('g-cannon', d - 2.0, s * 9.0, 4.8, 180 + 20 * s)
+    w.stair_up(4.8, ('wood', '.62 .44 .3'), 1, foot)
+    # the captain's beach, high over the bay
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
     w.cap(34, 0.001)
     # the captain's lookout over the beach, seen from the fort's yard on
@@ -4104,18 +4207,36 @@ def castle():
     # the moat, and the bridge a crate raises
     w.land(36, 26, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).coins_row(4, -18, 2.4).bridge_up('c-bridge' if False else 'mv-wood')
     w.cw = 36.0
-    # the castle's yard, and the light
+    # THE GATEHOUSE STAIR (3.8): the castle stands on its height, its
+    # stair of stone between two towers, an orb on a buttress halfway
     w.field(36, 8, 0).flag(-5, 3.4).heart(-4, -3)
-    w.prop('c-tower', -1.5, 9, 0, 0, 1.2).prop('c-tower', -1.5, -9, 0, 0, 1.2).prop('c-flag', -1.5, 4.4).prop('c-flag', -1.5, -4.4)
-    w.land(36, 30, 0, 0, plan).place(-21.5, -9).prop('c-hex', -24, 14).prop('c-hex', -8, 14).orb(-8, 9).orb(-24, 8)
+
+    def gatehouse(w, d):
+        for s in (-1, 1):
+            w.prop('c-banner', 0.4, s * 2.9, 0, 0).prop('c-lamp', -1.6, s * 3.6, 0, 0)
+            w.prop('g-turret', d - 1.0, s * 7.5, 4.0, 0, 1.0)
+    w.stair_up(4.0, ('stone', '.7 .7 .74'), -1, gatehouse)
+    # the castle's yard, and the light, walls along its cliffs
+    w.field(36, 8, 0).flag(-5, 3.4)
+    w.prop('c-flag', -1.5, 4.4).prop('c-flag', -1.5, -4.4)
+    w.land(36, 30, 0, 0, plan).place(-21.5, -9).prop('g-turret', -24, 14.5).prop('g-turret', -8, 14.5).orb(-8, 9).orb(-24, 8)
     w.foe('walk', 'c-knight', 1.7, 2.2, -20, 2, -20, 10).mirror_gate()
-    # the keep
+    w.battlements(38, every=8)
+    # THE KEEP STAIR (3.8): up again, to the keep's court on the top of
+    # the heights, where Sir Grimwald waits
     w.field(36, 8, 0).flag(-5, 3).heart(-5, -3).pet('pig', -4, 9)
+    w.battlements(8, tower=None)
+
+    def keepfoot(w, d):
+        for s in (-1, 1):
+            w.prop('c-banner', 0.4, s * 2.9, 0, 0).prop('g-turret', d - 1.4, s * 8.0, 3.2, 0, 0.9)
+    w.stair_up(3.2, ('stone', '.7 .7 .74'), 1, keepfoot)
     w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
+    w.battlements(36, every=6)
     w.cap(36, 0.001)
     # the keep, over the last field, seen from the tilting yard on
-    w.landmark('c-tower', 7, 0, 1.2).landmark('c-tower', 6, -11, 0.85).landmark('c-tower', 6, 11, 0.85)
-    w.pillars(('c-banner', 'c-tower', 'c-banner', 'c-lamp'))
+    w.landmark('g-tower', 7, 0, 1.3).landmark('g-turret', 6, -11, 1.1).landmark('g-turret', 6, 11, 1.1)
+    w.pillars(('c-banner', 'g-turret', 'c-banner', 'c-lamp'))
     w.boss('charge', 'c-knight', 3, 3.0, 1.8, 'Sir Grimwald')
     w.goal(-4)
     return w
@@ -4191,6 +4312,25 @@ def hollow():
     w.move(18 - 4 * 3.8)
     w.cw, w.cd = 34.0, 8.0
     w.field(34, 14, 0).flag(-11, 3.2).orb(-7, 8)
+    # THE HILL OF TOMBS (3.8): the vampire's hall is on a hill, and the
+    # way up is a stair of old stone between lamps and leaning stones, an
+    # orb on a tomb's pillar halfway, an iron fence along the cliffs above
+    w.field(34, 6, 0)
+
+    def tombs(w, d):
+        for s in (-1, 1):
+            w.prop('g-lamp', 0.6, s * 3.2, 0, 90 if s > 0 else -90).prop('g-candles', 0.2, s * 4.6, 0, 0)
+            w.prop('g-obelisk', d - 1.6, s * 6.8, 4.4, 0, 1.0).prop('g-stone', 1.4, s * 7.2, 0, 20 * s, 1.0).prop('g-cross', 2.6, s * 9.4, 0, -30 * s, 1.0)
+    w.stair_up(4.4, ('stone', '.5 .46 .6'), 1, tombs)
+    w.lamp(-1, 0, 3, '#c080ff', 12)
+    # THE GHOST BRIDGE (3.8): on the hill a chasm, crossed on floors that
+    # come and go by turns, a lamp at either end
+    w.field(34, 8, 0).flag(-4, 3.2).prop('g-lamp', -1, -2.8, 0, -90).prop('g-lamp', -1, 2.8, 0, 90)
+    w.river(18)
+    w.phase_hops(4, 2.8, 1.4, 0.0, 'g')
+    w.move(18 - 4 * 4.2)
+    w.cw, w.cd = 34.0, 8.0
+    w.field(34, 10, 0).orb(-5, 8).prop('g-lamp', -8.6, -2.8, 0, -90).prop('g-lamp', -8.6, 2.8, 0, 90)
     # the old road, and two of the graveyard's lamps by its gate: both must
     # burn at once, so they are lit one after the other in one run (the
     # first torches in the game; Emerald Ruins asks for four)
@@ -4199,6 +4339,7 @@ def hollow():
     # the hall of the vampire
     w.field(34, 8, 0).flag(-5, 3).heart(-5, -3)
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
+    w.battlements(76, 'g-fence', 2.8, 'g-lamp', 5)
     w.cap(34, 0.001)
     # the vampire's tomb on the hill, a purple light over it
     w.landmark('g-crypt', 7.5, 0, 1.6, None, 8.5, 0).landmark('g-obelisk', 6.5, -7.5, 1.5).landmark('g-obelisk', 6.5, 7.5, 1.5).lamp(7, 0, 12, '#c070ff', 16)
@@ -4249,6 +4390,14 @@ def peaks():
     # the cliff, and the wind up it
     w.climb(6.0)
     w.field(36, 12, 0).flag(-9, 3.4).orb(-5, 8)
+    # THE FERRY (3.8): over a frozen river too wide to jump, a raft that
+    # waits at a lantern either end
+    w.field(36, 6, 0).prop('f-lantern', -1, -2.6, 0, 0).prop('f-lantern', -1, 2.6, 0, 0)
+    w.river(24)
+    w.ferry(24 - 0.7 - 3.0, 0.0, model='mv-blue', size=(3.0, 0.7, 3.0))
+    w.move(0.35)
+    w.cw, w.cd = 36.0, 8.0
+    w.field(36, 10, 0).flag(-5, -3.4).heart(-5, 3.4).prop('f-lantern', -1.4, -2.6, 0, 0).prop('f-lantern', -1.4, 2.6, 0, 0)
     # the plateau, its two crates
     w.land(36, 30, 0, 0, plan).place(-19, 8.4).place(-11.5, -8.4).prop('f-loco', -24, 13, 0, 90, 1.2, (2.4, 3, 5)).prop('f-wagon', -19, 14.6, 0, 90, 1.2).two_crates()
     # the train's yard, then the gorge: blocks of ice, red and blue, and a
@@ -4269,6 +4418,16 @@ def peaks():
     w.move(18)
     w.cw, w.cd = 36.0, 8.0
     w.field(36, 10, 0).flag(-7, 3).heart(-7, -3)
+    # THE ICE STAIR (3.8): the last climb of the pass, a stair cut in the
+    # ice between candy canes and snowmen, an orb on a pillar of ice beside
+    # it, up to the general's parade ground at the top of the peaks
+    w.field(36, 6, 0)
+
+    def icefoot(w, d):
+        for s in (-1, 1):
+            w.prop('f-cane' if s > 0 else 'f-cane2', 0.4, s * 2.9, 0, 0).prop('f-lantern', -1.4, s * 3.8, 0, 0)
+            w.prop('f-snowman', 1.6, s * 7.6, 0, 180 + 30 * s, 1.0, (1.2, 1.8, 1.2)).prop('f-tree2', d - 1.6, s * 8.6, 4.8, 40 * s, 1.1)
+    w.stair_up(4.8, ('ice', '.8 .9 .98'), -1, icefoot)
     # the general's parade ground
     w.field(36, 36, 0).orb(-30, 8).orb(-30, -8).coins_ring(-18, 0, 10, 14)
     w.cap(36, 0.001)
@@ -4452,6 +4611,17 @@ def caverns():
     # the hall of light
     w.land(34, 30, 0, 0, plan).place(-21.5, -9).flag(-27, 3.4).lamp(-16, 0, 6, '#b080ff', 16)
     w.foe('walk', 'y-orc', 1.7, 2.0, -20, 1, -20, 9).orb(-8, 9).mirror_gate()
+    # THE CRYSTAL STAIR (3.8): up through the rock to the old mine, a
+    # stair lit by crystals that glow, an orb on a pillar of them halfway
+    w.field(34, 6, 0)
+
+    def glow(w, d):
+        for s in (-1, 1):
+            w.prop('d-crystal' if s > 0 else 'd-crystal2', 0.6, s * 3.4, 0, 30 * s, 1.0, (1.2, 1.6, 1.2)).prop('d-column', 1.6, s * 6.4, 0, 0, 1, (1, 4, 1))
+            w.prop('d-crystal3', d - 1.8, s * 7.2, 4.4, 20 * s, 1.4)
+        w.lamp(1.0, 0, 3.4, '#78d8ff', 12)
+    w.stair_up(4.4, ('stone', '.46 .54 .72'), 1, glow)
+    w.lamp(-1, 0, 3.6, '#b080ff', 12)
     # the old mine, dark: three of its lamps by the gate must burn at
     # once, eight seconds each, so they are lit in one run without a stop
     w.land(34, 28, 0, 0, plan).place(-22, 8.4).place(-22, -8.4).lamp(-14, 0, 6, '#78d8ff', 10).coins_row(3, -24, 2.4)
@@ -4459,6 +4629,7 @@ def caverns():
     w.field(34, 8, 0).flag(-5, 3).heart(-5, -3)
     # the king's hall
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
+    w.battlements(70, 'd-crystal2', 3.5, 'd-crystal3', 4, 1.6)
     w.cap(34, 0.001)
     # the king's crystal, over his hall
     w.landmark('d-crystal2', 8, 0, 3.4).lamp(8, 0, 13, '#ff8060', 18)
