@@ -3567,7 +3567,7 @@ end prGround
 -- (3.2) an isle won leads on to the next one by itself, its card saying
 -- which; only the last isle's win brings up the map
 command prOnward
-   local tN, tLast
+   local tN, tLast, tSeen
    oiGoWorld 2
    b3kPause
    prSteps 20
@@ -3609,15 +3609,20 @@ command prOnward
    b3kPause
    prSteps 20
    oiBeatWorld
-   prCheck "the last isle's card thanks the player", line 1 of oiCardText() is "Every isle is lit!" and \
-         oiCardText() contains "Thank you for playing", oiCardText()
+   prCheck "the last isle's card says every isle is lit", line 1 of oiCardText() is "Every isle is lit!", oiCardText()
+   -- 3.7: the ending's cards follow, one after the other, the last of
+   -- them thanking the player; the map comes up after it
+   put empty into tSeen
    put 0 into tN
-   repeat while not oiMapOn() and tN < 60
+   repeat while not oiMapOn() and tN < 240
       prSteps 10
       wait 20 milliseconds with messages
+      if line 1 of oiCardText() is not line -1 of tSeen then put line 1 of oiCardText() & return after tSeen
       add 1 to tN
    end repeat
-   prCheck "and the map comes up after it", oiMapOn() and oiWorld() is tLast, oiMapOn() && oiWorld() && tN
+   prCheck "the ending's cards come in turn, the last thanking the player", \
+         "Orb Island" is among the lines of tSeen and "Made with" is among the lines of tSeen and "Thank you for playing" is among the lines of tSeen, tSeen
+   prCheck "and the map comes up after them", oiMapOn() and oiWorld() is tLast, oiMapOn() && oiWorld() && tN
    oiMapHide
 end prOnward
 

@@ -101,9 +101,9 @@ command prHeroes
    oiSetAllOpen true
    oiMapHide
    b3kPause
-   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey,cow,explorer"
+   repeat for each item tHero in "cat,dog,bunny,panda,penguin,fox,tiger,bee,pig,monkey,cow,elephant,explorer"
       -- the far isles' friends are on the map's second page
-      if (tHero is among the items of "monkey,cow") is not (oiMapPage() is 2) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
+      if (tHero is among the items of "monkey,cow,elephant") is not (oiMapPage() is 2) then dispatch "mouseUp" to button "oiMapPage" of card 1 of stack "OrbIsland" with 1
       dispatch "mouseUp" to button ("oiHero" & tHero) of card 1 of stack "OrbIsland" with 1
       put oiHeroModel() into tModel
       b3kInputInject "w"
@@ -248,7 +248,7 @@ end prShut
 -- The player
 -- ---------------------------------------------------------------------
 command prPlay pWorld
-   local tName, tDone, tLine, tFalls, tPet, tSecs, tDom
+   local tName, tDone, tLine, tFalls, tPet, tSecs, tDom, tEnd
    put oiWorldTitle(pWorld) into tName
    put 0 into sFrames
    put 0 into sHold
@@ -268,6 +268,19 @@ command prPlay pWorld
    put oiState("dominoes") into tDom
    if item 1 of tDom > 0 then
       prCheck tName & ": every line of dominoes came down", item 2 of tDom is item 1 of tDom, item 2 of tDom & " of " & item 1 of tDom
+   end if
+   -- 3.7's last isle: Lord Gloom's three shapes, the morning when he
+   -- falls, and the ending (the friends found gathered round, its four
+   -- cards, then the map)
+   if oiState("bossstyle") is "final" then
+      prCheck tName & ": Lord Gloom took all three of his shapes", oiState("bossphase") is 3, oiState("bossphase")
+      prCheck tName & ": the morning came when he fell", item 1 of b3kSky() is "sky/morning.jpg", b3kSky()
+      prFrames 240
+      put oiEndState() into tEnd
+      prCheck tName & ": the ending gathers the friends found round the player", item 2 of tEnd >= 1 and item 3 of tEnd is true, tEnd
+      prFrames 1200
+      prCheck tName & ": the ending's four cards were shown, then the map came up", item 1 of oiEndState() is 5 and oiMapOn() and b3kFrameError() is empty, \
+            oiEndState() && oiMapOn() && b3kFrameError()
    end if
 end prPlay
 

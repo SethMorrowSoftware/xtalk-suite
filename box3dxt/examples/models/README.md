@@ -173,6 +173,19 @@ the decks wearing `art.zip`'s `tex/wood.png`, which 3.5 adds. The claw
 machine, the pinball table, the food stall, the lamps, the barrel and
 the crab are models earlier isles brought.
 
+Version 3.7's Orb Summit adds no file to `kits.zip`: the last isle is
+built of what the far isles brought. Two `PACK` rows are new over files
+already there. The elephant of Cube Pets, which 3.5 brought as the
+circus's, is a friend to rescue and play as (`PETS`, drawn in moving
+parts as the others are). Lord Gloom, the last boss, is the Graveyard
+Kit's ghost at 2.4 m, in three tints, one a shape (`z-gloom`, violet;
+`z-gloom2`, rose; `z-gloom3`, the blue of night). The summit's towers
+are the Pirate Kit's turrets, the Great Lantern is the Hexagon Kit's
+wizard tower among the Space Kit's crystals, and the Gate of Light is
+the Nature Kit's stone ring at four times its size. Its map picture,
+`thumbs/world-16.jpg`, was taken from the game on OXT-Beyond's Linux
+server engine with render3dxt: Lord Gloom asleep under the Gate of Light.
+
 ## The game's art: `art.zip`
 
 Version 3.2's overlays, key pictures, title font and ground pictures are
