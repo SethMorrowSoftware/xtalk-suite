@@ -539,6 +539,17 @@ Joined the suite on 2026-11-20. What has run, and where:
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.
+- **Orb Island 3.9, the Works in brass** (2026-12-05; the Kit is unchanged): the polish pass
+  carried on to the floating isles. Sweet Skies, the Toy Box and Star Station were drawn along
+  their ways in render3dxt's pictures, looked at and kept. Clockwork Works was taupe slabs in a
+  brown haze, the one isle with no colour of its own: its ground is brass now (`w-brass`, the
+  floor panel `w-floor` tinted, which stays grey for Star Station's paths) under a steel-blue
+  sky, its navy machines set off against both, and the map's picture of it is new. Nothing in
+  it moved: its route is the same. On OXT-Beyond's Linux server engine (9.7.1-OXT,
+  v0.2.7-rc.6) with the committed `x86_64-linux` libraries and render3dxt loaded,
+  `tests/engine-worlds.lc` won Clockwork Works with every orb (40 checks, none failed);
+  `tests/engine-demo.lc` passed with box3dxt (709 checks), over render3dxt (730) and with no
+  extension (6). No IDE has shown it: verified statically; needs an OXT pass.
 - **Orb Island 3.8, the near isles climb** (2026-12-05; the Kit is unchanged): a polish pass
   over the near isles, which were flat valleys walked end to end at one height and laid out
   alike. Each now climbs by a stair of masonry up a cliff across its valley (steps of 0.8 m at

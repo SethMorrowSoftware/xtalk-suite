@@ -280,6 +280,9 @@ s-plate food plate b 3,0.3,3
 s-mushroom food mushroom h 1.4
 # --- factory
 w-floor station floor-panel u - #9a8f84
+# 3.9: the same panel in brass, Clockwork Works' ground (w-floor stays
+# the grey of Star Station's paths)
+w-brass station floor-panel u - #b4935e
 w-cog factory cog-a b 3.2,0.6,3.2
 w-cog2 factory cog-c w 3
 w-cog3 factory cog-e w 2.2
