@@ -2573,7 +2573,7 @@ command suTallyClose
    -- non-number is an uncaught engine error that takes the whole run, and
    -- this runs inside the pump. Built as one value: no operand can throw,
    -- so it reads the same whether `and` short-circuits (OXT's does, engine
-   -- note 2.5) or not (the family interpreter's).
+   -- note 2.5, and the family interpreter's has since 2026-12-05) or not.
    put (sPassed is a number and sFailed is a number and sSkipped is a number and sSuMarkP is a number and sSuMarkF is a number and sSuMarkS is a number) into tOk
    if tOk is false then
       exit suTallyClose
@@ -6826,9 +6826,10 @@ private function cxBech32EncodeValuesInner pHrp, pValues, pSpec
    -- tolerance: the engine source (exec-math.cpp, MCMathEvalIsAnInteger)
    -- answers it with a plain C `t_double == floor(t_double)` on the converted
    -- number, and answers false for empty. It is its own `if`, ahead of the
-   -- range, because `or` evaluates BOTH operands (engine note 2.5): trunc()
-   -- of a non-number was a hard engine error inside the old chain, not this
-   -- file's refusal. The texts
+   -- range: the family interpreter evaluated BOTH operands of `or` until
+   -- 2026-12-05 (the engine short-circuits, engine note 2.5), and there
+   -- trunc() of a non-number was a hard error inside the old chain, not
+   -- this file's refusal. The texts
    -- the engine still calls whole ("3.0", "+3", " 3", "3e0", "0x1F") are
    -- encoded as the number they spell, and the checksum below reads the same
    -- number, so they cannot split the string from its checksum. "3e0" is
@@ -19553,9 +19554,10 @@ private function rsReadBEu64 pBytes
    -- smaller than the tolerance. tools/check-script-vectors.py replays this
    -- bound under the engine's rule and two margin models, after proving that
    -- each of them accepts 2^53 + 1 through the old line as the engine did.
-   -- Plain nested ifs, no compound `and`: both operands of one always
-   -- evaluate (engine notes 2.5). Harmless here, but the habit costs less
-   -- than the audit.
+   -- Plain nested ifs, no compound `and`: the family interpreter evaluated
+   -- both operands of one until 2026-12-05 (the engine short-circuits,
+   -- engine notes 2.5). Harmless here, but the habit costs less than the
+   -- audit.
    local tHi, tLo
    put rsReadBEu32(byte 1 to 4 of pBytes) into tHi
    put rsReadBEu32(byte 5 to 8 of pBytes) into tLo
@@ -32855,8 +32857,8 @@ function he1heHexEq pA, pB
    -- passing), and lowercasing rather than leaning on the caseSensitive
    -- default gives one answer on the engine and in the family interpreter,
    -- which models `is` case-SENSITIVELY. Pure (H5), no FFI: safe on empty
-   -- or malformed input and inside an `or` chain whose operands all
-   -- evaluate (engine note 2.5); empty equals only empty.
+   -- or malformed input and inside an `or` chain, whichever of its operands
+   -- run (engine note 2.5); empty equals only empty.
    -- THE RULE: a digest, commitment, head, key or signature never meets
    -- bare `is`, `is not`, `=` or `<>` in this file. It meets he1heHexEq.
    return ("h" & toLower(pA)) is ("h" & toLower(pB))
@@ -39336,12 +39338,12 @@ command he1heNetDealerDeal
       catch he1tOpenErr
          put empty into he1tSeedHex
       end try
-      -- NESTED, not one `or` (2026-09-25): both operands of `or` are
-      -- evaluated (engine note 2.5), and the old one-liner hashed the seed
-      -- even when it had just failed he1heIsHex -- through sxHex2Bin, which
-      -- throws on malformed input -- so a contributor that sealed garbage
-      -- threw out of the react pass instead of reaching this named abort
-      -- (H4). The commitment compare is he1heHexEq, never bare `is` (engine
+      -- NESTED, not one `or` (2026-09-25): the family interpreter evaluated
+      -- both operands of `or` until 2026-12-05 (the engine short-circuits,
+      -- engine note 2.5), and there the old one-liner hashed the seed even
+      -- when it had just failed he1heIsHex -- through sxHex2Bin, which throws
+      -- on malformed input -- so a contributor that sealed garbage threw out
+      -- of the react pass instead of reaching this named abort (H4). The commitment compare is he1heHexEq, never bare `is` (engine
       -- note 2.11: a number-like commit opens to any number-like seed hash).
       put "false" into he1tPosBad
       if not he1heIsHex(he1tSeedHex, 64) then
@@ -40393,11 +40395,12 @@ function he1heBetApply pStateA, pMsgType, pSeatNum, pAmount
             -- where a fractional remainder hands a whole chip to EVERY winner
             -- and mints chips -- and the replay audit re-derives the same
             -- wrong payout, so it stamps the minting hand clean. Reject both.
-            -- NESTED, not `is not a number or is not trunc(...)`: both operands
-            -- of `or` are evaluated (root docs/OXT-ENGINE-NOTES.md 2.5), so the
-            -- one-line form runs trunc("abc") - which the family's interpreter
-            -- refuses and the engine's own answer to is not on record (whether
-            -- trunc of a non-number throws is the runbook's S1 row P). Nested,
+            -- NESTED, not `is not a number or is not trunc(...)`: until
+            -- 2026-12-05 the family's interpreter evaluated both operands of
+            -- `or` (the engine short-circuits, root docs/OXT-ENGINE-NOTES.md
+            -- 2.5), so there the one-line form ran trunc("abc") - which the
+            -- interpreter refuses and the engine's own answer to is not on
+            -- record (whether trunc of a non-number throws is unrecorded). Nested,
             -- the refusal is the same under either reading, and the section
             -- that pins it (he1heTestLegalRun) can run headlessly (2026-09-11).
             -- `is not an integer`, not `is not trunc(...)` (2026-09-25): the
@@ -40717,7 +40720,7 @@ function he1heIsCardList pListTxt, pCount
       -- `is not an integer`, exact, where `is not trunc(he1tItem)` let a
       -- near-integer through the engine's comparison tolerance (engine note
       -- 2.10; he1heBetApply's act-bad-amount comment, 2026-09-25). he1tItem is a
-      -- number by now, so the `or` evaluating every operand (2.5) is safe.
+      -- number by now, so this `or` is safe whichever operands run (2.5).
       if he1tItem is not an integer or he1tItem < 1 or he1tItem > 52 then
          return false
       end if
@@ -51384,9 +51387,10 @@ private command nx1nxtTestJsonParse
    -- THE 2026-09-09 REFUSAL, here so an engine pass runs it: until now only
    -- tools/check-script-vectors.py did, headlessly. The array step's guard
    -- used to be ONE chain, `not nxIsDigits(tStep) or tStep + 0 < 1 ...`,
-   -- and `or` evaluates BOTH operands (suite engine note 2.5), so a step
-   -- like "abc" reached `tStep + 0`: a HARD engine error, not a refusal,
-   -- raised from relay bytes through nxMetadataParse. So the call sits in a
+   -- and the family interpreter evaluated BOTH operands of `or` until
+   -- 2026-12-05 (the engine short-circuits, suite engine note 2.5), so
+   -- there a step like "abc" reached `tStep + 0`: a HARD engine error, not
+   -- a refusal, raised from relay bytes through nxMetadataParse. So the call sits in a
    -- try. On a regressed library a bare nx1nxtCheck would not print FAIL - it
    -- would THROW out of this whole harness and take every later line with
    -- it; caught, the regression is one FAIL line and the report survives.

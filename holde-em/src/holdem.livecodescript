@@ -720,8 +720,9 @@ ones, it is dismissed sooner).
       which had landed under v43 without a bump (the "two totals under
       one version" ambiguity CLAUDE.md records for v41). The next engine
       run RECORDS the v44 total rather than matching 667.
-    - 2026-09-11: heBetApply's non-numeric wager refusal is NESTED. Both
-      operands of `or` are evaluated (engine note 2.5), so the one-line
+    - 2026-09-11: heBetApply's non-numeric wager refusal is NESTED. The
+      family interpreter evaluated both operands of `or` (until 2026-12-05;
+      the engine short-circuits, engine note 2.5), so there the one-line
       `is not a number or is not trunc(...)` ran trunc("abc"); nested,
       the refusal answers the same whichever way the engine treats that
       call. Found by the headless execution gate
@@ -5432,8 +5433,8 @@ function heHexEq pA, pB
    -- passing), and lowercasing rather than leaning on the caseSensitive
    -- default gives one answer on the engine and in the family interpreter,
    -- which models `is` case-SENSITIVELY. Pure (H5), no FFI: safe on empty
-   -- or malformed input and inside an `or` chain whose operands all
-   -- evaluate (engine note 2.5); empty equals only empty.
+   -- or malformed input and inside an `or` chain, whichever of its operands
+   -- run (engine note 2.5); empty equals only empty.
    -- THE RULE: a digest, commitment, head, key or signature never meets
    -- bare `is`, `is not`, `=` or `<>` in this file. It meets heHexEq.
    return ("h" & toLower(pA)) is ("h" & toLower(pB))
@@ -12143,12 +12144,12 @@ command heNetDealerDeal
       catch tOpenErr
          put empty into tSeedHex
       end try
-      -- NESTED, not one `or` (2026-09-25): both operands of `or` are
-      -- evaluated (engine note 2.5), and the old one-liner hashed the seed
-      -- even when it had just failed heIsHex -- through sxHex2Bin, which
-      -- throws on malformed input -- so a contributor that sealed garbage
-      -- threw out of the react pass instead of reaching this named abort
-      -- (H4). The commitment compare is heHexEq, never bare `is` (engine
+      -- NESTED, not one `or` (2026-09-25): the family interpreter evaluated
+      -- both operands of `or` until 2026-12-05 (the engine short-circuits,
+      -- engine note 2.5), and there the old one-liner hashed the seed even
+      -- when it had just failed heIsHex -- through sxHex2Bin, which throws
+      -- on malformed input -- so a contributor that sealed garbage threw out
+      -- of the react pass instead of reaching this named abort (H4). The commitment compare is heHexEq, never bare `is` (engine
       -- note 2.11: a number-like commit opens to any number-like seed hash).
       put "false" into tPosBad
       if not heIsHex(tSeedHex, 64) then
@@ -13229,11 +13230,12 @@ function heBetApply pStateA, pMsgType, pSeatNum, pAmount
             -- where a fractional remainder hands a whole chip to EVERY winner
             -- and mints chips -- and the replay audit re-derives the same
             -- wrong payout, so it stamps the minting hand clean. Reject both.
-            -- NESTED, not `is not a number or is not trunc(...)`: both operands
-            -- of `or` are evaluated (root docs/OXT-ENGINE-NOTES.md 2.5), so the
-            -- one-line form runs trunc("abc") - which the family's interpreter
-            -- refuses and the engine's own answer to is not on record (whether
-            -- trunc of a non-number throws is the runbook's S1 row P). Nested,
+            -- NESTED, not `is not a number or is not trunc(...)`: until
+            -- 2026-12-05 the family's interpreter evaluated both operands of
+            -- `or` (the engine short-circuits, root docs/OXT-ENGINE-NOTES.md
+            -- 2.5), so there the one-line form ran trunc("abc") - which the
+            -- interpreter refuses and the engine's own answer to is not on
+            -- record (whether trunc of a non-number throws is unrecorded). Nested,
             -- the refusal is the same under either reading, and the section
             -- that pins it (heTestLegalRun) can run headlessly (2026-09-11).
             -- `is not an integer`, not `is not trunc(...)` (2026-09-25): the
@@ -13567,7 +13569,7 @@ function heIsCardList pListTxt, pCount
       -- `is not an integer`, exact, where `is not trunc(tItem)` let a
       -- near-integer through the engine's comparison tolerance (engine note
       -- 2.10; heBetApply's act-bad-amount comment, 2026-09-25). tItem is a
-      -- number by now, so the `or` evaluating every operand (2.5) is safe.
+      -- number by now, so this `or` is safe whichever operands run (2.5).
       if tItem is not an integer or tItem < 1 or tItem > 52 then
          return false
       end if

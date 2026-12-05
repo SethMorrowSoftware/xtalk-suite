@@ -421,10 +421,9 @@ rule was earned by a measured regression:
   (the L4 loop, the picker sync after the build, a frame throw, an error no
   `try` catches, that unlocked placeholder, a saved stack that stops adopting
   its import, a flag that ignores the coins) and requires each to fail by name.
-  `and`/`or` short-circuit in that model, as the engine's source evaluates
-  them; engine note 2.5 says otherwise until its probe runs, and the Kit's
-  slice guards rely on the source's reading (the suite's WORK-PLAN, box2dxt
-  coding #12).
+  `and`/`or` short-circuit in that model, as the engine does (the suite's
+  engine note 2.5, OBSERVED 2026-12-05, which closed box2dxt coding #12: the
+  Kit's slice guards hold as written).
 - `audit-platformer.py` skips the vertical L7 and ignores `pfMakeSnake`/
   `pfMakeSerpent` (harmless); it reported 0 findings on 2026-09-10.
 - **Parked by D-19 (2026-08-27, "triggers stand"; nothing scheduled):** Wave 8

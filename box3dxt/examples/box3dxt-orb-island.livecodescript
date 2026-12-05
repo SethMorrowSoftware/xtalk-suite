@@ -1731,8 +1731,8 @@ command oiNewGame
       -- the rest shot by shot (oiSweepWords)
       oiCard sOiWorldName & return & "Find " & sOiNeed & " orbs, and reach the gate home", 3600000
    end if
-   -- two steps, not one `and`: the engine may evaluate both sides of an
-   -- `and` (suite engine note 2.5), and the hilite of a missing button throws
+   -- two steps, not one `and`, right whether or not `and` short-circuits
+   -- (suite engine note 2.5: it does): the hilite of a missing button throws
    put true into tLook
    if there is a button "oiLook" then put the hilite of button "oiLook" into tLook
    b3kCamMouseOrbit tLook

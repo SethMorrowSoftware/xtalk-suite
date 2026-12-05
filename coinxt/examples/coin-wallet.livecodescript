@@ -996,9 +996,10 @@ private function cxBech32EncodeValuesInner pHrp, pValues, pSpec
    -- tolerance: the engine source (exec-math.cpp, MCMathEvalIsAnInteger)
    -- answers it with a plain C `t_double == floor(t_double)` on the converted
    -- number, and answers false for empty. It is its own `if`, ahead of the
-   -- range, because `or` evaluates BOTH operands (engine note 2.5): trunc()
-   -- of a non-number was a hard engine error inside the old chain, not this
-   -- file's refusal. The texts
+   -- range: the family interpreter evaluated BOTH operands of `or` until
+   -- 2026-12-05 (the engine short-circuits, engine note 2.5), and there
+   -- trunc() of a non-number was a hard error inside the old chain, not
+   -- this file's refusal. The texts
    -- the engine still calls whole ("3.0", "+3", " 3", "3e0", "0x1F") are
    -- encoded as the number they spell, and the checksum below reads the same
    -- number, so they cannot split the string from its checksum. "3e0" is
@@ -30184,8 +30185,9 @@ command waMergeUtxos pAddress, pNode, pShape
       -- are legitimate: Esplora omits it for an unconfirmed coin, Electrum
       -- says 0, and -1 when the parent is unconfirmed too. Anything that is
       -- not an integer is treated as unconfirmed rather than fed to the
-      -- subtraction. NESTED, not one `and` chain: the right operand would be
-      -- evaluated even when the guard said no (engine notes 2.5). But a
+      -- subtraction. NESTED, not one `and` chain: the family interpreter
+      -- evaluated the right operand even when the guard said no, until
+      -- 2026-12-05 (the engine short-circuits, engine notes 2.5). But a
       -- height that IS digits past 2^53 is not absent and not negative: it
       -- is a number no chain has, which `+ 0` would round (2026-09-26), so it
       -- is refused with the rest of the reply.
@@ -30381,7 +30383,8 @@ command waMergeHistory pAddress, pNode, pShape
       end if
       -- THE HEIGHT, digits at most 2^53 (2026-09-26): `tHeight + 0` ran on
       -- whatever came, so text that was no number was an engine error from
-      -- inside the reply (`and` evaluates both sides, engine note 2.5), and
+      -- inside the reply (where the guard before it did not stop it; engine
+      -- note 2.5: `and` short-circuits), and
       -- twenty digits ROUNDED into the confirmation count. Absent, zero and
       -- negative stay unconfirmed, as before; digits past 2^53 refuse the
       -- reply, as waMergeUtxos does for a coin.

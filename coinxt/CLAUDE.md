@@ -423,8 +423,8 @@ Symptom -> cause -> fix. Engine behaviour gets one line and its engine note.
     `if tSat < 0` over an empty amount on the History screen, where the runner's text answer (true) printed
     "-0.00000000" and an engine prints "0.00000000". The fixes were the MODEL's: the runner orders empty as 0
     against a number, as this file's `<` family already did, and a refused comparison is held back (`_Undecided`)
-    and dropped where the other operand of `and` / `or` settles the answer (engine note 2.5: both are evaluated,
-    each gives a Boolean), raised where nothing does; text refused on its way into arithmetic is never held back
+    and dropped where the other operand of `and` / `or` settles the answer (engine note 2.5 then said both are
+    evaluated, and each gives a Boolean; the engine short-circuits, OBSERVED 2026-12-05), raised where nothing does; text refused on its way into arithmetic is never held back
     (that throws on the engine). No shipped file needed a fix; whether History should show an unknown amount as
     0.00000000 is a wallet question the census raised, not answered here. The wide digit strings the Runes, LEB128
     and decimal helpers test with `is "0"` still answer, because the engine agrees there. RE-MEASURED 2026-09-26
@@ -441,9 +441,9 @@ Symptom -> cause -> fix. Engine behaviour gets one line and its engine note.
 21. **What the model does.** Arrays are values (deep copy at every binding). The trailing-delimiter rule is modelled (a
     bare `split()` once made the "m/" negative vector test the model, not the script). `the number of chunks of X & Y`
     counts X alone (engine note 2.6, corrected 2026-09-11: the "binds into the target" reading was the runner's; the
-    wallet's local-variable rewrites stay). `and` / `or` evaluate BOTH operands in the model (the engine short-circuits,
-    engine note 2.5, OBSERVED 2026-12-05; a comparison against a non-number compares as text, `+ 0` on one is a hard
-    error): use `waWholeAtLeast` / `waWholeInRange` /
+    wallet's local-variable rewrites stay). `and` / `or` short-circuit on the engine (engine note
+    2.5, OBSERVED 2026-12-05) and, since that day, in the model, which until then evaluated BOTH operands; a
+    comparison against a non-number compares as text, and `+ 0` on one is a hard error: use `waWholeAtLeast` / `waWholeInRange` /
     `waNumAtLeast` / `waIsDigits` / `waIsInt` - a lesson repeated after being written down three times is a missing
     function. `the name` of a control is type-prefixed. `is` against an array compares as an array. Array KEYS fold
     case (engine note 2.7; modelled since 2026-09-24, the first spelling written is kept, tier 0 of

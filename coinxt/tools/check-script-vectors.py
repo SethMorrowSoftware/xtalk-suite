@@ -124,6 +124,123 @@ def check_interp_model(c):
     c.ck("lines follow the same rule", ev("the number of lines of t", t="a\n"), 1)
     check_interp_key_fold(c)
     check_interp_compare(c)
+    check_interp_short_circuit(c)
+
+
+# The short-circuit fixture script: scCount is an operand with a side effect
+# (it counts its calls in a script local) and scBoom one that throws.
+_SHORT_CIRCUIT_SRC = """
+local sScCalls
+command scReset
+   put 0 into sScCalls
+end scReset
+function scCalls
+   return sScCalls
+end scCalls
+function scCount
+   add 1 to sScCalls
+   return true
+end scCount
+function scBoom
+   throw "scBoom ran"
+end scBoom
+function scPair pA, pB
+   return pA & "|" & pB
+end scPair
+function scGuard pX
+   return pX is an integer and pX >= 0
+end scGuard
+function scGuardOr pX
+   return pX is not an integer or pX < 0
+end scGuardOr
+"""
+
+
+def check_interp_short_circuit(c):
+    """Pin `and` / `or` SHORT-CIRCUITING (tools/lcs-interp.py, p_and and
+    p_or, 2026-12-05) to what the engine did: docs/OXT-ENGINE-NOTES.md 2.5,
+    OBSERVED 2026-12-05 on OXT-Beyond 0.2.7 and 0.2.8-dp.4, where `false and
+    f()` and `true or f()` never called f, and `x is not an integer or x + 0
+    < 1` with x = "abc" answered true with no error. Until that day the
+    model evaluated both operands: every row marked (*) failed on it, with a
+    throw or a call the engine never makes. The right operand is passed over
+    unread (skip_operand), so the rows also pin where it ENDS: at a comma,
+    a bracket or a parenthesis it did not open, and never inside a string."""
+    c.note("tier 0: `and` / `or` short-circuit (engine notes 2.5)")
+    ip = LCS.Interp(_SHORT_CIRCUIT_SRC)
+
+    def outcome(fn):
+        try:
+            return "answered %s" % (LCS._disp(fn()),)
+        except LCS.Indistinct as exc:
+            return "refused" if "2.1" in str(exc) else "refused, uncited"
+        except LCS.Thrown as exc:
+            return "threw %r" % (exc.msg,)
+        except Exception as exc:                         # noqa: BLE001
+            return "crashed: %s" % type(exc).__name__
+
+    def run(expr, **env):
+        # the outcome, and how many times scCount ran while it was found
+        ip.call("scReset", [])
+        got = outcome(lambda: LCS._Expr(ip, dict(env)).parse(expr))
+        return "%s, scCount ran %s" % (got, ip.call("scCalls", []))
+
+    for expr, env, want in [
+            # (*) the right operand is not run once the left decides ...
+            ("false and scCount()", {}, "answered false, scCount ran 0"),
+            ("true or scCount()", {}, "answered true, scCount ran 0"),
+            ("false and scBoom()", {}, "answered false, scCount ran 0"),
+            ("true or scBoom()", {}, "answered true, scCount ran 0"),
+            # ... and is run when it does not, as before
+            ("true and scCount()", {}, "answered true, scCount ran 1"),
+            ("false or scCount()", {}, "answered true, scCount ran 1"),
+            ("true and scBoom()", {}, "threw 'scBoom ran', scCount ran 0"),
+            ("false or scBoom()", {}, "threw 'scBoom ran', scCount ran 0"),
+            ("scCount() or scCount()", {}, "answered true, scCount ran 1"),
+            # (*) precedence: `and` binds tighter, so `or` passes over the
+            # `and`s of its right operand, and `and` stops at an `or`
+            ("false and scCount() and scCount()", {},
+             "answered false, scCount ran 0"),
+            ("true or scCount() or scCount()", {}, "answered true, scCount ran 0"),
+            ("true or scCount() and scBoom()", {},
+             "answered true, scCount ran 0"),
+            ("false and scBoom() or scCount()", {},
+             "answered true, scCount ran 1"),
+            ("not (true or scBoom()) and scCount()", {},
+             "answered false, scCount ran 0"),
+            ("(false and scBoom()) or (true or scCount())", {},
+             "answered true, scCount ran 0"),
+            # (*) where the skipped operand ends: an argument list's comma, a
+            # key's bracket, and a string that holds all of them and `or`
+            ("scPair(true or scBoom(), scCount())", {},
+             "answered true|true, scCount ran 1"),
+            ("tA[false and scBoom()]", {"ta": {"false": "hit"}},
+             "answered hit, scCount ran 0"),
+            ('false and scPair("x) or (y, z]", scCount()) or scCount()', {},
+             "answered true, scCount ran 1"),
+            # (*) the runbook's own probe (row P(b)): the REWRITE case
+            ("x is not an integer or x + 0 < 1", {"x": "abc"},
+             "answered true, scCount ran 0"),
+            ("x is an integer and x + 0 < 1", {"x": "abc"},
+             "answered false, scCount ran 0"),
+            # (*) a refused comparison on the left decides nothing, so the
+            # right operand is run to settle it, and a throw there is a
+            # refusal: the engine runs it only if the left reads the other way
+            ("0.1 + 0.2 is 0.3 or scBoom()", {}, "refused, scCount ran 0"),
+            ("0.1 + 0.2 is 0.3 and scBoom()", {}, "refused, scCount ran 0"),
+            # named, not modelled (lcs-interp.py, p_or): a right operand run
+            # to settle a refused left one keeps its side effects, which the
+            # engine has only if the left reads false
+            ("0.1 + 0.2 is 0.3 or scCount()", {}, "answered true, scCount ran 1")]:
+        c.ck("short-circuit: %s%s" % (expr, "".join(
+            " %s=%r" % kv for kv in env.items())), run(expr, **env), want)
+
+    # the census's guard shapes (check_interp_number_text's and / or rows),
+    # over an EMPTY X, through handlers: settled by the first half now
+    c.ck("short-circuit: `pX is an integer and pX >= 0` over empty",
+         outcome(lambda: ip.call("scGuard", [""])), "answered false")
+    c.ck("short-circuit: `pX is not an integer or pX < 0` over empty",
+         outcome(lambda: ip.call("scGuardOr", [""])), "answered true")
 
 
 # The key-fold fixture script: each handler is one question the engine
@@ -754,11 +871,13 @@ def check_interp_number_text(c):
          verdict(lambda: ip.call("tnPrefixedIs", ["12e4", "120000"])),
          "answered false")
 
-    # AN `and` / `or` THE ANSWER DOES NOT HANG ON. The engine evaluates both
-    # operands (engine note 2.5) and a comparison gives it a Boolean, so
-    # `false and X` is false and `true or X` true whatever X reads there: a
-    # refused comparison is held back (LCS._Undecided) and dropped where the
-    # other operand settles the answer, and refused where nothing does.
+    # AN `and` / `or` THE ANSWER DOES NOT HANG ON. A comparison gives a
+    # Boolean, so `X and false` is false and `X or true` true whatever X
+    # reads there: a refused comparison is held back (LCS._Undecided) and
+    # dropped where the other operand settles the answer, and refused where
+    # nothing does. (`false and X` and `true or X` never read X at all: the
+    # engine short-circuits, engine note 2.5, and so has the interpreter
+    # since 2026-12-05, check_interp_short_circuit.)
     # Found by the census that measured this change: coin-wallet's
     # waCpfpBuild guards with `pRec["fee"] is an integer and pRec["fee"] >=
     # 0`, which compared an EMPTY fee through riptide's runner (as text
@@ -778,8 +897,13 @@ def check_interp_number_text(c):
             # parenthesised comparison is settled at its own parentheses
             ("(0.1 + 0.2 is 0.3) and false", "refused"),
             # text refused on its way into ARITHMETIC is never held back:
-            # that throws on the engine, and a throw is no Boolean
-            ('false and "1_0" + 1 > 0', "refused")]:
+            # that throws on the engine, and a throw is no Boolean, so the
+            # `or true` after it settles nothing ...
+            ('"1_0" + 1 > 0 or true', "refused"),
+            # ... but behind a left operand that decides, it is never read
+            # (refused here until 2026-12-05, when the model evaluated both
+            # operands; the engine short-circuits, engine note 2.5)
+            ('false and "1_0" + 1 > 0', "answered false")]:
         c.ck("and / or: %s" % expr, verdict(lambda: ev(expr)), want)
     c.ck("inside a handler, a guard whose first half is false settles it",
          verdict(lambda: ip.call("tnMaskedAnd", [0, "12e4", "120000"])),

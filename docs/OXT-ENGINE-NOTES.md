@@ -306,9 +306,12 @@ site, because after the arithmetic nothing is left to detect - and decide
 that bound on exact integers, not against a quotient: on 2026-09-24 an engine
 let 2^53 + 1 through a quotient-form bound that IEEE arithmetic refuses (2.10).
 
-### 2.5 `and` and `or` SHORT-CIRCUIT on the engine; the family interpreter evaluates both operands
+### 2.5 `and` and `or` SHORT-CIRCUIT, on the engine and in the family interpreter
 (Title until 2026-12-05: "`and` and `or` evaluate BOTH operands - there is no
-short-circuit". Runbook row P(b) disproved it; see the first paragraph.)
+short-circuit". Runbook row P(b) disproved it; see the first paragraph. Then,
+for the rest of that day, until the interpreter was made to short-circuit
+too: "`and` and `or` SHORT-CIRCUIT on the engine; the family interpreter
+evaluates both operands".)
 **OBSERVED 2026-12-05: the engine short-circuits.** Runbook row P(b), on
 OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64 release archives' desktop
 engines, run with `-ui`, both reporting 9.7.1-BeyondEngine build 25923), each
@@ -321,15 +324,23 @@ evaluated and forgiven. The same day, on both releases' server engines, `false
 and f()` and `true or f()` did not call `f` (a global it adds 1 to stayed 0),
 and `if X is a number and X + 0 > 1` with X = `abc` did not throw. That is what
 the engine's source and dictionary said (the 2026-10-08 paragraph below), and
-the old title and its DOCUMENTED class were wrong. **What still holds:** the
-family interpreter (`coinxt/tools/lcs-interp.py`, twinned in `nostrxt/tools/`)
-evaluates BOTH operands, so where a guard shares an expression with what it
-guards, a headless gate throws where the engine does not; and an operand with a
-side effect runs in the interpreter where the engine skips it (work plan 1.2
-#35 is to make the interpreter short-circuit). The nested guard below is the
-one form both agree on, so the rule stays. The coinxt and nostrxt sites below
-were found through the interpreter's model, not on an engine; their nested
-rewrites are right either way. The record before 2026-12-05 follows.
+the old title and its DOCUMENTED class were wrong. **The family interpreter
+short-circuits too, since the same day** (`p_and` and `p_or` in
+`coinxt/tools/lcs-interp.py`, twinned in `nostrxt/tools/`; work plan 1.2 #35,
+closed): once the left operand decides, the right one is passed over unread.
+Until then it evaluated BOTH operands, so where a guard shared an expression
+with what it guarded a headless gate threw where the engine does not, and an
+operand's side effect ran there where the engine skips it. coinxt's tier-0
+`check_interp_short_circuit` (`coinxt/tools/check-script-vectors.py`) pins
+the new model, and every row of it that the old model failed is marked. One
+divergence remains, named in the interpreter: a left operand that is a
+REFUSED comparison (2.10, 2.11) decides nothing there, so the right one is run
+to settle it, side effects and all, where the engine runs it only if the left
+reads false (true, for `and`); a throw from it is refused, not answered. The
+nested guard below is no longer needed by either, and the rule stays: it
+costs nothing, and every nested site is right either way. The coinxt and
+nostrxt sites below were found through the interpreter's model, not on an
+engine. The record before 2026-12-05 follows.
 **DOCUMENTED** for the rule itself (runbook row P(b) is the probe that would
 promote or disprove it); the family interpreter models it (`p_or` evaluates the
 right operand unconditionally) and coinxt had hit it at eight sites. A type
@@ -1033,9 +1044,10 @@ verified statically; needs an OXT pass; its library site, the bech32 guard,
 has since run on Linux and on Windows, 2026-09-26, above, while the
 wallet's and coinxt-demo's sites have not).
 **Rule:** test for a whole number with `is an integer`, never
-`is trunc(X)`, and as its own `if` ahead of a range test (`or` evaluates both
-operands, 2.5, so a one-line chain still hands `trunc` a non-number; whether
-that throws on the engine is unrecorded). When the value is headed
+`is trunc(X)`, and as its own `if` ahead of a range test (a nested test is
+right whether or not `or` short-circuits, 2.5, which it does on the engine and,
+since 2026-12-05, in the family interpreter; whether `trunc` of a non-number
+throws on the engine is unrecorded). When the value is headed
 for arithmetic, settle it as TEXT first (digits only, a bounded count): the
 exact test still says yes to "1e20", "3.0", "+3", " 3", "0x1F" and "1e999".
 **Gate:** no static check. The family interpreter models both exactly as the
