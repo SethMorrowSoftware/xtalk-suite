@@ -501,6 +501,42 @@ Joined the suite on 2026-11-20. What has run, and where:
   that engine and looked at. No IDE has run this isle: riding by hand, the bars' timing for a
   person, the karts and the wheel at a person's pace, the sounds and the look of it on a
   graphics card are verified statically; needs an OXT pass.
+- **Orb Island 3.6, painted skies** (2026-12-04; render3dxt 0.4.0 gains a sky and the Kit
+  `b3kSetSky` and `b3kSky`, and nothing either did before changes): every isle has one of
+  Kenney's painted skies (his Skyboxes and Skyboxes Space packs, CC0), a picture of the whole
+  sky drawn behind everything, turned so that its sun or moon stands where the isle's light
+  comes from and tinted to the isle, and an isle's mist is the sky's own colour at its
+  horizon. With an older render3dxt, or box3dxt's own renderer, an isle has that colour for
+  its sky, as before. A film of the game was made that day from its own pictures (the game
+  stepped by hand, a picture kept every second step: the isles' tours, and stretches of play
+  by the worlds test's keys-only player), and it showed two things a tour did badly, both
+  mended: in full screen the corner's readout lay over the ribbon with the isle's name, so
+  it is out of sight until the tour is over; and where the stretch of the way a tour shows
+  goes aboard a ship, the camera kept behind it down her keel, through her sails and into
+  her hold, so she is now looked at whole, from abeam on the side her quay is not.
+  `oiFullEnter` takes a second parameter that lays the game out at a film's own size without
+  asking for the screen. On OXT-Beyond's Linux server engine, on one build of the file:
+  `tests/engine-worlds.lc` won all fifteen worlds and reached every orb with its keys-only
+  player; `tests/engine-demo.lc` passed with box3dxt (708 checks), over the render3dxt
+  committed that day, which was still ABI 3 and has no sky (722), over a render3dxt 0.4.0
+  built there (722), with no extension (6), and with render3dxt, gamepadxt and audioxt
+  together (772); `tests/engine-kit.lc` passed with box3dxt's renderer (315), over that
+  committed render3dxt (386) and over 0.4.0 (395). The readout, the ship found, the side
+  she is shot from and the film's layout were each put wrong in a copy of the game, and each
+  copy failed its check. One desktop IDE has drawn 3.6 on a graphics card (2026-12-05 UTC):
+  OXT-Beyond 0.2.8-dp.4 on 64-bit Windows, render3dxt 0.4.0's `x86_64-win32` library from
+  the member's own lane (run 47417517616) installed as an extension, an NVIDIA GeForce GTX
+  1650 SUPER, the game in a hidden stack with its sound off, stepped by hand at 1280 by 720.
+  All fifteen isles' tours ran to their ends and no frame threw; the keys-only player rode
+  the Comet past every bar with its three hearts, boarded and rode a galleon and the
+  canyon's train, toppled a line of dominoes, rode Orb Island's lifts and fought two bosses;
+  the pictures were kept and looked at, shadows, glow and skies in them. That run showed one
+  fault, not yet mended: the Kit's mouse look reads the mouse wherever it is, so a game whose
+  window is hidden, or under another window, turns its camera when something else is dragged
+  over the place its view has (the suite's `docs/WORK-PLAN.md`). An older OXT-Beyond on that
+  machine closed by itself twice during earlier filming, with nothing in Windows' record of
+  crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
+  mended tours at a person's pace are verified statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed

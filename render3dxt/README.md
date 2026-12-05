@@ -173,7 +173,18 @@ Joined the suite on 2026-11-20. What has run, and where:
   samples a pixel, took about 3 ms on four threads of a 2.1 GHz virtual machine, which is
   less than the same picture took with no sky before this version (two exact speed-ups of
   the step that averages a pixel's samples came with it; no picture's bytes changed). The
-  GPU's half has drawn nowhere yet: verified statically; needs an OXT pass.
+  GPU's half first drew in the member's own lanes that day (run 47417517616, from
+  d5922f6), on Mesa's llvmpipe and in a browser: the smoke test with the GPU required,
+  plain and under ASan/UBSan and TSan, and again in headless Chromium over WebGL 2, and
+  `tests/engine-selftest.lc`'s sky through the binding on OXT-Beyond 0.2.7-rc.6's Linux
+  server engine. One real graphics card has drawn it (2026-12-05 UTC): the `x86_64-win32`
+  library that run built, installed as an extension in OXT-Beyond's IDE on Windows (engine
+  9.7.1), drew the self-test's sky on an NVIDIA GeForce GTX 1650 SUPER (OpenGL 3.3.0, driver
+  610.88) with none of the picture's 12,288 bytes different from the processor's, twenty
+  skies of 1280 by 720 in 74 ms, and then Orb Island's painted skies behind its isles, in
+  a hidden stack whose pictures were kept (box3dxt's README, "Status"). The smoke test's
+  own checks have not run on a real card, and no engine on macOS, Android or the web has
+  drawn a sky: for those, verified statically; needs an OXT pass.
 - **Not yet:** no engine on macOS or Android, and no released web engine, has run it: on
   those it is verified statically; needs an OXT pass. The libraries under `src/code/` (six
   desktop platforms and four Android ABIs from the suite's release-binaries dispatch,

@@ -326,6 +326,15 @@
 -- colour at its horizon, so its far edge fades into the picture. With
 -- an older render3dxt, or box3dxt's own renderer, an isle has that
 -- colour for its sky, as every version before had a colour.
+-- A film of the game, made that day, showed two things an isle's tour
+-- did badly, mended here. In full screen the corner's readout lay over
+-- the ribbon with the isle's name: it is out of sight until the tour is
+-- over. And where the stretch of the way a tour shows goes aboard a ship
+-- (Galleon Skies), the camera kept behind it down her keel, through her
+-- sails and into her hold, a second of black: she is looked at whole,
+-- from abeam on her open side (oiSweepShip). oiFullEnter can lay the
+-- game out for a film: the view the film's own size, the window not put
+-- over the screen (its second parameter).
 --
 -- WHY THIS EXAMPLE EXISTS: it is the Kit's showcase, the 3D sibling of
 -- box2dxt's games. Every system the Kit has carries part of the game:
@@ -1039,7 +1048,7 @@ local sOiHudEvery     -- milliseconds between HUD writes: 250, or 1000 on the we
 local sOiBobHalf      -- which half of the orbs bobs this frame, 0 or 1
 local sOiHudText      -- what the HUD fields hold, to write only on change
 local sOiFull         -- true while the game fills the screen (oiFullEnter)
-local sOiFullWas      -- [rect, w, h, dx, dy, hidden, os, status, ink]: what full screen changed
+local sOiFullWas      -- [rect, w, h, dx, dy, hidden, os, asked, status, ink]: what full screen changed
 local sOiBaseThings   -- how many things the island was built with
 local sOiGlowStep     -- which step of kOiOrbGlow the orbs show
 local sOiGlowAt       -- the clock time of the last glow step
@@ -1375,7 +1384,7 @@ local sOiSweepT       -- milliseconds into the shot
 local sOiSweepA       -- the shot: [fx] [fy] [fz] what it looks at, [yaw0]
                       -- [yaw1] [pitch0] [pitch1] [dist0] [dist1] from and to,
                       -- [ms] how long, [u0] [u1] metres along the path
-local sOiSweepSpot    -- [shot] -> "x,y,z" it looks at; [u] where 2 sets out
+local sOiSweepSpot    -- [shot] -> "x,y,z" it looks at; [u] where 2 sets out; [ship] the ship 2 is of (3.6)
 local sOiSweepHome    -- "yaw,pitch,distance": the game's own camera
 local sOiSweepLift    -- degrees the camera is raised to see over rock
 local sOiSweepLiftTo  -- and the degrees it is on its way to
@@ -10805,6 +10814,7 @@ command oiSweepBegin
       put oiSweepBusy() into tU
       put tU into sOiSweepSpot["u"]
       put oiPathPlace(tU + 15) into sOiSweepSpot[2]
+      put oiSweepShip(tU) into sOiSweepSpot["ship"]
    end if
    if sOiGoal is not empty then
       put item 1 of sOiGoal & comma & (item 2 of sOiGoal + 2.2) & comma & item 3 of sOiGoal into sOiSweepSpot[3]
@@ -10817,7 +10827,7 @@ end oiSweepBegin
 -- a shot begins: its numbers, its first picture's camera, and (it is a
 -- cut) every cell looked at from the new place at once
 private command oiSweepShot pN
-   local tYaw, tAt, tP
+   local tYaw, tAt, tP, tSide
    set the itemDelimiter to comma
    -- an isle with no gate home has no shot of one
    if pN is 3 and sOiSweepSpot[3] is empty then put 4 into pN
@@ -10836,7 +10846,16 @@ private command oiSweepShot pN
          oiSweepSet tAt, tYaw + 80, tYaw + 22, 9, 14, 6.5, 9, 2400
          break
       case 2
-         if sOiSweepSpot["u"] is not empty then
+         if sOiSweepSpot["ship"] is not empty and b3kIsThing(sOiSweepSpot["ship"]) then
+            -- (3.6) the way goes aboard a ship here: all of her, from
+            -- abeam on her open side, the camera coming forward from her
+            -- quarter and closing in
+            put oiSweepShipSide(sOiSweepSpot["ship"]) into tSide
+            put sOiShipTurn[sOiSweepSpot["ship"]] + 90 * tSide into tYaw
+            put b3kPosition(sOiSweepSpot["ship"]) into tP
+            put item 1 of tP & comma & (item 2 of tP + 4) & comma & item 3 of tP into tAt
+            oiSweepSet tAt, tYaw + 26 * tSide, tYaw - 10 * tSide, 9, 13, 26, 22, 3000
+         else if sOiSweepSpot["u"] is not empty then
             -- along the way at twice a run, behind what it looks at and
             -- a little to one side
             oiSweepSet tAt, 30, 12, 27, 23, 19, 16, 2800
@@ -10902,6 +10921,56 @@ private function oiSweepSide
    if abs(tDx) + abs(tDz) < 0.5 then return item 1 of sOiSweepHome
    return atan2(tDx, tDz) * 180 / pi
 end oiSweepSide
+
+-- (3.6) The ship a stretch of the way goes aboard, if it does: one that
+-- waits to be boarded and whose middle the way comes within half her
+-- length of. Such a stretch runs down her keel, and a camera that kept
+-- behind it went through her sails and came to rest in her hold (Galleon
+-- Skies, filmed 2026-12-04: a second of black, the solid parts of a ship
+-- being her decks and masts and not her sails or her hull's sides).
+private function oiSweepShip pU
+   local tBest, tBestD, tShip, tP, tQ, tD, tS
+   put empty into tBest
+   put 10.5 into tBestD
+   if sOiShipHold is not an array then return empty
+   set the itemDelimiter to comma
+   repeat for each key tShip in sOiShipHold
+      if not b3kIsThing(tShip) then next repeat
+      put b3kPosition(tShip) into tP
+      if tP is empty then next repeat
+      put 0 into tS
+      repeat while tS <= 30
+         put oiPathPlace(pU + tS) into tQ
+         put sqrt((item 1 of tQ - item 1 of tP) ^ 2 + (item 3 of tQ - item 3 of tP) ^ 2) into tD
+         if tD < tBestD and abs(item 2 of tQ - item 2 of tP) < 8 then
+            put tD into tBestD
+            put tShip into tBest
+         end if
+         add 5 to tS
+      end repeat
+   end repeat
+   return tBest
+end oiSweepShip
+
+-- which side of a ship is open: 1 for the side a quarter turn on from the
+-- way she sails, -1 for the other. The way comes to her from her quay (or
+-- from the deck of the ship that brought the player), so it is the side
+-- the 30 m of the way before the stretch are not on.
+private function oiSweepShipSide pShip
+   local tP, tA, tQ, tS, tSum
+   set the itemDelimiter to comma
+   put b3kPosition(pShip) into tP
+   put sOiShipTurn[pShip] * pi / 180 into tA
+   put 0 into tSum
+   put -30 into tS
+   repeat while tS <= 0
+      put oiPathPlace(sOiSweepSpot["u"] + tS) into tQ
+      add (item 1 of tQ - item 1 of tP) * cos(tA) - (item 3 of tQ - item 3 of tP) * sin(tA) to tSum
+      add 5 to tS
+   end repeat
+   if tSum > 0 then return -1
+   return 1
+end oiSweepShipSide
 
 -- Where along the way the stretch with the most to see sets out: the foes,
 -- the switches and levers, the platforms that move and the things to pick
@@ -11096,6 +11165,8 @@ command oiSweepEnd pHold
          oiTickCells
       end repeat
    end if
+   -- full screen's readout, out of the ribbon's way until now
+   if sOiFull is true then oiHud
 end oiSweepEnd
 
 command oiSweepSkip
@@ -12262,6 +12333,10 @@ function oiState pName
       case "sweepspot"
          -- what its shots look at: "x,y,z" a line, shots 1 to 3
          return sOiSweepSpot[1] & return & sOiSweepSpot[2] & return & sOiSweepSpot[3]
+      case "sweepship"
+         -- the ship its second shot is of ("thing,the way she sails"), or empty
+         if sOiSweepSpot["ship"] is empty then return empty
+         return sOiSweepSpot["ship"] & comma & sOiShipTurn[sOiSweepSpot["ship"]]
       case "start"
          return sOiStart
       case "goal"
@@ -14012,8 +14087,12 @@ command oiFullToggle
    end if
 end oiFullToggle
 
--- pSize: the screen as "width,height" (a test's; empty: the real one)
-command oiFullEnter pSize
+-- pSize: the screen as "width,height" (a test's; empty: the real one).
+-- pExact true (3.6, for a film of the game): the view is made pSize
+-- itself, a pixel of picture to a pixel of film (never smaller than the
+-- window's view), and the game is laid out and no more: the screen is
+-- not asked for, so the window may be a hidden one
+command oiFullEnter pSize, pExact
    local tSw, tSh, tShape, tW, tH, tI, tCtl, tHide, tKeep, tDx, tDy, tLoc, tErr
    if sOiFull is true or there is no field "oiScore" then exit oiFullEnter
    set the defaultStack to the short name of this stack
@@ -14036,6 +14115,10 @@ command oiFullEnter pSize
    else
       put kOiViewW into tW
       put round(kOiViewW / tShape) into tH
+   end if
+   if pExact is true then
+      put max(kOiViewW, round(tSw)) into tW
+      put max(kOiViewH, round(tSh)) into tH
    end if
    lock screen
    put the rect of this stack into sOiFullWas["rect"]
@@ -14083,20 +14166,25 @@ command oiFullEnter pSize
       set the blendLevel of field "oiFullHud" to 18
    end if
    put empty into sOiHudText["full"]
-   -- a desktop's window covers the screen; a server engine's has none
-   try
-      set the fullscreenMode of this stack to "letterbox"
-      set the fullscreen of this stack to true
-   catch tErr
-   end try
-   put (the fullscreen of this stack is true) into sOiFullWas["os"]
+   -- a desktop's window covers the screen; a server engine's has none,
+   -- and a film's is left where it is
+   put false into sOiFullWas["os"]
+   if pExact is not true then
+      try
+         set the fullscreenMode of this stack to "letterbox"
+         set the fullscreen of this stack to true
+      catch tErr
+      end try
+      put (the fullscreen of this stack is true) into sOiFullWas["os"]
+   end if
+   put (pExact is not true) into sOiFullWas["asked"]
    -- the status line says how to leave; what it said before comes back then
    if there is a field "uiStatus" then
       put the text of field "uiStatus" into sOiFullWas["status"]
       put the foregroundColor of field "uiStatus" into sOiFullWas["ink"]
    end if
    unlock screen
-   uiStatus "Full screen. Esc, F11 or Alt+Return goes back to the window.", "ok"
+   if pExact is not true then uiStatus "Full screen. Esc, F11 or Alt+Return goes back to the window.", "ok"
    oiHud
 end oiFullEnter
 
@@ -14106,11 +14194,13 @@ command oiFullLeave
    set the defaultStack to the short name of this stack
    lock screen
    put false into sOiFull
-   try
-      set the fullscreen of this stack to false
-      set the fullscreenMode of this stack to empty
-   catch tErr
-   end try
+   if sOiFullWas["asked"] is not false then
+      try
+         set the fullscreen of this stack to false
+         set the fullscreenMode of this stack to empty
+      catch tErr
+      end try
+   end if
    put sOiFullWas["dx"] into tDx
    put sOiFullWas["dy"] into tDy
    if there is a group "oiMap" then
@@ -14159,7 +14249,9 @@ command oiFullHud pTop, pWhere
       oiFullLeave
       exit oiFullHud
    end if
-   put (sOiMapOn is not true) into tOn
+   -- (3.6) an isle's tour has the view to itself: its ribbon is along the
+   -- top of the view then, and the readout lay over the isle's name
+   put (sOiMapOn is not true and sOiSweep is empty) into tOn
    if the visible of field "oiFullHud" is not tOn then set the visible of field "oiFullHud" to tOn
    if there is a field "uiStatus" then put the text of field "uiStatus" into tStatus
    put pTop & return & pWhere into tText

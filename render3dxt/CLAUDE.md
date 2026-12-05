@@ -348,9 +348,15 @@ needs a Windows run.
 The sky (ABI 4, 2026-12-04): the processor's half verified natively on x86_64 Linux
 (smoke and fuzz under ASan/UBSan, the smoke test under the thread sanitizer) and through
 the binding on OXT-Beyond's Linux server engine (`tests/engine-selftest.lc`), with a
-locally built library. The GPU's half (`gpu_sky`, `test_gpu_sky`) has drawn nowhere yet:
-verified statically; needs the sanitize and engine lanes' llvmpipe, then an OXT pass on a
-real graphics card. No other platform and no web build has drawn a sky.
+locally built library. The GPU's half (`gpu_sky`, `test_gpu_sky`) first drew in the
+member's lanes that day (run 47417517616, from d5922f6): on llvmpipe with the GPU required,
+plain and under ASan/UBSan and TSan, the smoke test again in headless Chromium over WebGL 2,
+and `tests/engine-selftest.lc` on the Linux server engine. One real card has drawn it
+(2026-12-05 UTC): that run's `x86_64-win32` library, installed in OXT-Beyond's Windows IDE,
+drew the self-test's sky on an NVIDIA GeForce GTX 1650 SUPER (OpenGL 3.3.0) byte for byte as
+the processor does, and Orb Island's skies in a hidden stack (README "Status"). The smoke
+test has not run on a real card, and no engine on macOS, Android or the web has drawn a sky:
+verified statically; needs an OXT pass.
 
 32 lights and bloom (ABI 3, 2026-12-01): verified natively on x86_64 Linux with llvmpipe
 (smoke and fuzz under ASan/UBSan; `test_many_lights` and `test_gpu_lights_and_bloom`) and
