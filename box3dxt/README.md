@@ -539,6 +539,31 @@ Joined the suite on 2026-11-20. What has run, and where:
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.
+- **Orb Island 3.8, the near isles climb** (2026-12-05; the Kit is unchanged): a polish pass
+  over the near isles, which were flat valleys walked end to end at one height and laid out
+  alike. Each now climbs by a stair of masonry up a cliff across its valley (steps of 0.8 m at
+  most, an orb on a pillar a jump up from halfway; the builder's `stair_up`), and each has a
+  piece of its own. Buccaneer Bay: the Captain's galleon, boarded at a pier, sails the length
+  of a harbour open to the sea on the coast's side, and a stair of planks climbs to his cliff.
+  Castle Heights: the castle stands on two heights, a stone stair between two turrets up to
+  its yard and another up to the keep's court, with ramparts and turrets along the cliff tops
+  (`battlements`; the Pirate Kit's grey stone, because the Castle Kit's square tower and wall
+  are plain tan blocks without their tops). Haunted Hollow: the vampire's hall on a hill of
+  tombs, and on the hill a chasm crossed on a ghost's floors, pale blocks that come and go (a
+  `phase` line's style `g`). Frostbite Peaks: a ferry over a frozen river, and a stair of ice
+  up to the general's parade ground, 10.8 m over the start. Crystal Caverns: a stair lit by
+  crystals up to the old mine. Orb Island's plain blocks (the plateau, the tower, the west
+  steps, the standing stones, the stepping stones over the sea) wear brick, stone, rock and
+  wood as the far isles' masonry does, and the map shows Buccaneer Bay's galleon and Castle
+  Heights' gatehouse. On OXT-Beyond's Linux server engine (9.7.1-OXT, v0.2.7-rc.6) with the
+  committed `x86_64-linux` libraries and render3dxt loaded, `tests/engine-worlds.lc` won all
+  sixteen worlds on the last build and reached every orb with its keys-only player (Buccaneer
+  Bay 15 of 15 in 207 s, Castle Heights 18 in 202 s, Haunted Hollow 16 in 170 s, Frostbite
+  Peaks 17 in 218 s, Crystal Caverns 14 in 167 s, Orb Island 26 in 288 s).
+  `tests/engine-demo.lc` passed with box3dxt (709 checks), over render3dxt (730) and
+  with no extension (6). render3dxt's pictures of each new piece were drawn on that engine and
+  looked at. No IDE has played them: the climbs at a person's pace are verified statically;
+  needs an OXT pass.
 - **Orb Island 3.7, Orb Summit** (2026-12-05; the Kit is unchanged): the last isle (world
   16), a citadel of rock and stone floating high over a sea of cloud under the nebula, where
   each far isle's piece is asked for once more on the way up: a swing out from the Lantern
