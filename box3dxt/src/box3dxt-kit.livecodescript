@@ -53,6 +53,7 @@
 --         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
 --         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
 --         b3kCamShake metres,ms / b3kCamMouseOrbit flag / b3kCamDragged() /
+--         b3kMouseOverView() /
 --         b3kCamEye() / b3kCamTarget() / b3kCamYaw() / b3kCamPitch() /
 --         b3kCamDistance() / b3kCamText()
 -- SPAWN   b3kSpawnBox x,y,z,w,h,d[,color] / b3kSpawnBall x,y,z,diam[,color] /
@@ -2578,6 +2579,38 @@ command b3kCamMouseOrbit pFlag
 end b3kCamMouseOrbit
 
 /**
+Summary: Report whether the pointer is over the view, in its own window.
+
+Returns: true when the view's window is open and visible, the pointer is
+over that window and no other, and it lies inside the view.
+
+Example:
+if b3kMouseOverView() then put "over the game" into field "Status"
+
+Description:
+The mouse belongs to the whole machine, so the rect of the view alone does
+not say that the pointer is on the game: the game's window may be hidden,
+or lie under another window. <b3kCamMouseOrbit> starts a drag only when
+this answers true.
+
+References: b3kCamMouseOrbit (handler), b3kCamDragged (handler)
+*/
+function b3kMouseOverView
+   local tObj
+   if sView is empty then return false
+   if not exists(sView) then return false
+   put sView into tObj
+   repeat 32 times
+      if word 1 of the name of tObj is "stack" then exit repeat
+      put the long id of the owner of tObj into tObj
+   end repeat
+   if word 1 of the name of tObj is not "stack" then return false
+   if the visible of tObj is not true then return false
+   if the mouseStack is not the short name of tObj then return false
+   return the mouseLoc is within the rect of sView
+end b3kMouseOverView
+
+/**
 Summary: Report whether the last press on the view dragged the camera.
 
 Returns: true when the mouse moved more than 4 pixels while held.
@@ -2619,7 +2652,11 @@ private command b3kCamTick
       if the mouse is "down" then
          put the mouseLoc into tLoc
          if sDragOn is not true then
-            if tLoc is within the rect of sView then
+            -- the rect alone is not enough: the mouse is the machine's, so a
+            -- hidden game, or one under another window, would turn its camera
+            -- when something else was dragged over that place (work plan
+            -- box3dxt #15, found filming Orb Island in a hidden stack)
+            if b3kMouseOverView() then
                put true into sDragOn
                put tLoc into sDragLoc
                put 0 into sDragMoved

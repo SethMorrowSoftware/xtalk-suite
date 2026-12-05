@@ -531,9 +531,11 @@ Joined the suite on 2026-11-20. What has run, and where:
   the Comet past every bar with its three hearts, boarded and rode a galleon and the
   canyon's train, toppled a line of dominoes, rode Orb Island's lifts and fought two bosses;
   the pictures were kept and looked at, shadows, glow and skies in them. That run showed one
-  fault, not yet mended: the Kit's mouse look reads the mouse wherever it is, so a game whose
-  window is hidden, or under another window, turns its camera when something else is dragged
-  over the place its view has (the suite's `docs/WORK-PLAN.md`). An older OXT-Beyond on that
+  fault: the Kit's mouse look read the mouse wherever it was, so a game whose window was
+  hidden, or under another window, turned its camera when something else was dragged over
+  the place its view had (the suite's `docs/WORK-PLAN.md`). Mended in the Kit the same day:
+  a drag begins only when `b3kMouseOverView()` answers true, the view's own window shown and
+  the one under the pointer (verified statically; needs an OXT pass for the drag itself). An older OXT-Beyond on that
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.

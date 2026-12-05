@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 205 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 206 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -56,6 +56,7 @@ CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
         b3kCamShake metres,ms / b3kCamMouseOrbit flag / b3kCamDragged() /
+        b3kMouseOverView() /
         b3kCamEye() / b3kCamTarget() / b3kCamYaw() / b3kCamPitch() /
         b3kCamDistance() / b3kCamText()
 SPAWN   b3kSpawnBox x,y,z,w,h,d[,color] / b3kSpawnBall x,y,z,diam[,color] /
@@ -1223,6 +1224,22 @@ b3kCamMouseOrbit true
 ```
 
 See also: [`b3kCamDragged`](#b3kcamdragged), [`b3kCamOrbitBy`](#b3kcamorbitby)
+
+### `b3kMouseOverView`
+
+`b3kMouseOverView()`
+
+Report whether the pointer is over the view, in its own window.
+
+Returns: true when the view's window is open and visible, the pointer is over that window and no other, and it lies inside the view.
+
+The mouse belongs to the whole machine, so the rect of the view alone does not say that the pointer is on the game: the game's window may be hidden, or lie under another window. [`b3kCamMouseOrbit`](#b3kcammouseorbit) starts a drag only when this answers true.
+
+```
+if b3kMouseOverView() then put "over the game" into field "Status"
+```
+
+See also: [`b3kCamMouseOrbit`](#b3kcammouseorbit), [`b3kCamDragged`](#b3kcamdragged)
 
 ### `b3kCamDragged`
 

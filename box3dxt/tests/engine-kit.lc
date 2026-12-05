@@ -470,6 +470,9 @@ command testCamera
    b3kCamMouseOrbit true
    b3kStepOnce
    check "b3kCamDragged is false with no press", b3kCamDragged() is false, b3kCamDragged()
+   -- the view's stack here is never shown and no pointer is over it, so no
+   -- press may start a drag (work plan box3dxt #15)
+   check "b3kMouseOverView is false for a view whose window is not shown", b3kMouseOverView() is false, b3kMouseOverView()
    b3kCamMouseOrbit false
    b3kInputInjectOff
    noFrameError "camera"
