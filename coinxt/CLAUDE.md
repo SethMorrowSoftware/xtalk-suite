@@ -441,8 +441,9 @@ Symptom -> cause -> fix. Engine behaviour gets one line and its engine note.
 21. **What the model does.** Arrays are values (deep copy at every binding). The trailing-delimiter rule is modelled (a
     bare `split()` once made the "m/" negative vector test the model, not the script). `the number of chunks of X & Y`
     counts X alone (engine note 2.6, corrected 2026-09-11: the "binds into the target" reading was the runner's; the
-    wallet's local-variable rewrites stay). `and` / `or` evaluate BOTH operands (engine note 2.5; a comparison against
-    a non-number compares as text, `+ 0` on one is a hard error): use `waWholeAtLeast` / `waWholeInRange` /
+    wallet's local-variable rewrites stay). `and` / `or` evaluate BOTH operands in the model (the engine short-circuits,
+    engine note 2.5, OBSERVED 2026-12-05; a comparison against a non-number compares as text, `+ 0` on one is a hard
+    error): use `waWholeAtLeast` / `waWholeInRange` /
     `waNumAtLeast` / `waIsDigits` / `waIsInt` - a lesson repeated after being written down three times is a missing
     function. `the name` of a control is type-prefixed. `is` against an array compares as an array. Array KEYS fold
     case (engine note 2.7; modelled since 2026-09-24, the first spelling written is kept, tier 0 of

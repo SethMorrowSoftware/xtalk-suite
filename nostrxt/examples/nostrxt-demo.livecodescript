@@ -1262,14 +1262,14 @@ private function nxJsonPathNode pJson, pPath
       else if tNode["t"] is "a" then
          -- Digit runs only: "2.0" and "03" pass `is an integer` by numeric
          -- fold, then miss the STRING-keyed child table silently.
-         -- NESTED, not one `or` chain (2026-09-09). xTalk's `or` evaluates
-         -- BOTH operands - there is no short-circuit (engine notes; coinxt
-         -- paid for this at five sites before it was written down) - so
+         -- NESTED, not one `or` chain (2026-09-09). The family interpreter's
+         -- `or` evaluates BOTH operands (the engine short-circuits: suite
+         -- engine note 2.5, observed 2026-12-05), so in the headless gates
          -- `tStep + 0` ran even when nxIsDigits had already said no, and
          -- arithmetic on non-numeric text is a HARD engine error, not a
-         -- coercion to 0. One hostile relay message with a path step like
-         -- "abc" turned this never-throw library into an uncaught engine
-         -- error, and OXT runs script on the UI thread.
+         -- coercion to 0: by that model one hostile relay message with a
+         -- path step like "abc" was an uncaught error from this never-throw
+         -- library, on the UI thread. The nested form is right under both.
          --
          -- The itemDelimiter restore is repeated in the new early-out: it is
          -- "/" at this point. When this was written the delimiter was taken

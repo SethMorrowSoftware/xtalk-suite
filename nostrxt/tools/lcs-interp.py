@@ -289,9 +289,10 @@ form (a text operand; "before" is this file until this date):
 `d == floor(d)`, no tolerance), and stays so; it and `is a number` now refuse
 the forms above where the two readings part. A refused COMPARISON that is an
 operand of `and` / `or` is held back (_Undecided) and dropped where the other
-operand settles the answer - the engine evaluates both operands (engine note
-2.5) and gets a Boolean from each, so `false and X` is false whatever X reads
-there - and raised where nothing settles it (2.10's refusals too). The
+operand settles the answer - `false and X` is false whatever X reads there
+(the engine does not even evaluate X: it short-circuits, engine note 2.5,
+OBSERVED 2026-12-05, where this model evaluates both operands, work plan 1.2
+#35) - and raised where nothing settles it (2.10's refusals too). The
 census that measured this change found the shape twice in the wallet, the
 guard `X is an integer and X >= 0` over an EMPTY X, refused then because
 riptide's runner ordered empty as TEXT. Text refused on its way into
@@ -388,8 +389,9 @@ class _Undecided(object):
     """The value of a COMPARISON the interpreter refused, held back while an
     `and` / `or` around it may still settle the answer without it.
 
-    The engine evaluates BOTH operands of `and` and `or` (engine note 2.5),
-    and a comparison always gives it a Boolean, so `false and X` is false
+    This model evaluates BOTH operands of `and` and `or` (the engine
+    short-circuits: engine note 2.5, OBSERVED 2026-12-05; work plan 1.2
+    #35), and a comparison always gives a Boolean, so `false and X` is false
     and `true or X` is true whatever X reads there. A guard written the
     house way round - `X is an integer and X >= 0`, `X is not an integer or
     X < 0` - still compares X when the first half has already decided, and
@@ -1801,8 +1803,9 @@ class _Expr:
                 return w
         return None
 
-    # `and` / `or` evaluate BOTH operands, as the engine does (engine note
-    # 2.5). A refused comparison arrives as an _Undecided, which a definite
+    # `and` / `or` evaluate BOTH operands here; the engine short-circuits
+    # (engine note 2.5, OBSERVED 2026-12-05; work plan 1.2 #35). A refused
+    # comparison arrives as an _Undecided, which a definite
     # operand on the other side can settle (_both, _either); what nothing
     # settles is raised at the top of the expression, here in p_or, so an
     # _Undecided never leaves the expression it was made in.
