@@ -3805,6 +3805,9 @@ PLANS = {
     'skies': {'posts': 'g-pennant', 'border': ['p-barrel', 'p-grass', 'g-crate', 'p-grass'],
         'places': [['p-barrel', 'g-crate', 'p-chest', 'g-crate', 'p-barrel'], ['g-bottle', 'g-shovel', 'y-camp', 'g-shovel', 'g-bottle'],
                    ['p-ball', 'p-barrel', 'p-cannon', 'p-barrel', 'p-ball'], ['p-crate', 'y-fish', 'p-boat', 'y-fish', 'p-crate']]},
+    'summit': {'posts': 'c-lamp', 'border': ['j-pillar', 'd-crystal3', 'c-hedge', 'd-crystal2'],
+        'places': [['j-broken', 'd-crystal2', 'j-obelisk', 'd-crystal2', 'j-broken'], ['c-banner', 'y-statue', 'c-flag', 'y-statue', 'c-banner'],
+                   ['d-crystal3', 'j-urn', 'j-ring', 'j-urn', 'd-crystal3'], ['c-lamp', 'j-head', 'c-fount', 'j-head', 'c-lamp']]},
 }
 
 
@@ -5295,8 +5298,101 @@ def fair():
     return w
 
 
+def summit():
+    """World 16 (3.7), Orb Summit: the last isle, a citadel of rock and
+    stone that floats high over a sea of cloud under the nebula, where
+    every far isle's piece is asked for once more, harder, on the way up:
+    a swing out from the Lantern Gate, floors that come and go, a cannon
+    up to the garden, a gate of torches to be lit in one run, a sky ship
+    across to the citadel (fired across, as the galleons are), the big
+    wheel up its keep, and last the Comet's bars on the long ride to the
+    top. On the summit Lord Gloom, who keeps the light from the isles,
+    fights in three shapes; when he falls the night over the summit
+    breaks into morning. The elephant is rescued here."""
+    w = World('Orb Summit', '#2a2a66', '#3a3c78', '#e8e2ff', '#5c5a8c', (48, 150), (0.45, -0.66, -0.5), -16, -10, 24, -11, 'block-grass', 16)
+    w.sky('nebula')
+    w.pave, w.wall, w.isle = 'stones', 'c-stone', 'sky'
+    plan = PLANS['summit']
+    pr = ('c-lamp', 'd-crystal3', 'j-pillar', 'c-hedge', 'd-crystal2', 'j-urn')
+    so = ('c-tree', 'c-tree2')
+    # the Lantern Gate: where the way up begins, under two towers
+    w.begin(24, 24, pr, 8, so)
+    w.prop('g-turret', -18, -8.5, 0, 0, 1.0, (3.0, 6.5, 3.0)).prop('g-turret', -18, 8.5, 0, 0, 1.0, (3.0, 6.5, 3.0))
+    w.prop('j-obelisk', -9, -7, 0, 0).prop('j-obelisk', -9, 7, 0, 0).prop('c-banner', -2, -3.4).prop('c-banner', -2, 3.4)
+    w.coins_row(4, -14, 2.4).orb(-20.5, 0).orb(-9, -9.6).orb(-5, 6).orb(-14, 9.6)
+    w.lamp(-12, 0, 5.0, '#c8b4ff', 14)
+    # a jetty, and a swing out over the clouds
+    w.pier(6, False, False)
+    w.swings(1, 8.5)
+    # the Hanging Garden: crystals and urns, a crab-free rock
+    w.island(16, 16, 0.0, 0.0, pr, 6, so).flag(-13, -3).heart(-3, -4.5).orb(-8, 5).orb(-3, 5)
+    w.foe('fly', 'x-ufo', 1.2, 2.4, -9, -6, -9, 6, 1.5)
+    # floors that come and go, then a cannon up to the next rock
+    w.phase_hops(4, 2.8, 1.5, 0.3)
+    w.island(12, 12, 1.5, 0.3, pr, 3, so).flag(-9, 2.6).orb(-5, -3.6).orb(-5, 3.6)
+    w.cannon(26, 10, 16, 16, pr, 5, so)
+    w.orb(-7, 4).orb(-11, -4).heart(-7, -4).flag(-3.4, 3.6)
+    # the Court of Torches: four burn at once, or the gate stays shut
+    w.land(30, 28, 0.0, 0.0, plan).place(-20, 9).place(-20, -9).flag(-24, 3.4).orb(-25.5, -4)
+    w.foe('walk', 'g-skeleton', 1.6, 2.2, -16, -6, -16, 6).orb(-14, 0)
+    w.torches(((-12, -9), (-9, 9), (-6, -9), (-3, 9)), 12)
+    # the sky ship across to the citadel, guns on the rocks it passes
+    w.pier(18)
+    g1 = w.ship(64, 'g-galleon', guns=(0.4, 0.7))
+    w.ashore(g1)
+    # the Citadel's yard, and off its side, over two swings, the elephant
+    w.island(20, 20, 0.0, 0.0, pr, 6, so).flag(-17, 3.4).heart(-17, -3.4).orb(-10, -7).orb(-3, 7).orb(-12, 7)
+    w.branch()
+    w.pier(6, False, False)
+    w.swings(1, 9.0, 7.5)
+    w.plat(3.2, 3.2, 0.0, 0.0, 0, 'c-stone', 1.2, jump=False).orb_mid()
+    w.swings(1, 9.0, 7.5)
+    w.island(10, 10, 0.0, 0.0, ('c-lamp', 'd-crystal2'), 2, so).orb(-5, 2.8).orb(-5, -2.8).pet('elephant', -7)
+    w.back()
+    w.corner(90)
+    # the keep: the striker throws the player up to the wheel's deck
+    w.spring(8, 8, 5.0, 1.0)
+    w.orb(-4, 2.4).orb(-4, -2.4)
+
+    def mast(m):
+        m.plat(3.6, 3.6, 0.6, 0.0, 0, 'c-stone', 0.4)
+        m.post_under(m.cx, m.cz, m.y - 0.4)
+        m.orb(-2.7, 0).orb(-1.1, 0)
+    w.wheel(10.0, 8, 40.0, 1, top=mast, gantry=(6.0, 6.0))
+    w.flag(-3.2, 2.0).orb(-3.2, -1.6)
+    # the last ride: the Comet's bars, all the way up to the summit
+    w.coaster([('s', 2.0), ('a', 0), ('s', 2.0), ('v', 9.0), ('h', (30.0, 6.0)),
+               ('s', 9.0), ('x', 1), ('s', 14.0), ('x', 2), ('s', 9.0),
+               ('h', (18.0, 4.0)), ('s', 9.0), ('x', 1), ('s', 12.0), ('x', 1), ('s', 7.0),
+               ('c', -90), ('h', (18.0, 4.0)),
+               ('s', 9.0), ('x', 2), ('s', 14.0), ('x', 1), ('s', 12.0)],
+              'steel', ('a-cart2', 'a-cart2', 'a-cart2'), 1, 1, name='Last Ride', orbs=(0.42,))
+    # the summit: Lord Gloom's court
+    w.island(16, 14, 0.0, 0.0, pr, 4, so).flag(-11, 2.6).heart(-11, -2.6).orb(-6, 5.6).orb(-6, -5.6)
+    w.island(36, 36, 1.6, 0.2, (), 0, ()).orb(-31, 9).orb(-31, -9).coins_ring(-18, 0, 12, 14)
+    # (towers at its corners, crystals between: the summit is seen from
+    # far down the way, the highest thing on the isle)
+    w.pillars(('g-turret', 'd-crystal3', 'j-obelisk', 'd-crystal2'))
+    w.boss('final', 'z-gloom', 9, 4.3, 1.8, 'Lord Gloom', oval=(1.5, 1.5), hover=0.6)
+    w.goal(-3)
+    # the Gate of Light: a great stone ring standing past the gate home
+    gx, gz = w.at(7.0)
+    w.decor_at('j-ring', gx, w.y - 1.0, gz, w.h, 4.0, far=True)
+    w.trestles()
+    # the Great Lantern: one big rock in the middle of the way, with a
+    # tower and crystals on it, seen from nearly everywhere
+    w.centerpiece('block-grass', 18.0, (('c-wizard', 2.6, 0.0, 0.0, 0.0), ('d-crystal3', 3.2, 4.5, 3.0, 0.0),
+                                        ('d-crystal2', 2.8, -4.0, -3.0, 0.0), ('d-crystal3', 2.4, 3.5, -4.5, 0.0),
+                                        ('c-lamp', 2.6, -4.5, 4.0, 0.0)), up=6.0, low=12.0)
+    w.vistas(16, 'block-grass', ('d-crystal3', 'j-pillar', 'c-tree', 'j-rock', 'd-crystal2', 'c-rocks'),
+             ('g-turret', 'j-obelisk', 'g-tower', 'c-wizard', 'j-head'), -10, 8)
+    w.cloudsea(110, -11.0, 12)
+    w.stars(80)
+    return w
+
+
 def make_worlds():
-    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale(), skies(), canyon(), fair()]
+    return [bay(), castle(), hollow(), peaks(), sweets(), works(), caverns(), toys(), station(), ruins(), vale(), skies(), canyon(), fair(), summit()]
 
 
 def packed(text):

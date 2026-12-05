@@ -671,10 +671,15 @@ a-kart3 cars kart-ooli k 2,0,0.35,0.115
 a-king cars kart-oozi h 5.2
 a-jumbo pets animal-elephant h 3
 a-gull pets animal-parrot h 1.0 #f2f2f6
+# --- 3.7, Orb Summit: Lord Gloom, a shadow in three shapes (the ghost, in
+# shades of violet, then of rose as he is angered, then of night)
+z-gloom graveyard character-ghost h 2.4 #9a7cff
+z-gloom2 graveyard character-ghost h 2.4 #ff6a9a
+z-gloom3 graveyard character-ghost h 2.4 #4c34b0
 '''
 # the pets to rescue, drawn in moving parts as the hero is
 PETS = [(p, 'pets/animal-%s.glb' % p, 1.6, 12) for p in
-        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot deer lion'.split()]
+        'cat dog bunny panda penguin fox tiger bee pig monkey cow parrot deer lion elephant'.split()]
 PET_ANIMS = ('idle', 'walk')
 # a part's poses are kept only for the animations the game plays
 MERGE = 26          # colours nearer than this (RGB distance) become one

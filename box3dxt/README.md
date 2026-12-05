@@ -539,6 +539,41 @@ Joined the suite on 2026-11-20. What has run, and where:
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.
+- **Orb Island 3.7, Orb Summit** (2026-12-05; the Kit is unchanged): the last isle (world
+  16), a citadel of rock and stone floating high over a sea of cloud under the nebula, where
+  each far isle's piece is asked for once more on the way up: a swing out from the Lantern
+  Gate, floors that come and go, a cannon up to the garden, four torches lit in one run, a sky
+  ship fired across by the guns on the rocks it passes, two swings out to the elephant (the
+  sixth far friend, a hero to play as), the striker and the big wheel up the keep, and the
+  Last Ride, a steel coaster with six bar jumps that climbs fourteen metres to the summit. The
+  Great Lantern, a rock with a tower and crystals on it, floats in the middle of the way, and
+  a great stone ring, the Gate of Light, stands past the gate home. Lord Gloom, the last boss,
+  fights in three shapes, a third of his strength each: he charges and slams; at two thirds
+  he swells into his second shape and bombs fall too; at a third the night comes down over
+  the summit (the sky goes deep and the sun all but out) and he takes his last, quicker than
+  any boss before him. When he falls the night breaks into morning. The last isle's gate home
+  begins the ending: every friend found gathers round the player, hopping, forty fireworks go
+  up, the camera goes slowly round, and four cards say what the game is and who made it
+  before the map comes up. Codes read as they did: their far half always had room for ten
+  isles and ten friends. On OXT-Beyond's Linux server engine (9.7.1-OXT, the v0.2.7-rc.6
+  release CI pins) with the committed `x86_64-linux` libraries: `tests/engine-worlds.lc` won
+  all sixteen worlds and reached every orb with its keys-only player, with render3dxt loaded
+  so every piece of scenery was made (on the build before the summit's towers, ring and Great
+  Lantern were put up; Orb Summit and Orb Island were played again on the last build, with
+  box3dxt alone); on Orb Summit it took all 30 orbs in 426 s of play,
+  rode the ship, the wheel and the Last Ride past every bar, and beat Lord Gloom in 64 s of
+  fighting, falling twice from his arena on the way. Its new checks see him take all three
+  shapes, the morning's sky after him, the friends gathered and the ending's four cards, then
+  the map. `tests/engine-demo.lc` passed with box3dxt (709 checks), over render3dxt (730) and with
+  no extension (6); its last-isle check now follows the ending's cards to the map.
+  `tests/engine-kit.lc` passed with box3dxt's renderer (316) and over render3dxt (396).
+  render3dxt's pictures of the isle (the gate, the garden, the court, the ship, the wheel, the
+  ride from a rider's eye, the Great Lantern from the wheel and the coaster, the summit with
+  Lord Gloom under the Gate of Light) were drawn on that engine and looked at; the first ones
+  showed the Castle Kit's square tower as a peach slab at night, and the summit's towers are
+  the Pirate Kit's turrets since. No IDE has run this isle: Lord Gloom at a person's pace, the
+  night and the morning on a graphics card, the ending's sounds and its camera are verified
+  statically; needs an OXT pass.
 - **Orb Island 2.3** (2026-11-29; the Kit is unchanged): five worlds on the ground, light and
   mirrors, portals, wind, cannons, blocks that come and go, and a player who runs only where it
   is told. On OXT-Beyond's Windows server engine (9.7.1-BeyondEngine, 64-bit) with the committed
