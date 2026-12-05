@@ -145,8 +145,17 @@ form (fixture-tested in `tools/test-checker.py`); nothing gates `^`.
 nocloud, torrentxt and sodiumxt's examples (`a bitXor b`,
 `tM bitAnd (bitNot 255)`); holde-em's no-bitwise-at-all rule is that member's
 own law.
+**2026-12-05, the call form OBSERVED and the `^` half not reproduced**, on
+OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64 release archives' server
+engines, both reporting 9.7.1-BeyondEngine build 25923): `put bitAnd(5, 3)` was
+refused on both, `Expression: double binary operator (bitAnd)`; with n = 2,
+`1 + 2 ^ n * 3` gave 13, `2^n + 2^(n+1)` 12, `(2 ^ n) - 1` 3 and `3 * 2 ^ n + 1`
+13, each compiling. So the `^` half rests on the undated seed alone (which
+parser drew it is not recorded); its rule costs nothing and stays as hygiene.
 
-### 1.10 A chunk inside a chunk, with a sum for its start, does not compile
+### 1.10 A larger chunk of a smaller one (`word ... of char ...`) does not compile: chunks go from small to large
+(Title until 2026-12-05: "A chunk inside a chunk, with a sum for its start,
+does not compile". The sum was not the cause; see the correction below.)
 **OBSERVED 2026-11-21** on OXT-Beyond 0.2.7-rc.6's desktop engine
 (9.7.1-OXT, Linux x86-64). In curlxt's desktop demo the line
 `put word 1 to -1 of char tColon + 1 to -1 of tLine into tValue` made
@@ -160,6 +169,18 @@ harmless anywhere. **Gate:** none (the checker does not model chunk grammar);
 an engine run is the judge.
 **Does NOT mean:** that a single chunk with a computed end fails:
 `char 1 to tAt - 1 of tRaw` compiled in the same script.
+**Corrected 2026-12-05** on OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64
+release archives' server engines, both reporting 9.7.1-BeyondEngine build
+25923): the cause is the ORDER of the chunks, not the sum. `put word 1 to -1 of
+char 6 to -1 of tLine into tV`, with no sum, was refused on both, `Chunk: bad
+chunk order (must be small to large) (char)`, and so was the 2026-11-21 line;
+`put char tColon + 1 to -1 of word 1 to -1 of tLine into tV`, a sum for its
+start but a smaller chunk of a larger one, compiled and gave ` some value
+here`. Inside one chunk expression the chunks go from the smallest to the
+largest (`char` of `word` of `item` of `line`); the parenthesized form compiles
+because the inner chunk is then a value, not part of the expression. The rule
+above holds as written: the parentheses are what a larger chunk of a smaller
+one needs, and a sum for a bound needs none of its own.
 
 ## 2. Evaluation
 
@@ -265,8 +286,14 @@ under it proves a guard these engines make redundant. **Does NOT mean:** a handl
 leave a delimiter set and then parse something else itself.
 
 ### 2.4 Every number is an IEEE double, so integers are exact only to 2^53
-**DOCUMENTED** (LiveCode's numeric model; runbook row P is the five-minute
-probe that would promote it, and it has not run on OXT). An accumulator is
+**OBSERVED 2026-12-05** (runbook row P(a); DOCUMENTED until then, from
+LiveCode's numeric model), on OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux
+x86-64 release archives' desktop engines, run with `-ui`, both reporting
+9.7.1-BeyondEngine build 25923), each line through `do` in a script-only stack:
+`put 9007199254740993 + 0` printed `9007199254740992`, and `put
+(9007199254740992 + 1 = 9007199254740992)` printed `true` (which 2.10's
+tolerance would answer too: the first line is the rounding itself). An
+accumulator is
 exact while |v| <= 9007199254740992 and silently ROUNDS above: an 8-byte
 `byteToNum` of 2^64-1 answers `1.8446744073709552e+19`, with no error and no
 flag - the 2.1 class, a plausible wrong answer. Since 2026-09-08 the family
@@ -279,7 +306,30 @@ site, because after the arithmetic nothing is left to detect - and decide
 that bound on exact integers, not against a quotient: on 2026-09-24 an engine
 let 2^53 + 1 through a quotient-form bound that IEEE arithmetic refuses (2.10).
 
-### 2.5 `and` and `or` evaluate BOTH operands - there is no short-circuit
+### 2.5 `and` and `or` SHORT-CIRCUIT on the engine; the family interpreter evaluates both operands
+(Title until 2026-12-05: "`and` and `or` evaluate BOTH operands - there is no
+short-circuit". Runbook row P(b) disproved it; see the first paragraph.)
+**OBSERVED 2026-12-05: the engine short-circuits.** Runbook row P(b), on
+OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64 release archives' desktop
+engines, run with `-ui`, both reporting 9.7.1-BeyondEngine build 25923), each
+line through `do` in a script-only stack, with `x` holding `abc`: `put (x is
+not an integer or x < 1)` printed `true`; `put (x is not an integer or x + 0 <
+1)` printed `true` with no error, the runbook's REWRITE case; `put (x is an
+integer and x + 0 < 1)` printed `false`; and `put (x + 0 < 1)` alone was an
+engine error (394), so in the two before it the right operand was skipped, not
+evaluated and forgiven. The same day, on both releases' server engines, `false
+and f()` and `true or f()` did not call `f` (a global it adds 1 to stayed 0),
+and `if X is a number and X + 0 > 1` with X = `abc` did not throw. That is what
+the engine's source and dictionary said (the 2026-10-08 paragraph below), and
+the old title and its DOCUMENTED class were wrong. **What still holds:** the
+family interpreter (`coinxt/tools/lcs-interp.py`, twinned in `nostrxt/tools/`)
+evaluates BOTH operands, so where a guard shares an expression with what it
+guards, a headless gate throws where the engine does not; and an operand with a
+side effect runs in the interpreter where the engine skips it (work plan 1.2
+#35 is to make the interpreter short-circuit). The nested guard below is the
+one form both agree on, so the rule stays. The coinxt and nostrxt sites below
+were found through the interpreter's model, not on an engine; their nested
+rewrites are right either way. The record before 2026-12-05 follows.
 **DOCUMENTED** for the rule itself (runbook row P(b) is the probe that would
 promote or disprove it); the family interpreter models it (`p_or` evaluates the
 right operand unconditionally) and coinxt had hit it at eight sites. A type
@@ -367,6 +417,12 @@ drives the lookups through the folded keys (`nocloud/CLAUDE.md` gotcha 22).
 Verified statically; needs an OXT pass.
 **Does NOT mean:** `the keys of` still returns each key's ORIGINAL spelling, so
 a scan over the keys is exact; only the subscript lookup folds.
+**OBSERVED 2026-12-05** on OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64
+release archives' server engines, both reporting 9.7.1-BeyondEngine build
+25923): `put 1 into tArr["A"]` and then `put 2 into tArr["a"]` left one key;
+with `set the caseSensitive to true` first, two. So the fold is `the
+caseSensitive`'s, as above, and a handler that sets it true keeps both
+spellings (its scope, the model's LOCAL, was not probed).
 
 ### 2.8 `textDecode(x, "UTF-8")` is LOSSY and does not throw
 **OBSERVED 2026-08-15** (a suite paste, platform not recorded; commit
@@ -1074,7 +1130,11 @@ suite: a construct nobody else uses is a construct nobody else has proved.
 **OBSERVED**, same run as 3.1. **Not reproduced 2026-11-25** on OXT-Beyond's Linux
 server engine (9.7.1-BeyondEngine): a function whose `catch` set the
 `itemDelimiter` and threw again reached its caller's `try`, which caught
-`rethrown:boom`. The original run's engine is not recorded; the rule stays
+`rethrown:boom`. **Not reproduced 2026-12-05** either, on OXT-Beyond 0.2.7 and
+0.2.8-dp.4 (their Linux x86-64 release archives' server engines, both reporting
+9.7.1-BeyondEngine build 25923), in that form (the caller caught
+`rethrown:boom`) or in a command's (the caller's `try` caught
+`rethrown:boom2`). The original run's engine is not recorded; the rule stays
 until an engine run shows the failing case again or the gate is reviewed. The handler falls through and returns whatever
 its result variable holds. Nine `itemDelimiter` guards did this; one was
 `cxMnemonicValidate`, so a MISTYPED seed phrase was reported VALID.
@@ -1741,6 +1801,14 @@ delete.
 **Does NOT mean:** a crash in the IDE (whose own scripts move the
 defaultStack; not tried), or on Windows or macOS (not tried); nor that a
 delete alone, or a create alone, is unsafe.
+**Fixed in OXT-Beyond 0.2.8-dp.2** (its commit bb574ad7, 2026-11-13: with no
+top stack, the default stack falls back to the home stack). **OBSERVED
+2026-12-05** on OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64 release
+archives' desktop engines, run with `-ui`, both reporting 9.7.1-BeyondEngine
+build 25923): the same steps (`create stack`, `set the defaultStack` to it,
+`delete` it, `create stack`) ended 0.2.7 on signal 11, and on 0.2.8-dp.4 ran to
+the end, the default stack then the home stack. The rule stays for 0.2.7 and
+for HyperXTalk and LiveCode Community, which were not tried.
 
 ### 5.21 A button that was clicked keeps the keyboard: Space presses it again
 
@@ -2271,6 +2339,17 @@ is listed after its listener closed, then that the runner's handler closes it.
 only an ACCEPTING datagram socket does, for a sender it has not seen, and one
 sender makes one name, however many datagrams it sends (each showcase sent
 hundreds and left one per open).
+**Fixed in OXT-Beyond 0.2.8-dp.3**, DOCUMENTED from its commit 1cf35f3e
+(2026-11-22, its pull request 628) and not run here: a listener that closes its
+descriptor marks the sender sockets sharing it orphaned; they stay listed in
+`the openSockets`, as in LiveCode, but go into no `select`, so the socket
+thread no longer spins; a write to one answers "error sending datagram" instead
+of writing to whatever holds the number by then; a listener that hears an
+orphan's sender takes the name back; and `X_close` frees the sockets under the
+socket list's lock. Its tests (`tests/lcs/core/network/datagram.livecodescript`
+in OXT-Beyond) failed on 0.2.8-dp.2.1, by the commit. The rule above stays: the
+names are listed until closed on every engine, and a script that closes them
+leaves nothing behind.
 
 ### 6.22 Two engines can both accept datagrams on one port, and neither hears that the other has it
 **OBSERVED 2026-11-21** (Linux x86_64, OXT-Beyond's headless engine 9.7.1-OXT

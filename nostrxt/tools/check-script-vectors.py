@@ -586,15 +586,18 @@ def check_ws_accept(c, ip):
 
 
 def check_or_evaluation(c, ip):
-    """`or` evaluates BOTH operands, so a digit guard cannot sit in one chain.
+    """`or` evaluates BOTH operands in this model, so a digit guard is nested.
 
-    xTalk has no short-circuit: `if not nxIsDigits(X) or X + 0 < 1` runs the
-    arithmetic even when the guard has already said no, and arithmetic on
-    non-numeric text is a HARD engine error rather than a coercion to 0. Three
-    sites here were written that way, and nxJsonPathNode is reachable straight
-    from relay bytes (nxMetadataParse) and from a hostile nostr.json
-    (nxNip05Verify) - so one malformed message turned a never-throw library
-    into an uncaught engine error, on the thread that also runs the UI.
+    The family interpreter does not short-circuit: `if not nxIsDigits(X) or
+    X + 0 < 1` runs the arithmetic even when the guard has already said no,
+    and arithmetic on non-numeric text is a HARD engine error rather than a
+    coercion to 0. Three sites here were written that way, and this model
+    read them as an uncaught engine error reachable straight from relay bytes
+    (nxMetadataParse) and from a hostile nostr.json (nxNip05Verify), in a
+    never-throw library, on the thread that also runs the UI. The engine
+    itself short-circuits (engine note 2.5, OBSERVED 2026-12-05), so there
+    the chain was safe; the nested form is right under both, and this check
+    holds it.
 
     Checked from BOTH sides: an empty-only fuzz misses this entirely, because
     empty DOES coerce to 0. It takes non-numeric text to see it.

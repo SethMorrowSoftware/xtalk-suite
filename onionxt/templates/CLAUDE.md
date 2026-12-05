@@ -571,7 +571,8 @@ Seed entries (confirmed on-engine in the family; keep them, add to them):
   CAUSE:   `tOp` lowercases to `top`, an object property; the engine parsed the keyword.
   FIX:     rename the stem (`tReplyOp`). GATE: `top` is in the checker's `RESERVED` set.
 - SYMPTOM: "double binary operator" on a line using `bitAnd(x, y)` or `2 ^ n` in a compound expression.
-  CAUSE:   `bitAnd`/`bitOr` are OPERATORS not functions; `^` is rejected inside a compound expression.
+  CAUSE:   `bitAnd`/`bitOr` are OPERATORS not functions; `^` is rejected inside a compound expression
+           (the `^` half was not reproduced on OXT-Beyond 0.2.7 or 0.2.8-dp.4, 2026-12-05: suite engine note 1.9).
   FIX:     `x bitAnd y`; factor `^` into a `pow2(n)` helper or its own statement.
 - SYMPTOM: `binaryDecode(...)` "returned" a number instead of the decoded bytes.
   CAUSE:   `binaryDecode` is a function that FILLS an output var and returns a COUNT.
