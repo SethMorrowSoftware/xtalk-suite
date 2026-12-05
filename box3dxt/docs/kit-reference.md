@@ -1,6 +1,6 @@
 # box3dxt Kit reference (`b3k...`)
 
-The 203 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
+The 206 handlers of the Kit's API, from the doc blocks in `src/box3dxt-kit.livecodescript`
 (OXT-Beyond's dictionary reads the same blocks; `tools/build-kit-reference.py` writes this
 file from them, and its `--check` is a gate). New to the Kit? Read
 [kit-guide.md](kit-guide.md) first: it goes from an empty stack to a game. The raw binding
@@ -51,11 +51,12 @@ VIEW    b3kViewMake l,t,w,h / b3kViewAttach img / b3kView() /
         b3kSetFog color,near,far / b3kSetSmooth 1..4 / b3kSetRenderMode mode /
         b3kUseGpu "cpu"|"auto"|"gpu" / b3kGpuDraws() / b3kGpuAvailable() /
         b3kSetShadows flag[,metres] / b3kSetBloom strength[,spread,threshold] /
-        b3kBloom() / b3kDraw / b3kSync
+        b3kBloom() / b3kSetSky picture[,turn,tint] / b3kSky() / b3kDraw / b3kSync
 CAMERA  b3kCamOrbit yaw,pitch,dist[,tx,ty,tz] / b3kCamOrbitBy dYaw,dPitch /
         b3kCamLookAt ex,ey,ez,tx,ty,tz[,fov] / b3kCamZoom dist / b3kCamZoomBy f /
         b3kCamSetFov deg / b3kCamFollow thing[,lerp,height] / b3kCamUnfollow /
         b3kCamShake metres,ms / b3kCamMouseOrbit flag / b3kCamDragged() /
+        b3kMouseOverView() /
         b3kCamEye() / b3kCamTarget() / b3kCamYaw() / b3kCamPitch() /
         b3kCamDistance() / b3kCamText()
 SPAWN   b3kSpawnBox x,y,z,w,h,d[,color] / b3kSpawnBall x,y,z,diam[,color] /
@@ -888,6 +889,42 @@ if item 1 of b3kBloom() is 0 then b3kSetBloom 2
 
 See also: [`b3kSetBloom`](#b3ksetbloom)
 
+### `b3kSetSky`
+
+`b3kSetSky pPicture, pTurn, pTint`
+
+Give the world a sky: a picture of the whole sky, seen wherever nothing is drawn (render3dxt 0.4.0 or later).
+
+- `pPicture`: The name of a picture given with [`b3kTexture`](#b3ktexture); empty takes the sky away again.
+- `pTurn`: optional: how far the sky is turned, in degrees, the way a compass needle turns; 0 when it is left out.
+- `pTint`: optional: a colour the picture is multiplied by: a colour name, "r,g,b" or "#rrggbb". White, which leaves it as painted, when it is left out.
+
+The picture is a panorama of the whole sky, of the kind called equirectangular. Its width goes once round the horizon and its height from straight up (the top row) to straight down (the bottom row), so it is twice as wide as it is high and its middle row is the horizon. With no turn the middle of its width is seen looking along -z. The sky turns with the camera as a real one does: the sun and the clouds stay where they are while the view goes round.
+
+Fog still fades to its own colour ([`b3kSetFog`](#b3ksetfog)): give the fog the colour the picture has at its horizon and far things melt into the sky. Keep [`b3kSetBackground`](#b3ksetbackground) near that colour too, because only render3dxt 0.4.0 or later draws a sky: an older render3dxt and box3dxt's own renderer show the background colour as before, so a game can ask once and let the machine decide. The sky is kept until it is set again, as the fog is.
+
+```
+b3kTexture "sky-day", url ("binfile:" & tFolder & "/sky-day.jpg")
+b3kSetSky "sky-day"
+b3kSetSky "sky-day", 90, "150,150,190"   -- the sun a quarter round, at dusk
+```
+
+See also: [`b3kSky`](#b3ksky), [`b3kTexture`](#b3ktexture), [`b3kSetBackground`](#b3ksetbackground), [`b3kSetFog`](#b3ksetfog)
+
+### `b3kSky`
+
+`b3kSky()`
+
+The sky asked for.
+
+Returns: "picture,turn,red,green,blue", or empty until [`b3kSetSky`](#b3ksetsky) names a picture.
+
+```
+if b3kSky() is empty then b3kSetSky "sky-day"
+```
+
+See also: [`b3kSetSky`](#b3ksetsky)
+
 ### `b3kSetRenderMode`
 
 `b3kSetRenderMode pMode`
@@ -1187,6 +1224,22 @@ b3kCamMouseOrbit true
 ```
 
 See also: [`b3kCamDragged`](#b3kcamdragged), [`b3kCamOrbitBy`](#b3kcamorbitby)
+
+### `b3kMouseOverView`
+
+`b3kMouseOverView()`
+
+Report whether the pointer is over the view, in its own window.
+
+Returns: true when the view's window is open and visible, the pointer is over that window and no other, and it lies inside the view.
+
+The mouse belongs to the whole machine, so the rect of the view alone does not say that the pointer is on the game: the game's window may be hidden, or lie under another window. [`b3kCamMouseOrbit`](#b3kcammouseorbit) starts a drag only when this answers true.
+
+```
+if b3kMouseOverView() then put "over the game" into field "Status"
+```
+
+See also: [`b3kCamMouseOrbit`](#b3kcammouseorbit), [`b3kCamDragged`](#b3kcamdragged)
 
 ### `b3kCamDragged`
 

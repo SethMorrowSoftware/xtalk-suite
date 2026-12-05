@@ -90,6 +90,8 @@ extern const char *r3x_scene_background(int scene);
 extern void r3x_scene_set_ambient(int scene, double r, double g, double b);
 extern const char *r3x_scene_ambient(int scene);
 extern void r3x_scene_set_fog(int scene, double r, double g, double b, double fogNear, double fogFar);
+extern void r3x_scene_set_sky(int scene, int texture, double turn, double r, double g, double b);
+extern const char *r3x_scene_sky(int scene);
 extern void r3x_scene_set_supersample(int scene, int n);
 extern int r3x_scene_supersample(int scene);
 extern void r3x_scene_set_shadow_distance(int scene, double distance);
@@ -336,6 +338,8 @@ static void fz_r3x_scene_background(void) { fz_seen_ptr((const void *)r3x_scene_
 static void fz_r3x_scene_set_ambient(void) { r3x_scene_set_ambient(fz_int(), fz_num(), fz_num(), fz_num()); }
 static void fz_r3x_scene_ambient(void) { fz_seen_ptr((const void *)r3x_scene_ambient(fz_int())); }
 static void fz_r3x_scene_set_fog(void) { r3x_scene_set_fog(fz_int(), fz_num(), fz_num(), fz_num(), fz_num(), fz_num()); }
+static void fz_r3x_scene_set_sky(void) { r3x_scene_set_sky(fz_int(), fz_int(), fz_num(), fz_num(), fz_num(), fz_num()); }
+static void fz_r3x_scene_sky(void) { fz_seen_ptr((const void *)r3x_scene_sky(fz_int())); }
 static void fz_r3x_scene_set_supersample(void) { r3x_scene_set_supersample(fz_int(), fz_int()); }
 static void fz_r3x_scene_supersample(void) { fz_seen_int(r3x_scene_supersample(fz_int())); }
 static void fz_r3x_scene_set_shadow_distance(void) { r3x_scene_set_shadow_distance(fz_int(), fz_num()); }
@@ -475,6 +479,8 @@ static void (*const k_fuzz_calls[])(void) = {
     fz_r3x_scene_set_ambient,
     fz_r3x_scene_ambient,
     fz_r3x_scene_set_fog,
+    fz_r3x_scene_set_sky,
+    fz_r3x_scene_sky,
     fz_r3x_scene_set_supersample,
     fz_r3x_scene_supersample,
     fz_r3x_scene_set_shadow_distance,
@@ -615,6 +621,8 @@ static const char *const k_fuzz_names[] = {
     "r3x_scene_set_ambient",
     "r3x_scene_ambient",
     "r3x_scene_set_fog",
+    "r3x_scene_set_sky",
+    "r3x_scene_sky",
     "r3x_scene_set_supersample",
     "r3x_scene_supersample",
     "r3x_scene_set_shadow_distance",

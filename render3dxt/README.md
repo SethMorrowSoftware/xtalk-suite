@@ -10,11 +10,12 @@ looks the same everywhere. Since 0.2.0 a scene can ask for the graphics card ins
 (`r3SceneSetRenderer sScene, "auto"`), which lights every pixel, smooths edges, filters
 textures and adds shadows and normal maps, and hands back the same `imageData`. Since 0.3.0
 a scene holds 32 lights (8 before), and the graphics card can add bloom, the glow of bright
-and glowing things spreading past their edges (`r3SceneSetBloom`).
+and glowing things spreading past their edges (`r3SceneSetBloom`). Since 0.4.0 a scene can
+have a sky: a panorama seen wherever nothing is drawn, on both renderers (`r3SceneSetSky`).
 
 ```
 stb_image + fast_obj (pinned, compiled in)              pictures and models from files
-   |- C shim   src/render3d_shim.c  ->  render3dxt.{so,dll,dylib}   (ABI: r3x_*, v3)
+   |- C shim   src/render3d_shim.c  ->  render3dxt.{so,dll,dylib}   (ABI: r3x_*, v4)
    |     + src/render3d_gpu.c: the GPU renderer, OpenGL 3.3 / OpenGL ES 3 / WebGL 2,
    |       every system library opened at run time (nothing more is linked)
         |- LCB binding  src/render3dxt.lcb     (org.openxtalk.library.renderthreed; public r3*)
@@ -158,6 +159,32 @@ Joined the suite on 2026-11-20. What has run, and where:
   picture unchanged by it); clean under ASan/UBSan. `tests/engine-selftest.lc` drew a bloom
   through the binding on the Linux server engine. No real graphics card has run either:
   verified statically; needs an OXT pass.
+- **A sky** (0.4.0, ABI 4, 2026-12-04), the processor's half, on x86_64 Linux with a
+  library built there (its two readers stood in for by libpng and a small OBJ reader, since
+  the real ones are fetched at configure time and were not): the smoke test holds a sky to
+  what it must do (the pixel a direction should show, from every bearing and height and
+  straight up and down, where the camera's frame turns over; turned; tinted; wrapped round
+  the horizon without a seam; sharp and smooth; behind everything that is drawn and under
+  no fog; through smoothed edges, a begun picture and every thread count) and must not (a
+  scene with no sky, or one whose sky's texture was destroyed, is its old picture to the
+  byte; a refused call leaves the sky as it was); clean under ASan/UBSan and TSan, and in
+  the random-call test. `tests/engine-selftest.lc` drew a sky through the binding on
+  OXT-Beyond's Linux server engine. A 1280 by 720 picture that is all sky, smoothed four
+  samples a pixel, took about 3 ms on four threads of a 2.1 GHz virtual machine, which is
+  less than the same picture took with no sky before this version (two exact speed-ups of
+  the step that averages a pixel's samples came with it; no picture's bytes changed). The
+  GPU's half first drew in the member's own lanes that day (run 47417517616, from
+  d5922f6), on Mesa's llvmpipe and in a browser: the smoke test with the GPU required,
+  plain and under ASan/UBSan and TSan, and again in headless Chromium over WebGL 2, and
+  `tests/engine-selftest.lc`'s sky through the binding on OXT-Beyond 0.2.7-rc.6's Linux
+  server engine. One real graphics card has drawn it (2026-12-05 UTC): the `x86_64-win32`
+  library that run built, installed as an extension in OXT-Beyond's IDE on Windows (engine
+  9.7.1), drew the self-test's sky on an NVIDIA GeForce GTX 1650 SUPER (OpenGL 3.3.0, driver
+  610.88) with none of the picture's 12,288 bytes different from the processor's, twenty
+  skies of 1280 by 720 in 74 ms, and then Orb Island's painted skies behind its isles, in
+  a hidden stack whose pictures were kept (box3dxt's README, "Status"). The smoke test's
+  own checks have not run on a real card, and no engine on macOS, Android or the web has
+  drawn a sky: for those, verified statically; needs an OXT pass.
 - **Not yet:** no engine on macOS or Android, and no released web engine, has run it: on
   those it is verified statically; needs an OXT pass. The libraries under `src/code/` (six
   desktop platforms and four Android ABIs from the suite's release-binaries dispatch,

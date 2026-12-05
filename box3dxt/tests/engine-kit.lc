@@ -470,6 +470,9 @@ command testCamera
    b3kCamMouseOrbit true
    b3kStepOnce
    check "b3kCamDragged is false with no press", b3kCamDragged() is false, b3kCamDragged()
+   -- the view's stack here is never shown and no pointer is over it, so no
+   -- press may start a drag (work plan box3dxt #15)
+   check "b3kMouseOverView is false for a view whose window is not shown", b3kMouseOverView() is false, b3kMouseOverView()
    b3kCamMouseOrbit false
    b3kInputInjectOff
    noFrameError "camera"
@@ -1967,6 +1970,104 @@ command testGpu
    b3kClear
 end testGpu
 
+-- render3dxt 0.4.0 (ABI 4): a scene's sky
+function r3HasAbi4
+   local tAbi, tErr
+   try
+      put r3ABIVersion() into tAbi
+   catch tErr
+      return false
+   end try
+   return tAbi is a number and tAbi >= 4
+end r3HasAbi4
+
+-- The sky: a picture of b3kTexture's, seen wherever nothing is drawn by a
+-- render3dxt that has one (0.4.0); an older one and box3dxt's own renderer
+-- show the background colour, and nothing throws. The sky here is one flat
+-- colour, so wherever the camera looks it is that colour.
+command testSky
+   local tRed, tGreen, tRgb, tBox, tHas
+   freshWorld
+   b3kViewMake 0, 0, 160, 120
+   b3kSetBackground "0,0,255"
+   -- looking up from the ground: the top of the picture is all sky
+   b3kCamLookAt 0, 1, 6, 0, 2.5, 0, 40
+   -- two 4 by 4 pictures, all red and all green
+   put base64Decode("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP4z8AARwzEcQCukw/xOF6MEQAAAABJRU5ErkJggg==") into tRed
+   put base64Decode("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAFElEQVR42mNkOKHBAANMDEgANwcAL7wA+MSxdmoAAAAASUVORK5CYII=") into tGreen
+   check "no sky until a game asks", b3kSky() is empty, b3kSky()
+   b3kTexture "sky.png", tRed, false
+   b3kSetSky "sky.png", 90, "128,255,0"
+   check "b3kSetSky keeps the picture, the turn and the tint", b3kSky() is "sky.png,90,128,255,0", b3kSky()
+   b3kSetSky "sky.png"
+   check "and fills in what is left out", b3kSky() is "sky.png,0,255,255,255", b3kSky()
+   b3kDraw
+   noFrameError "a sky"
+   put (sR3 is true and r3HasAbi4()) into tHas
+   put viewPixel(80, 10) into tRgb
+   if tHas then
+      check "render3dxt shows the sky's picture where nothing is drawn", tRgb is "255,0,0", tRgb
+      check "in every corner of the sky", viewPixel(2, 2) is "255,0,0" and viewPixel(157, 2) is "255,0,0", viewPixel(2, 2) && viewPixel(157, 2)
+      -- a thing is drawn over it
+      b3kSpawnBox 0, 3.5, 0, 2, 2, 2, "white"
+      put the result into tBox
+      b3kDraw
+      put viewPixel(80, 30) into tRgb
+      check "a thing is drawn over the sky", item 2 of tRgb > 60 and item 3 of tRgb > 60, tRgb
+      b3kRemove tBox
+      -- the tint multiplies the picture
+      b3kSetSky "sky.png", 0, "128,255,255"
+      b3kDraw
+      put viewPixel(80, 10) into tRgb
+      check "a tint darkens it", abs(item 1 of tRgb - 128) <= 2 and item 2 of tRgb is 0, tRgb
+      b3kSetSky "sky.png"
+      -- the picture given anew, forgotten, and given again: the sky follows
+      b3kTexture "sky.png", tGreen, false
+      b3kDraw
+      put viewPixel(80, 10) into tRgb
+      check "its picture given anew, the sky is the new one", item 1 of tRgb is 0 and item 2 of tRgb is 200, tRgb
+      b3kTexture "sky.png", empty
+      b3kDraw
+      check "its picture forgotten, the background colour shows", viewPixel(80, 10) is "0,0,255", viewPixel(80, 10)
+      b3kTexture "sky.png", tRed, false
+      b3kDraw
+      check "and given again, the sky is back", viewPixel(80, 10) is "255,0,0", viewPixel(80, 10)
+      -- a new scene (the renderer changed and changed back) is asked too
+      b3kUseRenderer "box3dxt"
+      b3kDraw
+      noFrameError "a sky asked of box3dxt's renderer"
+      b3kUseRenderer "render3dxt"
+      b3kDraw
+      check "a new scene wears the sky that was asked for", viewPixel(80, 10) is "255,0,0", viewPixel(80, 10)
+      -- the graphics card draws the same sky
+      if r3GpuIsAvailable() then
+         b3kUseGpu "gpu"
+         b3kDraw
+         check "the graphics card shows the sky too", viewPixel(80, 10) is "255,0,0", viewPixel(80, 10)
+         b3kUseGpu "cpu"
+      end if
+      b3kSetSky "nobody.png"
+      b3kDraw
+      check "a picture nobody gave is no sky", viewPixel(80, 10) is "0,0,255" and b3kFrameError() is empty, viewPixel(80, 10)
+      b3kSetSky "sky.png"
+      b3kDraw
+      b3kSetSky empty
+      b3kDraw
+      check "b3kSetSky with no picture takes the sky away", b3kSky() is empty and viewPixel(80, 10) is "0,0,255", b3kSky() && viewPixel(80, 10)
+   else
+      check "no sky to draw here: nothing of the picture shows", item 1 of tRgb < 40, tRgb
+      b3kSetSky "sky.png", 45, "red"
+      b3kDraw
+      noFrameError "a sky asked of a renderer that has none"
+      b3kSetSky empty
+      check "b3kSetSky with no picture forgets it", b3kSky() is empty, b3kSky()
+   end if
+   b3kTexture "sky.png", empty
+   b3kUseRenderer "auto"
+   b3kTeardown
+   if sR3 then check "teardown gives the sky's texture back", r3LiveCounts() is "0,0,0,0,0,0", r3LiveCounts()
+end testSky
+
 command testTeardown
    freshWorld
    b3kSpawnBall 0, 2, 0, 1
@@ -2043,6 +2144,7 @@ try
       testBrowserTurns
       testStepMode
       testGpu
+      testSky
       testTeardown
       check "nothing above tripped a Box3D assert or lost a body", b3AssertCount() is 0 and b3UnstableCount() is 0, \
             b3AssertCount() && oneLine(b3AssertText()) && b3UnstableCount()

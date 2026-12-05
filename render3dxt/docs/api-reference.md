@@ -1,6 +1,6 @@
 # render3dxt API reference
 
-The 137 public handlers, from the doc blocks in `src/render3dxt.lcb` (the IDE dictionary reads the
+The 139 public handlers, from the doc blocks in `src/render3dxt.lcb` (the IDE dictionary reads the
 same blocks; `tools/build-api-reference.py` writes this file from them, and its `--check` is a
 gate). Read [getting-started.md](getting-started.md) first: it has the units, the limits every
 call is held to, and the handful of rules that decide whether a scene works.
@@ -21,7 +21,7 @@ Returns: The ABI number; this binding needs 3.
 
 Returns the version of the native library and of the file readers built into it.
 
-Returns: A text such as "render3dxt 0.3.0 ABI 3; stb_image 2.34; fast_obj 1.3".
+Returns: A text such as "render3dxt 0.4.0 ABI 4; stb_image 2.34; fast_obj 1.3".
 
 The first call that reaches the native library. It throws if the library beside the engine is from another release than this binding.
 
@@ -929,6 +929,36 @@ Returns a scene's bloom.
 - pScene: A scene handle from `r3SceneCreate`.
 
 Returns: "strength,threshold,spread", such as "0,1,0.1" for a scene that has none, or empty for a stale scene.
+
+### `r3SceneSetSky`
+
+`r3SceneSetSky(in pScene as Integer, in pTexture as Integer, in pTurn as Number, in pR as Number, in pG as Number, in pB as Number) returns nothing`
+
+Gives a scene a sky: a picture of the whole sky, seen wherever nothing is drawn.
+
+- pScene: A scene handle from `r3SceneCreate`.
+- pTexture: A texture handle, the sky's picture; 0 takes the sky away again.
+- pTurn: How far the picture is turned about the upright, in degrees, the way a compass needle turns. With 0 the middle of its width is seen looking along -z, and what is right of the middle toward +x.
+- pR: What the picture's red is multiplied by, 0 to 255: 255 leaves it as painted.
+- pG: The same for its green.
+- pB: The same for its blue.
+
+The picture is a panorama of the kind called equirectangular. Its width goes once round the horizon and its height from straight up (the top row) to straight down (the bottom row), so it is twice as wide as it is high and its middle row is the horizon. A scene with a sky shows it in place of the background colour, and the sky turns with the camera as a real sky does, so the sun stays where it is while the view goes round.
+
+```
+put r3TextureLoad(tFolder & "/sky-day.jpg") into sSky
+r3SceneSetSky sScene, sSky, 0, 255, 255, 255
+```
+
+### `r3SceneSky`
+
+`r3SceneSky(in pScene as Integer) returns String`
+
+Returns a scene's sky.
+
+- pScene: A scene handle from `r3SceneCreate`.
+
+Returns: "texture,turn,red,green,blue", or empty for a scene with no sky and for a stale scene.
 
 ### `r3SceneSetCamera`
 

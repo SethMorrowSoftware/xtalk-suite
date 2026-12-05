@@ -9,7 +9,7 @@ Guidance for Claude Code in the render3dxt member of the xtalk-suite monorepo
 the processor into a pixel buffer a stack sets as an image's `imageData`. Since ABI 2 a scene
 may ask for the graphics card instead (`src/render3d_gpu.c`, included by the shim; see "The
 GPU renderer" below), into the same buffer. The renderer is
-this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 3**: `R3X_ABI_VERSION`
+this member's own C (`src/render3d_shim.c`, exports `r3x_*`, **ABI 4**: `R3X_ABI_VERSION`
 there equals the literal in `checkABI()` of the binding); two single-file readers are compiled
 in beside it (`src/render3d_thirdparty.c`: stb_image for pictures, fast_obj for OBJ models,
 each FetchContent-pinned to a commit in `CMakeLists.txt`) -> ONE library
@@ -270,6 +270,43 @@ shim's tables; it is not a second translation unit). OPT-IN, per scene: a scene 
   none smaller than 2 x 2, none for a picture under 8 x 8). Its shaders are made the first
   time bloom is asked for; a driver that will not build them draws without bloom and stays
   on the GPU (bloom is an extra, never a reason to leave it).
+- **A sky (ABI 4, 2026-12-04)**, on both renderers: `r3x_scene_set_sky` gives a scene a
+  texture that is a panorama of the whole sky (equirectangular: its width once round the
+  horizon, its top row straight up), a turn about the upright and a tint, and the picture
+  shows it wherever nothing was drawn. A place of the panorama is `u = 0.5 +
+  atan2(dx, -dz) / 2pi - turn`, `v = acos(dy) / pi`: with no turn its middle is seen
+  looking along -z, and a turn of 90 puts that middle toward +x. Round the horizon it
+  wraps and up and down it stops at its edge, whatever the texture's own repeat says. Fog
+  is untouched (it fades to its own colour), and bloom gets nothing from a sky.
+  - **The processor** does it where the samples become the picture (`resolve_rows_sky`,
+    in place of `resolve_rows` for a scene with a sky), once a PIXEL and not once a
+    sample: a pixel's empty samples (1/depth still 0) all take the one colour the sky has
+    at the pixel, so a sky under 2 x 2 smoothing costs what it costs under none, and a
+    cell that is all sky is not averaged at all (measured 2026-12-04 at 1280 x 720 with
+    2 x 2 samples on one thread: a picture that is all sharp sky was drawn faster than
+    the same picture with no sky). The arc tangent and arc cosine are taken at the
+    corners of 8-pixel cells and carried across in fixed point; a cell with a corner near
+    straight up or down is done pixel by pixel. The grid is laid from the picture's
+    corner, so a pixel depends on where it is and on nothing else: the same for any
+    thread count (`test_sky` draws it on 1 to 16).
+  - **A scene with no sky draws the bytes it drew**: `resolve_rows` is the function it
+    was, but for its three divisions a pixel, which are a multiply and a shift now
+    (`resolve_inverse`: exact for every sum and every number of samples there is), and
+    `lerp8` blends with two multiplies where it had four (the same bits for every pair
+    of colours and every t, compared exhaustively by channel the day it changed).
+    `test_unchanged_pictures` holds both.
+  - **The GPU** draws one triangle over the cleared picture before the scene, into no
+    depth (`gpu_sky`, `k_fs_sky`), reading the panorama with `texelFetch` and blending
+    the four texels itself: a filter that chose its mipmap by how fast the place changes
+    would read the smallest level along the seam, where the place jumps by the picture's
+    whole width between two pixels, and draw a line there. Its second output is 0. A
+    driver that will not build the shader draws the background colour and stays on the
+    GPU, as with bloom.
+  - `test_sky` holds the processor's to the texel a pixel should show, worked out for
+    that pixel alone, over whole pictures (the cells' straight lines may differ along
+    texel edges: under 1 pixel in 100), with the seam, both poles, the turn, the tint, a
+    smooth texture and the refusals; `test_gpu_sky` holds the GPU's picture to the
+    processor's.
 - **Tests**: the smoke test's `test_gpu_settings` runs everywhere and `test_gpu_pictures`
   wherever a GPU can be had; `RENDER3DXT_REQUIRE_GPU=1` turns "no GPU" into a failure (the
   sanitize and engine jobs install Mesa's EGL and llvmpipe and set it). Node has no WebGL:
@@ -307,6 +344,19 @@ mark, the lost begun picture, the web's nested context, the web's readiness, Win
 x86_64 Linux with llvmpipe under ASan/UBSan, and the two web ones in headless Chromium over
 WebGL 2. `smoke_gpu_off` passes on Linux either way; the Windows half is verified statically;
 needs a Windows run.
+
+The sky (ABI 4, 2026-12-04): the processor's half verified natively on x86_64 Linux
+(smoke and fuzz under ASan/UBSan, the smoke test under the thread sanitizer) and through
+the binding on OXT-Beyond's Linux server engine (`tests/engine-selftest.lc`), with a
+locally built library. The GPU's half (`gpu_sky`, `test_gpu_sky`) first drew in the
+member's lanes that day (run 47417517616, from d5922f6): on llvmpipe with the GPU required,
+plain and under ASan/UBSan and TSan, the smoke test again in headless Chromium over WebGL 2,
+and `tests/engine-selftest.lc` on the Linux server engine. One real card has drawn it
+(2026-12-05 UTC): that run's `x86_64-win32` library, installed in OXT-Beyond's Windows IDE,
+drew the self-test's sky on an NVIDIA GeForce GTX 1650 SUPER (OpenGL 3.3.0) byte for byte as
+the processor does, and Orb Island's skies in a hidden stack (README "Status"). The smoke
+test has not run on a real card, and no engine on macOS, Android or the web has drawn a sky:
+verified statically; needs an OXT pass.
 
 32 lights and bloom (ABI 3, 2026-12-01): verified natively on x86_64 Linux with llvmpipe
 (smoke and fuzz under ASan/UBSan; `test_many_lights` and `test_gpu_lights_and_bloom`) and

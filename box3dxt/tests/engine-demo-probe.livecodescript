@@ -340,6 +340,24 @@ command prBuild pR3
    prCheck "on a 4:3 screen the view is 768 by 576", the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,768,576", \
          the rect of image "b3kView" of card 1 of stack "OrbIsland"
    oiFullLeave
+   -- (3.6) laid out for a film: the view is the film's own size, a pixel
+   -- of picture to a pixel of film, and the screen is not asked for (the
+   -- window may be a hidden one); never smaller than the window's view
+   oiFullEnter "1280,720", true
+   prCheck "laid out for a film, the view is the film's size and the screen is not asked for", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,1280,720" and \
+         the width of stack "OrbIsland" is 1280 and the height of stack "OrbIsland" is 720 and \
+         the fullscreen of stack "OrbIsland" is false and oiViewRect() is "0,0,1280,720" and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" && the width of stack "OrbIsland" && the height of stack "OrbIsland"
+   oiFullLeave
+   prCheck "and leaving it puts the window back", the width of stack "OrbIsland" is 1104 and the height of stack "OrbIsland" is 640 and \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland" is "16,58,784,514", \
+         the width of stack "OrbIsland" && the height of stack "OrbIsland" && the rect of image "b3kView" of card 1 of stack "OrbIsland"
+   oiFullEnter "640,360", true
+   prCheck "a film smaller than the window's view has the window's view", the rect of image "b3kView" of card 1 of stack "OrbIsland" is "0,0,768,456", \
+         the rect of image "b3kView" of card 1 of stack "OrbIsland"
+   oiFullLeave
    -- the keys: F11 fills the screen (the server engine's own, or 16:9), Esc leaves
    dispatch "functionKey" to stack "OrbIsland" with 11
    prCheck "F11 fills the screen", oiViewRect() begins with "0,0,", oiViewRect()
@@ -1054,7 +1072,7 @@ function prSweepRun @pSpots
 end prSweepRun
 
 command prSweep pR3
-   local tHome, tNow, tP, tQ, tSpots, tRun, tI, tOk, tLeft
+   local tHome, tNow, tP, tQ, tSpots, tRun, tI, tOk, tLeft, tShip, tA, tQuay, tU, tAcross, tNear, tSides, tOff
    set the itemDelimiter to comma
    -- the game's own camera at the start of Castle Heights, to compare with
    oiGoWorld 3
@@ -1212,6 +1230,65 @@ command prSweep pR3
       put prSweepRun(tSpots) into tRun
       prCheck "stepped, an isle of ground has its four shots and all its ground", item 1 of tRun is "1.2.3.4" and oiGroundLeft() is 0 and item 3 of tRun is 0, tRun && oiGroundLeft()
    end if
+   -- (3.6) Galleon Skies: the stretch its tour shows goes aboard the
+   -- corsair at her quay. The camera that kept behind the way went down
+   -- her keel, through her sails (they are not solid, so nothing looked
+   -- for them) and into her hold: a second of black in a film of the
+   -- game, 2026-12-04. She is looked at whole now, from abeam, on the
+   -- side her quay is not. The measure is where the eye is in her frame.
+   oiGoWorld 13
+   b3kPause
+   -- and in full screen the corner's readout lay over the ribbon with
+   -- the isle's name (the same film): out of sight while a tour runs
+   oiFullEnter "1920,1080"
+   prCheck "in full screen a tour has the view to itself: the corner's readout is out of the ribbon's way", oiState("sweep") is 1 and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland" is false and the visible of image "oiBannerRibbon" of card 1 of stack "OrbIsland", \
+         oiState("sweep") && the visible of field "oiFullHud" of card 1 of stack "OrbIsland"
+   oiFullLeave
+   put oiState("sweepship") into tShip
+   prCheck "Galleon Skies' tour finds the ship its way goes aboard", item 1 of tShip is not empty and b3kIsThing(item 1 of tShip), tShip
+   if item 1 of tShip is not empty and b3kIsThing(item 1 of tShip) then
+      put b3kPosition(item 1 of tShip) into tP
+      put item 2 of tShip * pi / 180 into tA
+      -- her quay: the way within 12 m of her middle that is not aboard her
+      put 0 into tQuay
+      put 0 into tU
+      repeat while tU <= oiPathLength()
+         put oiPathPlace(tU) into tQ
+         if prFlat(tQ, tP) < 12 then
+            put (item 1 of tQ - item 1 of tP) * cos(tA) - (item 3 of tQ - item 3 of tP) * sin(tA) into tAcross
+            if abs(tAcross) > 3 then add tAcross to tQuay
+         end if
+         add 2 to tU
+      end repeat
+      put 0 into tI
+      put 999 into tNear
+      put 0 into tSides
+      put 0 into tOff
+      repeat 1500 times
+         if oiState("sweep") is empty or oiState("sweep") > 2 then exit repeat
+         b3kStepOnce
+         if oiState("sweep") is not 2 then next repeat
+         add 1 to tI
+         put b3kCamEye() into tQ
+         put (item 1 of tQ - item 1 of tP) * cos(tA) - (item 3 of tQ - item 3 of tP) * sin(tA) into tAcross
+         put min(tNear, abs(tAcross)) into tNear
+         if tAcross > 0 then
+            add 1 to tSides
+         else
+            subtract 1 from tSides
+         end if
+         put max(tOff, prFlat(b3kCamTarget(), tP)) into tOff
+      end repeat
+      prCheck "its second shot looks at her, the eye never nearer her keel than 10 m", tI > 100 and tOff < 0.5 and tNear >= 10, tI && tOff && tNear
+      prCheck "from the side her quay is not, in every frame of it", tQuay is not 0 and abs(tSides) is tI and tSides * tQuay < 0, tSides && tI && tQuay
+   end if
+   oiFullEnter "1920,1080"
+   put (oiState("sweep") is not empty and the visible of field "oiFullHud" of card 1 of stack "OrbIsland" is false) into tOk
+   oiSweepSkip
+   prCheck "and the readout is back the moment the tour is over", tOk and oiState("sweep") is empty and \
+         the visible of field "oiFullHud" of card 1 of stack "OrbIsland", tOk && oiState("sweep") && the visible of field "oiFullHud" of card 1 of stack "OrbIsland"
+   oiFullLeave
    prCheck "no frame of a tour threw", b3kFrameError() is empty, prLine(b3kFrameError())
    -- off again: the checks below play from an isle's first frame
    oiSetSweeps false
@@ -1655,6 +1732,10 @@ command prLook pR3
       prCheck "render3dxt lights it with the sun and the six lamps", \
             item 6 of r3LiveCounts() - the number of lines of oiOrbLamps() is 7, r3LiveCounts()
    end if
+   -- 3.6: one of Kenney's painted skies, its sun where the light comes from
+   -- and its horizon the island's own evening colour
+   prCheck "the island wears the morning sky", b3kSky() is "sky/morning.jpg,82,244,223,209" \
+         and "sky/morning.jpg" is among the lines of b3kTextures(), b3kSky()
    put b3kThingNamed("orb B") into tOrb
    put b3kGlow(tOrb) into tGlow
    prCheck "an orb glows", tGlow is not empty, tGlow
