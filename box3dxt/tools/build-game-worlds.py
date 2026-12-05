@@ -4504,11 +4504,13 @@ def sweets():
 
 def works():
     """World 7: belts, cogs, saws, lifts, and a gate a crate must hold open."""
-    w = World('Clockwork Works', '#c8c2b6', '#6a6470', '#d0bc9c', '#6c6872', (30, 84), (0.4, -0.8, -0.4), -12, -10, 17, -6, 'w-floor', 7)
-    w.sky('morning', '#d6cec8')
+    w = World('Clockwork Works', '#c8c2b6', '#6a6470', '#d0bc9c', '#6c6872', (30, 84), (0.4, -0.8, -0.4), -12, -10, 17, -6, 'w-brass', 7)
+    # 3.9: brass ground under a steel-blue sky; it was taupe in a brown
+    # haze, the one isle with no colour of its own to set its machines off
+    w.sky('day', '#d8dce4')
     pr = ('w-machine', 'w-machine2', 'w-fort', 'w-hopper', 'w-box', 'w-cone', 'w-warn', 'w-screen', 'w-screen2')
     so = ('w-machine', 'w-machine2', 'w-fort', 'w-hopper', 'w-box', 'w-screen')
-    w.wall = 'w-floor'
+    w.wall = 'w-brass'
     w.pave = 'w-piston'
     w.begin(16, 14, pr, 10, so)
     w.prop('w-crane', -10, 10, -3, 30).prop('w-arm', -6, -9.4, -2).coins_row(4, -10, 2).orb(-8, 4).orb(-8, -4)
@@ -4560,8 +4562,8 @@ def works():
     w.boss('storm', 'w-oopi', 4, 2.8, 1.9, 'The Foreman')
     w.goal(-2.6)
     # the works' great crane, in the middle of it all
-    w.centerpiece('w-floor', 14, (('w-crane', 1.4, 0, 0, 0), ('w-tall', 1.2, 4.5, 4.5, 0), ('w-tall', 1.2, -4.5, -4.5, 0), ('w-hopper', 1.6, -4.5, 4.5, 0)))
-    w.vistas(13, 'w-floor', ('w-box', 'w-hopper', 'w-cog2', 'w-cog3', 'w-warn', 'w-magnet', 'w-piston', 'pipe', 'w-lift'), ('w-tall', 'w-scan', 'w-pipe', 'w-arm2', 'w-crane', 'w-arm', 'mv-conveyor') + ('y-plant', 'y-water', 'y-turbine', 'y-chimney'))
+    w.centerpiece('w-brass', 14, (('w-crane', 1.4, 0, 0, 0), ('w-tall', 1.2, 4.5, 4.5, 0), ('w-tall', 1.2, -4.5, -4.5, 0), ('w-hopper', 1.6, -4.5, 4.5, 0)))
+    w.vistas(13, 'w-brass', ('w-box', 'w-hopper', 'w-cog2', 'w-cog3', 'w-warn', 'w-magnet', 'w-piston', 'pipe', 'w-lift'), ('w-tall', 'w-scan', 'w-pipe', 'w-arm2', 'w-crane', 'w-arm', 'mv-conveyor') + ('y-plant', 'y-water', 'y-turbine', 'y-chimney'))
     return w
 
 
