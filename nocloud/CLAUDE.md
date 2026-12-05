@@ -155,8 +155,9 @@ Gotchas 1-10 keep their numbers: the suite work plan cites gotcha 8.
    and the callbacks handed to OnionXT have no defaultStack guarantee; eight here were
    pinned 2026-09-09, and the suite's `tools/check-timer-stack-pin.py` (fixture
    `tools/test-timer-stack-pin.py`) holds all three delivery classes.
-10. **`and` / `or` evaluate BOTH operands**, so a type guard cannot share an expression
-    with the comparison it guards (engine note 2.5). `qsHttpReqLength` and `qsHttpDate`
+10. **Nest a type guard** apart from the comparison it guards (engine note 2.5: `and` / `or`
+    short-circuit on the engine and, since 2026-12-05, in the family interpreter, which until
+    then evaluated BOTH operands, so a shared expression threw in the headless gates). `qsHttpReqLength` and `qsHttpDate`
     were nested 2026-09-11; the port guards and row formatters keep the shape on values
     only ever compared. `X + 0` on a non-number is a hard engine error; none is written.
 11. **A script recompile sends `openStack` but NOT `preOpenStack`**, so a UI built only in

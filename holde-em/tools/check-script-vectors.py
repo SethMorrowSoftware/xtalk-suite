@@ -77,9 +77,10 @@ records the trap where one swallows 2,200 lines), so build_source strips
 those too, outside strings, keeping the line count. And ONE guard in the
 shipped script was nested for this gate (`heBetApply`'s non-numeric wager
 refusal, see the member's CLAUDE.md, 2026-09-11): `X is not a number or X is
-not trunc(X)` evaluates `trunc("abc")` under the both-operands rule (root
-engine notes 2.5), which the interpreter refuses; nested, the answer is the
-same under either reading of the engine and the section can run. (Since
+not trunc(X)` evaluated `trunc("abc")` in the interpreter, which until
+2026-12-05 ran both operands of `or` (root engine notes 2.5: the engine
+short-circuits, and the interpreter has since that day), and refuses it;
+nested, the answer is the same either way and the section can run. (Since
 2026-09-25 its second test is `is not an integer`: the engine's comparison
 tolerance, engine note 2.10, passed a near-integer through `trunc`.)
 

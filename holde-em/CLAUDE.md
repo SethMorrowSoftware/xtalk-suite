@@ -335,9 +335,11 @@ itself is catalogued in the suite's
   key out left the dealing key nobody's: the two-wire form). Before the
   first handStart nothing is refused and the clearings above are the rule.
   Section 15's (c2) drives every refusal and the late joiner's shape.
-- **Both operands are evaluated (engine note 2.5).** `heBetApply`'s refusal
-  `X is not a number or X is not trunc(X)` evaluated `trunc("abc")`; it is
-  nested now, and the nested form ran green on the engine on 2026-09-24
+- **Nested guards (engine note 2.5).** `and` and `or` short-circuit on the
+  engine (OBSERVED 2026-12-05) and, since that day, in the family interpreter,
+  which until then evaluated both operands: there `heBetApply`'s refusal
+  `X is not a number or X is not trunc(X)` evaluated `trunc("abc")`. It is
+  nested now, right either way, and the nested form ran green on the engine on 2026-09-24
   (harness section 5's non-numeric raise). Whether `trunc` of a non-number
   throws on the engine is unrecorded.
 - **KNOWN EDGE, the honest race (spec 8.1).** A Stand and a Return pressed
