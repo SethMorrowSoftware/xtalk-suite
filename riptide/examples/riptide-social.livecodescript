@@ -12037,8 +12037,9 @@ end rsReadBEu32
 -- had just ordered. trunc(pValue / 2^32) is exact: below 2^21 for every
 -- integer below 2^53, and at least 2^21 for 2^53 itself, for any spelling
 -- that rounds to it (the text of 2^53 + 1 does), and for +inf. The checks
--- are nested, not an `or` chain, because both operands of `or` evaluate
--- (engine note 2.5) and the division must never see a non-number.
+-- are nested, not an `or` chain, so the division never sees a non-number
+-- whether or not `or` short-circuits (the engine's does, engine note 2.5,
+-- and the family interpreter's has since 2026-12-05).
 private function rsIsWireInt pValue
    local tHi
    if pValue is not an integer then
@@ -12100,9 +12101,10 @@ private function rsReadBEu64 pBytes
    -- smaller than the tolerance. tools/check-script-vectors.py replays this
    -- bound under the engine's rule and two margin models, after proving that
    -- each of them accepts 2^53 + 1 through the old line as the engine did.
-   -- Plain nested ifs, no compound `and`: both operands of one always
-   -- evaluate (engine notes 2.5). Harmless here, but the habit costs less
-   -- than the audit.
+   -- Plain nested ifs, no compound `and`: the family interpreter evaluated
+   -- both operands of one until 2026-12-05 (the engine short-circuits,
+   -- engine notes 2.5). Harmless here, but the habit costs less than the
+   -- audit.
    local tHi, tLo
    put rsReadBEu32(byte 1 to 4 of pBytes) into tHi
    put rsReadBEu32(byte 5 to 8 of pBytes) into tLo
@@ -22042,8 +22044,8 @@ command raLanSyncTick
    -- called a seq one above the last one sent unchanged from about 4.5e14
    -- (suite engine note 2.10), so the new claim was never broadcast.
    -- Nothing sent yet (sLanFeedLast empty) is a change; nested, not `and`,
-   -- so the helper never runs on a value it would refuse (both operands of
-   -- `and` evaluate, engine note 2.5).
+   -- so the helper never runs on a value it would refuse, whether or not
+   -- `and` short-circuits (it does, engine note 2.5).
    put false into tFeedChanged
    if sSeq is an integer and sSeq > 0 then
       if sLanFeedLast is empty then

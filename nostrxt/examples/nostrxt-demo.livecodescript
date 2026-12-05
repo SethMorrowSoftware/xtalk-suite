@@ -7151,9 +7151,10 @@ private command nxtTestJsonParse
    -- THE 2026-09-09 REFUSAL, here so an engine pass runs it: until now only
    -- tools/check-script-vectors.py did, headlessly. The array step's guard
    -- used to be ONE chain, `not nxIsDigits(tStep) or tStep + 0 < 1 ...`,
-   -- and `or` evaluates BOTH operands (suite engine note 2.5), so a step
-   -- like "abc" reached `tStep + 0`: a HARD engine error, not a refusal,
-   -- raised from relay bytes through nxMetadataParse. So the call sits in a
+   -- and the family interpreter evaluated BOTH operands of `or` until
+   -- 2026-12-05 (the engine short-circuits, suite engine note 2.5), so
+   -- there a step like "abc" reached `tStep + 0`: a HARD engine error, not
+   -- a refusal, raised from relay bytes through nxMetadataParse. So the call sits in a
    -- try. On a regressed library a bare nxtCheck would not print FAIL - it
    -- would THROW out of this whole harness and take every later line with
    -- it; caught, the regression is one FAIL line and the report survives.

@@ -126,14 +126,14 @@ The split is **load-bearing, not aesthetic** (the suite generator's fold cites t
    offered, so verification is unproven in both directions, as are SNI, TLS versions and failure
    delivery. Do not let "wss works" become "wss verifies" in any file. The plain ws:// path has
    never run. `open secure socket` appears in no other member's source.
-8. **`and` / `or` evaluate BOTH operands in the family interpreter** (suite engine note 2.5).
-   There `if not nxIsDigits(X) or X + 0 < 1` still runs `X + 0`, and arithmetic on non-numeric
-   text is a HARD engine error. Three sites were fixed 2026-09-09 as nested `if`s; one
+8. **`and` / `or` short-circuit; the family interpreter evaluated BOTH operands until
+   2026-12-05** (suite engine note 2.5). There `if not nxIsDigits(X) or X + 0 < 1` ran `X + 0`,
+   and arithmetic on non-numeric text is a HARD engine error. Three sites were fixed 2026-09-09 as nested `if`s; one
    (`nxJsonPathNode`) was reachable from relay bytes, so by the model a path step like "abc" was
    an uncaught throw from a never-throw library, and its early-out repeats the "/" itemDelimiter
    restore (gotcha 2). The class first hit 2026-08-23 ("1e" reaching `+ 0`). The ENGINE
-   short-circuits (note 2.5, OBSERVED 2026-12-05), so the chain was safe there; nest the guard
-   all the same, the one form both agree on.
+   short-circuits (note 2.5, OBSERVED 2026-12-05), so the chain was safe there, and the
+   interpreter has since that day; nest the guard all the same: it costs nothing.
 9. **The defect classes the 2026-08-23 adversarial pass found**, each fixed and pinned as a
    harness regression; do not reintroduce one. The JSON path walk compared object keys with `is`
    (every single-letter tag filter broke through the #e/#E probe loop; "1000" matched "1e3" as a

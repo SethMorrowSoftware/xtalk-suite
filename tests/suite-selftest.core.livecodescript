@@ -1702,7 +1702,7 @@ command suTallyClose
    -- non-number is an uncaught engine error that takes the whole run, and
    -- this runs inside the pump. Built as one value: no operand can throw,
    -- so it reads the same whether `and` short-circuits (OXT's does, engine
-   -- note 2.5) or not (the family interpreter's).
+   -- note 2.5, and the family interpreter's has since 2026-12-05) or not.
    put (sPassed is a number and sFailed is a number and sSkipped is a number and sSuMarkP is a number and sSuMarkF is a number and sSuMarkS is a number) into tOk
    if tOk is false then
       exit suTallyClose

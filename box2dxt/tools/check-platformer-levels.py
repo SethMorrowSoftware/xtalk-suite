@@ -71,11 +71,11 @@ pass": not parsing, painting, timing, sound or feel. If this gate and the
 engine disagree, the engine is right. Its stand-ins, declared:
   - `and` and `or` SHORT-CIRCUIT here, as engine/src/operator.cpp's MCAnd and
     MCOr evaluate them ("CONDITIONAL EVALUATION") and as the LiveCode
-    dictionary's `and` entry documents. The suite's engine note 2.5 records
-    the opposite as DOCUMENTED, until its runbook probe P(b) runs; the Kit's
+    dictionary's `and` entry documents, and as the engine did when the
+    suite's runbook probe P(b) ran (engine note 2.5, OBSERVED 2026-12-05;
+    it had recorded the opposite as DOCUMENTED until then). The Kit's
     b2kSheetEnsureIcon guards (`there is an image tName and the uB2kSig of
-    image tName is ...`) rely on the short-circuit, and this gate cannot see
-    that reliance.
+    image tName is ...`) rely on the short-circuit.
   - Pixels are decoded for real (a small PNG reader) and sliced, flipped and
     scaled to the right sizes, but no check reads a pixel's value; nothing is
     painted. Sounds are made and never heard.
@@ -1805,9 +1805,9 @@ def chunk_delete(unit, a, b, text):
 #     (-, not, bitNot, there is), which bind TIGHTEST: `not a is b` is
 #     `(not a) is b`. Equal precedence groups left to right.
 #   - `and` and `or` SHORT-CIRCUIT: MCAnd::eval_ctxt evaluates the right
-#     operand only when the left is true, MCOr only when it is false. The
-#     suite's engine note 2.5 records the opposite as DOCUMENTED; the
-#     source says this, and the game depends on it (`there is an image
+#     operand only when the left is true, MCOr only when it is false, as
+#     the suite's engine note 2.5 has OBSERVED since 2026-12-05; the game
+#     depends on it (`there is an image
 #     tName and the uB2kSig of image tName is ...` reads a property of an
 #     image that may not exist). See this file's header.
 #   - an object's name or id, a chunk's container and the operand of `url`

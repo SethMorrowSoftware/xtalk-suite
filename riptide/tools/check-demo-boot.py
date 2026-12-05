@@ -3006,10 +3006,11 @@ def check_runner_model(c):
         # The house guards around an EMPTY value answer as on the engine
         # (coin-wallet's waCpfpBuild and waHttpFeed meet one in the boot);
         # and where an `and` / `or` holds a refused comparison, the half that
-        # settles the answer decides it: the engine evaluates both operands
-        # (engine note 2.5) and gets a Boolean from each, so the refused one
-        # is dropped (the base's _Undecided), and raised where nothing
-        # settles it.
+        # settles the answer decides it: a comparison gives a Boolean, so the
+        # refused one is dropped (the base's _Undecided), and raised where
+        # nothing settles it. (A first half that decides leaves the second
+        # unread: `and` / `or` short-circuit, engine note 2.5, and the base
+        # has since 2026-12-05.)
         for name, arg, want in (("rmGuardAnd", "", "refused"),
                                 ("rmGuardOr", "", "refused"),
                                 ("rmGuardAnd", "7", "counted"),

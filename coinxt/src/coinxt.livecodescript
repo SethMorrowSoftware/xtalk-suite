@@ -874,9 +874,10 @@ private function cxBech32EncodeValuesInner pHrp, pValues, pSpec
    -- tolerance: the engine source (exec-math.cpp, MCMathEvalIsAnInteger)
    -- answers it with a plain C `t_double == floor(t_double)` on the converted
    -- number, and answers false for empty. It is its own `if`, ahead of the
-   -- range, because `or` evaluates BOTH operands (engine note 2.5): trunc()
-   -- of a non-number was a hard engine error inside the old chain, not this
-   -- file's refusal. The texts
+   -- range: the family interpreter evaluated BOTH operands of `or` until
+   -- 2026-12-05 (the engine short-circuits, engine note 2.5), and there
+   -- trunc() of a non-number was a hard error inside the old chain, not
+   -- this file's refusal. The texts
    -- the engine still calls whole ("3.0", "+3", " 3", "3e0", "0x1F") are
    -- encoded as the number they spell, and the checksum below reads the same
    -- number, so they cannot split the string from its checksum. "3e0" is

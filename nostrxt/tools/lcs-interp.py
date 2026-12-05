@@ -289,10 +289,11 @@ form (a text operand; "before" is this file until this date):
 `d == floor(d)`, no tolerance), and stays so; it and `is a number` now refuse
 the forms above where the two readings part. A refused COMPARISON that is an
 operand of `and` / `or` is held back (_Undecided) and dropped where the other
-operand settles the answer - `false and X` is false whatever X reads there
-(the engine does not even evaluate X: it short-circuits, engine note 2.5,
-OBSERVED 2026-12-05, where this model evaluates both operands, work plan 1.2
-#35) - and raised where nothing settles it (2.10's refusals too). The
+operand settles the answer - `X and false` is false whatever X reads there -
+and raised where nothing settles it (2.10's refusals too). `false and X` never
+reads X at all: `and` and `or` short-circuit here as on the engine (engine
+note 2.5, OBSERVED 2026-12-05; this model evaluated both operands until that
+day, work plan 1.2 #35). The
 census that measured this change found the shape twice in the wallet, the
 guard `X is an integer and X >= 0` over an EMPTY X, refused then because
 riptide's runner ordered empty as TEXT. Text refused on its way into
@@ -389,18 +390,21 @@ class _Undecided(object):
     """The value of a COMPARISON the interpreter refused, held back while an
     `and` / `or` around it may still settle the answer without it.
 
-    This model evaluates BOTH operands of `and` and `or` (the engine
-    short-circuits: engine note 2.5, OBSERVED 2026-12-05; work plan 1.2
-    #35), and a comparison always gives a Boolean, so `false and X` is false
-    and `true or X` is true whatever X reads there. A guard written the
-    house way round - `X is an integer and X >= 0`, `X is not an integer or
-    X < 0` - still compares X when the first half has already decided, and
-    a refusal there is irrelevant to the answer (the census that measured
+    A comparison always gives a Boolean, so `false and X` is false and
+    `true or X` is true whatever X reads there. Until 2026-12-05 this model
+    evaluated BOTH operands of `and` and `or`, so a guard written the house
+    way round - `X is an integer and X >= 0`, `X is not an integer or X < 0`
+    - still compared X when the first half had already decided, and a
+    refusal there was irrelevant to the answer (the census that measured
     this found the wallet's two, over an EMPTY X that riptide's runner then
-    ordered as text). So p_cmp hands a refused comparison up as this
-    value, p_and / p_or drop it where the other operand decides (and ONLY
-    there: `not` passes it through), and p_or re-raises it when nothing did,
-    so it never outlives the expression it came from. Only a comparison's
+    ordered as text). Now `and` and `or` short-circuit, as the engine's do
+    (engine note 2.5), and that right operand is never read; this value
+    still matters where the LEFT operand is the refused comparison, which
+    decides nothing, so the right one is evaluated and may settle it. So
+    p_cmp hands a refused comparison up as this value, p_and / p_or drop it
+    where the other operand decides (and ONLY there: `not` passes it
+    through), and p_or re-raises it when nothing did, so it never outlives
+    the expression it came from. Only a comparison's
     own refusal is held back: text refused on its way into ARITHMETIC
     (`X + 0`) raises at once, because that throws on the engine, and a
     thrown error is no Boolean for `and` to mask. Every other use - text,
@@ -1803,19 +1807,32 @@ class _Expr:
                 return w
         return None
 
-    # `and` / `or` evaluate BOTH operands here; the engine short-circuits
-    # (engine note 2.5, OBSERVED 2026-12-05; work plan 1.2 #35). A refused
-    # comparison arrives as an _Undecided, which a definite
-    # operand on the other side can settle (_both, _either); what nothing
-    # settles is raised at the top of the expression, here in p_or, so an
-    # _Undecided never leaves the expression it was made in.
+    # `and` / `or` SHORT-CIRCUIT, as the engine's do (engine note 2.5,
+    # OBSERVED 2026-12-05): once the left operand decides (false for `and`,
+    # true for `or`) the right one is passed over unread (skip_operand) and
+    # never run, so a handler it would call is not called, an error it would
+    # throw is not thrown, and a refusal it would make is not made. Until
+    # 2026-12-05 both operands were evaluated, which let a gate throw where
+    # the engine does not and run side effects the engine skips (work plan
+    # 1.2 #35, closed that day). A left operand that is a refused comparison
+    # (_Undecided) decides nothing, so the right one is evaluated, as before,
+    # to settle the answer if it can (_both, _either); what nothing settles
+    # is raised at the top of the expression, here in p_or, so an _Undecided
+    # never leaves the expression it was made in. A throw from that right
+    # operand is a refusal too (_settle): the engine reaches it only if the
+    # left operand reads the other way.
     def p_or(self):
         v = self.p_and()
         while True:
             save = self.i
             if self.kw("or"):
-                r = self.p_and()
-                v = _either(self.ip, v, r)
+                if isinstance(v, _Undecided):
+                    v = _either(self.ip, v, self._settle(v, self.p_and, "false"))
+                elif self.ip.truth(v):
+                    self.skip_operand(("or",))
+                    v = True
+                else:
+                    v = _either(self.ip, v, self.p_and())
             else:
                 self.i = save
                 if isinstance(v, _Undecided):
@@ -1827,11 +1844,74 @@ class _Expr:
         while True:
             save = self.i
             if self.kw("and"):
-                r = self.p_not()
-                v = _both(self.ip, v, r)
+                if isinstance(v, _Undecided):
+                    v = _both(self.ip, v, self._settle(v, self.p_not, "true"))
+                elif not self.ip.truth(v):
+                    self.skip_operand(("and", "or"))
+                    v = False
+                else:
+                    v = _both(self.ip, v, self.p_not())
             else:
                 self.i = save
                 return v
+
+    def _settle(self, left, operand, reads):
+        """The right operand of an `and` / `or` whose left operand is a
+        refused comparison: evaluated, to settle the answer if it can. The
+        engine evaluates it only if the left operand reads `reads`, which
+        nobody here can say, so a script error it throws is not the
+        engine's answer either: it is refused, naming both."""
+        try:
+            return operand()
+        except Thrown as exc:
+            raise Indistinct("%s; and the right operand, which the engine "
+                             "runs only if the left one reads %s, threw %r"
+                             % (left.msg, reads, exc.msg))
+
+    def skip_operand(self, stops):
+        """Moves past the operand of `and` / `or` that starts here without
+        reading it, as the engine passes over it once the left operand has
+        decided (engine note 2.5). The operand ends where the parser's
+        would: at the first of `stops` (`or` ends the right operand of `or`,
+        whose own `and`s it contains; `and` or `or` end that of `and`), at
+        a comma, `)` or `]` that closes something opened before it, or at
+        the end of the text, counting brackets and passing over string
+        literals (the engine's strings have no escapes: a quote ends one).
+        No other word ends an operand in the grammar this models or in the
+        evaluators built on it, which add atoms, not operators that bind
+        more loosely than `and`. Nothing in the operand is parsed, so a
+        construct the model does not know is not refused there either: the
+        gates settle logic, never parsing (the static gate and the engine
+        do)."""
+        s, n = self.s, len(self.s)
+        i, depth = self.i, 0
+        while i < n:
+            c = s[i]
+            if c == '"':
+                j = s.find('"', i + 1)
+                if j < 0:
+                    raise SyntaxError(f"unterminated string in {self.s!r}")
+                i = j + 1
+                continue
+            if c in "([":
+                depth += 1
+            elif c in ")]":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c == ",":
+                if depth == 0:
+                    break
+            elif c.isalpha() or c == "_":
+                j = i + 1
+                while j < n and (s[j].isalnum() or s[j] == "_"):
+                    j += 1
+                if depth == 0 and s[i:j].lower() in stops:
+                    break
+                i = j
+                continue
+            i += 1
+        self.i = i
 
     def p_not(self):
         if self.kw("not"):
