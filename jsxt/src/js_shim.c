@@ -102,7 +102,15 @@
 #else
     #define JSX_DEFAULT_STACK_LIMIT (256 * 1024)
     #define JSX_MIN_STACK_LIMIT (32 * 1024)
-    #define JSX_MAX_STACK_LIMIT (4 * 1024 * 1024)
+    /* A Windows program's main thread has 1 MB of stack, all of it: a limit
+     * of 1 MB there let recursion run off its end (the smoke test, on its
+     * first Windows run, 2026-12-06). Half is the most that leaves room for
+     * the program's own frames under the script's. */
+    #if defined(_WIN32)
+        #define JSX_MAX_STACK_LIMIT (512 * 1024)
+    #else
+        #define JSX_MAX_STACK_LIMIT (4 * 1024 * 1024)
+    #endif
 #endif
 
 /* What a script may leave queued here. */
@@ -245,6 +253,9 @@ typedef struct {
     int timed_out;
     int stack_limit;
     int depth;              /* calls into JavaScript now running        */
+    size_t memory_limit;    /* the limit asked for; 0 for none          */
+    int starved;            /* ran out of memory, and not yet back under */
+    int allowance;          /* this call runs with the allowance below  */
 
     /* timers */
     jsx_timer *timers;
@@ -355,17 +366,47 @@ static int interrupt_handler(JSContext *context, void *opaque)
 
 /* Before any call that can run a script: where the C stack is now (each
  * call from the engine arrives at a different depth), and when to stop. */
+static size_t allowance_of(const jsx_context *c)
+{
+    size_t extra = c->memory_limit / 8;
+    return extra < 256 * 1024 ? 256 * 1024 : extra;
+}
+
 static void enter(jsx_context *c)
 {
     if (c->depth++ > 0) return;
     JS_UpdateStackTop(c->runtime);
     c->timed_out = 0;
     c->deadline = now_ms() + (double)c->time_limit;
+    /* A context that ran out of memory holds its limit's worth still, and
+     * even "hoard = null" must be compiled before it can free any of it:
+     * with a few bytes left that failed too (seen on 32-bit Android,
+     * 2026-12-06, where the last block refused was a small one). So from
+     * an out-of-memory error until the context is back under its limit
+     * with room to spare (leave() looks), each call runs with ONE allowance
+     * above the limit, an eighth of it and at least 256 KB: a context
+     * never holds more than its limit and that. */
+    if (c->starved && c->memory_limit != 0 && c->memory_limit <= SIZE_MAX - allowance_of(c)) {
+        JS_SetMemoryLimit(c->runtime, c->memory_limit + allowance_of(c));
+        c->allowance = 1;
+    }
 }
 
 static void leave(jsx_context *c)
 {
-    c->depth--;
+    if (--c->depth > 0) return;
+    if (c->allowance) {
+        JS_SetMemoryLimit(c->runtime, c->memory_limit);
+        c->allowance = 0;
+    }
+    if (c->starved) {
+        /* Walking the heap to measure it is slow, and paid only here, by a
+         * context that has run out. */
+        JSMemoryUsage usage;
+        JS_ComputeMemoryUsage(c->runtime, &usage);
+        if (c->memory_limit == 0 || usage.malloc_size < 0
+            || (size_t)usage.malloc_size + allowance_of(c) <= c->memory_limit) c->starved = 0;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -805,6 +846,9 @@ static int result_error(jsx_context *c, JSValue error)
     c->text_length = length;
     c->text_ready = 1;
     if (message != NULL) set_error_text(message, (size_t)length); else set_error("out of memory");
+    /* Out of memory: QuickJS throws an InternalError saying so, or null
+     * when it could not make even that (enter() reads this). */
+    if (message == NULL || JS_IsNull(error) || strstr(message, "out of memory") != NULL) c->starved = 1;
     if (JS_IsObject(error)) {
         stack = JS_GetPropertyStr(c->context, error, "stack");
         if (JS_IsException(stack)) {
@@ -1027,7 +1071,8 @@ JSX_API int jsx_context_create(void)
     }
     c->time_limit = JSX_DEFAULT_TIME_LIMIT_MS;
     c->stack_limit = JSX_DEFAULT_STACK_LIMIT;
-    JS_SetMemoryLimit(c->runtime, (size_t)JSX_DEFAULT_MEMORY_LIMIT);
+    c->memory_limit = (size_t)JSX_DEFAULT_MEMORY_LIMIT;
+    JS_SetMemoryLimit(c->runtime, c->memory_limit);
     JS_SetMaxStackSize(c->runtime, (size_t)c->stack_limit);
     JS_SetContextOpaque(c->context, c);
     JS_SetInterruptHandler(c->runtime, interrupt_handler, c);
@@ -1105,7 +1150,8 @@ JSX_API int jsx_set_memory_limit(int handle, double bytes)
     }
     if (bytes > (double)(SIZE_MAX / 2)) bytes = 0.0;    /* more than this program can address */
     /* QuickJS reads 0 as "no limit". */
-    JS_SetMemoryLimit(c->runtime, (size_t)bytes);
+    c->memory_limit = (size_t)bytes;
+    if (!c->allowance) JS_SetMemoryLimit(c->runtime, c->memory_limit);
     return 1;
 }
 

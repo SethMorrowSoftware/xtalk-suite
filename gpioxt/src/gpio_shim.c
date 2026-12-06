@@ -62,6 +62,9 @@
 #if defined(GPX_HAVE_LG)
     #include <pthread.h>
     #include "lgpio.h"
+    /* lg's own internal headers, for free_watched_line below only */
+    #include "lgGpio.h"
+    #include "lgHdl.h"
     /* The one lock: the event queues (written on lg's alert thread) and the
      * handle table those callbacks look their chip up in. */
     static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -623,6 +626,39 @@ static int pull_ok(int pull)
 static int lg_pull(int pull) { return pull == 1 ? LG_SET_PULL_UP : pull == 2 ? LG_SET_PULL_DOWN : 0; }
 #endif
 
+#if defined(GPX_HAVE_LG)
+/* lg (v0.2.2) frees a watched line without freeing the two small blocks
+ * lgGpioClaimAlert allocated for it (its xSetAsFree returns early for an
+ * alert line), and its chip close skips a line already marked free, so each
+ * watch and release would leak twelve bytes for the life of the program
+ * (found by LeakSanitizer on the kernel's gpio-sim, 2026-12-06). The vendored
+ * source is not edited: this frees them through lg's own handle lock, and
+ * only while the line is unclaimed, when nothing in lg reads them. */
+static void free_watched_line(int lg, int gpio)
+{
+    lgChipObj_p chip = NULL;
+    if (lgHdlGetLockedObj(lg, LG_HDL_TYPE_GPIO, (void **)&chip) != LG_OKAY) return;
+    if (chip != NULL && gpio >= 0 && (uint32_t)gpio < chip->lines
+        && chip->LineInf[gpio].mode == 0 /* lg's LG_CHIP_MODE_UNKNOWN, private to lgGpio.c */) {
+        free(chip->LineInf[gpio].offsets_p);
+        free(chip->LineInf[gpio].values_p);
+        chip->LineInf[gpio].offsets_p = NULL;
+        chip->LineInf[gpio].values_p = NULL;
+    }
+    lgHdlUnlock(lg);
+}
+
+/* A watched line claimed again, as anything, is first given back here: lg
+ * would free it itself on the way in, and leak the same two blocks. */
+static void drop_watch(gpx_slot *s, gpx_line *l, int gpio)
+{
+    if (l->mode != GPX_MODE_ALERT) return;
+    lgGpioSetAlertsFunc(s->lg, gpio, NULL, NULL);
+    if (lgGpioFree(s->lg, gpio) >= 0) free_watched_line(s->lg, gpio);
+    l->mode = GPX_MODE_FREE; /* true whatever the claim that follows answers */
+}
+#endif
+
 /* Claims a line as an input. */
 GPX_API int gpx_claim_input(int handle, int gpio, int pull)
 {
@@ -637,7 +673,9 @@ GPX_API int gpx_claim_input(int handle, int gpio, int pull)
     }
 #if defined(GPX_HAVE_LG)
     {
-        int status = lgGpioClaimInput(s->lg, lg_pull(pull), gpio);
+        int status;
+        drop_watch(s, l, gpio);
+        status = lgGpioClaimInput(s->lg, lg_pull(pull), gpio);
         if (status < 0) return lg_fail("cannot claim the line as an input", status);
         l->mode = GPX_MODE_INPUT;
         l->pull = (unsigned char)pull;
@@ -662,7 +700,9 @@ GPX_API int gpx_claim_output(int handle, int gpio, int level)
     }
 #if defined(GPX_HAVE_LG)
     {
-        int status = lgGpioClaimOutput(s->lg, 0, gpio, level ? 1 : 0);
+        int status;
+        drop_watch(s, l, gpio);
+        status = lgGpioClaimOutput(s->lg, 0, gpio, level ? 1 : 0);
         if (status < 0) return lg_fail("cannot claim the line as an output", status);
         l->mode = GPX_MODE_OUTPUT;
         l->out = (unsigned char)(level ? 1 : 0);
@@ -690,7 +730,9 @@ GPX_API int gpx_claim_alert(int handle, int gpio, int edge, int pull)
     }
 #if defined(GPX_HAVE_LG)
     {
-        int status = lgGpioClaimAlert(s->lg, lg_pull(pull), edge, gpio, -1);
+        int status;
+        drop_watch(s, l, gpio);
+        status = lgGpioClaimAlert(s->lg, lg_pull(pull), edge, gpio, -1);
         if (status < 0) return lg_fail("cannot watch the line", status);
         status = lgGpioSetAlertsFunc(s->lg, gpio, alerts_callback, (void *)(intptr_t)handle);
         if (status < 0) {
@@ -719,9 +761,11 @@ GPX_API int gpx_release(int handle, int gpio)
 #if defined(GPX_HAVE_LG)
     if (!s->sim) {
         int status;
-        if (l->mode == GPX_MODE_ALERT) lgGpioSetAlertsFunc(s->lg, gpio, NULL, NULL);
+        int watched = (l->mode == GPX_MODE_ALERT);
+        if (watched) lgGpioSetAlertsFunc(s->lg, gpio, NULL, NULL);
         status = lgGpioFree(s->lg, gpio);
         if (status < 0) return lg_fail("cannot release the line", status);
+        if (watched) free_watched_line(s->lg, gpio);
     }
 #endif
     l->mode = GPX_MODE_FREE;

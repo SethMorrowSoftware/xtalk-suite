@@ -470,7 +470,9 @@ get jsSetMemoryLimit(tJS, 64 * 1024 * 1024)
 
 Description: A new context has a limit of 256 MB. A script that asks for
 more gets a JavaScript error ("out of memory"), which it may catch, and the
-context goes on.
+context goes on. After such an error, and until the context is back under
+its limit, it may hold a little more than the limit (an eighth of it, and at
+least 256 KB), so that a script still has room to let go of what it holds.
 */
 public handler jsSetMemoryLimit(in pContext as Integer, in pBytes as Number) returns Boolean
    variable tR as Integer
@@ -484,7 +486,7 @@ end handler
 Summary: Sets how deep a script in a context may recurse.
 
 pContext: A context from <jsContextCreate>.
-pBytes: The stack a script may use, in bytes: 32768 to 4194304.
+pBytes: The stack a script may use, in bytes: 32768 to 4194304 (to 524288 on Windows, whose programs have a smaller stack of their own).
 
 Returns: True, or false for a context that is not open or a size out of
 range.

@@ -635,6 +635,16 @@ static void test_hardware(void)
                 CHECK(gpx_event_next(chip) == 1);
                 CHECK(gpx_event_level(chip) == 0);
                 CHECK(gpx_release(chip, 0) == 1);
+                /* a watched line claimed again without a release between,
+                 * as a watch and then as an input: lg leaked two small
+                 * blocks at each of these and at the release above, which
+                 * this job's LeakSanitizer reports at exit */
+                CHECK(gpx_claim_alert(chip, 0, 3, 0) == 1);
+                CHECK(gpx_claim_alert(chip, 0, 1, 0) == 1);
+                CHECK(gpx_claim_input(chip, 0, 0) == 1);
+                CHECK(gpx_read(chip, 0) == 0);
+                CHECK(gpx_claim_alert(chip, 0, 3, 0) == 1);
+                CHECK(gpx_release(chip, 0) == 1);
                 printf("NOTE hardware: the kernel's gpio-sim drove and read lines 0 and 1\n");
             } else {
                 printf("NOTE hardware: no GPIOXT_TEST_SIM_DIR, so no line was claimed\n");

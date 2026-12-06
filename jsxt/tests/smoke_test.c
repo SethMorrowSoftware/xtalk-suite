@@ -248,6 +248,12 @@ static void test_errors(void)
     #define STACK_LARGE (32 * 1024)
     #define STACK_GROWTH 1.5
     CHECK(jsx_set_stack_limit(h, 64 * 1024) == 0 && error_has("16384 to 32768"), "the web refuses a deeper stack: %s", jsx_last_error());
+#elif defined(_WIN32)
+    /* Windows' range ends at 512 KB (src/js_shim.c says why). */
+    #define STACK_SMALL (64 * 1024)
+    #define STACK_LARGE (512 * 1024)
+    #define STACK_GROWTH 4.0
+    CHECK(jsx_set_stack_limit(h, 1024 * 1024) == 0 && error_has("524288"), "Windows refuses a stack as deep as its own: %s", jsx_last_error());
 #else
     #define STACK_SMALL (64 * 1024)
     #define STACK_LARGE (1024 * 1024)
@@ -287,6 +293,26 @@ static void test_errors(void)
     CHECK(run(h, "var hoard = []; while (true) hoard.push(new Array(1000).fill('x'.repeat(100) + hoard.length))") == 0
           && jsx_result_type(h) == T_ERROR, "allocation without end is an error: %s", jsx_last_error());
     CHECK(run(h, "hoard = null; 1") == 1, "the context still works after running out");
+    /* Run out on SMALL blocks, so that almost nothing is left under the
+     * limit: the next call must still compile and run, to let go (on 32-bit
+     * Android the test above once left too little for "hoard = null"). */
+    CHECK(run(h, "var head = null; while (true) head = {next: head}") == 0 && jsx_result_type(h) == T_ERROR,
+          "small blocks without end are an error: %s", jsx_last_error());
+    CHECK(run(h, "typeof head") == 1 && text_is(h, "object"), "a call after it still runs: %s", jsx_last_error());
+    CHECK(run(h, "head = null; 1") == 1 && text_is(h, "1"), "and lets go: %s", jsx_last_error());
+    jsx_collect_garbage(h);
+    CHECK(jsx_memory_used(h) < 4.0 * 1024 * 1024, "the memory came back: %.0f", jsx_memory_used(h));
+    /* The allowance is one, not one for each failure: a script that fills
+     * it too is held there, and a larger limit is the way out. */
+    CHECK(run(h, "var more = null; while (true) more = {next: more}") == 0, "it runs out again");
+    CHECK(run(h, "while (true) more = {next: more}") == 0, "and fills the allowance");
+    CHECK(run(h, "while (true) more = {next: more}") == 0, "and gets no second one");
+    CHECK(jsx_memory_used(h) <= 9.0 * 1024 * 1024 + 4096, "never past the limit and one allowance: %.0f", jsx_memory_used(h));
+    CHECK(jsx_set_memory_limit(h, 16.0 * 1024 * 1024) == 1 && run(h, "more = null; 1") == 1 && text_is(h, "1"),
+          "a larger limit frees it: %s", jsx_last_error());
+    CHECK(jsx_set_memory_limit(h, 8.0 * 1024 * 1024) == 1, "the limit again");
+    jsx_collect_garbage(h);
+    CHECK(jsx_memory_used(h) < 4.0 * 1024 * 1024, "the memory came back: %.0f", jsx_memory_used(h));
     jsx_collect_garbage(h);
     CHECK(jsx_set_memory_limit(h, 0.0) == 1 && run(h, "new Array(200000).fill(0).length") == 1 && text_is(h, "200000"), "no limit again");
     jsx_context_close(h);
