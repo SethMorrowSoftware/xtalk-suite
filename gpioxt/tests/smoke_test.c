@@ -631,7 +631,9 @@ static void test_hardware(void)
                 CHECK(gpx_event_count(chip) == 2);
                 CHECK(gpx_event_next(chip) == 1);
                 CHECK(gpx_event_gpio(chip) == 0 && gpx_event_level(chip) == 1);
-                CHECK(gpx_event_time(chip) > 1.0e9); /* a real clock: seconds since 1970 */
+                /* a real clock: seconds since 1970, and within a minute of now */
+                CHECK(gpx_event_time(chip) > 1.0e9);
+                CHECK(gpx_event_time(chip) > (double)time(NULL) - 60.0 && gpx_event_time(chip) < (double)time(NULL) + 60.0);
                 CHECK(gpx_event_next(chip) == 1);
                 CHECK(gpx_event_level(chip) == 0);
                 CHECK(gpx_release(chip, 0) == 1);

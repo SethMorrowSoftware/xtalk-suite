@@ -61,6 +61,7 @@
 
 #if defined(GPX_HAVE_LG)
     #include <pthread.h>
+    #include <time.h>
     #include "lgpio.h"
     /* lg's own internal headers, for free_watched_line below only */
     #include "lgGpio.h"
@@ -305,6 +306,25 @@ static void push_event(gpx_slot *s, int gpio, int level, double seconds)
 #if defined(GPX_HAVE_LG)
 /* lg's alert thread. userdata is the chip's gpioxt handle, looked up again
  * under the lock: a chip closed a moment ago is simply not found. */
+/* The kernel stamps an edge on its monotonic clock (time since boot), and
+ * lg's own debounce and watchdog count on that clock too, so the lines are
+ * left on it and the stamp is moved to seconds since 1970 here, by ONE
+ * offset read once: the time between two events stays exact. (The first
+ * run on real lines, the kernel's gpio-sim on 2026-12-06, read times of a
+ * few hundred seconds.) Called with the lock held. */
+static double wall_offset(void)
+{
+    static int known = 0;
+    static double offset = 0.0;
+    if (!known) {
+        struct timespec wall, mono;
+        if (clock_gettime(CLOCK_REALTIME, &wall) == 0 && clock_gettime(CLOCK_MONOTONIC, &mono) == 0)
+            offset = ((double)wall.tv_sec - (double)mono.tv_sec) + ((double)wall.tv_nsec - (double)mono.tv_nsec) / 1e9;
+        known = 1;
+    }
+    return offset;
+}
+
 static void alerts_callback(int count, lgGpioAlert_p alerts, void *userdata)
 {
     int handle = (int)(intptr_t)userdata;
@@ -316,7 +336,7 @@ static void alerts_callback(int count, lgGpioAlert_p alerts, void *userdata)
         for (i = 0; i < count; i++) {
             if (alerts[i].report.flags != 0) continue;
             push_event(&g_slot[index], alerts[i].report.gpio, alerts[i].report.level,
-                       (double)alerts[i].report.timestamp / 1e9);
+                       (double)alerts[i].report.timestamp / 1e9 + wall_offset());
         }
     }
     GPX_UNLOCK();

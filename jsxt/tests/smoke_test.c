@@ -253,18 +253,25 @@ static void test_errors(void)
     #define STACK_SMALL (64 * 1024)
     #define STACK_LARGE (512 * 1024)
     #define STACK_GROWTH 4.0
+    /* MSVC gives QuickJS's interpreter a frame of some 4.5 KB a call (14
+     * calls deep in 64 KB, measured by this test's first Windows run) */
+    #define STACK_DEPTH_MIN 8
     CHECK(jsx_set_stack_limit(h, 1024 * 1024) == 0 && error_has("524288"), "Windows refuses a stack as deep as its own: %s", jsx_last_error());
 #else
     #define STACK_SMALL (64 * 1024)
     #define STACK_LARGE (1024 * 1024)
     #define STACK_GROWTH 4.0
 #endif
+#if !defined(STACK_DEPTH_MIN)
+    #define STACK_DEPTH_MIN 20
+#endif
     CHECK(jsx_set_stack_limit(h, STACK_SMALL) == 1 && run(h, "var depth = 0; function d() { depth++; d() } try { d() } catch (e) {} depth") == 1, "a smaller stack limit");
     {
         double small = atof(jsx_result_text(h));
-        CHECK(small > 20, "it still allows some depth: %.0f", small);
+        CHECK(small > STACK_DEPTH_MIN, "it still allows some depth: %.0f", small);
         CHECK(jsx_set_stack_limit(h, STACK_LARGE) == 1 && run(h, "depth = 0; try { d() } catch (e) {} depth") == 1
               && atof(jsx_result_text(h)) > small * STACK_GROWTH, "a larger one goes deeper: %s against %.0f", jsx_result_text(h), small);
+        printf("NOTE stack: %.0f calls deep in %d bytes, %s in %d\n", small, STACK_SMALL, jsx_result_text(h), STACK_LARGE);
     }
     /* Depth that never touches a script's own functions: the parser and the
      * JSON writer recurse too, and must end as errors, not as a crash. */
