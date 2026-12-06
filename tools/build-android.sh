@@ -132,7 +132,10 @@ MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt b
 #                        MulticastLock, which is Java's to take (and needs
 #                        the CHANGE_WIFI_MULTICAST_STATE permission): a
 #                        library alone would open and find nothing.
-DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt"
+#   gpioxt (2026-12-06)  its hardware is /dev/gpiochip, /dev/i2c and
+#                        /dev/spidev, which an Android app is not allowed
+#                        to open; only its simulator would be left.
+DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt gpioxt"
 
 # COMPANIONS (2026-11-20): a member whose library loads a second, PREBUILT
 # library from the folder it is itself in. pdfxt's shim opens pdfium.so

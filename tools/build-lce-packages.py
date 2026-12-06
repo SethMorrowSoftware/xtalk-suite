@@ -243,6 +243,7 @@ VERSION_FROM = {
     'aixt': ('src/aixt.lcb', LCB_VERSION),
     'jsxt': ('src/jsxt.lcb', LCB_VERSION),
     'lanxt': ('src/lanxt.lcb', LCB_VERSION),
+    'gpioxt': ('src/gpioxt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
@@ -305,6 +306,8 @@ LICENCES = {
     'jsxt': [('LICENSE', None, None)],
     # mjansson/mdns is public domain; its text is in the member's LICENSE
     'lanxt': [('LICENSE', None, None)],
+    # joan2937/lg is public domain; its text is in the member's LICENSE
+    'gpioxt': [('LICENSE', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -523,6 +526,14 @@ PACKAGES = [
     # lanLibraryVersion() checks the ABI first and opens no socket.
     P('lcb', 'lanxt', 'org.openxtalk.library.lanxt', 'src/lanxt.lcb', 'lanxt',
       'lanLibraryVersion()', '^lanxt ABI [0-9]+; mdns [0-9]+\\.[0-9]+'),
+    # gpioxt (2026-12-06): GPIO, I2C and SPI over joan2937/lg, compiled
+    # into the Linux libraries; the Windows and macOS ones are its simulator
+    # alone. Desktop only. It joined with no library committed, so this row
+    # WAITS until its first release-binaries dispatch lands them.
+    # gpioLibraryVersion() checks the ABI first and opens no device; the
+    # probe runs on Linux, so it names lg.
+    P('lcb', 'gpioxt', 'org.openxtalk.library.gpioxt', 'src/gpioxt.lcb', 'gpioxt',
+      'gpioLibraryVersion()', '^gpioxt ABI [0-9]+; lg [0-9]+\\.[0-9]+'),
     # aixt (2026-11-30): local language models and speech recognition
     # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
     # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,

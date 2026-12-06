@@ -663,6 +663,25 @@ MEMBERS = [
         # one lnx_*); mdns.h is all static inline.
         "closure": {"elf": [], "pe": [], "macho": []},
     },
+    # gpioxt joined 2026-12-06 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why); only the three Linux ones reach hardware.
+    {
+        "name": "gpioxt",
+        "lib": "gpioxt",
+        "lcb": ["gpioxt/src/gpioxt.lcb"],
+        "ships": [],
+        "shim": "gpioxt/src/gpio_shim.c",
+        "prefix": "gpx_",
+        "abi_header": "gpioxt/src/gpio_shim.c",
+        "abi_define": "GPX_ABI_VERSION",
+        "abi_symbol": "gpx_abi_version",
+        # src/gpioxt.map and the ld64 pattern export gpx_* and nothing else
+        # (measured on x86_64-linux, 2026-12-06: 51 dynamic symbols, every
+        # one gpx_*; lg's own functions stay inside).
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

@@ -1815,7 +1815,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness holds twenty-one names; jsxt's was the twentieth and lanxt's, the same day, the twenty-first: give it more room before the twenty-second | coding | 48 | the board fits every name above the caption |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -1850,6 +1850,41 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 8 | A demo stack: a network explorer (types, services, a service's record) and a two-machine chat that finds its peers, with the kit's look | coding | - | paste-and-run examples in `lanxt/examples/` |
 | 9 | An in-engine harness folded into the suite paste (loopback contexts need no network), replacing its NO_HARNESS entry | coding | - | the board's lanxt row has a pill and a Run |
 | 10 | Android: a Java helper in OXT-Beyond's Android engine that takes the MulticastLock, after which the library could be built for it | OXT-Beyond | - | an Android app finds a desktop's service |
+
+### 2.29 gpioxt
+
+- Joined 2026-12-06: a Raspberry Pi's pins (or any Linux board's with a GPIO character
+  device), I2C and SPI over joan2937/lg 0.2.2 (public domain; its library half vendored
+  unchanged and compiled on Linux only) behind the `gpx_*` C shim (ABI 1) and the `gpio*`
+  binding: outputs, inputs with pull resistors, a watched pin's changes as queued events
+  with their times, debounce and a watchdog, software PWM, servo pulses and pulse trains,
+  I2C registers and blocks, SPI transfers. A simulator of all three (a chip of pins, an
+  I2C device, an SPI loopback, a clock the stack moves) answers the same calls with the
+  same refusals on every desktop platform. Records, all 2026-12-06 and ALL ON THE
+  SIMULATOR: the shim's smoke test over every export (438 checks) and its random-call
+  test (60 seeds), both clean under ASan/UBSan with the leak check, with lg compiled in
+  and without; `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine
+  (9.7.1-OXT, x86_64) over a locally built library, 90 checks, none failed.
+  **No real pin has met it**: no Raspberry Pi, no `/dev/gpiochip`, no I2C or SPI device.
+  Its native lane tries the kernel's `gpio-sim` and `i2c-stub` on the Linux runner
+  (`tests/kernel-sim.sh`), best effort, and says which it reached. The lg path is
+  verified statically; needs a Raspberry Pi pass.
+- Binaries: none committed yet (row 1). Desktop only; no arm64 Linux lane exists yet, so
+  the release would not yet put a library on a Raspberry Pi (row 2).
+- Publishing: `SethMorrowSoftware/gpioxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 5).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: gpioxt`, then the `ships` row | dispatch | - | `gpioxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | An arm64 Linux library (and armv7 for 32-bit Raspberry Pi OS): a lane, a platform id the engine loads there, and an OXT-Beyond engine for the board | coding + OXT-Beyond | - | `gpioLibraryVersion()` answers on a Raspberry Pi |
+| 3 | The Raspberry Pi pass: an LED, a button with its events and debounce, PWM on a lamp, a servo, one I2C sensor and one SPI device, on a Pi 4 and a Pi 5 (whose chip number differs) | a Raspberry Pi, after #2 | - | each on the record with what was wired, and the labels in `gpioxt/README.md` narrowed to what ran |
+| 4 | The kernel simulators in CI on the record: which of `gpio-sim` and `i2c-stub` the runner's kernel offers, and the smoke test's hardware section over them | CI | - | a lane run that names what it reached |
+| 5 | The repository `SethMorrowSoftware/gpioxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 7 | A demo stack: a board drawn on the card over the simulator (LEDs, a button, a servo dial), the same script running on a board, with the kit's look | coding | - | a paste-and-run example in `gpioxt/examples/` |
+| 8 | An in-engine harness folded into the suite paste (the simulator needs no board), replacing its NO_HARNESS entry | coding | - | the board's gpioxt row has a pill and a Run |
+| 9 | Serial (UART), which lg's library half also offers | coding | - | serial ports behind a simulated one and the shim's tests |
 
 ## 3. The apps
 

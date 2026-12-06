@@ -1231,6 +1231,21 @@ def check_build(c, board):
     c.eq("every member with no harness is a name in the band, under its "
          "caption and above the members caption, with no pill and no Run",
          placed, [(k, True, True) for k in board.no_harness])
+    # Since the band's fourth column (2026-12-06) a long name takes two
+    # cells, so the names are no longer on a fixed grid: no two may share
+    # any part of the window, and none may leave the left column.
+    cells = [(k, rect_of(board.ctl("suName" + k))) for k in board.no_harness]
+    cells = [(k, r) for k, r in cells if r is not None]
+    clash = [(a, b) for i, (a, ra) in enumerate(cells) for b, rb in cells[i + 1:]
+             if ra[0] < rb[2] and rb[0] < ra[2] and ra[1] < rb[3] and rb[1] < ra[3]]
+    c.eq("no two names in the band overlap", clash, [])
+    c.eq("every name in the band stays inside the members column",
+         [k for k, r in cells if r[0] < 20 or r[2] > 488], [])
+    # no font is measured here: a member's short name fits one cell (115)
+    # and a title wants two (232), by the rule the paste itself draws by
+    c.eq("a long name in the band has two cells' width, a short one one's",
+         [(k, r[2] - r[0]) for k, r in cells
+          if r[2] - r[0] != (232 if len(board.names[board.keys.index(k)]) > 14 else 115)], [])
     ends = [rect_of(ct)[3] for k in board.keys if k not in board.no_harness
             for ct in row_controls(board, k)]
     c.ck("every row with a Run ends above the band's caption",

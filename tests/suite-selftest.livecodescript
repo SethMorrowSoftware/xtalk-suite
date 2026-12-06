@@ -280,15 +280,15 @@ constant kStHeight = 640
 -- hand-copied number that let coin-wallet's controls of 2026-09-02..04 never
 -- appear in a stack that already existed. The "suite-board-" prefix keeps the
 -- `is` in suBuild a TEXT compare (engine note 2.11).
-constant kSuUiVersion = "suite-board-87f80b947eb8"
+constant kSuUiVersion = "suite-board-031e3b2e8193"
 -- One entry per tools/member-registry.py member, IN ITS ORDER AND ITS SPELLING,
 -- then the cross-member row. check-suite-selftest.py holds all three lists to
 -- the registry, so a new member cannot be missing from the board.
-constant kSuKeys = "sodiumxt,torrentxt,enetxt,datachannelxt,box2dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,coinxt,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,lanxt,mailxt,onionxt,nostrxt,riptide,nocloud,holde-em,cross"
-constant kSuNames = "SodiumXT,TorrentXT,enetxt,DataChannelXT,Box2Dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,CoinXT,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,lanxt,mailxt,OnionXT,NostrXT,Riptide Social,No Cloud Quick Share,holde-em,Cross-member + teardown"
+constant kSuKeys = "sodiumxt,torrentxt,enetxt,datachannelxt,box2dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,coinxt,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,lanxt,gpioxt,mailxt,onionxt,nostrxt,riptide,nocloud,holde-em,cross"
+constant kSuNames = "SodiumXT,TorrentXT,enetxt,DataChannelXT,Box2Dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,CoinXT,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,lanxt,gpioxt,mailxt,OnionXT,NostrXT,Riptide Social,No Cloud Quick Share,holde-em,Cross-member + teardown"
 -- The members with no in-engine harness (tools/build-suite-selftest.py's
 -- NO_HARNESS): a name in the band under the rows, and no pill or Run.
-constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbxt,gamepadxt,jsxt,lanxt,mailxt,midixt,mssqlxt,nocloud,ocrxt,oscxt,pdfxt,render3dxt,webpxt,xlsxt"
+constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mailxt,midixt,mssqlxt,nocloud,ocrxt,oscxt,pdfxt,render3dxt,webpxt,xlsxt"
 -- Row geometry: the first row's top, and the pitch. The pitch was 34 until
 -- curlxt made the thirteenth row (2026-11-14): at 34 its last row ran into the
 -- members caption at 546; at 31 a row's controls (+5 to +30) still clear the
@@ -336,8 +336,19 @@ constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,du
 -- names, and the seventh line begins. jsxt (2026-12-06) is the
 -- twentieth and lanxt, the same day, the twenty-first: the seven lines
 -- are full, and the next name needs the band to have more room.
+-- THE BAND'S FOURTH COLUMN (2026-12-06, for gpioxt, the twenty-second).
+-- The room is sideways. Every name but one is a member's short name, and
+-- the widest of those (render3dxt, barcodext, gamepadxt: about 70 pixels
+-- at 10 bold) fits a cell of 115. So the band has four columns, 117
+-- apart, and a name longer than kSuNoteWide characters (No Cloud Quick
+-- Share, the one title among them, 124 pixels) takes TWO cells, 232 wide,
+-- moving to the next line if only one cell is left on its own. Seven
+-- lines of four are twenty-eight cells: room for twenty-seven names
+-- while one of them is wide. suNoteCell is still the whole geometry, and
+-- now gives the cell's right edge too. The four-column band is verified
+-- statically; needs an OXT pass (its draw, on an engine).
 -- suRowsFit and tools/check-suite-ui-boot.py fail a name that ends below
--- the caption. A name takes its whole cell, 152 wide: a
+-- the caption. A name takes its whole cell (152 wide then, 115 now): a
 -- muted "gates" beside each left it 108, and the band's first engine draw
 -- (Linux, 2026-11-21, runbook section 8) showed "No Cloud Quick Share" as
 -- "No Cloud Quick", its last word wrapped out of sight (124 pixels wanted at
@@ -346,7 +357,9 @@ constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,du
 constant kSuRowTop = 136
 constant kSuRowStep = 26
 constant kSuNoteStep = 14
-constant kSuNoteColumns = 3
+constant kSuNoteColumns = 4
+constant kSuNotePitch = 117
+constant kSuNoteWide = 14
 -- Every control this script names, DERIVED by tools/check-demo-control-lists.py
 -- (--write regenerates it; the gate fails a stale copy). The boot self-check
 -- asserts each one exists.
@@ -2451,24 +2464,42 @@ function suNoteBandTop
    return kSuRowTop + kSuRowStep * suRowCountWithRun() + 6
 end suNoteBandTop
 
--- The cell of the pIndex-th kSuKeys item in the band, as "left,top": its
--- place among the members with no harness, kSuNoteColumns to a line. Asked
--- only for a member with no harness.
+-- How many cells a band name takes: two when it is longer than
+-- kSuNoteWide characters (a title, not a member's short name), else one.
+function suNoteSpan pName
+   if the number of chars of pName > kSuNoteWide then
+      return 2
+   end if
+   return 1
+end suNoteSpan
+
+-- The cell of the pIndex-th kSuKeys item in the band, as "left,top,right":
+-- the members with no harness take cells in their order, kSuNoteColumns to
+-- a line, a wide name (suNoteSpan) two of them, on the next line when the
+-- one it would start in is the line's last. Asked only for a member with
+-- no harness.
 function suNoteCell pIndex
-   local tKeys, tOld, tI, tPlace, tColumn, tLine
+   local tKeys, tNames, tOld, tI, tCell, tSpan, tColumn, tLine
    put kSuKeys into tKeys
-   put 0 into tPlace
+   put kSuNames into tNames
+   put 0 into tCell
+   put 1 into tSpan
    put the itemDelimiter into tOld
    set the itemDelimiter to comma
    repeat with tI = 1 to pIndex
       if suNoHarness(item tI of tKeys) then
-         add 1 to tPlace
+         -- the cell after the last name's; then this name's own span
+         add tSpan to tCell
+         put suNoteSpan(item tI of tNames) into tSpan
+         if tSpan > 1 and (tCell - 1) mod kSuNoteColumns + tSpan > kSuNoteColumns then
+            put tCell + kSuNoteColumns - ((tCell - 1) mod kSuNoteColumns) into tCell
+         end if
       end if
    end repeat
    set the itemDelimiter to tOld
-   put (tPlace - 1) mod kSuNoteColumns into tColumn
-   put (tPlace - 1) div kSuNoteColumns into tLine
-   return (20 + 156 * tColumn) & comma & (suNoteBandTop() + 16 + kSuNoteStep * tLine)
+   put (tCell - 1) mod kSuNoteColumns into tColumn
+   put (tCell - 1) div kSuNoteColumns into tLine
+   return (20 + kSuNotePitch * tColumn) & comma & (suNoteBandTop() + 16 + kSuNoteStep * tLine) & comma & (18 + kSuNotePitch * (tColumn + tSpan))
 end suNoteCell
 
 -- Empty (the scaffold's parameterless Run all) and anything unknown mean
@@ -2868,7 +2899,7 @@ command suBuildAll
          put suNoteCell(tI) into tCell
          put item 1 of tCell into tLeft
          put item 2 of tCell into tTop
-         uiLabel ("suName" & tKey), (item tI of tNames), (tLeft & comma & tTop & comma & (tLeft + 152) & comma & (tTop + 14)), 10
+         uiLabel ("suName" & tKey), (item tI of tNames), (tLeft & comma & tTop & comma & (item 3 of tCell) & comma & (tTop + 14)), 10
          set the textStyle of field ("suName" & tKey) to "bold"
       else
          put suRowTop(tI) into tTop

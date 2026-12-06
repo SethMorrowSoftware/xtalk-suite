@@ -167,6 +167,9 @@ LCB_LIBS = {
     # lanxt joined 2026-12-06. No other prefix begins with "lan" or begins
     # it.
     "lanxt/src/lanxt.lcb": ("lan",),
+    # gpioxt joined 2026-12-06. No other prefix begins with "gpio" or
+    # begins it (gamepadxt's is "gp").
+    "gpioxt/src/gpioxt.lcb": ("gpio",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

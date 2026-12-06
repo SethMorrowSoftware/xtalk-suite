@@ -84,6 +84,7 @@ on:
       - 'webpxt/src/**'
       - 'jsxt/src/**'
       - 'lanxt/src/**'
+      - 'gpioxt/src/**'
       - 'barcodext/src/**'
       - 'oscxt/src/**'
       - 'midixt/src/**'

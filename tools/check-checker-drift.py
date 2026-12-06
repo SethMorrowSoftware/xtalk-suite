@@ -38,12 +38,13 @@ COPY_SETS = {
                                 "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
                                 "barcodext", "webpxt", "oscxt", "midixt",
                                 "artnetxt", "duckdbxt",
-                                "docxt", "mailxt", "mssqlxt", "ocrxt", "aixt", "jsxt", "lanxt"],
+                                "docxt", "mailxt", "mssqlxt", "ocrxt", "aixt", "jsxt", "lanxt",
+                                "gpioxt"],
     # The shim-coverage gate and its fixture (2026-11-20): written once for
     # barcodext and webpxt, which find their own files by name, so the
     # copies are one file and stay one (aixt's since 2026-11-30).
-    "check-shim-coverage.py": ["barcodext", "webpxt", "aixt", "jsxt", "lanxt"],
-    "test-shim-coverage.py": ["barcodext", "webpxt", "aixt", "jsxt", "lanxt"],
+    "check-shim-coverage.py": ["barcodext", "webpxt", "aixt", "jsxt", "lanxt", "gpioxt"],
+    "test-shim-coverage.py": ["barcodext", "webpxt", "aixt", "jsxt", "lanxt", "gpioxt"],
     "check-docs-style.py": ["sodiumxt", "onionxt", "coinxt", "riptide",
                             "nostrxt"],
     # ONE interpreter, two carriers (2026-08-23): the nostrxt execution gate

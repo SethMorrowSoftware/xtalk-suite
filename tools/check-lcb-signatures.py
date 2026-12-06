@@ -87,6 +87,9 @@ BINDINGS = [
     # lanxt (2026-12-06): a C shim over mjansson/mdns.
     ("lanxt", "lanxt/src/lanxt.lcb", ["lanxt/src/lan_shim.c"],
      "lanxt", "lnx_", "LNX_API"),
+    # gpioxt (2026-12-06): a C shim over joan2937/lg, and a simulator.
+    ("gpioxt", "gpioxt/src/gpioxt.lcb", ["gpioxt/src/gpio_shim.c"],
+     "gpioxt", "gpx_", "GPX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

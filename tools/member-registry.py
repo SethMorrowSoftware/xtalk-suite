@@ -237,6 +237,14 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-12-06); its repository is "
                        "created empty for the suite to publish into"),
+    # gpioxt (2026-12-06): joan2937/lg, the GPIO pins, I2C and SPI of a
+    # Raspberry Pi or other Linux board, and a simulator of all three that
+    # is the whole library on Windows and macOS. Its gates read its own
+    # files only.
+    Member("gpioxt", "gpioxt", "extension", OWNER + "/gpioxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
     # mailxt is one pure-LiveCodeScript library, but it has a
     # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
     # against local mail servers. Its gates read its own files only.
