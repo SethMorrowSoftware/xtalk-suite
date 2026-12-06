@@ -182,10 +182,15 @@ WINDOWS = collections.OrderedDict([('x86_64-win32', ('x64', 0x8664)), ('x86-win3
 # rstrtmgr.dll is the Restart Manager, which DuckDB (inside duckdbxt) asks
 # which process holds a database file it cannot lock, in every Windows since
 # Vista (the first release dispatch of duckdbxt, run 46560231986, refused it)
+# oleaut32.dll is COM Automation (BSTR and VARIANT), through which
+# openpnp-capture (inside camxt) reads DirectShow's camera names and
+# properties, in every Windows since NT 4 (the first release dispatch of
+# camxt, run 47699654665, refused it; Beyond's builder must list it too
+# before it pins camxt)
 SYSTEM_DLLS = frozenset(('kernel32.dll', 'user32.dll', 'advapi32.dll', 'ws2_32.dll', 'winmm.dll',
                          'crypt32.dll', 'bcrypt.dll', 'iphlpapi.dll', 'mswsock.dll', 'msvcrt.dll',
                          'secur32.dll', 'setupapi.dll', 'ole32.dll', 'shell32.dll', 'gdi32.dll',
-                         'rstrtmgr.dll'))
+                         'rstrtmgr.dll', 'oleaut32.dll'))
 SYSTEM_DLL_PREFIXES = ('api-ms-win-crt-',)
 
 # The runtime DLLs copied next to the libraries that import them, as
