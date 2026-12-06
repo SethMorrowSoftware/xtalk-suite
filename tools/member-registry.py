@@ -225,6 +225,33 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository is "
                        "created empty for the suite to publish into"),
+    # jsxt (2026-12-06): QuickJS-ng, JavaScript run inside a stack. Its
+    # gates read its own files only.
+    Member("jsxt", "jsxt", "extension", OWNER + "/jsxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
+    # lanxt (2026-12-06): mjansson/mdns, services announced and found on the local
+    # network (mDNS and DNS-SD). Its gates read its own files only.
+    Member("lanxt", "lanxt", "extension", OWNER + "/lanxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
+    # gpioxt (2026-12-06): joan2937/lg, the GPIO pins, I2C and SPI of a
+    # Raspberry Pi or other Linux board, and a simulator of all three that
+    # is the whole library on Windows and macOS. Its gates read its own
+    # files only.
+    Member("gpioxt", "gpioxt", "extension", OWNER + "/gpioxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
+    # camxt (2026-12-06): openpnp-capture, the computer's webcams
+    # (Video4Linux2, DirectShow, AVFoundation), and a simulated camera that
+    # works on every platform. Its gates read its own files only.
+    Member("camxt", "camxt", "extension", OWNER + "/camxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
     # mailxt is one pure-LiveCodeScript library, but it has a
     # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
     # against local mail servers. Its gates read its own files only.

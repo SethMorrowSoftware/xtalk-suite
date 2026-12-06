@@ -1,0 +1,1246 @@
+/*
+jsxt.lcb - xTalk Builder (LCB) binding library for QuickJS-ng, via the
+           js_shim C shim. Part of jsxt for OpenXTalk (OXT).
+
+Once this extension is loaded, every public handler below is callable
+directly from xTalk script, e.g.
+    put jsContextCreate() into tJS
+    put jsEval(tJS, "[1, 2, 3].map(x => x * 2).join('-')") into field "out"
+
+Conventions (the shim, src/js_shim.c, is where each is enforced):
+  * A CONTEXT is an integer handle (0 = invalid): one JavaScript world with
+    its own globals and memory. A stale or 0 handle is harmless: getters
+    return 0 or empty, actions return false.
+  * Nothing here throws, bar the ABI check. A script that throws is an
+    ordinary event: the call returns empty, jsFailed() is true and
+    jsLastError() holds the message.
+  * A call leaves its value in the context's RESULT; jsEval, jsCall and
+    jsGet return its text, and jsResultType, jsResultJSON and jsResultData
+    read the same result another way until the context's next call.
+  * A yes/no crosses the public boundary as a Boolean and the C boundary as
+    an int (asInt() below; `tR is not 0` on the way back).
+  * Text crosses as UTF-8 bytes and a length, both ways, so a NUL inside a
+    string survives: in through utf8Of() (MCStringEncode), out through
+    textOfLength() (MCStringCreateWithBytes). A NAME (a global, a function,
+    a module) is short and has no NUL, so it crosses as ZStringUTF8. Text
+    out is a Pointer the binding copies, never ZStringNative.
+
+The foreign handlers bind to the shared library "jsxt" (built by
+CMakeLists.txt). Bindings resolve on first use, so the library only needs to
+be present at run time.
+*/
+
+/**
+Runs JavaScript inside a stack, with the QuickJS-ng engine.
+
+A whole, modern JavaScript engine (ES2023: classes, modules, promises,
+async functions, typed arrays, BigInt, regular expressions) with no browser
+and no network behind it. It is the same on every platform, works offline,
+and runs libraries written in plain JavaScript.
+
+Make a context with <jsContextCreate>: one JavaScript world, with its own
+globals. <jsEval> runs a script in it and returns the value of its last
+expression as text: a string as it is, a number or true or false in
+JavaScript's spelling, an object or an array as JSON, and empty for
+undefined and null. <jsCall> calls a function by name with arguments given
+as a JSON array. <jsSet>, <jsSetJSON>, <jsSetData> and <jsGet> move values
+in and out by name.
+
+A script that throws does not stop your handler: the call returns empty,
+<jsFailed> is true and <jsLastError> has the message.
+
+A script can reach nothing outside its context: no files, no sockets, no
+processes. It cannot hang the stack either: one call may run for 10 seconds
+(<jsSetTimeLimit>) and a context may hold 256 MB (<jsSetMemoryLimit>).
+
+Timers set with setTimeout and setInterval run when the stack calls
+<jsPump>, and what a script writes with console.log or sends with
+xtalk.post(name, value) is collected with <jsNextEvent>.
+
+Close a context with <jsContextClose> when it is done with (in closeStack,
+say): nothing closes it for you.
+
+Tags: JavaScript, Scripting, Library
+*/
+library org.openxtalk.library.jsxt
+
+use com.livecode.foreign
+
+-- The engine's own builders, resolved by NAME (so no leading underscore).
+-- An LCB Data does not bridge to a C pointer: an input is its byte pointer
+-- and length, and a result is built from a pointer the shim owns.
+foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
+foreign handler MCStringEncode(in pString as String, in pEncoding as CInt, in pIsExternalRep as CBool, out rData as Data) returns CBool binds to "<builtin>"
+foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
+foreign handler MCDataGetLength(in pData as Data) returns CUInt binds to "<builtin>"
+foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pLength as CUInt, out rData as Data) returns CBool binds to "<builtin>"
+
+metadata title is "JavaScript for OpenXTalk"
+metadata author is "OpenXTalk"
+metadata version is "0.1.0"
+metadata summary is "Run JavaScript, and libraries written in it, inside a stack, via QuickJS-ng."
+
+-- =====================================================================
+-- Foreign bindings to the shim (private). One per export of
+-- src/js_shim.c; the suite's tools/check-lcb-signatures.py holds every
+-- line to the C definition it binds (return type, each parameter type).
+-- =====================================================================
+
+private foreign handler _abi_version() returns CInt binds to "c:jsxt>jsx_abi_version!cdecl"
+private foreign handler _library_version() returns Pointer binds to "c:jsxt>jsx_library_version!cdecl"
+private foreign handler _last_error() returns Pointer binds to "c:jsxt>jsx_last_error!cdecl"
+private foreign handler _text_length(in pText as Pointer) returns CInt binds to "c:jsxt>jsx_text_length!cdecl"
+private foreign handler _context_create() returns CInt binds to "c:jsxt>jsx_context_create!cdecl"
+private foreign handler _context_close(in pHandle as CInt) returns nothing binds to "c:jsxt>jsx_context_close!cdecl"
+private foreign handler _context_is_valid(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_context_is_valid!cdecl"
+private foreign handler _context_open_count() returns CInt binds to "c:jsxt>jsx_context_open_count!cdecl"
+private foreign handler _set_time_limit(in pHandle as CInt, in pMilliseconds as CInt) returns CInt binds to "c:jsxt>jsx_set_time_limit!cdecl"
+private foreign handler _time_limit(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_time_limit!cdecl"
+private foreign handler _set_memory_limit(in pHandle as CInt, in pBytes as CDouble) returns CInt binds to "c:jsxt>jsx_set_memory_limit!cdecl"
+private foreign handler _set_stack_limit(in pHandle as CInt, in pBytes as CInt) returns CInt binds to "c:jsxt>jsx_set_stack_limit!cdecl"
+private foreign handler _memory_used(in pHandle as CInt) returns CDouble binds to "c:jsxt>jsx_memory_used!cdecl"
+private foreign handler _collect_garbage(in pHandle as CInt) returns nothing binds to "c:jsxt>jsx_collect_garbage!cdecl"
+private foreign handler _eval_code(in pHandle as CInt, in pCode as Pointer, in pLength as CInt, in pName as ZStringUTF8, in pFlags as CInt) returns CInt binds to "c:jsxt>jsx_eval_code!cdecl"
+private foreign handler _get_global(in pHandle as CInt, in pPath as ZStringUTF8) returns CInt binds to "c:jsxt>jsx_get_global!cdecl"
+private foreign handler _call_function(in pHandle as CInt, in pPath as ZStringUTF8, in pArguments as Pointer, in pLength as CInt) returns CInt binds to "c:jsxt>jsx_call_function!cdecl"
+private foreign handler _result_type(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_result_type!cdecl"
+private foreign handler _result_failed(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_result_failed!cdecl"
+private foreign handler _result_text(in pHandle as CInt) returns Pointer binds to "c:jsxt>jsx_result_text!cdecl"
+private foreign handler _result_text_length(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_result_text_length!cdecl"
+private foreign handler _result_json(in pHandle as CInt) returns Pointer binds to "c:jsxt>jsx_result_json!cdecl"
+private foreign handler _result_json_length(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_result_json_length!cdecl"
+private foreign handler _result_bytes(in pHandle as CInt) returns Pointer binds to "c:jsxt>jsx_result_bytes!cdecl"
+private foreign handler _result_bytes_length(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_result_bytes_length!cdecl"
+private foreign handler _error_stack(in pHandle as CInt) returns Pointer binds to "c:jsxt>jsx_error_stack!cdecl"
+private foreign handler _set_global_text(in pHandle as CInt, in pName as ZStringUTF8, in pText as Pointer, in pLength as CInt) returns CInt binds to "c:jsxt>jsx_set_global_text!cdecl"
+private foreign handler _set_global_number(in pHandle as CInt, in pName as ZStringUTF8, in pNumber as CDouble) returns CInt binds to "c:jsxt>jsx_set_global_number!cdecl"
+private foreign handler _set_global_boolean(in pHandle as CInt, in pName as ZStringUTF8, in pFlag as CInt) returns CInt binds to "c:jsxt>jsx_set_global_boolean!cdecl"
+private foreign handler _set_global_json(in pHandle as CInt, in pName as ZStringUTF8, in pJson as Pointer, in pLength as CInt) returns CInt binds to "c:jsxt>jsx_set_global_json!cdecl"
+private foreign handler _set_global_bytes(in pHandle as CInt, in pName as ZStringUTF8, in pBytes as Pointer, in pLength as CInt) returns CInt binds to "c:jsxt>jsx_set_global_bytes!cdecl"
+private foreign handler _module_add(in pHandle as CInt, in pName as ZStringUTF8, in pSource as Pointer, in pLength as CInt) returns CInt binds to "c:jsxt>jsx_module_add!cdecl"
+private foreign handler _module_count(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_module_count!cdecl"
+private foreign handler _pump_timers(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_pump_timers!cdecl"
+private foreign handler _timer_count(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_timer_count!cdecl"
+private foreign handler _timer_delay(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_timer_delay!cdecl"
+private foreign handler _promise_pending(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_promise_pending!cdecl"
+private foreign handler _event_count(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_event_count!cdecl"
+private foreign handler _event_next(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_event_next!cdecl"
+private foreign handler _event_kind(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_event_kind!cdecl"
+private foreign handler _event_name(in pHandle as CInt) returns Pointer binds to "c:jsxt>jsx_event_name!cdecl"
+private foreign handler _event_text(in pHandle as CInt) returns Pointer binds to "c:jsxt>jsx_event_text!cdecl"
+private foreign handler _event_text_length(in pHandle as CInt) returns CInt binds to "c:jsxt>jsx_event_text_length!cdecl"
+private foreign handler _event_dropped(in pHandle as CInt) returns CDouble binds to "c:jsxt>jsx_event_dropped!cdecl"
+
+-- =====================================================================
+-- Helpers (private)
+-- =====================================================================
+
+private handler asInt(in pFlag as Boolean) returns Integer
+   if pFlag then
+      return 1
+   end if
+   return 0
+end handler
+
+-- The binding and the native library must come from the same release: a
+-- changed export list read through an old binding is a marshalling fault in
+-- a call that looks right in both files. The number is JSX_ABI_VERSION in
+-- src/js_shim.c (the suite's check-binary-freshness.py compares the two).
+-- Called where a script first reaches the library: jsContextCreate (no
+-- other handler does anything without a context) and jsLibraryVersion.
+private handler checkABI()
+   variable tV as Integer
+   unsafe
+      put _abi_version() into tV
+   end unsafe
+   if tV is not 1 then
+      throw "jsxt: incompatible native library (this binding needs ABI 1) - update the jsxt library beside the engine"
+   end if
+end handler
+
+-- pLength bytes of UTF-8 the shim owns, copied into a String. The shim
+-- hands back a pointer to a buffer IT owns, so the foreign handlers return
+-- Pointer and never ZStringNative: the engine frees a returned C string
+-- (box3dxt's first engine run, 2026-11-20). Encoding 4 is UTF-8.
+private handler textOfLength(in pText as Pointer, in pLength as Integer) returns String
+   variable tResult as String
+   variable tOk as CBool
+   if pLength <= 0 then
+      return ""
+   end if
+   unsafe
+      put MCStringCreateWithBytes(pText, pLength, 4, false, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return ""
+   end if
+   return tResult
+end handler
+
+-- One of the shim's own C strings (a message, a name), copied into a String.
+private handler textOf(in pText as Pointer) returns String
+   variable tLength as Integer
+   unsafe
+      put _text_length(pText) into tLength
+   end unsafe
+   return textOfLength(pText, tLength)
+end handler
+
+-- A String as UTF-8 bytes, for the shim to read with pointerOf and
+-- lengthOf. Encoding 4 is UTF-8.
+private handler utf8Of(in pText as String) returns Data
+   variable tData as Data
+   variable tOk as CBool
+   unsafe
+      put MCStringEncode(pText, 4, false, tData) into tOk
+   end unsafe
+   if not tOk then
+      return the empty data
+   end if
+   return tData
+end handler
+
+-- How many bytes a Data holds.
+private handler lengthOf(in pData as Data) returns Integer
+   variable tLength as Integer
+   unsafe
+      put MCDataGetLength(pData) into tLength
+   end unsafe
+   return tLength
+end handler
+
+-- The bytes of a Data, for the shim to READ. An empty Data has no bytes to
+-- point at, so it is given a pointer that is certainly valid (the shim's own
+-- error text) beside its length of 0: the shim checks the length before it
+-- reads anything, and never reads through a pointer whose length is 0.
+private handler pointerOf(in pData as Data) returns Pointer
+   variable tPointer as Pointer
+   variable tLength as Integer
+   unsafe
+      put MCDataGetLength(pData) into tLength
+      if tLength is 0 then
+         put _last_error() into tPointer
+      else
+         put MCDataGetBytePtr(pData) into tPointer
+      end if
+   end unsafe
+   return tPointer
+end handler
+
+-- The text of the context's result, as jsEval, jsCall and jsGet return it.
+private handler resultText(in pContext as Integer) returns String
+   variable tText as Pointer
+   variable tLength as Integer
+   unsafe
+      put _result_text_length(pContext) into tLength
+      put _result_text(pContext) into tText
+   end unsafe
+   return textOfLength(tText, tLength)
+end handler
+
+-- One evaluation, for the three public spellings. pFlags: 1 a module.
+private handler evaluateCode(in pContext as Integer, in pCode as String, in pName as String, in pFlags as Integer) returns String
+   variable tCode as Data
+   variable tBytes as Pointer
+   variable tOk as Integer
+   put utf8Of(pCode) into tCode
+   put pointerOf(tCode) into tBytes
+   unsafe
+      put _eval_code(pContext, tBytes, lengthOf(tCode), pName, pFlags) into tOk
+   end unsafe
+   if tOk is 0 then
+      return ""
+   end if
+   return resultText(pContext)
+end handler
+
+-- =====================================================================
+-- The library
+-- =====================================================================
+
+/**
+Summary: Returns the ABI number of the native library that is loaded.
+
+Returns: The ABI number; this binding needs 1.
+*/
+public handler jsABIVersion() returns Integer
+   variable tR as Integer
+   unsafe
+      put _abi_version() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the versions of the native library and of QuickJS-ng inside it.
+
+Returns: Text such as "jsxt ABI 1; QuickJS-ng 0.18.0".
+
+Example:
+put jsLibraryVersion() into field "status"
+
+Description: A good first call. It throws if the library on disk has a
+different ABI from this binding, which means the two come from different
+releases.
+*/
+public handler jsLibraryVersion() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _library_version() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns why the last call failed.
+
+Returns: The message of the error the last call met, or empty if it
+succeeded. For a script that threw, this is the error as JavaScript words
+it, such as "TypeError: x is not a function".
+
+Example:
+get jsEval(tJS, field "script")
+if jsLastError() is not empty then answer jsLastError()
+
+Description: Every call that runs a script or sets a value clears the
+message first, so it is always about the most recent one. <jsFailed> asks
+the same question of one context, and <jsErrorStack> says where in the
+script the error was thrown.
+*/
+public handler jsLastError() returns String
+   variable tP as Pointer
+   unsafe
+      put _last_error() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+-- =====================================================================
+-- Contexts
+-- =====================================================================
+
+/**
+Summary: Makes a new JavaScript context.
+
+Returns: The context, a whole number above 0, or 0 if one could not be made
+(64 can be open at once).
+
+Example:
+local sJS
+on openStack
+   put jsContextCreate() into sJS
+end openStack
+
+on closeStack
+   jsContextClose sJS
+end closeStack
+
+Description: A context is one JavaScript world: its own global variables,
+its own functions, its own memory. Two contexts share nothing, so a library
+loaded into one cannot disturb another.
+
+A new context has the whole language, console, setTimeout and setInterval
+(see <jsPump>) and xtalk.post (see <jsNextEvent>), and nothing that reaches
+outside it: there is no file, network or process access for a script to
+find. One call into it may run for 10 seconds (<jsSetTimeLimit>) and it may
+hold 256 MB (<jsSetMemoryLimit>).
+
+Keep the number and pass it to every other handler. Close it with
+<jsContextClose>.
+*/
+public handler jsContextCreate() returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _context_create() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Closes a JavaScript context and frees everything in it.
+
+pContext: A context from <jsContextCreate>.
+
+Example:
+jsContextClose sJS
+
+Description: Its globals, its timers, its unread events and its result are
+gone. Closing a context twice, or closing 0, does nothing.
+*/
+public handler jsContextClose(in pContext as Integer) returns nothing
+   unsafe
+      _context_close(pContext)
+   end unsafe
+end handler
+
+/**
+Summary: Tells whether a number is an open JavaScript context.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: True if it is open; false once it is closed, and for any number
+that never was one.
+*/
+public handler jsContextIsValid(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _context_is_valid(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many JavaScript contexts are open.
+
+Returns: The number of contexts made and not yet closed.
+
+Description: Useful when a stack is closing: anything above 0 is a context
+somebody forgot to close.
+*/
+public handler jsContextOpenCount() returns Integer
+   variable tR as Integer
+   unsafe
+      put _context_open_count() into tR
+   end unsafe
+   return tR
+end handler
+
+-- =====================================================================
+-- Limits
+-- =====================================================================
+
+/**
+Summary: Sets how long one call into a context may run.
+
+pContext: A context from <jsContextCreate>.
+pMilliseconds: The limit in milliseconds, or 0 for no limit.
+
+Returns: True, or false for a context that is not open or a negative limit.
+
+Example:
+get jsSetTimeLimit(tJS, 2000)
+get jsEval(tJS, "while (true) {}")
+-- two seconds later: jsFailed(tJS) is true
+
+Description: A new context has a limit of 10000 (10 seconds). A script
+that runs past it is stopped where it is, the call fails, and
+<jsLastError> says so. The script cannot catch the stop, and the context
+can be used again afterwards.
+
+The limit is for each call (<jsEval>, <jsCall>, <jsPump> and the rest),
+not for the context's whole life. With 0 a script that never ends will
+freeze the stack, so use 0 only for code you trust.
+*/
+public handler jsSetTimeLimit(in pContext as Integer, in pMilliseconds as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_time_limit(pContext, pMilliseconds) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how long one call into a context may run.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The limit in milliseconds; 0 for no limit, and for a context that
+is not open.
+*/
+public handler jsTimeLimit(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _time_limit(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Sets how much memory a context may hold.
+
+pContext: A context from <jsContextCreate>.
+pBytes: The limit in bytes, or 0 for no limit.
+
+Returns: True, or false for a context that is not open or a negative limit.
+
+Example:
+get jsSetMemoryLimit(tJS, 64 * 1024 * 1024)
+
+Description: A new context has a limit of 256 MB. A script that asks for
+more gets a JavaScript error ("out of memory"), which it may catch, and the
+context goes on. After such an error, and until the context is back under
+its limit, it may hold a little more than the limit (an eighth of it, and at
+least 256 KB), so that a script still has room to let go of what it holds.
+*/
+public handler jsSetMemoryLimit(in pContext as Integer, in pBytes as Number) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_memory_limit(pContext, pBytes) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets how deep a script in a context may recurse.
+
+pContext: A context from <jsContextCreate>.
+pBytes: The stack a script may use, in bytes: 32768 to 4194304 (to 524288 on Windows, whose programs have a smaller stack of their own).
+
+Returns: True, or false for a context that is not open or a size out of
+range.
+
+Description: A new context has 262144 (256 KB), which is some thousands of
+nested calls. A function that calls itself without end gets a JavaScript
+error ("stack overflow") instead of crashing the program. Raise it only
+for a script that really recurses deeply: the stack is the program's own,
+and on Windows a program's main thread has 1 MB in all.
+
+On the web the limit is 32768 and cannot be raised (16384 to 32768 is
+accepted): a browser keeps WebAssembly's calls on its own stack, which runs
+out first. That is about 95 nested calls.
+*/
+public handler jsSetStackLimit(in pContext as Integer, in pBytes as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_stack_limit(pContext, pBytes) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how much memory a context holds now.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: A number of bytes; 0 for a context that is not open.
+*/
+public handler jsMemoryUsed(in pContext as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _memory_used(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Frees the memory a context no longer uses.
+
+pContext: A context from <jsContextCreate>.
+
+Description: The engine does this by itself as a script runs. Calling it
+is for a known quiet moment, such as after dropping a large value.
+*/
+public handler jsCollectGarbage(in pContext as Integer) returns nothing
+   unsafe
+      _collect_garbage(pContext)
+   end unsafe
+end handler
+
+-- =====================================================================
+-- Running a script
+-- =====================================================================
+
+/**
+Summary: Runs a script in a context and returns its value as text.
+
+pContext: A context from <jsContextCreate>.
+pCode: JavaScript source.
+
+Returns: The value of the script's last expression: a string as it is; a
+number, true or false in JavaScript's spelling; an object or an array as
+JSON; empty for undefined, null and binary data. Empty too if the
+script threw: then <jsFailed> is true.
+
+Example:
+put jsEval(tJS, "6 * 7") into tAnswer -- 42
+put jsEval(tJS, "({name: 'Ada', born: 1815})") into tJSON
+-- {"name":"Ada","born":1815}
+get jsEval(tJS, "function greet(who) { return 'Hello, ' + who }")
+put jsCall(tJS, "greet", "[" & quote & "world" & quote & "]") into field "out"
+
+Description: What the script defines stays in the context: its variables
+and functions are there for the next <jsEval> or <jsCall>. This is how a
+JavaScript library is loaded: evaluate its source once, then call it.
+
+If the value is a promise, the jobs that are ready run first. A promise
+that has settled gives its value (or its error); one still waiting, on a
+timer for instance, leaves <jsPromisePending> true until a <jsPump>
+settles it.
+
+<jsResultType> names the kind of value, <jsResultJSON> gives it as JSON
+whatever it is, and <jsResultData> gives the bytes of a typed array.
+*/
+public handler jsEval(in pContext as Integer, in pCode as String) returns String
+   return evaluateCode(pContext, pCode, "", 0)
+end handler
+
+/**
+Summary: Runs a script under a name that its errors will show.
+
+pContext: A context from <jsContextCreate>.
+pCode: JavaScript source.
+pName: A name for the source, such as its file's name.
+
+Returns: The script's value as text, as <jsEval> gives it.
+
+Example:
+get jsEvalNamed(tJS, url ("file:" & tPath), "chart.js")
+if jsFailed(tJS) then answer jsLastError() & return & jsErrorStack(tJS)
+
+Description: The same as <jsEval>, except that an error's stack
+(<jsErrorStack>) names the source as pName and not by the default name. Worth it
+when several files are loaded into one context.
+*/
+public handler jsEvalNamed(in pContext as Integer, in pCode as String, in pName as String) returns String
+   return evaluateCode(pContext, pCode, pName, 0)
+end handler
+
+/**
+Summary: Runs a script as a JavaScript module, which may import others.
+
+pContext: A context from <jsContextCreate>.
+pCode: JavaScript module source.
+pName: A name for the module, such as "main.js".
+
+Returns: Empty: a module has no value. <jsFailed> tells whether it ran.
+
+Example:
+get jsModuleAdd(tJS, "geometry", "export function area(r) { return Math.PI * r * r }")
+get jsEvalModule(tJS, "import { area } from 'geometry'; globalThis.result = area(2)", "main.js")
+put jsGet(tJS, "result") into field "area"
+
+Description: Module source may use import and export, and await at its top
+level. What it imports is found by name among the sources given to
+<jsModuleAdd>; there is no loading from disk or from the network.
+
+A module's own variables are private to it. To hand something back, the
+module assigns to globalThis (read it with <jsGet>) or calls xtalk.post.
+*/
+public handler jsEvalModule(in pContext as Integer, in pCode as String, in pName as String) returns String
+   return evaluateCode(pContext, pCode, pName, 1)
+end handler
+
+/**
+Summary: Calls a JavaScript function by name and returns its value as text.
+
+pContext: A context from <jsContextCreate>.
+pFunction: The function's name, or a dotted path to it such as "JSON.parse" or "app.model.save".
+pArguments: The arguments as a JSON array, such as [1, "two"]; empty for none.
+
+Returns: The function's value as text, as <jsEval> gives it. Empty if the
+function threw, is not there or the arguments are not a JSON array: then
+<jsFailed> is true.
+
+Example:
+get jsEval(tJS, "function add(a, b) { return a + b }")
+put jsCall(tJS, "add", "[2, 3]") into tSum -- 5
+put jsCall(tJS, "Math.max", "[4, 9, 7]") into tMost -- 9
+
+Description: The safe way to pass values into a script: they travel as
+data, so text with quotes or line breaks in it needs no escaping into
+source. Build pArguments with a JSON library (JsonExport of a list, in
+OXT) or by hand for simple cases.
+
+A function reached by a path is called on the object before its last
+name, as "app.model.save()" would be in JavaScript.
+*/
+public handler jsCall(in pContext as Integer, in pFunction as String, in pArguments as String) returns String
+   variable tArguments as Data
+   variable tBytes as Pointer
+   variable tOk as Integer
+   put utf8Of(pArguments) into tArguments
+   put pointerOf(tArguments) into tBytes
+   unsafe
+      put _call_function(pContext, pFunction, tBytes, lengthOf(tArguments)) into tOk
+   end unsafe
+   if tOk is 0 then
+      return ""
+   end if
+   return resultText(pContext)
+end handler
+
+-- =====================================================================
+-- The result
+-- =====================================================================
+
+/**
+Summary: Tells whether a context's last call ended in an error.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: True if the last script or function threw, was stopped by a
+limit, or could not be run; false if it gave a value.
+
+Example:
+put jsEval(tJS, field "formula") into tValue
+if jsFailed(tJS) then
+   put "Error: " & jsLastError() into field "status"
+end if
+
+Description: The way to tell "the script returned an empty string" from
+"the script failed": both make <jsEval> return empty.
+*/
+public handler jsFailed(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _result_failed(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Names the kind of value a context's last call gave.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: One of "undefined", "null", "boolean", "number", "string",
+"object", "array", "function", "data", "error", "bigint", "symbol" and
+"promise".
+
+Example:
+get jsEval(tJS, "[1, 2, 3]")
+put jsResultType(tJS) -- array
+
+Description: "data" is an ArrayBuffer, a typed array or a DataView (read
+its bytes with <jsResultData>). "promise" is a promise that has not
+settled yet (see <jsPump>). "error" is an Error object, thrown or returned:
+<jsFailed> tells which.
+*/
+public handler jsResultType(in pContext as Integer) returns String
+   variable tR as Integer
+   variable tNames as List
+   unsafe
+      put _result_type(pContext) into tR
+   end unsafe
+   put ["undefined", "null", "boolean", "number", "string", "object", "array", "function", "data", "error", "bigint", "symbol", "promise"] into tNames
+   if tR < 0 or tR > 12 then
+      return "undefined"
+   end if
+   return tNames[tR + 1]
+end handler
+
+/**
+Summary: Returns the value of a context's last call as text.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: What <jsEval>, <jsCall> or <jsGet> returned, or after a failure
+the error's message.
+
+Description: The result stays readable until the context's next call, so
+this reads it again without running anything. After <jsPump> has settled a
+promise, this is how its value is read.
+*/
+public handler jsResultText(in pContext as Integer) returns String
+   return resultText(pContext)
+end handler
+
+/**
+Summary: Returns the value of a context's last call as JSON.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: JSON text; empty if the value has none (undefined, a function, an
+object that refers to itself).
+
+Example:
+get jsEval(tJS, "'two words'")
+put jsResultJSON(tJS) -- "two words", with its quotes
+put JsonImport(jsResultJSON(tJS)) into tValue
+
+Description: <jsEval> returns a string as it is and an object as JSON,
+which reads well but cannot tell the string "[1,2]" from the array [1,2].
+This is always JSON, so a JSON library turns it into the right xTalk value
+every time.
+*/
+public handler jsResultJSON(in pContext as Integer) returns String
+   variable tText as Pointer
+   variable tLength as Integer
+   unsafe
+      put _result_json_length(pContext) into tLength
+      put _result_json(pContext) into tText
+   end unsafe
+   return textOfLength(tText, tLength)
+end handler
+
+/**
+Summary: Returns the bytes of a context's last value, when it is binary data.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The bytes of an ArrayBuffer, a typed array (its own part of its
+buffer) or a DataView; empty for any other value.
+
+Example:
+get jsSetData(tJS, "input", url ("binfile:" & tPath))
+get jsEval(tJS, "input.map(b => 255 - b)")
+put jsResultData(tJS) into url ("binfile:" & tPath & ".inverted")
+
+Description: Binary data does not pass through text, so nothing is encoded
+or lost. <jsResultType> is "data" when there are bytes to read.
+*/
+public handler jsResultData(in pContext as Integer) returns Data
+   variable tBytes as Pointer
+   variable tLength as Integer
+   variable tResult as Data
+   variable tOk as CBool
+   unsafe
+      put _result_bytes_length(pContext) into tLength
+   end unsafe
+   if tLength <= 0 then
+      return the empty data
+   end if
+   unsafe
+      put _result_bytes(pContext) into tBytes
+      put MCDataCreateWithBytes(tBytes, tLength, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return the empty data
+   end if
+   return tResult
+end handler
+
+/**
+Summary: Returns where in a script the last error was thrown.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The error's stack: one line for each function that was running,
+innermost first, with the source's name and line. Empty if the last call
+did not fail, or threw something that was not an Error.
+
+Example:
+get jsEvalNamed(tJS, tSource, "report.js")
+if jsFailed(tJS) then
+   put jsLastError() & return & jsErrorStack(tJS) into field "problem"
+end if
+*/
+public handler jsErrorStack(in pContext as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _error_stack(pContext) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+-- =====================================================================
+-- Globals
+-- =====================================================================
+
+/**
+Summary: Reads a global variable of a context as text.
+
+pContext: A context from <jsContextCreate>.
+pName: The variable's name, or a dotted path such as "app.settings.theme".
+
+Returns: Its value as text, as <jsEval> gives it; empty for a name that is
+not defined.
+
+Example:
+get jsEval(tJS, "var total = 0; for (const n of [1, 2, 3]) total += n")
+put jsGet(tJS, "total") -- 6
+
+Description: Reading runs no script, apart from a getter the script itself
+defined. A path through something that is not there fails (<jsFailed>);
+a name that is simply not defined is undefined, which reads as empty.
+*/
+public handler jsGet(in pContext as Integer, in pName as String) returns String
+   variable tOk as Integer
+   unsafe
+      put _get_global(pContext, pName) into tOk
+   end unsafe
+   if tOk is 0 then
+      return ""
+   end if
+   return resultText(pContext)
+end handler
+
+/**
+Summary: Sets a global variable of a context to a string.
+
+pContext: A context from <jsContextCreate>.
+pName: The variable's name.
+pText: The text it will hold.
+
+Returns: True, or false for a context that is not open or an empty name.
+
+Example:
+get jsSet(tJS, "userName", field "name")
+put jsEval(tJS, "userName.toUpperCase()") into field "shout"
+
+Description: The value arrives as a JavaScript string, whatever it
+looks like: jsSet tJS, "n", 5 makes the string "5". Use <jsSetNumber> for a
+number, <jsSetBoolean> for true or false, and <jsSetJSON> for an object or
+an array. Any text is safe: it is never read as source.
+*/
+public handler jsSet(in pContext as Integer, in pName as String, in pText as String) returns Boolean
+   variable tText as Data
+   variable tBytes as Pointer
+   variable tR as Integer
+   put utf8Of(pText) into tText
+   put pointerOf(tText) into tBytes
+   unsafe
+      put _set_global_text(pContext, pName, tBytes, lengthOf(tText)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets a global variable of a context to a number.
+
+pContext: A context from <jsContextCreate>.
+pName: The variable's name.
+pNumber: The number it will hold.
+
+Returns: True, or false for a context that is not open or an empty name.
+*/
+public handler jsSetNumber(in pContext as Integer, in pName as String, in pNumber as Number) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_global_number(pContext, pName, pNumber) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets a global variable of a context to true or false.
+
+pContext: A context from <jsContextCreate>.
+pName: The variable's name.
+pFlag: True or false.
+
+Returns: True, or false for a context that is not open or an empty name.
+*/
+public handler jsSetBoolean(in pContext as Integer, in pName as String, in pFlag as Boolean) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_global_boolean(pContext, pName, asInt(pFlag)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets a global variable of a context from JSON text.
+
+pContext: A context from <jsContextCreate>.
+pName: The variable's name.
+pJSON: JSON text: an object, an array, a string, a number, true, false or null.
+
+Returns: True; false if the text is not JSON (<jsLastError> says where),
+for a context that is not open or an empty name.
+
+Example:
+get jsSetJSON(tJS, "rows", JsonExport(tRowsArray))
+put jsEval(tJS, "rows.filter(r => r.paid).length") into field "paid"
+
+Description: How an xTalk array becomes a JavaScript object: export it as
+JSON, set it here, and the script has the real thing.
+*/
+public handler jsSetJSON(in pContext as Integer, in pName as String, in pJSON as String) returns Boolean
+   variable tText as Data
+   variable tBytes as Pointer
+   variable tR as Integer
+   put utf8Of(pJSON) into tText
+   put pointerOf(tText) into tBytes
+   unsafe
+      put _set_global_json(pContext, pName, tBytes, lengthOf(tText)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets a global variable of a context to binary data.
+
+pContext: A context from <jsContextCreate>.
+pName: The variable's name.
+pData: The bytes it will hold.
+
+Returns: True, or false for a context that is not open or an empty name.
+
+Example:
+get jsSetData(tJS, "file", url ("binfile:" & tPath))
+put jsEval(tJS, "file.length") into tSize
+
+Description: The script sees a Uint8Array holding a copy of the bytes.
+Read binary results back with <jsResultData>.
+*/
+public handler jsSetData(in pContext as Integer, in pName as String, in pData as Data) returns Boolean
+   variable tBytes as Pointer
+   variable tR as Integer
+   put pointerOf(pData) into tBytes
+   unsafe
+      put _set_global_bytes(pContext, pName, tBytes, lengthOf(pData)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- Modules
+-- =====================================================================
+
+/**
+Summary: Gives a context the source of a module that scripts may import.
+
+pContext: A context from <jsContextCreate>.
+pName: The name scripts will import it by, such as "utils" or "./utils.js".
+pSource: The module's JavaScript source.
+
+Returns: True; false if the name is empty or already taken in this
+context, or the context is not open.
+
+Example:
+get jsModuleAdd(tJS, "utils", url ("file:" & tFolder & "/utils.mjs"))
+get jsEvalModule(tJS, "import { tidy } from 'utils'; globalThis.tidy = tidy", "main.js")
+put jsCall(tJS, "tidy", JsonExport(tList)) into tTidied
+
+Description: A library published as an ES module (one whose source says
+export) is used this way. Nothing is compiled until a script imports the
+name, with an import statement in <jsEvalModule> or with import("name")
+anywhere, so a mistake in the source shows up there.
+
+A module is read once: to change a module's source, make a new context.
+*/
+public handler jsModuleAdd(in pContext as Integer, in pName as String, in pSource as String) returns Boolean
+   variable tSource as Data
+   variable tBytes as Pointer
+   variable tR as Integer
+   put utf8Of(pSource) into tSource
+   put pointerOf(tSource) into tBytes
+   unsafe
+      put _module_add(pContext, pName, tBytes, lengthOf(tSource)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many module sources a context has been given.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The number of modules added with <jsModuleAdd>.
+*/
+public handler jsModuleCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _module_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+-- =====================================================================
+-- Timers and promises
+-- =====================================================================
+
+/**
+Summary: Runs the timers of a context that are due.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: How many timers are still waiting; -1 for a context that is not
+open.
+
+Example:
+on pumpJS
+   get jsPump(sJS)
+   repeat while jsEventCount(sJS) > 0
+      handleEvent jsNextEvent(sJS)
+   end repeat
+   if jsTimerCount(sJS) > 0 or jsPromisePending(sJS) then
+      send "pumpJS" to me in 20 milliseconds
+   end if
+end pumpJS
+
+Description: JavaScript's setTimeout and setInterval do not run
+by themselves: nothing in a context happens unless the stack calls into it.
+jsPump runs every timer whose time has come, in order, and then the
+promise work they made ready. Call it from a handler that sends itself
+again, as above; <jsTimerDelay> says how long the next one can wait.
+
+If the context's result is a promise that was waiting (<jsPromisePending>)
+and the pump settles it, the result becomes its value, or its error:
+read it with <jsResultText> and <jsFailed>.
+
+A timer function that throws does not fail the pump: the error arrives as
+an event of kind "rejection" (<jsNextEvent>).
+*/
+public handler jsPump(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _pump_timers(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how many timers of a context are waiting.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The number of setTimeout and setInterval timers not yet run or
+cleared.
+*/
+public handler jsTimerCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _timer_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how long until a context's next timer is due.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: Milliseconds until the soonest timer should run (0 if one is due
+now), or -1 if none is waiting.
+
+Example:
+put jsTimerDelay(sJS) into tWait
+if tWait >= 0 then send "pumpJS" to me in tWait milliseconds
+*/
+public handler jsTimerDelay(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _timer_delay(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Tells whether a context's result is a promise that has not settled.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: True while the last call's value is a promise still waiting.
+
+Example:
+get jsEval(sJS, "new Promise(done => setTimeout(() => done('ready'), 500))")
+-- jsPromisePending(sJS) is true; after half a second of pumping:
+-- jsPromisePending(sJS) is false and jsResultText(sJS) is "ready"
+
+Description: An async function, or anything else that returns a promise,
+may need timers to run before it has its answer. Keep calling <jsPump>
+until this is false, then read the result.
+*/
+public handler jsPromisePending(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _promise_pending(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- Events
+-- =====================================================================
+
+/**
+Summary: Returns how many events of a context are waiting to be read.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The number of console lines, posts and rejections not yet taken
+with <jsNextEvent>.
+*/
+public handler jsEventCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _event_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Takes the oldest waiting event of a context.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: An array with the keys "kind", "name" and "text", or an empty
+array if no event is waiting.
+
+Example:
+repeat while jsEventCount(sJS) > 0
+   put jsNextEvent(sJS) into tEvent
+   switch tEvent["kind"]
+      case "post"
+         dispatch "jsPosted" with tEvent["name"], tEvent["text"]
+         break
+      case "error"
+      case "rejection"
+         put tEvent["text"] & return after field "problems"
+         break
+      default
+         put tEvent["text"] & return after field "console"
+   end switch
+end repeat
+
+Description: A script talks to the stack through events, which wait in the
+context until the stack takes them:
+
+"log", "info", "warn", "error", "debug": a line written with console.log,
+console.info, console.warn, console.error or console.debug. "text" is the
+line; "name" is empty.
+
+"post": a message sent with xtalk.post(name, value). "name" is its name
+and "text" its value: a string as it is, anything else as JSON.
+
+"rejection": an error nobody caught, in a timer function or in a promise.
+"text" is its message.
+
+A script never calls a handler of the stack directly: it posts, and the
+stack acts when it reads the post. A context holds up to 100000 unread
+events; past that xtalk.post throws in the script and console lines are
+counted by <jsEventsDropped>.
+*/
+public handler jsNextEvent(in pContext as Integer) returns Array
+   variable tEvent as Array
+   variable tOk as Integer
+   variable tKind as Integer
+   variable tLength as Integer
+   variable tName as Pointer
+   variable tText as Pointer
+   variable tKinds as List
+   put {} into tEvent
+   unsafe
+      put _event_next(pContext) into tOk
+   end unsafe
+   if tOk is 0 then
+      return tEvent
+   end if
+   unsafe
+      put _event_kind(pContext) into tKind
+      put _event_name(pContext) into tName
+      put _event_text_length(pContext) into tLength
+      put _event_text(pContext) into tText
+   end unsafe
+   put ["log", "info", "warn", "error", "debug", "post", "rejection"] into tKinds
+   if tKind < 1 or tKind > 7 then
+      return tEvent
+   end if
+   put tKinds[tKind] into tEvent["kind"]
+   put textOf(tName) into tEvent["name"]
+   put textOfLength(tText, tLength) into tEvent["text"]
+   return tEvent
+end handler
+
+/**
+Summary: Returns how many events a context has lost.
+
+pContext: A context from <jsContextCreate>.
+
+Returns: The number of console lines and rejections that were not kept
+because 100000 events were already waiting; 0 in a stack that reads its
+events.
+*/
+public handler jsEventsDropped(in pContext as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _event_dropped(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+end library

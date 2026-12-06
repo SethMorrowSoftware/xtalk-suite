@@ -1,0 +1,354 @@
+<?lc
+-- engine-selftest.lc - lanxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY
+--      MODULE   lanxt.lcm, compiled from src/lanxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../lanxt for .../lanxt.so)
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that names cross both ways whole (beyond ASCII too), that a
+-- service arrives as an array with its TXT entries, binary ones as bytes,
+-- and that events arrive as arrays in the order they happened.
+--
+-- It runs on LOOPBACK contexts, which need no network. One section opens a
+-- network context and prints what it saw as INFO; a machine with no network
+-- is not a failure.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE or on Windows or macOS. It runs the
+-- Linux x86-64 library on the Linux x86-64 server engine.
+
+local sPassed, sFailed, sAll
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=lanxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- Poll every context in sAll (a comma list) once: each answers only when
+-- it is polled, as a stack's timer would.
+command pollAll
+   local tLan
+   repeat for each item tLan in sAll
+      get lanPoll(tLan)
+   end repeat
+end pollAll
+
+-- Poll until pLan gives an event of pKind named pName, for pMost
+-- milliseconds at most. Earlier events are read and dropped.
+function waitEvent pLan, pKind, pName, pMost
+   local tStart, tEvent
+   put the milliseconds into tStart
+   repeat
+      pollAll
+      repeat
+         put lanNextEvent(pLan) into tEvent
+         if tEvent["kind"] is empty then exit repeat
+         if tEvent["kind"] is pKind and tEvent["name"] is pName then return tEvent
+      end repeat
+      if the milliseconds - tStart > pMost then return empty
+      wait 10 milliseconds
+   end repeat
+end waitEvent
+
+command drainEvents pLan
+   local tEvent
+   repeat
+      put lanNextEvent(pLan) into tEvent
+      if tEvent["kind"] is empty then exit repeat
+   end repeat
+end drainEvents
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", lanABIVersion() is 1, lanABIVersion()
+   check "version text", lanLibraryVersion() begins with "lanxt ABI 1; mdns ", lanLibraryVersion()
+   check "nothing open", lanOpenCount() is 0, lanOpenCount()
+end testLibrary
+
+command testDiscovery
+   local tOne, tTwo, tThree, tService, tSecond, tEvent, tInfo, tName, tBytes, tTxt
+   put lanOpenLoopback() into tOne
+   put lanOpenLoopback() into tTwo
+   put tOne & comma & tTwo into sAll
+   check "two loopback contexts open", tOne > 0 and tTwo > 0 and tOne is not tTwo and lanIsOpen(tOne) and lanOpenCount() is 2, lanLastError()
+   check "no error after it", lanLastError() is empty, lanLastError()
+   check "each has a port", lanLoopbackPort(tOne) > 0 and lanLoopbackPort(tOne) is not lanLoopbackPort(tTwo), lanLoopbackPort(tOne)
+   check "it can announce", lanCanAnnounce(tOne), lanLastError()
+   check "its interface is 127.0.0.1", lanInterfaces(tOne) is "127.0.0.1", lanInterfaces(tOne)
+   check "it has a host name", lanHostName(tOne) ends with ".local" and the number of chars in lanHostName(tOne) > 6, lanHostName(tOne)
+   check "the host name is set", lanSetHostName(tOne, "engine-host") and lanHostName(tOne) is "engine-host.local", lanHostName(tOne)
+   check "a bad host name is refused with a reason", not lanSetHostName(tOne, "two words") and lanLastError() is not empty, lanLastError()
+   check "the time to live", lanTTL(tOne) is 120 and lanSetTTL(tOne, 90) and lanTTL(tOne) is 90 and not lanSetTTL(tOne, 0), lanTTL(tOne)
+
+   check "a browse starts", lanBrowse(tTwo, "_xtalkengine._tcp") and lanBrowseCount(tTwo) is 1, lanLastError()
+   check "a bad type is refused with a reason", not lanBrowse(tTwo, "http") and lanLastError() contains "_http._tcp", lanLastError()
+   check "nothing is found yet", lanServiceCount(tTwo) is 0 and lanServices(tTwo, "_xtalkengine._tcp") is empty and lanEventCount(tTwo) is 0, lanServices(tTwo, "_xtalkengine._tcp")
+
+   -- A name beyond ASCII: e acute and an apostrophe.
+   put "Caf" & numToCodepoint(233) & "'s Chat" into tName
+   put lanAnnounce(tOne, tName, "_xtalkengine._tcp", 4000) into tService
+   check "a service is announced", tService > 0 and lanAnnounceCount(tOne) is 1, lanLastError()
+   check "a TXT entry is set", lanSetTXT(tOne, tService, "room", "lobby " & numToCodepoint(8364)), lanLastError()
+   put numToByte(1) & numToByte(0) & numToByte(255) & numToByte(128) into tBytes
+   check "a TXT entry of bytes is set", lanSetTXTData(tOne, tService, "key", tBytes), lanLastError()
+   check "a bad TXT key is refused", not lanSetTXT(tOne, tService, "a=b", "x") and lanLastError() is not empty, lanLastError()
+   check "the same name twice is refused", lanAnnounce(tOne, tName, "_xtalkengine._tcp", 4001) is 0 and lanLastError() contains "already", lanLastError()
+   check "a name with a full stop is refused", lanAnnounce(tOne, "a.b", "_xtalkengine._tcp", 4001) is 0, lanLastError()
+   check "a bad port is refused", lanAnnounce(tOne, "x", "_xtalkengine._tcp", 0) is 0 and lanAnnounce(tOne, "x", "_xtalkengine._tcp", 70000) is 0, lanLastError()
+
+   put waitEvent(tTwo, "found", tName, 5000) into tEvent
+   check "the browser finds it, as an array", tEvent["kind"] is "found" and tEvent["name"] is tName and tEvent["type"] is "_xtalkengine._tcp", tEvent["kind"] && tEvent["name"]
+   -- Let the TXT changes that followed the first announcement arrive.
+   put the milliseconds into tEvent
+   repeat while the milliseconds - tEvent < 400
+      pollAll
+      wait 10 milliseconds
+   end repeat
+   check "it is listed", lanServiceCount(tTwo) is 1 and lanServices(tTwo, "_xtalkengine._tcp") is tName and lanServices(tTwo, "_other._tcp") is empty, lanServices(tTwo, "_xtalkengine._tcp")
+   put lanService(tTwo, tName, "_xtalkengine._tcp") into tInfo
+   check "its record is an array", tInfo["name"] is tName and tInfo["type"] is "_xtalkengine._tcp", tInfo["name"]
+   check "its host and port", tInfo["host"] is "engine-host.local" and tInfo["port"] is 4000, tInfo["host"] && tInfo["port"]
+   check "its address", tInfo["addresses"] is "127.0.0.1", tInfo["addresses"]
+   put tInfo["txt"] into tTxt
+   check "its TXT text, beyond ASCII", tTxt["room"] is "lobby " & numToCodepoint(8364), tTxt["room"]
+   check "its TXT bytes, whole", lanServiceTXTData(tTwo, tName, "_xtalkengine._tcp", "key") is tBytes and lanServiceTXTData(tTwo, tName, "_xtalkengine._tcp", "KEY") is tBytes, \
+         the number of bytes in lanServiceTXTData(tTwo, tName, "_xtalkengine._tcp", "key")
+   check "a missing TXT key or service is empty data", lanServiceTXTData(tTwo, tName, "_xtalkengine._tcp", "nokey") is empty and lanServiceTXTData(tTwo, "Nobody", "_xtalkengine._tcp", "key") is empty, "not empty"
+   put lanService(tTwo, "Nobody", "_xtalkengine._tcp") into tInfo
+   check "an unknown service is an empty array", tInfo is an array or tInfo is empty, "neither"
+   check "and has no name", tInfo["name"] is empty, tInfo["name"]
+
+   -- A change.
+   drainEvents tTwo
+   check "a TXT entry is replaced", lanSetTXT(tOne, tService, "room", "kitchen"), lanLastError()
+   put waitEvent(tTwo, "updated", tName, 5000) into tEvent
+   put lanService(tTwo, tName, "_xtalkengine._tcp") into tInfo
+   put tInfo["txt"] into tTxt
+   check "the browser hears the change", tEvent["kind"] is "updated" and tTxt["room"] is "kitchen", tEvent["kind"] && tTxt["room"]
+
+   -- A late joiner: types, then the service by asking, then the host.
+   put the milliseconds into tEvent
+   repeat while the milliseconds - tEvent < 1200
+      pollAll
+      wait 10 milliseconds
+   end repeat
+   put lanOpenLoopback() into tThree
+   put tOne & comma & tTwo & comma & tThree into sAll
+   check "a type browse starts", lanBrowseTypes(tThree) and lanBrowseCount(tThree) is 0, lanLastError()
+   put waitEvent(tThree, "type", "_xtalkengine._tcp", 5000) into tEvent
+   check "the type is seen", tEvent["kind"] is "type" and lanTypes(tThree) is "_xtalkengine._tcp", lanTypes(tThree)
+   check "the late joiner browses", lanBrowse(tThree, "_xtalkengine._tcp"), lanLastError()
+   put waitEvent(tThree, "found", tName, 5000) into tEvent
+   put lanService(tThree, tName, "_xtalkengine._tcp") into tInfo
+   check "and finds the service by asking", tEvent["kind"] is "found" and tInfo["port"] is 4000 and tInfo["addresses"] is "127.0.0.1", tEvent["kind"] && tInfo["port"]
+   check "a host is asked for", lanResolve(tThree, "engine-host.local"), lanLastError()
+   put waitEvent(tThree, "host", "engine-host.local", 5000) into tEvent
+   check "and answered", tEvent["kind"] is "host" and lanHostAddresses(tThree, "engine-host") is "127.0.0.1", lanHostAddresses(tThree, "engine-host")
+   check "an unknown host has no address", lanHostAddresses(tThree, "nobody-at-all.local") is empty, lanHostAddresses(tThree, "nobody-at-all.local")
+   check "what is not a host name is refused", not lanResolve(tThree, "a..b") and lanLastError() is not empty, lanLastError()
+
+   -- A second service, then goodbyes.
+   put lanAnnounce(tOne, "Second", "_xtalkengine._tcp", 4002) into tSecond
+   put waitEvent(tTwo, "found", "Second", 5000) into tEvent
+   check "a second service is found beside the first", tSecond > 0 and tEvent["kind"] is "found" and lanServiceCount(tTwo) is 2 \
+         and the number of lines in lanServices(tTwo, "_xtalkengine._tcp") is 2, lanServices(tTwo, "_xtalkengine._tcp")
+   drainEvents tTwo
+   check "the first is withdrawn", lanWithdraw(tOne, tService) and lanAnnounceCount(tOne) is 1 and not lanWithdraw(tOne, tService), lanLastError()
+   put waitEvent(tTwo, "lost", tName, 5000) into tEvent
+   check "the browser hears it go", tEvent["kind"] is "lost" and lanServices(tTwo, "_xtalkengine._tcp") is "Second", lanServices(tTwo, "_xtalkengine._tcp")
+   check "no event was dropped", lanEventsDropped(tTwo) is 0, lanEventsDropped(tTwo)
+
+   check "a browse stops quietly", lanStopBrowse(tThree, "_xtalkengine._tcp") and lanServiceCount(tThree) is 0 and not lanStopBrowse(tThree, "_xtalkengine._tcp"), lanLastError()
+   check "the type browse stops", lanStopBrowseTypes(tThree) and lanTypes(tThree) is empty, lanTypes(tThree)
+
+   -- Closing the announcer withdraws what it still announces.
+   drainEvents tTwo
+   lanClose tOne
+   put tTwo & comma & tThree into sAll
+   put waitEvent(tTwo, "lost", "Second", 5000) into tEvent
+   check "closing the announcer withdraws its services", tEvent["kind"] is "lost" and lanServiceCount(tTwo) is 0, tEvent["kind"]
+   check "the closed handle is stale and harmless", not lanIsOpen(tOne) and lanPoll(tOne) is 0 and lanServices(tOne, "_xtalkengine._tcp") is empty \
+         and lanAnnounce(tOne, "x", "_xtalkengine._tcp", 80) is 0 and lanHostName(tOne) is empty, lanLastError()
+   lanClose tOne
+   lanClose tTwo
+   lanClose tThree
+   put empty into sAll
+   check "everything is closed", lanOpenCount() is 0, lanOpenCount()
+end testDiscovery
+
+-- The real network, where there is one. Nothing here can fail the run but
+-- a throw: what it sees is printed.
+command testNetwork
+   local tLan, tOther, tService, tEvent
+   put lanOpen() into tLan
+   if tLan is 0 then
+      put "INFO network: no network context here (" & lanLastError() & ")" & return
+      exit testNetwork
+   end if
+   put lanOpen() into tOther
+   put "INFO network: interfaces " & oneLine(lanInterfaces(tLan)) & "; host " & lanHostName(tLan) & "; can announce " & lanCanAnnounce(tLan) & return
+   if tOther > 0 and lanCanAnnounce(tLan) then
+      put tLan & comma & tOther into sAll
+      get lanBrowse(tOther, "_xtalkengine._tcp")
+      put lanAnnounce(tLan, "Engine Network", "_xtalkengine._tcp", 4100) into tService
+      put waitEvent(tOther, "found", "Engine Network", 4000) into tEvent
+      if tEvent["kind"] is "found" then
+         put "INFO network: real multicast carried the announcement to a second socket" & return
+      else
+         put "INFO network: real multicast did not arrive (no multicast here)" & return
+      end if
+   end if
+   lanClose tLan
+   lanClose tOther
+   put empty into sAll
+   check "the network contexts close", lanOpenCount() is 0, lanOpenCount()
+end testNetwork
+
+-- The binding's boundary is typed: what a wrong value does is part of the
+-- contract a script sees.
+command testTypedBoundary
+   local tThrew
+   put false into tThrew
+   try
+      get lanPoll("not a number")
+   catch tError
+      put true into tThrew
+   end try
+   check "text where a context goes is an xTalk error, not a crash", tThrew, "no throw"
+   put false into tThrew
+   try
+      get lanAnnounce(0, "x", "_a._tcp", empty)
+   catch tError
+      put true into tThrew
+   end try
+   check "an empty port is an xTalk error, not a crash", tThrew, "no throw"
+end testTypedBoundary
+
+-- Every public handler, called once with zeros and empties: none may throw
+-- and none may crash. tools/check-shim-coverage.py holds this list to the
+-- binding's public handlers.
+command sweepEveryHandler
+   local tName
+   try
+      put "lanABIVersion" into tName
+      get lanABIVersion()
+      put "lanLibraryVersion" into tName
+      get lanLibraryVersion()
+      put "lanLastError" into tName
+      get lanLastError()
+      put "lanOpen" into tName
+      lanClose lanOpen()
+      put "lanOpenLoopback" into tName
+      lanClose lanOpenLoopback()
+      put "lanClose" into tName
+      lanClose 0
+      put "lanIsOpen" into tName
+      get lanIsOpen(0)
+      put "lanOpenCount" into tName
+      get lanOpenCount()
+      put "lanLoopbackPort" into tName
+      get lanLoopbackPort(0)
+      put "lanCanAnnounce" into tName
+      get lanCanAnnounce(0)
+      put "lanInterfaces" into tName
+      get lanInterfaces(0)
+      put "lanHostName" into tName
+      get lanHostName(0)
+      put "lanSetHostName" into tName
+      get lanSetHostName(0, empty)
+      put "lanSetTTL" into tName
+      get lanSetTTL(0, 0)
+      put "lanTTL" into tName
+      get lanTTL(0)
+      put "lanPoll" into tName
+      get lanPoll(0)
+      put "lanBrowse" into tName
+      get lanBrowse(0, empty)
+      put "lanStopBrowse" into tName
+      get lanStopBrowse(0, empty)
+      put "lanBrowseCount" into tName
+      get lanBrowseCount(0)
+      put "lanBrowseTypes" into tName
+      get lanBrowseTypes(0)
+      put "lanStopBrowseTypes" into tName
+      get lanStopBrowseTypes(0)
+      put "lanTypes" into tName
+      get lanTypes(0)
+      put "lanServiceCount" into tName
+      get lanServiceCount(0)
+      put "lanServices" into tName
+      get lanServices(0, empty)
+      put "lanService" into tName
+      get lanService(0, empty, empty)
+      put "lanServiceTXTData" into tName
+      get lanServiceTXTData(0, empty, empty, empty)
+      put "lanResolve" into tName
+      get lanResolve(0, empty)
+      put "lanHostAddresses" into tName
+      get lanHostAddresses(0, empty)
+      put "lanAnnounce" into tName
+      get lanAnnounce(0, empty, empty, 0)
+      put "lanSetTXT" into tName
+      get lanSetTXT(0, 0, empty, empty)
+      put "lanSetTXTData" into tName
+      get lanSetTXTData(0, 0, empty, empty)
+      put "lanWithdraw" into tName
+      get lanWithdraw(0, 0)
+      put "lanAnnounceCount" into tName
+      get lanAnnounceCount(0)
+      put "lanEventCount" into tName
+      get lanEventCount(0)
+      put "lanNextEvent" into tName
+      get lanNextEvent(0)
+      put "lanEventsDropped" into tName
+      get lanEventsDropped(0)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["lanxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.lanxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & lanLibraryVersion() & return
+      testLibrary
+      testDiscovery
+      testNetwork
+      testTypedBoundary
+      sweepEveryHandler
+      check "nothing is left open", lanOpenCount() is 0, lanOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

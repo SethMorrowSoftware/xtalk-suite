@@ -1,0 +1,386 @@
+<?lc
+-- engine-selftest.lc - gpioxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY
+--      MODULE   gpioxt.lcm, compiled from src/gpioxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../gpioxt for .../gpioxt.so)
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that the words a script passes ("up", "falling") reach the shim
+-- as the numbers it means, that an event arrives as an array, that numbers
+-- with fractions cross whole, and that the bytes of an I2C or SPI transfer
+-- cross both ways whole, zeros and high bytes included.
+--
+-- It runs on the SIMULATOR, which needs no board. One section asks for real
+-- hardware and prints what it saw as INFO; a machine with no pins is not a
+-- failure.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE, on Windows or macOS, or on a
+-- Raspberry Pi. It runs the Linux x86-64 library on the Linux x86-64
+-- server engine.
+
+local sPassed, sFailed
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=gpioxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- One element of an array a function returned (script cannot index a call)
+function keyOf pArray, pKey
+   return pArray[pKey]
+end keyOf
+
+-- Every byte value, in an order that is not its own
+function allBytes
+   local tData, tIndex
+   repeat with tIndex = 0 to 255
+      put numToByte((tIndex * 7 + 3) mod 256) after tData
+   end repeat
+   return tData
+end allBytes
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", gpioABIVersion() is 1, gpioABIVersion()
+   check "version text", gpioLibraryVersion() begins with "gpioxt ABI 1; ", gpioLibraryVersion()
+   check "this Linux build has hardware support compiled in", gpioHasHardware() and gpioLibraryVersion() ends with "lg 0.2.2", gpioLibraryVersion()
+   check "nothing open", gpioOpenCount() is 0, gpioOpenCount()
+end testLibrary
+
+command testPins
+   local tChip, tInfo
+   put gpioOpenSimulator(28) into tChip
+   check "a simulated chip opens", tChip > 0 and gpioIsOpen(tChip) and gpioOpenCount() is 1, gpioLastError()
+   check "no error after it", gpioLastError() is empty, gpioLastError()
+   put gpioHandleInfo(tChip) into tInfo
+   check "handle info", tInfo["kind"] is "gpio" and tInfo["simulated"] is true, tInfo["kind"] && tInfo["simulated"]
+   put gpioChipInfo(tChip) into tInfo
+   check "chip info is an array", tInfo["lines"] is 28 and tInfo["name"] is "gpiochip-sim" and tInfo["label"] is "gpioxt simulator", \
+         tInfo["lines"] && tInfo["name"] && tInfo["label"]
+   put gpioLineInfo(tChip, 17) into tInfo
+   check "a free line", tInfo["mode"] is "free" and tInfo["name"] is "SIM17" and tInfo["user"] is empty, tInfo["mode"] && tInfo["name"]
+   check "no such line is an empty array", the number of elements of gpioLineInfo(tChip, 28) is 0
+
+   check "an unclaimed pin is not read", gpioRead(tChip, 17) is -1 and gpioLastError() contains "not claimed", gpioLastError()
+   check "an output", gpioSetOutput(tChip, 17, false) and gpioRead(tChip, 17) is 0, gpioLastError()
+   check "...written high", gpioWrite(tChip, 17, true) and gpioRead(tChip, 17) is 1, gpioLastError()
+   check "...and low", gpioWrite(tChip, 17, false) and gpioRead(tChip, 17) is 0, gpioLastError()
+   check "its mode and user", keyOf(gpioLineInfo(tChip, 17), "mode") is "output" and keyOf(gpioLineInfo(tChip, 17), "user") is "gpioxt"
+   check "an output that starts high", gpioSetOutput(tChip, 18, true) and gpioRead(tChip, 18) is 1, gpioLastError()
+
+   check "an input pulled up reads 1", gpioSetInput(tChip, 27, "up") and gpioRead(tChip, 27) is 1, gpioLastError()
+   check "...0 when driven low", gpioSimDrive(tChip, 27, 0) and gpioRead(tChip, 27) is 0, gpioLastError()
+   check "...1 again when let go", gpioSimDrive(tChip, 27, -1) and gpioRead(tChip, 27) is 1, gpioLastError()
+   check "an input pulled down reads 0", gpioSetInput(tChip, 22, "DOWN") and gpioRead(tChip, 22) is 0, gpioLastError()
+   check "no pull, by word and by empty", gpioSetInput(tChip, 23, "none") and gpioSetInput(tChip, 24, empty), gpioLastError()
+   check "a pull that is no word is refused", not gpioSetInput(tChip, 23, "sideways") and gpioLastError() contains "pull", gpioLastError()
+   check "an input is not written", not gpioWrite(tChip, 27, true) and gpioLastError() contains "not an output", gpioLastError()
+   check "a pin off the chip is refused", not gpioSetOutput(tChip, 28, true) and gpioLastError() contains "GPIO 28", gpioLastError()
+   check "release", gpioRelease(tChip, 27) and keyOf(gpioLineInfo(tChip, 27), "mode") is "free" and not gpioRelease(tChip, 27), gpioLastError()
+   gpioClose tChip
+   check "closed", not gpioIsOpen(tChip) and gpioOpenCount() is 0 and gpioRead(tChip, 17) is -1, gpioOpenCount()
+   check "a chip of no lines is refused", gpioOpenSimulator(0) is 0 and gpioLastError() is not empty, gpioLastError()
+end testPins
+
+command testEvents
+   local tChip, tEvent, tSecond
+   put gpioOpenSimulator(28) into tChip
+   check "no event yet is an empty array", the number of elements of gpioNextEvent(tChip) is 0
+   check "watch both edges", gpioWatch(tChip, 27, "both", "up") and keyOf(gpioLineInfo(tChip, 27), "mode") is "watched", gpioLastError()
+   get gpioSimAdvance(tChip, 1500000)
+   get gpioSimDrive(tChip, 27, 0)
+   get gpioSimAdvance(tChip, 250000.5)
+   get gpioSimDrive(tChip, 27, -1)
+   check "two events wait", gpioEventCount(tChip) is 2, gpioEventCount(tChip)
+   put gpioNextEvent(tChip) into tEvent
+   check "the press is an array", tEvent["gpio"] is 27 and tEvent["kind"] is "low" and tEvent["level"] is 0 and tEvent["time"] is 1.5, \
+         tEvent["gpio"] && tEvent["kind"] && tEvent["level"] && tEvent["time"]
+   put gpioNextEvent(tChip) into tSecond
+   check "then the release, with a time that kept its fraction", tSecond["kind"] is "high" and abs(tSecond["time"] - 1.7500005) < 0.0000001, \
+         tSecond["kind"] && tSecond["time"]
+   check "the queue is empty again", gpioEventCount(tChip) is 0 and keyOf(gpioNextEvent(tChip), "kind") is empty
+
+   check "watch a rising edge only", gpioWatch(tChip, 22, "Rising", "down"), gpioLastError()
+   get gpioSimDrive(tChip, 22, 1)
+   get gpioSimDrive(tChip, 22, 0)
+   put gpioNextEvent(tChip) into tEvent
+   check "only the rise is an event", tEvent["gpio"] is 22 and tEvent["kind"] is "high" and gpioEventCount(tChip) is 0, tEvent["kind"]
+   check "watch a falling edge only", gpioWatch(tChip, 22, "falling", "down"), gpioLastError()
+   get gpioSimDrive(tChip, 22, 1)
+   get gpioSimDrive(tChip, 22, 0)
+   check "only the fall is an event", keyOf(gpioNextEvent(tChip), "kind") is "low" and gpioEventCount(tChip) is 0
+   check "an edge that is no word is refused", not gpioWatch(tChip, 23, "sideways", "up") and gpioLastError() contains "edge", gpioLastError()
+
+   check "debounce is set", gpioSetDebounce(tChip, 27, 5000), gpioLastError()
+   get gpioSimDrive(tChip, 27, 0)
+   check "a press waits out its debounce", gpioEventCount(tChip) is 0, gpioEventCount(tChip)
+   get gpioSimAdvance(tChip, 2000)
+   get gpioSimDrive(tChip, 27, 1)
+   get gpioSimAdvance(tChip, 10000)
+   check "a bounce is no event", gpioEventCount(tChip) is 0, gpioEventCount(tChip)
+   get gpioSimDrive(tChip, 27, 0)
+   get gpioSimAdvance(tChip, 5000)
+   check "a press that holds is one", gpioEventCount(tChip) is 1 and keyOf(gpioNextEvent(tChip), "kind") is "low", gpioEventCount(tChip)
+   check "debounce on a pin that is not watched is refused", not gpioSetDebounce(tChip, 3, 5000) and gpioLastError() contains "not watched", gpioLastError()
+
+   check "a watchdog is set", gpioSetDebounce(tChip, 27, 0) and gpioSetWatchdog(tChip, 27, 100000), gpioLastError()
+   get gpioSimAdvance(tChip, 100000)
+   put gpioNextEvent(tChip) into tEvent
+   check "silence is a timeout event", tEvent["gpio"] is 27 and tEvent["kind"] is "timeout" and tEvent["level"] is 2, tEvent["kind"]
+   check "nothing was dropped", gpioEventsDropped(tChip) is 0, gpioEventsDropped(tChip)
+   gpioClose tChip
+end testEvents
+
+command testOutputs
+   local tChip, tPin
+   put gpioOpenSimulator(28) into tChip
+   check "PWM needs an output", not gpioPWM(tChip, 18, 1000, 50) and gpioLastError() contains "not an output", gpioLastError()
+   get gpioSetOutput(tChip, 18, false)
+   put gpioSimOutput(tChip, 18) into tPin
+   check "a steady output", tPin["running"] is "level" and tPin["level"] is 0 and not gpioIsBusy(tChip, 18), tPin["running"]
+   check "PWM starts", gpioPWM(tChip, 18, 1000, 12.5) and gpioIsBusy(tChip, 18), gpioLastError()
+   put gpioSimOutput(tChip, 18) into tPin
+   check "its numbers cross whole, fraction included", tPin["running"] is "pwm" and tPin["frequency"] is 1000 and tPin["dutyCycle"] is 12.5, \
+         tPin["running"] && tPin["frequency"] && tPin["dutyCycle"]
+   check "a frequency out of range is refused", not gpioPWM(tChip, 18, 20000, 50) and gpioLastError() contains "frequency", gpioLastError()
+   check "a duty cycle out of range is refused", not gpioPWM(tChip, 18, 100, 101) and gpioLastError() contains "duty", gpioLastError()
+   check "a servo", gpioServo(tChip, 18, 1500), gpioLastError()
+   put gpioSimOutput(tChip, 18) into tPin
+   check "its pulse width", tPin["running"] is "servo" and tPin["pulseWidth"] is 1500, tPin["running"] && tPin["pulseWidth"]
+   check "a pulse width out of range is refused", not gpioServo(tChip, 18, 100) and gpioLastError() contains "500 to 2500", gpioLastError()
+   check "three pulses", gpioPulse(tChip, 18, 200, 800, 3), gpioLastError()
+   put gpioSimOutput(tChip, 18) into tPin
+   check "their numbers", tPin["running"] is "pulse" and tPin["on"] is 200 and tPin["off"] is 800 and tPin["count"] is 3, tPin["running"]
+   get gpioSimAdvance(tChip, 2999)
+   check "busy until the last pulse", gpioIsBusy(tChip, 18)
+   get gpioSimAdvance(tChip, 1)
+   check "then not", not gpioIsBusy(tChip, 18)
+   check "stop", gpioPWM(tChip, 18, 50, 50) and gpioStopOutput(tChip, 18) and not gpioIsBusy(tChip, 18), gpioLastError()
+   check "a write ends PWM", gpioPWM(tChip, 18, 50, 50) and gpioWrite(tChip, 18, true) and keyOf(gpioSimOutput(tChip, 18), "running") is "level", gpioLastError()
+   check "no such pin is an empty array", the number of elements of gpioSimOutput(tChip, 99) is 0
+   gpioClose tChip
+end testOutputs
+
+command testBuses
+   local tDevice, tSPI, tBytes, tBack
+   put gpioI2COpenSimulator(72) into tDevice
+   check "a simulated I2C device opens", tDevice > 0 and keyOf(gpioHandleInfo(tDevice), "kind") is "i2c", gpioLastError()
+   check "a byte to a register and back", gpioI2CWriteByte(tDevice, 16, 165) and gpioI2CReadByte(tDevice, 16) is 165, gpioLastError()
+   check "a word, low byte first", gpioI2CWriteWord(tDevice, 32, 48879) and gpioI2CReadWord(tDevice, 32) is 48879 \
+         and gpioI2CReadByte(tDevice, 32) is 239 and gpioI2CReadByte(tDevice, 33) is 190, gpioLastError()
+   put byte 1 to 32 of allBytes() into tBytes
+   check "32 bytes to a register", gpioI2CWrite(tDevice, 64, tBytes), gpioLastError()
+   put gpioI2CRead(tDevice, 64, 32) into tBack
+   check "...come back whole", tBack is tBytes and the number of bytes of tBack is 32, the number of bytes of tBack
+   check "33 bytes are refused", not gpioI2CWrite(tDevice, 64, tBytes & numToByte(0)) and gpioLastError() contains "32", gpioLastError()
+   check "no bytes are refused", not gpioI2CWrite(tDevice, 64, empty) and gpioLastError() is not empty, gpioLastError()
+   check "a bad register is refused", gpioI2CReadByte(tDevice, 256) is -1 and gpioI2CRead(tDevice, -1, 4) is empty and not gpioI2CWrite(tDevice, -1, tBytes), gpioLastError()
+   check "a byte out of range is refused", not gpioI2CWriteByte(tDevice, 0, 256), gpioLastError()
+   -- straight to the device: 128 is where to go on from, then 256 bytes
+   check "a raw write of 257 bytes", gpioI2CWriteRaw(tDevice, numToByte(128) & allBytes()), gpioLastError()
+   check "its pointer set alone", gpioI2CWriteRaw(tDevice, numToByte(128)), gpioLastError()
+   put gpioI2CReadRaw(tDevice, 256) into tBack
+   check "a raw read brings back every byte value, zeros too", tBack is allBytes() and the number of bytes of tBack is 256, the number of bytes of tBack
+   check "an I2C handle is not a chip", gpioRead(tDevice, 0) is -1 and gpioLastError() contains "not a GPIO chip", gpioLastError()
+
+   put gpioSPIOpenSimulator() into tSPI
+   check "a simulated SPI device opens", tSPI > 0 and keyOf(gpioHandleInfo(tSPI), "kind") is "spi" and gpioOpenCount() is 2, gpioLastError()
+   put gpioSPITransfer(tSPI, allBytes() & allBytes()) into tBack
+   check "a transfer brings back what it sent, 512 bytes", tBack is allBytes() & allBytes(), the number of bytes of tBack
+   check "an empty transfer is refused", gpioSPITransfer(tSPI, empty) is empty and gpioLastError() is not empty, gpioLastError()
+   check "an SPI handle is not an I2C device", gpioI2CReadByte(tSPI, 0) is -1 and gpioLastError() contains "not an I2C device", gpioLastError()
+   gpioClose tDevice
+   gpioClose tSPI
+   check "closed, a read is refused", gpioI2CReadByte(tDevice, 16) is -1 and gpioSPITransfer(tSPI, tBytes) is empty, gpioLastError()
+end testBuses
+
+-- Real hardware, where the machine has some. Not a failure when it has not.
+command testHardware
+   local tChip, tInfo
+   check "a chip that is not there is refused with Linux's reason", gpioOpen(250) is 0 and gpioLastError() contains "gpiochip250", gpioLastError()
+   check "an I2C bus that is not there", gpioI2COpen(250, 72) is 0 and gpioLastError() contains "I2C bus 250", gpioLastError()
+   check "an SPI device that is not there", gpioSPIOpen(250, 0, 1000000, 0) is 0 and gpioLastError() contains "SPI device 250.0", gpioLastError()
+   check "an SPI mode out of range", gpioSPIOpen(0, 0, 1000000, 7) is 0 and gpioLastError() contains "mode", gpioLastError()
+   put gpioOpen(0) into tChip
+   if tChip is 0 then
+      put "INFO hardware: no chip 0 here (" & gpioLastError() & ")" & return
+   else
+      put gpioChipInfo(tChip) into tInfo
+      put "INFO hardware:" && tInfo["name"] && quote & tInfo["label"] & quote && tInfo["lines"] && "lines" & return
+      check "a real chip is not simulated", keyOf(gpioHandleInfo(tChip), "simulated") is false
+      check "the simulator's calls refuse a real chip", not gpioSimDrive(tChip, 0, 1) and gpioLastError() contains "hardware", gpioLastError()
+      gpioClose tChip
+   end if
+end testHardware
+
+-- Values of the wrong shape at the typed boundary: a refusal or an LCB
+-- error the script can catch, never a crash.
+command testTypedBoundary
+   local tChip, tCaught
+   put gpioOpenSimulator(4) into tChip
+   put false into tCaught
+   try
+      get gpioSetOutput(tChip, "seventeen", true)
+   catch tError
+      put true into tCaught
+   end try
+   check "a word where a pin number goes is an error the script can catch", tCaught
+   put false into tCaught
+   try
+      get gpioRead(empty, 0)
+   catch tError
+      put true into tCaught
+   end try
+   check "an empty handle is an error the script can catch", tCaught
+   check "a number given as text is taken as the number", gpioSetOutput(tChip, "2", "true") and gpioRead(tChip, "2") is 1, gpioLastError()
+   gpioClose tChip
+end testTypedBoundary
+
+-- Every public handler, called once with zeros and empties. A bind that
+-- does not resolve throws here, by name. tools/check-shim-coverage.py holds
+-- this list to the binding's public handlers.
+command sweepEveryHandler
+   local tName
+   try
+      put "gpioABIVersion" into tName
+      get gpioABIVersion()
+      put "gpioLibraryVersion" into tName
+      get gpioLibraryVersion()
+      put "gpioLastError" into tName
+      get gpioLastError()
+      put "gpioHasHardware" into tName
+      get gpioHasHardware()
+      put "gpioOpen" into tName
+      gpioClose gpioOpen(0)
+      put "gpioOpenSimulator" into tName
+      gpioClose gpioOpenSimulator(0)
+      put "gpioClose" into tName
+      gpioClose 0
+      put "gpioIsOpen" into tName
+      get gpioIsOpen(0)
+      put "gpioOpenCount" into tName
+      get gpioOpenCount()
+      put "gpioHandleInfo" into tName
+      get gpioHandleInfo(0)
+      put "gpioChipInfo" into tName
+      get gpioChipInfo(0)
+      put "gpioLineInfo" into tName
+      get gpioLineInfo(0, 0)
+      put "gpioSetInput" into tName
+      get gpioSetInput(0, 0, empty)
+      put "gpioSetOutput" into tName
+      get gpioSetOutput(0, 0, false)
+      put "gpioWatch" into tName
+      get gpioWatch(0, 0, empty, empty)
+      put "gpioRelease" into tName
+      get gpioRelease(0, 0)
+      put "gpioRead" into tName
+      get gpioRead(0, 0)
+      put "gpioWrite" into tName
+      get gpioWrite(0, 0, false)
+      put "gpioSetDebounce" into tName
+      get gpioSetDebounce(0, 0, 0)
+      put "gpioSetWatchdog" into tName
+      get gpioSetWatchdog(0, 0, 0)
+      put "gpioPWM" into tName
+      get gpioPWM(0, 0, 0, 0)
+      put "gpioServo" into tName
+      get gpioServo(0, 0, 0)
+      put "gpioPulse" into tName
+      get gpioPulse(0, 0, 0, 0, 0)
+      put "gpioStopOutput" into tName
+      get gpioStopOutput(0, 0)
+      put "gpioIsBusy" into tName
+      get gpioIsBusy(0, 0)
+      put "gpioEventCount" into tName
+      get gpioEventCount(0)
+      put "gpioNextEvent" into tName
+      get gpioNextEvent(0)
+      put "gpioEventsDropped" into tName
+      get gpioEventsDropped(0)
+      put "gpioSimDrive" into tName
+      get gpioSimDrive(0, 0, 0)
+      put "gpioSimAdvance" into tName
+      get gpioSimAdvance(0, 0)
+      put "gpioSimOutput" into tName
+      get gpioSimOutput(0, 0)
+      put "gpioI2COpen" into tName
+      gpioClose gpioI2COpen(0, 0)
+      put "gpioI2COpenSimulator" into tName
+      gpioClose gpioI2COpenSimulator(0)
+      put "gpioI2CReadByte" into tName
+      get gpioI2CReadByte(0, 0)
+      put "gpioI2CWriteByte" into tName
+      get gpioI2CWriteByte(0, 0, 0)
+      put "gpioI2CReadWord" into tName
+      get gpioI2CReadWord(0, 0)
+      put "gpioI2CWriteWord" into tName
+      get gpioI2CWriteWord(0, 0, 0)
+      put "gpioI2CRead" into tName
+      get gpioI2CRead(0, 0, 0)
+      put "gpioI2CWrite" into tName
+      get gpioI2CWrite(0, 0, empty)
+      put "gpioI2CReadRaw" into tName
+      get gpioI2CReadRaw(0, 0)
+      put "gpioI2CWriteRaw" into tName
+      get gpioI2CWriteRaw(0, empty)
+      put "gpioSPIOpen" into tName
+      gpioClose gpioSPIOpen(0, 0, 0, 0)
+      put "gpioSPIOpenSimulator" into tName
+      gpioClose gpioSPIOpenSimulator()
+      put "gpioSPITransfer" into tName
+      get gpioSPITransfer(0, empty)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["gpioxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.gpioxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & gpioLibraryVersion() & return
+      testLibrary
+      testPins
+      testEvents
+      testOutputs
+      testBuses
+      testHardware
+      testTypedBoundary
+      sweepEveryHandler
+      check "nothing is left open", gpioOpenCount() is 0, gpioOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

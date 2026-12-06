@@ -1,0 +1,1131 @@
+/*
+lanxt.lcb - xTalk Builder (LCB) binding library for mDNS and DNS-SD, via the
+            lan_shim C shim over mjansson/mdns. Part of lanxt for OpenXTalk.
+
+Once this extension is loaded, every public handler below is callable
+directly from xTalk script, e.g.
+    put lanOpen() into tLan
+    get lanBrowse(tLan, "_http._tcp")
+    -- then, from a timer: get lanPoll(tLan), and read lanNextEvent(tLan)
+
+Conventions (the shim, src/lan_shim.c, is where each is enforced):
+  * A CONTEXT is an integer handle (0 = invalid): one mDNS socket and what
+    it has heard. A stale or 0 handle is harmless: getters return 0 or
+    empty, actions return false.
+  * Nothing here throws, bar the ABI check. A refusal returns false, 0 or
+    empty, and lanLastError() says why.
+  * POLL OR NOTHING: the library has no thread. Nothing is heard, answered
+    or expired except inside lanPoll, which a stack calls from a timer.
+  * A yes/no crosses the public boundary as a Boolean and the C boundary as
+    an int (`tR is not 0` on the way back).
+  * Names (a service, a type, a host, a TXT key) are short UTF-8 text with
+    no NUL, so they cross as ZStringUTF8. A TXT VALUE may be any bytes, so
+    it crosses as a pointer and a length. Text out is a Pointer the binding
+    copies, never ZStringNative.
+
+The foreign handlers bind to the shared library "lanxt" (built by
+CMakeLists.txt). Bindings resolve on first use, so the library only needs to
+be present at run time.
+*/
+
+/**
+Finds and announces services on the local network, with mDNS and DNS-SD
+(the system behind Bonjour and zeroconf).
+
+Two copies of a stack on one network can find each other with no server and
+no address typed by anyone, and a stack can find the printers, speakers,
+web servers and other devices that announce themselves the same way.
+
+Open a context with <lanOpen>. To be found, call <lanAnnounce> with a name,
+a service type such as "_mychat._tcp" and the port your stack listens on.
+To find others, call <lanBrowse> with the type. Then call <lanPoll> from a
+timer, a few times a second: the library does all its work there. Each
+thing that happens is an event read with <lanNextEvent>: a service found,
+changed or lost. <lanService> gives a found service's host, port, addresses
+and TXT entries, which is what a stack needs to open a socket to it.
+
+A service type is two words, each beginning with an underscore: a name of
+your own choosing (letters, digits and hyphens, 15 at most) and "_tcp" or
+"_udp".
+
+Close a context with <lanClose> when it is done with (in closeStack, say):
+that tells the network your services have gone.
+
+Tags: Networking, Discovery, Library
+*/
+library org.openxtalk.library.lanxt
+
+use com.livecode.foreign
+
+-- The engine's own builders, resolved by NAME (so no leading underscore).
+-- An LCB Data does not bridge to a C pointer: an input is its byte pointer
+-- and length, and a result is built from a pointer the shim owns.
+foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
+foreign handler MCStringEncode(in pString as String, in pEncoding as CInt, in pIsExternalRep as CBool, out rData as Data) returns CBool binds to "<builtin>"
+foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
+foreign handler MCDataGetLength(in pData as Data) returns CUInt binds to "<builtin>"
+foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pLength as CUInt, out rData as Data) returns CBool binds to "<builtin>"
+
+metadata title is "Local Network Discovery for OpenXTalk"
+metadata author is "OpenXTalk"
+metadata version is "0.1.0"
+metadata summary is "Find and announce services on the local network with mDNS and DNS-SD (Bonjour, zeroconf)."
+
+-- =====================================================================
+-- Foreign bindings to the shim (private). One per export of
+-- src/lan_shim.c; the suite's tools/check-lcb-signatures.py holds every
+-- line to the C definition it binds (return type, each parameter type).
+-- =====================================================================
+
+private foreign handler _abi_version() returns CInt binds to "c:lanxt>lnx_abi_version!cdecl"
+private foreign handler _library_version() returns Pointer binds to "c:lanxt>lnx_library_version!cdecl"
+private foreign handler _last_error() returns Pointer binds to "c:lanxt>lnx_last_error!cdecl"
+private foreign handler _text_length(in pText as Pointer) returns CInt binds to "c:lanxt>lnx_text_length!cdecl"
+private foreign handler _context_open(in pMode as CInt) returns CInt binds to "c:lanxt>lnx_context_open!cdecl"
+private foreign handler _context_close(in pHandle as CInt) returns nothing binds to "c:lanxt>lnx_context_close!cdecl"
+private foreign handler _context_is_valid(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_context_is_valid!cdecl"
+private foreign handler _context_open_count() returns CInt binds to "c:lanxt>lnx_context_open_count!cdecl"
+private foreign handler _loopback_port(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_loopback_port!cdecl"
+private foreign handler _can_announce(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_can_announce!cdecl"
+private foreign handler _interface_count(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_interface_count!cdecl"
+private foreign handler _interface_address(in pHandle as CInt, in pIndex as CInt) returns Pointer binds to "c:lanxt>lnx_interface_address!cdecl"
+private foreign handler _host_name(in pHandle as CInt) returns Pointer binds to "c:lanxt>lnx_host_name!cdecl"
+private foreign handler _set_host_name(in pHandle as CInt, in pName as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_set_host_name!cdecl"
+private foreign handler _set_ttl(in pHandle as CInt, in pSeconds as CInt) returns CInt binds to "c:lanxt>lnx_set_ttl!cdecl"
+private foreign handler _ttl_seconds(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_ttl!cdecl"
+private foreign handler _poll_context(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_poll!cdecl"
+private foreign handler _browse_start(in pHandle as CInt, in pType as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_browse_start!cdecl"
+private foreign handler _browse_stop(in pHandle as CInt, in pType as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_browse_stop!cdecl"
+private foreign handler _browse_count(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_browse_count!cdecl"
+private foreign handler _browse_types_start(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_browse_types_start!cdecl"
+private foreign handler _browse_types_stop(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_browse_types_stop!cdecl"
+private foreign handler _type_count(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_type_count!cdecl"
+private foreign handler _type_name(in pHandle as CInt, in pIndex as CInt) returns Pointer binds to "c:lanxt>lnx_type_name!cdecl"
+private foreign handler _service_count(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_service_count!cdecl"
+private foreign handler _service_find(in pHandle as CInt, in pName as ZStringUTF8, in pType as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_service_find!cdecl"
+private foreign handler _service_matches(in pHandle as CInt, in pIndex as CInt, in pType as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_service_matches!cdecl"
+private foreign handler _service_name(in pHandle as CInt, in pIndex as CInt) returns Pointer binds to "c:lanxt>lnx_service_name!cdecl"
+private foreign handler _service_type(in pHandle as CInt, in pIndex as CInt) returns Pointer binds to "c:lanxt>lnx_service_type!cdecl"
+private foreign handler _service_host(in pHandle as CInt, in pIndex as CInt) returns Pointer binds to "c:lanxt>lnx_service_host!cdecl"
+private foreign handler _service_port(in pHandle as CInt, in pIndex as CInt) returns CInt binds to "c:lanxt>lnx_service_port!cdecl"
+private foreign handler _service_address_count(in pHandle as CInt, in pIndex as CInt) returns CInt binds to "c:lanxt>lnx_service_address_count!cdecl"
+private foreign handler _service_address(in pHandle as CInt, in pIndex as CInt, in pWhich as CInt) returns Pointer binds to "c:lanxt>lnx_service_address!cdecl"
+private foreign handler _service_txt_count(in pHandle as CInt, in pIndex as CInt) returns CInt binds to "c:lanxt>lnx_service_txt_count!cdecl"
+private foreign handler _service_txt_key(in pHandle as CInt, in pIndex as CInt, in pWhich as CInt) returns Pointer binds to "c:lanxt>lnx_service_txt_key!cdecl"
+private foreign handler _service_txt_value(in pHandle as CInt, in pIndex as CInt, in pWhich as CInt) returns Pointer binds to "c:lanxt>lnx_service_txt_value!cdecl"
+private foreign handler _service_txt_value_length(in pHandle as CInt, in pIndex as CInt, in pWhich as CInt) returns CInt binds to "c:lanxt>lnx_service_txt_value_length!cdecl"
+private foreign handler _resolve_start(in pHandle as CInt, in pName as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_resolve_start!cdecl"
+private foreign handler _host_address_count(in pHandle as CInt, in pName as ZStringUTF8) returns CInt binds to "c:lanxt>lnx_host_address_count!cdecl"
+private foreign handler _host_address(in pHandle as CInt, in pName as ZStringUTF8, in pWhich as CInt) returns Pointer binds to "c:lanxt>lnx_host_address!cdecl"
+private foreign handler _announce_create(in pHandle as CInt, in pName as ZStringUTF8, in pType as ZStringUTF8, in pPort as CInt) returns CInt binds to "c:lanxt>lnx_announce_create!cdecl"
+private foreign handler _announce_set_txt(in pHandle as CInt, in pId as CInt, in pKey as ZStringUTF8, in pValue as Pointer, in pLength as CInt) returns CInt binds to "c:lanxt>lnx_announce_set_txt!cdecl"
+private foreign handler _announce_start(in pHandle as CInt, in pId as CInt) returns CInt binds to "c:lanxt>lnx_announce_start!cdecl"
+private foreign handler _announce_stop(in pHandle as CInt, in pId as CInt) returns CInt binds to "c:lanxt>lnx_announce_stop!cdecl"
+private foreign handler _announce_count(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_announce_count!cdecl"
+private foreign handler _event_count(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_event_count!cdecl"
+private foreign handler _event_next(in pHandle as CInt) returns CInt binds to "c:lanxt>lnx_event_next!cdecl"
+private foreign handler _event_name(in pHandle as CInt) returns Pointer binds to "c:lanxt>lnx_event_name!cdecl"
+private foreign handler _event_type(in pHandle as CInt) returns Pointer binds to "c:lanxt>lnx_event_type!cdecl"
+private foreign handler _events_dropped(in pHandle as CInt) returns CDouble binds to "c:lanxt>lnx_events_dropped!cdecl"
+
+-- =====================================================================
+-- Helpers (private)
+-- =====================================================================
+
+-- The binding and the native library must come from the same release: a
+-- changed export list read through an old binding is a marshalling fault in
+-- a call that looks right in both files. The number is LNX_ABI_VERSION in
+-- src/lan_shim.c (the suite's check-binary-freshness.py compares the two).
+-- Called where a script first reaches the library: the two opens (no other
+-- handler does anything without a context) and lanLibraryVersion.
+private handler checkABI()
+   variable tV as Integer
+   unsafe
+      put _abi_version() into tV
+   end unsafe
+   if tV is not 1 then
+      throw "lanxt: incompatible native library (this binding needs ABI 1) - update the lanxt library beside the engine"
+   end if
+end handler
+
+-- pLength bytes of UTF-8 the shim owns, copied into a String. The shim
+-- hands back a pointer to a buffer IT owns, so the foreign handlers return
+-- Pointer and never ZStringNative: the engine frees a returned C string
+-- (box3dxt's first engine run, 2026-11-20). Encoding 4 is UTF-8.
+private handler textOfLength(in pText as Pointer, in pLength as Integer) returns String
+   variable tResult as String
+   variable tOk as CBool
+   if pLength <= 0 then
+      return ""
+   end if
+   unsafe
+      put MCStringCreateWithBytes(pText, pLength, 4, false, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return ""
+   end if
+   return tResult
+end handler
+
+-- One of the shim's own C strings (a name, an address, a message), copied
+-- into a String at once: the shim's next call may replace it.
+private handler textOf(in pText as Pointer) returns String
+   variable tLength as Integer
+   unsafe
+      put _text_length(pText) into tLength
+   end unsafe
+   return textOfLength(pText, tLength)
+end handler
+
+-- A String as UTF-8 bytes. Encoding 4 is UTF-8.
+private handler utf8Of(in pText as String) returns Data
+   variable tData as Data
+   variable tOk as CBool
+   unsafe
+      put MCStringEncode(pText, 4, false, tData) into tOk
+   end unsafe
+   if not tOk then
+      return the empty data
+   end if
+   return tData
+end handler
+
+-- One TXT entry of an announced service, its value as bytes. An empty Data
+-- has no bytes to point at, so it is given a pointer that is certainly
+-- valid (the shim's own error text) beside its length of 0: the shim checks
+-- the length before it reads anything.
+private handler setTxtBytes(in pContext as Integer, in pService as Integer, in pKey as String, in pValue as Data) returns Boolean
+   variable tPointer as Pointer
+   variable tLength as Integer
+   variable tR as Integer
+   unsafe
+      put MCDataGetLength(pValue) into tLength
+      if tLength is 0 then
+         put _last_error() into tPointer
+      else
+         put MCDataGetBytePtr(pValue) into tPointer
+      end if
+      put _announce_set_txt(pContext, pService, pKey, tPointer, tLength) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- The 0-based index of a found service, or -1.
+private handler indexOfService(in pContext as Integer, in pName as String, in pType as String) returns Integer
+   variable tR as Integer
+   unsafe
+      put _service_find(pContext, pName, pType) into tR
+   end unsafe
+   return tR - 1
+end handler
+
+-- =====================================================================
+-- The library
+-- =====================================================================
+
+/**
+Summary: Returns the ABI number of the native library that is loaded.
+
+Returns: The ABI number; this binding needs 1.
+*/
+public handler lanABIVersion() returns Integer
+   variable tR as Integer
+   unsafe
+      put _abi_version() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the versions of the native library and of the mdns code inside it.
+
+Returns: Text such as "lanxt ABI 1; mdns 1.4.3".
+
+Example:
+put lanLibraryVersion() into field "status"
+
+Description: A good first call. It throws if the library on disk has a
+different ABI from this binding, which means the two come from different
+releases.
+*/
+public handler lanLibraryVersion() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _library_version() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns why the last call was refused.
+
+Returns: A sentence, or empty if the last call was not refused.
+
+Description: Every call that can be refused clears this first, so it
+always describes the most recent call.
+*/
+public handler lanLastError() returns String
+   variable tP as Pointer
+   unsafe
+      put _last_error() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Opens a context on the local network.
+
+Returns: A context handle, or 0 if the network could not be reached (<lanLastError> says why).
+
+Example:
+put lanOpen() into sLan
+if sLan is 0 then answer lanLastError()
+
+Description: A context is one mDNS socket, joined to every network
+interface that is up, and everything it has heard. One is enough for
+a stack: it can browse for many types and announce many services. Up to 16
+may be open at once.
+
+Nothing happens on it until the stack calls <lanPoll>, from a timer.
+
+The first time a program does this, Windows and macOS may ask the person
+at the computer whether it may use the local network.
+
+Close it with <lanClose>.
+*/
+public handler lanOpen() returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _context_open(0) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Opens a context that never touches the network.
+
+Returns: A context handle, or 0 (<lanLastError> says why).
+
+Example:
+put lanOpenLoopback() into tOne
+put lanOpenLoopback() into tTwo
+get lanBrowse(tTwo, "_mychat._tcp")
+put lanAnnounce(tOne, "Test Peer", "_mychat._tcp", 4000) into tService
+
+Description: For trying a stack with no network and for tests. Loopback
+contexts hear each other and nothing else: what one announces, the others
+in the same program find, through the same code a network context runs.
+Their services have the address 127.0.0.1.
+*/
+public handler lanOpenLoopback() returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _context_open(1) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Closes a context.
+
+pContext: A context from <lanOpen> or <lanOpenLoopback>.
+
+Description: Every service the context still announces is withdrawn first,
+so other machines stop listing it at once. Closing a context twice, or a
+handle that was never open, does nothing.
+*/
+public handler lanClose(in pContext as Integer) returns nothing
+   unsafe
+      _context_close(pContext)
+   end unsafe
+end handler
+
+/**
+Summary: Says whether a handle is an open context.
+
+pContext: A handle.
+
+Returns: True if it is an open context.
+*/
+public handler lanIsOpen(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _context_is_valid(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many contexts are open.
+
+Returns: The number of open contexts, 0 to 16.
+*/
+public handler lanOpenCount() returns Integer
+   variable tR as Integer
+   unsafe
+      put _context_open_count() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the UDP port a loopback context listens on.
+
+pContext: A context from <lanOpenLoopback>.
+
+Returns: The port on 127.0.0.1, or 0 for a network context.
+
+Description: A test can send DNS packets of its own making to this port.
+*/
+public handler lanLoopbackPort(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _loopback_port(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Says whether a context can announce services.
+
+pContext: A context.
+
+Returns: True if <lanAnnounce> can work on it.
+
+Description: Announcing needs the mDNS port, 5353, which programs share. If
+another program holds it and will not share, a context still opens and can
+browse, and this is false.
+*/
+public handler lanCanAnnounce(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _can_announce(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns this computer's addresses on the networks a context uses.
+
+pContext: A context.
+
+Returns: IPv4 addresses, one a line; empty if no network is up.
+
+Description: The list is read again every ten seconds inside <lanPoll>, so
+it follows a Wi-Fi network joined or left.
+*/
+public handler lanInterfaces(in pContext as Integer) returns String
+   variable tCount as Integer
+   variable tIndex as Integer
+   variable tP as Pointer
+   variable tList as String
+   put "" into tList
+   unsafe
+      put _interface_count(pContext) into tCount
+   end unsafe
+   repeat with tIndex from 0 up to tCount - 1
+      unsafe
+         put _interface_address(pContext, tIndex) into tP
+      end unsafe
+      if tList is not "" then
+         put "\n" after tList
+      end if
+      put textOf(tP) after tList
+   end repeat
+   return tList
+end handler
+
+/**
+Summary: Returns the host name a context's services are announced under.
+
+pContext: A context.
+
+Returns: A name such as "seths-laptop.local".
+
+Description: It starts as this computer's own name. <lanSetHostName>
+changes it.
+*/
+public handler lanHostName(in pContext as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _host_name(pContext) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Changes the host name a context's services are announced under.
+
+pContext: A context.
+pName: One word, such as "kiosk-3" (".local" is added).
+
+Returns: True if it was changed.
+
+Description: Refused while the context announces a service: withdraw it
+first. Two machines must not use one host name on a network.
+*/
+public handler lanSetHostName(in pContext as Integer, in pName as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_host_name(pContext, pName) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets how long other machines may remember a context's services.
+
+pContext: A context.
+pSeconds: 1 to 4500. A new context has 120.
+
+Returns: True if it was set.
+
+Description: If a stack stops without closing its context (a crash, a
+cable pulled), other machines go on listing its services for this long.
+A service withdrawn or a context closed is forgotten at once, whatever
+this is.
+*/
+public handler lanSetTTL(in pContext as Integer, in pSeconds as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_ttl(pContext, pSeconds) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how long other machines may remember a context's services.
+
+pContext: A context.
+
+Returns: Seconds.
+*/
+public handler lanTTL(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _ttl_seconds(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Does the library's work: hears, answers, asks again and forgets.
+
+pContext: A context.
+
+Returns: How many events are waiting for <lanNextEvent>.
+
+Example:
+on lanTick
+   if lanPoll(sLan) > 0 then
+      repeat
+         put lanNextEvent(sLan) into tEvent
+         if tEvent["kind"] is empty then exit repeat
+         -- "found", "updated", "lost": refresh the list on screen
+      end repeat
+   end if
+   send "lanTick" to me in 250 milliseconds
+end lanTick
+
+Description: The library has no thread of its own. Everything it does
+happens here: packets that arrived are read, other machines' questions
+about this stack's services are answered, browses ask again, and a service
+not heard from in time is dropped. Call it from a timer, two to ten times
+a second, for as long as the context is open. It returns at once.
+
+A stack that stops calling it stops being found.
+*/
+public handler lanPoll(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _poll_context(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Starts looking for services of one type.
+
+pContext: A context.
+pType: A service type, such as "_http._tcp" or "_mychat._udp".
+
+Returns: True if the browse is running (or already was).
+
+Example:
+get lanBrowse(sLan, "_ipp._tcp") -- printers
+
+Description: Each service of the type becomes a "found" event when its
+host and port are known, an "updated" event if those or its TXT entries
+change, and a "lost" event when it is withdrawn or not heard from in time.
+The events come out of <lanNextEvent> after <lanPoll>.
+
+A browse runs until <lanStopBrowse> or <lanClose>. A context can run 64.
+*/
+public handler lanBrowse(in pContext as Integer, in pType as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _browse_start(pContext, pType) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Stops looking for services of one type.
+
+pContext: A context.
+pType: The type given to <lanBrowse>.
+
+Returns: True if a browse was stopped.
+
+Description: The services found for it leave <lanServices> without "lost"
+events.
+*/
+public handler lanStopBrowse(in pContext as Integer, in pType as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _browse_stop(pContext, pType) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many types a context is browsing for.
+
+pContext: A context.
+
+Returns: The number of browses started and not stopped.
+*/
+public handler lanBrowseCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _browse_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Starts looking for the service types on the network.
+
+pContext: A context.
+
+Returns: True if it is running (or already was).
+
+Description: For a network explorer: every type any machine announces
+becomes a "type" event, and <lanTypes> lists them. Browse a type with
+<lanBrowse> to see its services.
+*/
+public handler lanBrowseTypes(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _browse_types_start(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Stops looking for service types.
+
+pContext: A context.
+
+Returns: True if it was running.
+
+Description: <lanTypes> is empty afterwards.
+*/
+public handler lanStopBrowseTypes(in pContext as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _browse_types_stop(pContext) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the service types seen on the network.
+
+pContext: A context on which <lanBrowseTypes> is running.
+
+Returns: Types such as "_http._tcp", one a line.
+*/
+public handler lanTypes(in pContext as Integer) returns String
+   variable tCount as Integer
+   variable tIndex as Integer
+   variable tP as Pointer
+   variable tList as String
+   put "" into tList
+   unsafe
+      put _type_count(pContext) into tCount
+   end unsafe
+   repeat with tIndex from 0 up to tCount - 1
+      unsafe
+         put _type_name(pContext, tIndex) into tP
+      end unsafe
+      if tList is not "" then
+         put "\n" after tList
+      end if
+      put textOf(tP) after tList
+   end repeat
+   return tList
+end handler
+
+/**
+Summary: Returns how many services a context has found.
+
+pContext: A context.
+
+Returns: The number of services found and not lost, of every browsed type.
+*/
+public handler lanServiceCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _service_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the names of the services found of one type.
+
+pContext: A context.
+pType: A type being browsed, such as "_http._tcp".
+
+Returns: Service names, one a line; empty if there are none.
+
+Example:
+put lanServices(sLan, "_mychat._tcp") into field "peers"
+
+Description: The list is what the events have described so far: a service
+is in it from its "found" event to its "lost" event. Give a name from it to
+<lanService> for the service's host, port and addresses.
+*/
+public handler lanServices(in pContext as Integer, in pType as String) returns String
+   variable tCount as Integer
+   variable tIndex as Integer
+   variable tMatch as Integer
+   variable tP as Pointer
+   variable tList as String
+   variable tFirst as Boolean
+   put "" into tList
+   put true into tFirst
+   unsafe
+      put _service_count(pContext) into tCount
+   end unsafe
+   repeat with tIndex from 0 up to tCount - 1
+      unsafe
+         put _service_matches(pContext, tIndex, pType) into tMatch
+      end unsafe
+      if tMatch is not 0 then
+         unsafe
+            put _service_name(pContext, tIndex) into tP
+         end unsafe
+         if not tFirst then
+            put "\n" after tList
+         end if
+         put false into tFirst
+         put textOf(tP) after tList
+      end if
+   end repeat
+   return tList
+end handler
+
+/**
+Summary: Returns everything known about one found service.
+
+pContext: A context.
+pName: The service's name, from an event or <lanServices>.
+pType: Its type.
+
+Returns: An array, empty if no such service is known. Its keys are "name",
+"type", "host" (such as "printer.local"), "port", "addresses" (IP
+addresses, one a line, IPv4 and IPv6) and "txt" (an array of the service's
+TXT entries, value by key).
+
+Example:
+put lanService(sLan, "Seth's Chat", "_mychat._tcp") into tPeer
+open socket to (line 1 of tPeer["addresses"]) & ":" & tPeer["port"]
+
+Description: A TXT value is given as text (UTF-8). For one that holds
+other bytes, use <lanServiceTXTData>.
+
+"addresses" can be empty for a moment after a service is found, if the
+machine has not said where it is yet; an "updated" event follows when it
+does.
+*/
+public handler lanService(in pContext as Integer, in pName as String, in pType as String) returns Array
+   variable tInfo as Array
+   variable tTxt as Array
+   variable tIndex as Integer
+   variable tCount as Integer
+   variable tWhich as Integer
+   variable tNumber as Integer
+   variable tLength as Integer
+   variable tP as Pointer
+   variable tKey as String
+   variable tList as String
+   put {} into tInfo
+   put {} into tTxt
+   put indexOfService(pContext, pName, pType) into tIndex
+   if tIndex < 0 then
+      return tInfo
+   end if
+   unsafe
+      put _service_name(pContext, tIndex) into tP
+   end unsafe
+   put textOf(tP) into tInfo["name"]
+   unsafe
+      put _service_type(pContext, tIndex) into tP
+   end unsafe
+   put textOf(tP) into tInfo["type"]
+   unsafe
+      put _service_host(pContext, tIndex) into tP
+   end unsafe
+   put textOf(tP) into tInfo["host"]
+   unsafe
+      put _service_port(pContext, tIndex) into tNumber
+      put _service_address_count(pContext, tIndex) into tCount
+   end unsafe
+   put tNumber into tInfo["port"]
+   put "" into tList
+   repeat with tWhich from 0 up to tCount - 1
+      unsafe
+         put _service_address(pContext, tIndex, tWhich) into tP
+      end unsafe
+      if tList is not "" then
+         put "\n" after tList
+      end if
+      put textOf(tP) after tList
+   end repeat
+   put tList into tInfo["addresses"]
+   unsafe
+      put _service_txt_count(pContext, tIndex) into tCount
+   end unsafe
+   repeat with tWhich from 0 up to tCount - 1
+      unsafe
+         put _service_txt_key(pContext, tIndex, tWhich) into tP
+      end unsafe
+      put textOf(tP) into tKey
+      unsafe
+         put _service_txt_value_length(pContext, tIndex, tWhich) into tLength
+         put _service_txt_value(pContext, tIndex, tWhich) into tP
+      end unsafe
+      if tKey is not "" then
+         put textOfLength(tP, tLength) into tTxt[tKey]
+      end if
+   end repeat
+   put tTxt into tInfo["txt"]
+   return tInfo
+end handler
+
+/**
+Summary: Returns one TXT entry of a found service as bytes.
+
+pContext: A context.
+pName: The service's name.
+pType: Its type.
+pKey: The entry's key.
+
+Returns: The value's bytes; empty if there is no such service or key.
+
+Description: TXT keys match whatever the case of their letters.
+*/
+public handler lanServiceTXTData(in pContext as Integer, in pName as String, in pType as String, in pKey as String) returns Data
+   variable tIndex as Integer
+   variable tCount as Integer
+   variable tWhich as Integer
+   variable tLength as Integer
+   variable tP as Pointer
+   variable tResult as Data
+   variable tOk as CBool
+   put indexOfService(pContext, pName, pType) into tIndex
+   if tIndex < 0 then
+      return the empty data
+   end if
+   unsafe
+      put _service_txt_count(pContext, tIndex) into tCount
+   end unsafe
+   repeat with tWhich from 0 up to tCount - 1
+      unsafe
+         put _service_txt_key(pContext, tIndex, tWhich) into tP
+      end unsafe
+      if the lower of textOf(tP) is the lower of pKey then
+         unsafe
+            put _service_txt_value_length(pContext, tIndex, tWhich) into tLength
+         end unsafe
+         if tLength <= 0 then
+            return the empty data
+         end if
+         unsafe
+            put _service_txt_value(pContext, tIndex, tWhich) into tP
+            put MCDataCreateWithBytes(tP, tLength, tResult) into tOk
+         end unsafe
+         if not tOk then
+            return the empty data
+         end if
+         return tResult
+      end if
+   end repeat
+   return the empty data
+end handler
+
+/**
+Summary: Asks for the addresses of a computer by its .local name.
+
+pContext: A context.
+pHost: A name such as "printer.local" (".local" may be left off).
+
+Returns: True if the question was accepted.
+
+Example:
+get lanResolve(sLan, "raspberrypi.local")
+
+Description: The answer arrives as a "host" event out of <lanNextEvent>,
+after which <lanHostAddresses> has the addresses. A name nobody answers to
+gets no event.
+*/
+public handler lanResolve(in pContext as Integer, in pHost as String) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _resolve_start(pContext, pHost) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the addresses known for a computer's .local name.
+
+pContext: A context.
+pHost: A name such as "printer.local".
+
+Returns: IP addresses, one a line; empty if none is known.
+
+Description: Addresses are known for hosts asked for with <lanResolve> and
+for the hosts of found services.
+*/
+public handler lanHostAddresses(in pContext as Integer, in pHost as String) returns String
+   variable tCount as Integer
+   variable tWhich as Integer
+   variable tP as Pointer
+   variable tList as String
+   put "" into tList
+   unsafe
+      put _host_address_count(pContext, pHost) into tCount
+   end unsafe
+   repeat with tWhich from 0 up to tCount - 1
+      unsafe
+         put _host_address(pContext, pHost, tWhich) into tP
+      end unsafe
+      if tList is not "" then
+         put "\n" after tList
+      end if
+      put textOf(tP) after tList
+   end repeat
+   return tList
+end handler
+
+/**
+Summary: Announces a service on the network.
+
+pContext: A context.
+pName: The name people see, such as "Seth's Chat": 1 to 63 bytes, with no full stop in it.
+pType: The service type, such as "_mychat._tcp".
+pPort: The port the stack listens on, 1 to 65535.
+
+Returns: A number for the service, to give to <lanSetTXT> and <lanWithdraw>; 0 if it was refused (<lanLastError> says why).
+
+Example:
+accept connections on port 4000 with message "peerConnected"
+put lanAnnounce(sLan, "Seth's Chat", "_mychat._tcp", 4000) into sService
+get lanSetTXT(sLan, sService, "room", "lobby")
+
+Description: Every machine browsing for the type finds the service within
+a second or so, and those that start browsing later find it by asking, for
+as long as the stack keeps calling <lanPoll>.
+
+Use a name no other machine on the network uses for the same type: adding
+the computer's name (<lanHostName>) is the usual way. A context can
+announce 64 services.
+
+The service is withdrawn by <lanWithdraw> or <lanClose>.
+*/
+public handler lanAnnounce(in pContext as Integer, in pName as String, in pType as String, in pPort as Integer) returns Integer
+   variable tService as Integer
+   variable tR as Integer
+   unsafe
+      put _announce_create(pContext, pName, pType, pPort) into tService
+   end unsafe
+   if tService is 0 then
+      return 0
+   end if
+   unsafe
+      put _announce_start(pContext, tService) into tR
+   end unsafe
+   if tR is 0 then
+      return 0
+   end if
+   return tService
+end handler
+
+/**
+Summary: Sets one TXT entry of an announced service.
+
+pContext: A context.
+pService: The service's number, from <lanAnnounce>.
+pKey: The key: 1 to 63 printable ASCII characters, with no "=" in it.
+pValue: The value, as text.
+
+Returns: True if it was set.
+
+Example:
+get lanSetTXT(sLan, sService, "version", "2.1")
+
+Description: TXT entries are a service's small print: a version, a path, a
+room name, anything a finder should know before connecting. A key and its
+value are 254 bytes together at most, and a service's entries about 1000.
+Setting a key again replaces its value. Other machines hear the change as
+an "updated" event.
+*/
+public handler lanSetTXT(in pContext as Integer, in pService as Integer, in pKey as String, in pValue as String) returns Boolean
+   return setTxtBytes(pContext, pService, pKey, utf8Of(pValue))
+end handler
+
+/**
+Summary: Sets one TXT entry of an announced service to any bytes.
+
+pContext: A context.
+pService: The service's number, from <lanAnnounce>.
+pKey: The key.
+pValue: The value, as binary data.
+
+Returns: True if it was set.
+
+Description: As <lanSetTXT>, for a value that is not text (a public key,
+say). A finder reads it with <lanServiceTXTData>.
+*/
+public handler lanSetTXTData(in pContext as Integer, in pService as Integer, in pKey as String, in pValue as Data) returns Boolean
+   return setTxtBytes(pContext, pService, pKey, pValue)
+end handler
+
+/**
+Summary: Stops announcing a service.
+
+pContext: A context.
+pService: The service's number, from <lanAnnounce>.
+
+Returns: True if it was announced and is now withdrawn.
+
+Description: Other machines are told at once, and see a "lost" event.
+*/
+public handler lanWithdraw(in pContext as Integer, in pService as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _announce_stop(pContext, pService) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many services a context announces.
+
+pContext: A context.
+
+Returns: The number of services announced and not withdrawn.
+*/
+public handler lanAnnounceCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _announce_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how many events are waiting.
+
+pContext: A context.
+
+Returns: The number of events <lanNextEvent> has yet to give out.
+*/
+public handler lanEventCount(in pContext as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _event_count(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the next event, oldest first.
+
+pContext: A context.
+
+Returns: An array with the keys "kind", "name" and "type"; an empty array
+when no event is waiting.
+
+Example:
+repeat
+   put lanNextEvent(sLan) into tEvent
+   if tEvent["kind"] is empty then exit repeat
+   if tEvent["kind"] is "found" then
+      put lanService(sLan, tEvent["name"], tEvent["type"]) into tPeer
+   end if
+end repeat
+
+Description: "kind" is one of five words.
+
+"found": a service of a browsed type is known; "name" and "type" are what
+<lanService> takes.
+
+"updated": a found service's port, host, addresses or TXT entries changed.
+
+"lost": a found service was withdrawn, or was not heard from in time.
+
+"type": a service type was seen, after <lanBrowseTypes>; "name" is the type.
+
+"host": a host asked for with <lanResolve> has an address; "name" is the host.
+
+Events wait until they are read, up to 10000 (<lanEventsDropped> counts
+any beyond that).
+*/
+public handler lanNextEvent(in pContext as Integer) returns Array
+   variable tEvent as Array
+   variable tKind as Integer
+   variable tP as Pointer
+   variable tKinds as List
+   put {} into tEvent
+   unsafe
+      put _event_next(pContext) into tKind
+   end unsafe
+   if tKind < 1 or tKind > 5 then
+      return tEvent
+   end if
+   put ["found", "updated", "lost", "type", "host"] into tKinds
+   put tKinds[tKind] into tEvent["kind"]
+   unsafe
+      put _event_name(pContext) into tP
+   end unsafe
+   put textOf(tP) into tEvent["name"]
+   unsafe
+      put _event_type(pContext) into tP
+   end unsafe
+   put textOf(tP) into tEvent["type"]
+   return tEvent
+end handler
+
+/**
+Summary: Returns how many events were thrown away because nobody read them.
+
+pContext: A context.
+
+Returns: A count, 0 unless more than 10000 events were left waiting.
+*/
+public handler lanEventsDropped(in pContext as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _events_dropped(pContext) into tR
+   end unsafe
+   return tR
+end handler
+
+end library

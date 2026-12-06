@@ -385,10 +385,22 @@ MUTANTS = [
      "every row with a Run ends above the band's caption"),
     ("ac", "the band puts one name to a line, so its names run past the "
            "members caption",
-     'constant kSuNoteColumns = 3\n',
+     'constant kSuNoteColumns = 4\n',
      'constant kSuNoteColumns = 1\n',
      "every member with no harness is a name in the band, under its "
      "caption and above the members caption"),
+    # Two for the band's fourth column (2026-12-06): a long name takes two
+    # cells, and each way that can go wrong.
+    ("ad", "a wide name takes one cell like the others, so its last word "
+           "is cut off",
+     '   if the number of chars of pName > kSuNoteWide then\n      return 2\n',
+     '   if the number of chars of pName > kSuNoteWide then\n      return 1\n',
+     "a long name in the band has two cells' width, a short one one's"),
+    ("ae", "the band's columns are as far apart as when there were three, "
+           "so the fourth leaves the members column",
+     'constant kSuNotePitch = 117\n',
+     'constant kSuNotePitch = 156\n',
+     "every name in the band stays inside the members column"),
 ]
 
 

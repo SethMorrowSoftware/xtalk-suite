@@ -9,7 +9,8 @@
 #
 #   <member>       sodiumxt | enetxt | box2dxt | box3dxt | audioxt | render3dxt |
 #                  pdfxt | xlsxt | webpxt | barcodext | coinxt | curlxt |
-#                  datachannelxt | torrentxt | duckdbxt | mssqlxt | ocrxt
+#                  datachannelxt | torrentxt | duckdbxt | mssqlxt | ocrxt |
+#                  jsxt
 #   <platform-id>  arm64-android | armv7-android | x86_64-android | x86-android
 #
 # It writes <member>/src/code/<platform-id>/<member>.so, the place every
@@ -100,7 +101,7 @@ OPENSSL_SHA256="603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 BOOST_VERSION="1.86.0"
 BOOST_SHA256="2128a4c96862b5c0970c1e34d76b1d57e4a1016b80df85ad39667f30b1deba26"
 
-MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt barcodext coinxt curlxt datachannelxt torrentxt duckdbxt mssqlxt ocrxt"
+MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt barcodext coinxt curlxt datachannelxt torrentxt duckdbxt mssqlxt ocrxt jsxt"
 # Native members with NO Android library, each for a reason given here.
 # --list prints them, so tools/test-build-android.py holds MEMBERS plus
 # these to exactly the native members every other table names: a member
@@ -126,7 +127,18 @@ MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt b
 #                        in memory beside the app, ggml's arm64 Android
 #                        paths would need their own tests, and the member
 #                        is new: the suite work plan carries the question.
-DESKTOP_ONLY="gamepadxt oscxt midixt aixt"
+#   lanxt (2026-12-06)   mDNS is multicast, and an Android app hears
+#                        multicast only while it holds a Wi-Fi
+#                        MulticastLock, which is Java's to take (and needs
+#                        the CHANGE_WIFI_MULTICAST_STATE permission): a
+#                        library alone would open and find nothing.
+#   gpioxt (2026-12-06)  its hardware is /dev/gpiochip, /dev/i2c and
+#                        /dev/spidev, which an Android app is not allowed
+#                        to open; only its simulator would be left.
+#   camxt (2026-12-06)   openpnp-capture has camera code for Linux's
+#                        Video4Linux2, Windows and macOS only; an Android
+#                        camera is the Camera2 API, which is Java's.
+DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt gpioxt camxt"
 
 # COMPANIONS (2026-11-20): a member whose library loads a second, PREBUILT
 # library from the folder it is itself in. pdfxt's shim opens pdfium.so
@@ -521,6 +533,11 @@ else
       # no dependency outside the two single-file readers its CMake fetches;
       # its threads are bionic's pthreads, and its tests carry their model
       # and picture files inside them, so they run from the pushed folder.
+      : ;;
+    jsxt)
+      # Nothing to pass. QuickJS-ng is plain C compiled into the library by
+      # the member's CMake (four files at a pinned commit); it needs bionic's
+      # libm and pthreads and nothing else of the device.
       : ;;
     webpxt)
       # Nothing to pass. libwebp builds from source inside the member's

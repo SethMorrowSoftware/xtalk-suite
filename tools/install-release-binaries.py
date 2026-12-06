@@ -162,9 +162,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # AIXT JOINED 2026-11-30 (llama.cpp and whisper.cpp), 64-bit desktop only:
 # four rows in release-binaries.yml (x86_64 and arm64 Linux, x86_64 Windows,
 # universal mac by lipo), desktop-only in tools/build-android.sh.
+#
+# JSXT AND LANXT JOINED 2026-12-06 the same way: rows in
+# release-binaries.yml, no library committed. lanxt is desktop-only in
+# tools/build-android.sh (mDNS needs a lock only Java can take there).
+# GPIOXT JOINED 2026-12-06 too: six desktop rows, no library committed,
+# desktop-only (an Android app has no GPIO device to open).
+# CAMXT JOINED 2026-12-06 too: six desktop rows, no library committed,
+# desktop-only (openpnp-capture has no Android camera code).
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt",
+           "jsxt", "lanxt", "gpioxt", "camxt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

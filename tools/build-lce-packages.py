@@ -241,6 +241,10 @@ VERSION_FROM = {
     'midixt': ('src/midi.lcb', LCB_VERSION),
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
     'aixt': ('src/aixt.lcb', LCB_VERSION),
+    'jsxt': ('src/jsxt.lcb', LCB_VERSION),
+    'lanxt': ('src/lanxt.lcb', LCB_VERSION),
+    'gpioxt': ('src/gpioxt.lcb', LCB_VERSION),
+    'camxt': ('src/camxt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
@@ -299,6 +303,14 @@ LICENCES = {
     # llama.cpp's, ggml's and whisper.cpp's MIT texts, and miniaudio's MIT
     # No Attribution, are in the member's LICENSE, below its own
     'aixt': [('LICENSE', None, None)],
+    # QuickJS-ng's MIT text is in the member's LICENSE
+    'jsxt': [('LICENSE', None, None)],
+    # mjansson/mdns is public domain; its text is in the member's LICENSE
+    'lanxt': [('LICENSE', None, None)],
+    # joan2937/lg is public domain; its text is in the member's LICENSE
+    'gpioxt': [('LICENSE', None, None)],
+    # openpnp-capture (MIT) and, in the Linux libraries, libjpeg-turbo
+    'camxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -505,6 +517,34 @@ PACKAGES = [
     P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
       'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
       requires=[]),
+    # jsxt (2026-12-06): JavaScript run inside a stack through QuickJS-ng,
+    # compiled in. It joined with no library committed, so this row WAITS
+    # until its first release-binaries dispatch lands them.
+    # jsLibraryVersion() checks the ABI first and makes no context.
+    P('lcb', 'jsxt', 'org.openxtalk.library.jsxt', 'src/jsxt.lcb', 'jsxt',
+      'jsLibraryVersion()', '^jsxt ABI [0-9]+; QuickJS-ng [0-9]+\\.[0-9]+'),
+    # lanxt (2026-12-06): mDNS and DNS-SD over mjansson/mdns, one header
+    # compiled in. Desktop only. It joined with no library committed, so
+    # this row WAITS until its first release-binaries dispatch lands them.
+    # lanLibraryVersion() checks the ABI first and opens no socket.
+    P('lcb', 'lanxt', 'org.openxtalk.library.lanxt', 'src/lanxt.lcb', 'lanxt',
+      'lanLibraryVersion()', '^lanxt ABI [0-9]+; mdns [0-9]+\\.[0-9]+'),
+    # gpioxt (2026-12-06): GPIO, I2C and SPI over joan2937/lg, compiled
+    # into the Linux libraries; the Windows and macOS ones are its simulator
+    # alone. Desktop only. It joined with no library committed, so this row
+    # WAITS until its first release-binaries dispatch lands them.
+    # gpioLibraryVersion() checks the ABI first and opens no device; the
+    # probe runs on Linux, so it names lg.
+    P('lcb', 'gpioxt', 'org.openxtalk.library.gpioxt', 'src/gpioxt.lcb', 'gpioxt',
+      'gpioLibraryVersion()', '^gpioxt ABI [0-9]+; lg [0-9]+\\.[0-9]+'),
+    # camxt (2026-12-06): webcams over openpnp-capture (Video4Linux2,
+    # DirectShow, AVFoundation), with libjpeg-turbo inside the Linux
+    # libraries, and a simulated camera. Desktop only. It joined with no
+    # library committed, so this row WAITS until its first release-binaries
+    # dispatch lands them. camLibraryVersion() checks the ABI first and
+    # opens no camera.
+    P('lcb', 'camxt', 'org.openxtalk.library.camxt', 'src/camxt.lcb', 'camxt',
+      'camLibraryVersion()', '^camxt ABI [0-9]+; openpnp-capture [0-9]+\\.[0-9]+'),
     # aixt (2026-11-30): local language models and speech recognition
     # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
     # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,

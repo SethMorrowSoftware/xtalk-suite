@@ -1,0 +1,14 @@
+/* gpioxt.map - the linker version script for the shipped shared library.
+ *
+ * It keeps only gpx_*, which is all the .lcb binds by name (the family's
+ * rule since enetxt's release run 10 leaked a vendored library's symbols:
+ * the script, not the default, decides). lg's own functions (lgGpio...,
+ * lgI2c..., lgu...) are compiled in and stay inside; CMakeLists.txt gives
+ * ld64 the same pattern.
+ */
+{
+    global:
+        gpx_*;
+    local:
+        *;
+};

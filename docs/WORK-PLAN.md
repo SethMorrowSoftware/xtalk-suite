@@ -1784,6 +1784,145 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's mailxt row has a pill and a Run |
 | 6 | The adoption of `SethMorrowSoftware/mailxt` | a publish-members dispatch | - | the repository holds the member's history |
 
+### 2.27 jsxt
+
+- Joined 2026-12-06: QuickJS-ng 0.18.0 (MIT, four C files at the commit of its tag, compiled
+  into the library; `quickjs-libc` is NOT, so a context has no file, socket or process
+  access) behind the `jsx_*` C shim (ABI 1) and the `js*` binding: code and ES modules
+  evaluated, functions called with JSON arguments, values, JSON and bytes both ways, a
+  module registry a script library is loaded from, timers and promise jobs pumped by the
+  stack, events a script posts polled by the stack, and time, memory and stack limits.
+  Records, all 2026-12-06: the shim's smoke test over every export and its random-call test
+  (40 seeds), both clean under ASan/UBSan with the leak check; one fault the random test
+  found inside QuickJS-ng (a use after free when a context closes over a module stopped at
+  a top-level await) is worked around in the shim and held by a smoke case.
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
+  x86_64) over a locally built library: 92 checks, none failed. The web archive built with
+  Emscripten 6.0.12, its tests run by node (there a context's stack limit is fixed small,
+  as a browser's own stack cannot be measured). Its native lane repeats all of it on every
+  change, on six desktop platforms and four Android ABIs. No IDE, and no engine on Windows,
+  macOS, Android or the web, has loaded it: verified statically; needs an OXT pass.
+- Binaries: none committed yet (row 1).
+- Publishing: `SethMorrowSoftware/jsxt` does not exist yet; the owner creates it empty and a
+  publish-members dispatch adopts it (row 3).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: jsxt`, the web archive committed by hand beside it, then the `ships` row | dispatch | - | `jsxt/src/code/` holds every platform and the freshness gate demands them |
+| 2 | The first IDE pass: install the package from the site, `jsLibraryVersion()`, a script evaluated into a field, a JavaScript library loaded as a module and called, a timer pumped, a runaway loop stopped by the time limit, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `jsxt/docs/getting-started.md` says |
+| 3 | The repository `SethMorrowSoftware/jsxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
+| 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
+| 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+
+### 2.28 lanxt
+
+- Joined 2026-12-06: mDNS and DNS-SD (RFC 6762, RFC 6763) over mjansson/mdns 1.4.3 (public
+  domain, one header vendored unchanged) behind the `lnx_*` C shim (ABI 1) and the `lan*`
+  binding: services announced with a name, type, port and TXT entries; types browsed, each
+  service a found, updated or lost event with its host, port and addresses; service types
+  listed; `.local` names resolved. No thread: everything happens in `lanPoll`. A loopback
+  kind of context runs the same code over 127.0.0.1 with no network. Records, all
+  2026-12-06: the shim's smoke test over every export (91 checks on loopback contexts,
+  hand-built and damaged packets among them, then a service announced and found over real
+  multicast between two sockets on one machine) and its random-call and random-packet test
+  (60 seeds), both clean under ASan/UBSan with the leak check; `tests/engine-selftest.lc`
+  on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64) over a locally built
+  library, 57 checks, none failed. Its native lane repeats all of it on six desktop
+  platforms. Two machines have not found each other with it on the record, nothing has been
+  exchanged with another mDNS program, and no IDE and no engine on Windows or macOS has
+  loaded it: verified statically; needs an OXT pass.
+- Binaries: none committed yet (row 1). Desktop only, by design (`lanxt/CLAUDE.md`).
+- Publishing: `SethMorrowSoftware/lanxt` does not exist yet; the owner creates it empty and
+  a publish-members dispatch adopts it (row 4).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: lanxt`, then the `ships` row | dispatch | - | `lanxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | The first IDE pass, on TWO machines on one network (Windows, Linux or a Mac, in any pair): each announces, each finds the other, a socket opened to the address found, a withdrawal seen as lost; and the firewall or local-network prompt each system shows written down | S1 + a second machine, after #1 | - | each side lists the other within two seconds and loses it on close |
+| 3 | Other mDNS programs: a printer or `_http._tcp` device found; a service of ours seen by `avahi-browse` and by `dns-sd -B`; a service of Avahi's and of Bonjour's found by us | S1 + those programs | - | each direction on the record, with what the names and TXT entries looked like |
+| 4 | The repository `SethMorrowSoftware/lanxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 5 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 6 | Probing before announcing (RFC 6762 section 8.1): a name already in use on the network is refused or renamed, and a conflict heard later is an event | coding | - | two contexts announcing one name are told, on loopback and on a network |
+| 7 | IPv6 transport (ff02::fb) beside IPv4, and known-answer suppression in queries | coding | - | a v6-only network finds services; a busy network's answers shrink |
+| 8 | A demo stack: a network explorer (types, services, a service's record) and a two-machine chat that finds its peers, with the kit's look | coding | - | paste-and-run examples in `lanxt/examples/` |
+| 9 | An in-engine harness folded into the suite paste (loopback contexts need no network), replacing its NO_HARNESS entry | coding | - | the board's lanxt row has a pill and a Run |
+| 10 | Android: a Java helper in OXT-Beyond's Android engine that takes the MulticastLock, after which the library could be built for it | OXT-Beyond | - | an Android app finds a desktop's service |
+
+### 2.29 gpioxt
+
+- Joined 2026-12-06: a Raspberry Pi's pins (or any Linux board's with a GPIO character
+  device), I2C and SPI over joan2937/lg 0.2.2 (public domain; its library half vendored
+  unchanged and compiled on Linux only) behind the `gpx_*` C shim (ABI 1) and the `gpio*`
+  binding: outputs, inputs with pull resistors, a watched pin's changes as queued events
+  with their times, debounce and a watchdog, software PWM, servo pulses and pulse trains,
+  I2C registers and blocks, SPI transfers. A simulator of all three (a chip of pins, an
+  I2C device, an SPI loopback, a clock the stack moves) answers the same calls with the
+  same refusals on every desktop platform. Records, all 2026-12-06 and ALL ON THE
+  SIMULATOR: the shim's smoke test over every export (438 checks) and its random-call
+  test (60 seeds), both clean under ASan/UBSan with the leak check, with lg compiled in
+  and without; `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine
+  (9.7.1-OXT, x86_64) over a locally built library, 90 checks, none failed.
+  **No real pin has met it**: no Raspberry Pi, no `/dev/gpiochip`, no I2C or SPI device.
+  Its native lane tries the kernel's `gpio-sim` and `i2c-stub` on the Linux runner
+  (`tests/kernel-sim.sh`), best effort, and says which it reached. The lg path is
+  verified statically; needs a Raspberry Pi pass.
+- Binaries: none committed yet (row 1). Desktop only; no arm64 Linux lane exists yet, so
+  the release would not yet put a library on a Raspberry Pi (row 2).
+- Publishing: `SethMorrowSoftware/gpioxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 5).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: gpioxt`, then the `ships` row | dispatch | - | `gpioxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | An arm64 Linux library (and armv7 for 32-bit Raspberry Pi OS): a lane, a platform id the engine loads there, and an OXT-Beyond engine for the board | coding + OXT-Beyond | - | `gpioLibraryVersion()` answers on a Raspberry Pi |
+| 3 | The Raspberry Pi pass: an LED, a button with its events and debounce, PWM on a lamp, a servo, one I2C sensor and one SPI device, on a Pi 4 and a Pi 5 (whose chip number differs) | a Raspberry Pi, after #2 | - | each on the record with what was wired, and the labels in `gpioxt/README.md` narrowed to what ran |
+| 4 | The kernel simulators in CI on the record: which of `gpio-sim` and `i2c-stub` the runner's kernel offers, and the smoke test's hardware section over them | CI | - | a lane run that names what it reached |
+| 5 | The repository `SethMorrowSoftware/gpioxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 7 | A demo stack: a board drawn on the card over the simulator (LEDs, a button, a servo dial), the same script running on a board, with the kit's look | coding | - | a paste-and-run example in `gpioxt/examples/` |
+| 8 | An in-engine harness folded into the suite paste (the simulator needs no board), replacing its NO_HARNESS entry | coding | - | the board's gpioxt row has a pill and a Run |
+| 9 | Serial (UART), which lg's library half also offers | coding | - | serial ports behind a simulated one and the shim's tests |
+
+### 2.30 camxt
+
+- Joined 2026-12-06: webcams over openpnp-capture 0.0.30 (MIT; its common, linux, win and
+  mac sources vendored unchanged: Video4Linux2, DirectShow, AVFoundation) behind the
+  `cmx_*` C++ shim (ABI 1) and the `cam*` binding: the cameras listed with their formats,
+  one opened, each new frame read as an imageData (or RGB, RGBA, grey), mirrored, flipped
+  or shrunk; thirteen settings with ranges, defaults and automatics; the macOS permission
+  question asked before the cameras are so much as listed. libjpeg-turbo 3.1.4.1 (ocrxt's pin) is built into the Linux library for
+  cameras that send Motion-JPEG. A simulated camera answers the same calls with the same
+  refusals on every desktop platform. Records, all 2026-12-06 and ALL ON THE SIMULATED
+  CAMERA: the shim's smoke test over every export (491 checks) and its random-call test
+  (60 seeds), both clean under ASan/UBSan with the leak check, with openpnp-capture
+  compiled in and without; `tests/engine-selftest.lc` on OXT-Beyond's headless Linux
+  server engine (9.7.1-OXT, x86_64) over a locally built library, 69 checks, none failed.
+  **No real camera has been opened by it**, on any system; its Windows and macOS camera
+  code has been compiled by nothing yet (the native lane's first run does that), and the
+  macOS permission question has never been asked. Its native lane tries the kernel's
+  `vivid` test camera on the Linux runner (`tests/kernel-cam.sh`), best effort, and says
+  whether it reached it. Verified statically; needs an OXT pass with a camera on Windows,
+  macOS and Linux.
+- Binaries: none committed yet (row 1). Desktop only, by design (`camxt/CLAUDE.md`).
+- Publishing: `SethMorrowSoftware/camxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 5).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: camxt`, then the `ships` row | dispatch | - | `camxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | The first IDE pass with a camera, on Windows: the cameras listed, one opened near 640 by 480, a live picture in an image at 20 frames a second, mirror, shrink, a snapshot exported, every setting the camera has read and one changed, close and reopen, a second program holding the camera | S1 + a webcam, after #1 | - | each on the record with the camera's name and what its settings were |
+| 3 | The same on Linux (a UVC camera: its YUYV and its MJPG formats both) and on macOS (the permission question: ask, yes, no, and a standalone with and without the usage text) | S1 + a webcam, after #1 | - | each on the record; the labels in `camxt/README.md` narrowed to what ran |
+| 4 | The kernel test camera in CI on the record: whether the runner's kernel offers `vivid`, and the smoke test's real-camera section over it | CI | - | a lane run that names what it reached |
+| 5 | The repository `SethMorrowSoftware/camxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 7 | OXT-Beyond's macOS application and its standalone builder carry an `NSCameraUsageDescription` (without it `camOpen` refuses on a Mac, by design) | OXT-Beyond | - | `camPermission()` answers "ask" in the IDE on a Mac, then "granted" |
+| 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
+| 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
+| 10 | Cameras plugged in and unplugged noticed without `camRefresh`, and an open camera that is unplugged reported | coding | - | an event or an answer a stack can poll, on the three systems |
+
 ## 3. The apps
 
 ### 3.1 riptide

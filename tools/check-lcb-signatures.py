@@ -81,6 +81,19 @@ BINDINGS = [
     # aixt (2026-11-30): one C++ shim over llama.cpp and whisper.cpp.
     ("aixt", "aixt/src/aixt.lcb", ["aixt/src/aix_shim.cpp"],
      "aixt", "aix_", "AIX_API"),
+    # jsxt (2026-12-06): a C shim over QuickJS-ng.
+    ("jsxt", "jsxt/src/jsxt.lcb", ["jsxt/src/js_shim.c"],
+     "jsxt", "jsx_", "JSX_API"),
+    # lanxt (2026-12-06): a C shim over mjansson/mdns.
+    ("lanxt", "lanxt/src/lanxt.lcb", ["lanxt/src/lan_shim.c"],
+     "lanxt", "lnx_", "LNX_API"),
+    # gpioxt (2026-12-06): a C shim over joan2937/lg, and a simulator.
+    ("gpioxt", "gpioxt/src/gpioxt.lcb", ["gpioxt/src/gpio_shim.c"],
+     "gpioxt", "gpx_", "GPX_API"),
+    # camxt (2026-12-06): a C++ shim over openpnp-capture, and a simulated
+    # camera.
+    ("camxt", "camxt/src/camxt.lcb", ["camxt/src/cam_shim.cpp"],
+     "camxt", "cmx_", "CMX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

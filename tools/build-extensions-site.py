@@ -518,7 +518,13 @@ CSS = '''
    system sans, so this page reads as one of the family's sites with
    OXT-Beyond's own and the community stacks gallery. Light and dark follow
    the system; the masthead is the night sky in both, as Beyond's are.
-   System fonts only: the page loads nothing. */
+   System fonts only: the page loads nothing.
+
+   Made to be found in, not scrolled through (2026-12-06): a search box
+   and a platform choice that stay at the top of the window, a grid of
+   every family that says what each is for, a contents list that scrolls
+   by itself and marks where the reader is, and each package one short
+   row whose details open on request. */
 :root {
   --paper: #fbf7f1; --panel: #ffffff; --ink: #18212e; --muted: #556275; --rule: #e7dfd3;
   --accent: #b44d00; --accent-ink: #1a1206; --chip: #f3ece2; --mark: #ffe2b8;
@@ -528,6 +534,7 @@ CSS = '''
   --serif: var(--sans);
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
   --shadow: 0 1px 2px rgba(24,33,46,.06), 0 12px 32px rgba(24,33,46,.08);
+  --bar: 62px;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -536,69 +543,107 @@ CSS = '''
           --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px rgba(0,0,0,.35); }
 }
 * { box-sizing: border-box; }
-html { scroll-padding-top: 16px; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+/* a link into the page stops below the bar that stays at the top */
+html { scroll-padding-top: calc(var(--bar) + 14px); scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); text-underline-offset: 2px; }
-a:focus-visible, summary:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 4px; }
+a:focus-visible, summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 4px; }
 code { font: 0.88em var(--mono); overflow-wrap: anywhere; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
 
-.mast { position: relative; overflow: hidden; padding: 44px 0 34px; color: var(--star);
+.mast { position: relative; overflow: hidden; padding: 26px 0 22px; color: var(--star);
         background: radial-gradient(ellipse 90% 140% at 85% -10%, rgba(255,122,0,.20), transparent 60%),
                     radial-gradient(ellipse 60% 90% at 0% 0%, rgba(79,209,197,.10), transparent 60%),
                     linear-gradient(180deg, var(--night-2), var(--night)); }
 .mast a { color: var(--amber); }
-.kicker { display: flex; align-items: center; gap: 10px; font: 600 0.78rem/1 var(--mono); letter-spacing: 0.14em;
-          text-transform: uppercase; color: var(--teal); margin: 0 0 16px; }
+.kicker { display: flex; align-items: center; gap: 10px; font: 600 0.74rem/1 var(--mono); letter-spacing: 0.14em;
+          text-transform: uppercase; color: var(--teal); margin: 0 0 10px; }
 .kicker::before { content: ""; width: 26px; height: 1px; background: currentColor; }
-.mast h1 { font: 850 clamp(2rem, 5vw, 3.4rem)/1.04 var(--sans); margin: 0 0 16px; letter-spacing: -0.03em; max-width: 20ch; }
-.lede { font-size: 1.1rem; max-width: 62ch; margin: 0 0 20px; color: rgba(222,230,244,.84); }
-.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; color: rgba(200,212,230,.72); font-size: 0.92rem; }
+.mast h1 { font: 850 clamp(1.5rem, 3.6vw, 2.3rem)/1.1 var(--sans); margin: 0 0 8px; letter-spacing: -0.025em; }
+.lede { font-size: 1rem; max-width: 70ch; margin: 0 0 12px; color: rgba(222,230,244,.84); }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; color: rgba(200,212,230,.72); font-size: 0.88rem; }
 .meta b { color: var(--star); font-weight: 650; }
 .pre { display: inline-block; font: 600 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
        border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; color: #b45a00; }
 @media (prefers-color-scheme: dark) { .pre { color: #ffc46b; } }
 .mast .pre { color: #ffc46b; background: rgba(255,179,71,.1); }
-.navlinks { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 16px 0 0; padding: 0; list-style: none; font-weight: 500; }
-.mast .navlinks { gap: 10px; margin-top: 22px; }
-.mast .navlinks a { display: inline-block; padding: 7px 14px; border-radius: 999px; text-decoration: none; color: var(--star);
-                    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); font-size: .92rem; }
-.mast .navlinks a:hover { border-color: var(--amber); color: #fff; }
+.navlinks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font-weight: 500; }
 
-.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; padding-top: 32px; }
-.toc { position: sticky; top: 16px; align-self: start; font-size: 0.93rem; }
+/* the bar that stays at the top of the window: find, platform, count */
+.find { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--rule);
+        box-shadow: 0 6px 18px rgba(24,33,46,.07); }
+.find .wrap { display: flex; align-items: center; gap: 10px; min-height: var(--bar); padding-top: 9px; padding-bottom: 9px; }
+.find input, .find select, .find .jump { font: 1rem var(--sans); color: var(--ink); background: var(--paper);
+        border: 1px solid var(--rule); border-radius: 10px; padding: 9px 12px; min-height: 44px; }
+.find input { flex: 1 1 260px; min-width: 0; }
+.find select { flex: 0 1 190px; min-width: 0; }
+.find .jump { display: none; flex: 0 0 auto; text-decoration: none; font-weight: 600; white-space: nowrap; }
+.count { flex: none; color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
+@media (max-width: 860px) { .find .jump { display: inline-flex; align-items: center; } }
+@media (max-width: 560px) { .count, .find .jump { display: none; } .find select { flex: 0 0 150px; }
+                            .find input { flex-basis: 120px; } }
+
+.layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 40px; padding-top: 24px; }
+/* the contents: as tall as the window at most, scrolling by itself, so
+   its last entry is as easy to reach as its first */
+.toc { position: sticky; top: calc(var(--bar) + 14px); align-self: start; font-size: 0.92rem;
+       max-height: calc(100vh - var(--bar) - 28px); overflow-y: auto; overscroll-behavior: contain;
+       scrollbar-width: thin; padding-right: 6px; }
 .toc h2 { font: 600 0.75rem var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
 .toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--rule); }
-.toc li a { display: flex; gap: 10px; padding: 3px 0 3px 12px; text-decoration: none; color: var(--ink); }
+.toc li a { display: flex; gap: 10px; padding: 4px 0 4px 12px; margin-left: -1px; border-left: 2px solid transparent;
+            text-decoration: none; color: var(--ink); }
 .toc li a:hover { color: var(--accent); }
 .toc li a:hover .num { color: var(--ember); }
+.toc li a[aria-current="true"] { border-left-color: var(--ember); color: var(--accent); font-weight: 650; }
 .num { font: 0.8rem var(--mono); color: var(--muted); min-width: 2ch; }
-.fam-head .num { color: var(--ember); }
+/* on a narrow window the grid of families is the contents */
 @media (max-width: 860px) {
-  .layout { grid-template-columns: 1fr; gap: 8px; }
-  .toc { position: static; }
-  .toc ol { columns: 2; column-gap: 16px; }
+  .layout { grid-template-columns: 1fr; gap: 0; }
+  .toc { display: none; }
 }
 
-.install { background: var(--panel); border: 1px solid var(--rule); border-radius: 16px; padding: 22px 24px; margin-bottom: 8px; box-shadow: var(--shadow); }
-.install h2, .family h2 { font: 800 1.6rem/1.2 var(--sans); letter-spacing: -0.02em; margin: 0; }
-.steps { counter-reset: step; list-style: none; margin: 16px 0; padding: 0;
-         display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
-.steps li { counter-increment: step; border-top: 2px solid var(--ember); padding-top: 8px; }
-.steps li::before { content: counter(step); display: grid; place-items: center; width: 30px; height: 30px; margin: 6px 0 6px;
-                   border-radius: 50%; border: 1.5px solid var(--ember); color: var(--accent); font: 700 0.95rem var(--mono); }
-.install p { margin: 8px 0; font-size: 0.95rem; }
+/* every family at a glance: its name and what it is for */
+.glance h2, .install h2 { font: 800 1.25rem/1.2 var(--sans); letter-spacing: -0.015em; margin: 0 0 4px; }
+.glance > p { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
+.topics { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.topics button { font: 500 0.88rem var(--sans); color: var(--ink); background: var(--chip); border: 1px solid transparent;
+                 border-radius: 999px; padding: 6px 13px; min-height: 36px; cursor: pointer; }
+.topics button:hover { border-color: var(--ember); }
+.topics button[aria-pressed="true"] { background: var(--fire); color: var(--accent-ink); font-weight: 700; }
+.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;
+         grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.tiles a { display: block; height: 100%; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 12px;
+           background: var(--panel); text-decoration: none; color: var(--ink); }
+.tiles a:hover { border-color: var(--ember); box-shadow: var(--shadow); }
+.tiles b { display: block; font-weight: 700; line-height: 1.3; }
+.tiles span { display: block; color: var(--muted); font-size: 0.84rem; line-height: 1.35; }
+@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.none { margin: 18px 0; padding: 14px 16px; border: 1px dashed var(--rule); border-radius: 12px; color: var(--muted); }
+.none button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 
-.family { padding-top: 36px; }
-.fam-head { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: baseline;
-            border-bottom: 2px solid var(--rule); padding-bottom: 10px; }
-.fam-head .num { font-size: 1rem; }
-.fam-head p { grid-column: 2; margin: 6px 0 0; color: var(--muted); }
-.fam-head .navlinks { grid-column: 2; margin-top: 6px; font-size: 0.92rem; }
+.install { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 16px 20px; margin: 22px 0 0; }
+.steps { counter-reset: step; list-style: none; margin: 10px 0 6px; padding: 0;
+         display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; font-size: 0.95rem; }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 26px; height: 26px;
+                   border-radius: 50%; border: 1.5px solid var(--ember); color: var(--accent); font: 700 0.85rem var(--mono); }
+.install p { margin: 8px 0; font-size: 0.95rem; max-width: 80ch; }
 
-.pkg { border-bottom: 1px solid var(--rule); padding: 20px 0; }
-.pkg-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: start; }
-.pkg h3 { font: 750 1.22rem/1.3 var(--sans); letter-spacing: -0.01em; margin: 0; }
+.family { padding-top: 26px; }
+.fam-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px;
+            border-bottom: 2px solid var(--rule); padding-bottom: 6px; }
+.fam-head .num { color: var(--ember); font-size: 0.9rem; }
+.family h2 { font: 800 1.2rem/1.2 var(--sans); letter-spacing: -0.015em; margin: 0; }
+.fam-head p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.fam-head .navlinks { margin-left: auto; font-size: 0.86rem; gap: 2px 14px; }
+
+.pkg { border-bottom: 1px solid var(--rule); padding: 14px 0; }
+.pkg-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; align-items: start; }
+.pkg h3 { font: 750 1.1rem/1.3 var(--sans); letter-spacing: -0.01em; margin: 0; }
 .ver { font: 0.85rem var(--mono); color: var(--muted); margin-left: 6px; }
 .kind { font: 600 0.7rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-left: 8px; }
 .get { text-align: right; }
@@ -608,26 +653,168 @@ code { font: 0.88em var(--mono); overflow-wrap: anywhere; }
 .dl:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(255,122,0,.36); }
 @media (prefers-reduced-motion: reduce) { .dl { transition: none; } .dl:hover { transform: none; } }
 .get small { display: block; color: var(--muted); font: 0.78rem var(--mono); margin-top: 4px; }
-@media (max-width: 560px) { .pkg-top { grid-template-columns: 1fr; } .get { text-align: left; } }
-.pkg p { margin: 10px 0; max-width: 70ch; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+@media (max-width: 560px) { .pkg-top { grid-template-columns: 1fr; } .get { text-align: left; }
+                            .get small { display: inline; margin-left: 10px; } }
+.pkg p { margin: 6px 0; max-width: 72ch; }
+.pkg p.first { font-size: 0.92rem; color: var(--muted); }
+/* a long description is cut to three lines until its row is opened; a
+   browser that cannot tell an open row shows it whole */
+@supports selector(:has(*)) {
+  .pkg:not(:has(.more[open])) .pkg-top p.about { display: -webkit-box; -webkit-box-orient: vertical;
+                                                 -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+}
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .chips li { background: var(--chip); border-radius: 999px; padding: 1px 10px; font: 0.8rem var(--mono); }
-.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 16px; margin: 14px 0 0; font-size: 0.9rem; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 16px; margin: 12px 0 0; font-size: 0.9rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .sha { font-size: 0.75rem; color: var(--muted); }
-details { margin: 10px 0 0; }
-summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+details { margin: 8px 0 0; }
+summary { cursor: pointer; color: var(--accent); font-weight: 500; padding: 4px 0; }
+.more > summary { font-size: 0.92rem; }
+.more[open] { padding-bottom: 6px; }
 .handlers { list-style: none; margin: 10px 0 0; padding: 0; display: grid;
             grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 24px; font-size: 0.88rem; }
 .handlers li { padding: 6px 0; border-top: 1px solid var(--rule); }
 .handlers li:target { background: var(--mark); }
 .handlers .k { color: var(--muted); font-size: 0.75rem; margin-left: 4px; }
 .handlers span.s { display: block; color: var(--muted); }
+.pkg:target { background: linear-gradient(90deg, var(--mark), transparent 70%); }
 
-footer { border-top: 1px solid var(--rule); margin-top: 48px; padding: 24px 0 48px; color: var(--muted); font-size: 0.9rem; }
+.totop { position: fixed; right: 16px; bottom: 16px; z-index: 6; display: grid; place-items: center; width: 46px; height: 46px;
+         border-radius: 50%; background: var(--night); color: var(--star); text-decoration: none; font: 700 1.2rem var(--sans);
+         border: 1px solid rgba(255,255,255,.2); box-shadow: var(--shadow); }
+.totop:hover { border-color: var(--amber); }
+@media print { .find, .totop, .toc { display: none; } }
+
+footer { border-top: 1px solid var(--rule); margin-top: 40px; padding: 22px 0 64px; color: var(--muted); font-size: 0.9rem; }
 footer p { max-width: 75ch; }
+footer .navlinks { margin: 0 0 12px; }
 '''
+
+# What the page does when script runs; without it the page is whole, and
+# only the finding is missing (the bar and the topic buttons are written
+# hidden and shown here). Inline: the page loads nothing.
+#   - find: every word typed must be in a package's name, description,
+#     topics or handler names; the platform choice and one topic narrow it
+#     further; a family with nothing left is hidden with its tile and its
+#     line in the contents
+#   - a link to something inside closed details opens them first
+#   - the contents marks the family being read
+#   - "/" puts the cursor in the find box
+SCRIPT = r'''(function () {
+  var d = document, q = d.getElementById('q'), os = d.getElementById('os'), count = d.getElementById('count');
+  var none = d.getElementById('none'), top = d.getElementById('totop'), install = d.getElementById('install');
+  var pkgs = [].slice.call(d.querySelectorAll('article.pkg'));
+  var fams = [].slice.call(d.querySelectorAll('section.family'));
+  var topics = [].slice.call(d.querySelectorAll('.topics button'));
+  var topic = '';
+  [].forEach.call(d.querySelectorAll('[data-js]'), function (e) { e.hidden = false; });
+  function byFam(sel, f) { return d.querySelector(sel + '[data-fam="' + f + '"]'); }
+  function apply() {
+    var words = q.value.toLowerCase().split(/\s+/).filter(Boolean), want = os.value, shown = 0;
+    pkgs.forEach(function (p) {
+      var text = p.getAttribute('data-find'), oses = ' ' + p.getAttribute('data-os') + ' ';
+      var ok = words.every(function (w) { return text.indexOf(w) >= 0; });
+      if (ok && want) ok = oses.indexOf(' any ') >= 0 || oses.indexOf(' ' + want + ' ') >= 0;
+      if (ok && topic) ok = (' ' + p.getAttribute('data-topics') + ' ').indexOf(' ' + topic + ' ') >= 0;
+      p.hidden = !ok;
+      if (ok) shown++;
+    });
+    fams.forEach(function (f) {
+      var any = !!f.querySelector('article.pkg:not([hidden])');
+      f.hidden = !any;
+      var t = byFam('.tiles li', f.id), c = byFam('.toc li', f.id);
+      if (t) t.hidden = !any;
+      if (c) c.hidden = !any;
+    });
+    none.hidden = shown > 0;
+    install.hidden = shown !== pkgs.length;
+    count.textContent = shown === pkgs.length ? pkgs.length + ' packages' : shown + ' of ' + pkgs.length + ' packages';
+  }
+  function clear() {
+    q.value = ''; os.value = ''; topic = '';
+    topics.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    apply();
+  }
+  q.addEventListener('input', apply);
+  os.addEventListener('change', apply);
+  topics.forEach(function (b) {
+    b.addEventListener('click', function () {
+      topic = topic === b.getAttribute('data-topic') ? '' : b.getAttribute('data-topic');
+      topics.forEach(function (o) { o.setAttribute('aria-pressed', o.getAttribute('data-topic') === topic ? 'true' : 'false'); });
+      apply();
+    });
+  });
+  d.getElementById('clear').addEventListener('click', clear);
+  d.addEventListener('keydown', function (e) {
+    var t = e.target.tagName;
+    if (e.key === '/' && t !== 'INPUT' && t !== 'SELECT' && t !== 'TEXTAREA') { e.preventDefault(); q.focus(); }
+    if (e.key === 'Escape' && e.target === q) { q.value = ''; apply(); }
+  });
+  function reveal() {
+    var id = decodeURIComponent(location.hash.slice(1)), el = id && d.getElementById(id), n, opened = false;
+    if (!el) return;
+    for (n = el; n; n = n.parentElement) {
+      if (n.hidden) { clear(); }
+      if (n.tagName === 'DETAILS' && !n.open) { n.open = true; opened = true; }
+    }
+    if (opened || el.getBoundingClientRect().top < 0) el.scrollIntoView();
+  }
+  window.addEventListener('hashchange', reveal);
+  reveal();
+  var links = {}, current = null, toc = d.querySelector('.toc');
+  [].forEach.call(d.querySelectorAll('.toc li[data-fam] a'), function (a) { links[a.parentNode.getAttribute('data-fam')] = a; });
+  function spy() {
+    var line = 120, found = null, i, r;
+    for (i = 0; i < fams.length; i++) {
+      if (fams[i].hidden) continue;
+      r = fams[i].getBoundingClientRect();
+      if (r.top <= line) found = fams[i].id; else break;
+    }
+    // at the foot of the page the last family can never reach the line
+    if (window.innerHeight + window.pageYOffset >= d.documentElement.scrollHeight - 4) {
+      for (i = fams.length - 1; i >= 0; i--) if (!fams[i].hidden) { found = fams[i].id; break; }
+    }
+    top.hidden = window.pageYOffset < 600;
+    if (found === current) return;
+    if (current && links[current]) links[current].removeAttribute('aria-current');
+    current = found;
+    var a = current && links[current];
+    if (a) {
+      a.setAttribute('aria-current', 'true');
+      if (toc && toc.scrollHeight > toc.clientHeight) {
+        var y = a.offsetTop - toc.clientHeight / 2;
+        toc.scrollTop = y < 0 ? 0 : y;
+      }
+    }
+  }
+  var busy = false;
+  window.addEventListener('scroll', function () {
+    if (busy) return;
+    busy = true;
+    window.requestAnimationFrame(function () { busy = false; spy(); });
+  }, { passive: true });
+  spy();
+  apply();
+})();'''
+
+# The operating systems the platform choice offers, and the platform ids
+# (PLATFORM_NAMES) each one covers. A package with every id of one gets ONE
+# chip that names the system; with only some, a chip for each it has, so
+# "Win 64" still says what is missing.
+OS_GROUPS = [
+    ('win', 'Windows', ('x86_64-win32', 'x86-win32')),
+    ('mac', 'macOS', ('universal-mac',)),
+    ('linux', 'Linux', ('x86_64-linux', 'x86-linux', 'arm64-linux')),
+    ('android', 'Android', ('arm64-android', 'armv7-android', 'x86_64-android', 'x86-android')),
+]
+
+# Words at the end of a package title that say nothing on this page
+TITLE_TAIL = re.compile(r'\s+for OpenXTalk$', re.I)
+
+# A topic is offered as a button when this many families carry it
+TOPIC_FAMILIES = 2
 
 
 def anchor(p, name):
@@ -652,6 +839,49 @@ def rich(par, p):
     return re.sub(r'&lt;([A-Za-z][A-Za-z0-9_.]*)&gt;', link, text)
 
 
+def platform_chips(ids):
+    """([(hover text, label)], [os key]) of a native package: one chip for
+    an operating system it covers whole, one per platform where it does
+    not, an id PLATFORM_NAMES does not know shown as it is; and the systems
+    the platform choice finds it under."""
+    known = {pid: (name, short) for pid, name, short in PLATFORM_NAMES}
+    chips, oses, grouped = [], [], set()
+    for key, words, members in OS_GROUPS:
+        have = [m for m in members if m in ids]
+        grouped.update(members)
+        if not have:
+            continue
+        oses.append(key)
+        if len(have) == len(members):
+            chips.append((', '.join(known[m][0] for m in have), words))
+        else:
+            chips.extend(known[m] for m in have)
+    for pid, (name, short) in known.items():
+        if pid in ids and pid not in grouped:
+            chips.append((name, short))
+    chips.extend((i, i) for i in sorted(ids) if i not in known)
+    return chips, oses
+
+
+def slug(text):
+    """A topic as one lower-case word, for a data attribute."""
+    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')
+
+
+def what_for(base, title):
+    """The few words a family's tile says under its name: its first
+    package's title where that says more than the name does ("Barcodes and
+    QR codes"), then up to two of its topics that the title has not
+    already said ("Box2D - Physics"; "Networking, Tor" alone for a family
+    whose title is its name)."""
+    words = TITLE_TAIL.sub('', base['title']).strip()
+    if words.lower() == title.lower():
+        words = ''
+    said = (words + ' ' + title).lower()
+    extra = [t for t in base['tags'] if t.lower() not in said and t.lower().rstrip('s') not in said][:2]
+    return ' - '.join(x for x in (words, ', '.join(extra)) if x)
+
+
 def render(release, packages, sums_url, repo=REPO, members=None, sources=None):
     if members is None or sources is None:
         tm, ts = tree_facts()
@@ -667,9 +897,19 @@ def render(release, packages, sums_url, repo=REPO, members=None, sources=None):
     for p in ordered:
         if p['family'] not in families:
             families.append(p['family'])
+    bases = base_packages(packages)
 
     def fam_title(f):
         return members.get(f, {}).get('title') or f
+
+    # the topics worth a button: those more than one family carries, the
+    # most carried first
+    carried = {}
+    for p in packages:
+        for t in p['tags']:
+            carried.setdefault(slug(t), (t, set()))[1].add(p['family'])
+    topics = sorted(((len(fams), words, key) for key, (words, fams) in carried.items()
+                     if key and len(fams) >= TOPIC_FAMILIES), key=lambda t: (-t[0], t[1].lower()))
 
     out = []
     w = out.append
@@ -688,51 +928,76 @@ def render(release, packages, sums_url, repo=REPO, members=None, sources=None):
       '<meta property="og:description" content="%s">\n'
       '<meta property="og:url" content="%s">\n'
       '<meta name="twitter:card" content="summary">\n' % (esc(home), esc(desc), esc(home)))
-    w('<style>%s</style>\n</head>\n<body>\n' % CSS)
+    w('<style>%s</style>\n</head>\n<body id="top">\n' % CSS)
     # this page is the family's Extensions for the IDEs built on LiveCode
     # Community 9: the bar marks it, and links it here
     w(family_bar('extensions', {'extensions': home}))
 
     w('<header class="mast">\n<div class="wrap">\n<p class="kicker">xTalk Suite &middot; extension catalogue</p>\n'
       '<h1>Extensions for HyperXTalk and LiveCode Community</h1>\n'
-      '<p class="lede">Free, open-source extensions for any IDE built on LiveCode Community 9. Most are '
-      'thin layers over proven open-source libraries; the rest are plain script. Each package carries '
-      'its own documentation, which appears in the Dictionary once it is installed.</p>\n')
+      '<p class="lede">Free, open-source extensions for any IDE built on LiveCode Community 9. Find one below, '
+      'download its <code>.lce</code> file and add it in the Extension Manager.</p>\n')
     w('<ul class="meta">\n<li>Release <b><a href="%s">%s</a></b></li>\n' % (esc(rel_url), esc(tag)))
     if published:
         w('<li>Published <b>%s</b></li>\n' % esc(published))
     w('<li><b>%d</b> packages in <b>%d</b> families</li>\n' % (len(packages), len(families)))
     if release.get('prerelease'):
         w('<li><span class="pre">Pre-release</span></li>\n')
-    w('</ul>\n')
-    w('<ul class="navlinks">\n<li><a href="%s">Source code</a></li>\n<li><a href="%s">Release notes</a></li>\n'
-      '<li><a href="%s/releases">All releases</a></li>\n<li><a href="%s/issues">Report a problem</a></li>\n'
-      '<li><a href="%s">SHA256SUMS</a></li>\n</ul>\n</div>\n</header>\n'
-      % (esc(suite), esc(rel_url), esc(suite), esc(suite), esc(sums_url)))
+    w('</ul>\n</div>\n</header>\n')
+
+    # The bar that stays at the top of the window. Written hidden: without
+    # script it could do nothing, and the page below it is whole.
+    w('<div class="find" data-js hidden>\n<div class="wrap" role="search">\n'
+      '<input id="q" type="search" placeholder="Find: pdf, network ..." '
+      'aria-label="Find an extension" autocomplete="off" spellcheck="false">\n'
+      '<select id="os" aria-label="Platform">\n<option value="">Any platform</option>\n%s</select>\n'
+      '<a class="jump" href="#glance">All families</a>\n'
+      '<span class="count" id="count" role="status" aria-live="polite"></span>\n</div>\n</div>\n'
+      % ''.join('<option value="%s">%s</option>\n' % (key, esc(words)) for key, words, _ in OS_GROUPS))
 
     w('<div class="wrap layout">\n<nav class="toc" aria-label="Contents">\n<h2>Contents</h2>\n<ol>\n'
       '<li><a href="#install"><span class="num">00</span>Installing</a></li>\n')
     for i, f in enumerate(families, 1):
-        w('<li><a href="#%s"><span class="num">%02d</span>%s</a></li>\n' % (esc(f), i, esc(fam_title(f))))
+        w('<li data-fam="%s"><a href="#%s"><span class="num">%02d</span>%s</a></li>\n'
+          % (esc(f), esc(f), i, esc(fam_title(f))))
     w('</ol>\n</nav>\n<main>\n')
 
+    # every family at a glance, each tile a link to its packages
+    w('<section class="glance" id="glance">\n<h2>All %d families</h2>\n'
+      '<p>Choose one to go to its downloads.</p>\n' % len(families))
+    if topics:
+        w('<ul class="topics" aria-label="Topics" data-js hidden>\n%s</ul>\n' % ''.join(
+            '<li><button type="button" data-topic="%s" aria-pressed="false">%s</button></li>\n'
+            % (esc(key), esc(words)) for _, words, key in topics))
+    w('<ul class="tiles">\n')
+    for f in families:
+        title = fam_title(f)
+        base = bases.get(f) or [p for p in ordered if p['family'] == f][0]
+        about = what_for(base, title)
+        w('<li data-fam="%s"><a href="#%s"><b>%s</b>%s</a></li>\n'
+          % (esc(f), esc(f), esc(title), ('<span>%s</span>' % esc(about)) if about else ''))
+    w('</ul>\n<p class="none" id="none" hidden>No extension matches. '
+      '<button type="button" id="clear">Show them all</button></p>\n</section>\n')
+
     w('<section class="install" id="install">\n<h2>Installing an extension</h2>\n<ol class="steps">\n'
-      '<li>Download its <code>.lce</code> file below. Leave it zipped.</li>\n'
-      '<li>In HyperXTalk or LiveCode Community 9, choose <b>Tools &gt; Extension Manager</b>.</li>\n'
-      '<li>Click <b>+</b> and choose the <code>.lce</code> file.</li>\n'
+      '<li><span>Download its <code>.lce</code> file below. Leave it zipped.</span></li>\n'
+      '<li><span>In HyperXTalk or LiveCode Community 9, choose <b>Tools &gt; Extension Manager</b>.</span></li>\n'
+      '<li><span>Click <b>+</b> and choose the <code>.lce</code> file.</span></li>\n'
       '</ol>\n'
-      '<p>Some extensions need another installed first: each entry says which under "Install first", '
-      'and installing a family from the top down gets the order right. "Works with" names other '
+      '<p>Some extensions need another installed first: each one says which, '
+      'and installing a family from the top down gets the order right.</p>\n')
+    if release.get('prerelease'):
+        w('<p><span class="pre">Pre-release</span> These extensions are new, and most of the testing so far has '
+          'been in OXT-Beyond. Please <a href="%s/issues">report</a> anything that goes wrong.</p>\n' % esc(suite))
+    w('<details><summary>Standalones, platforms and checking a download</summary>\n'
+      '<p>"Works with" names other '
       'extensions its documentation pairs it with, which some of its features may need.</p>\n'
       '<p>An installed extension loads every time the IDE starts. To put one in a standalone, tick it in '
       '<b>Standalone Application Settings &gt; Inclusions</b> (choose "Select inclusions for the standalone '
       'application"). A <i>script</i> library, or one with no native code, runs anywhere the IDE runs; a '
       '<i>native</i> library carries compiled code for the platforms listed with it. The macOS libraries are not signed or notarized, so '
       'macOS may ask before it lets them load. To check a download, compare its SHA-256 with '
-      '<a href="%s">SHA256SUMS</a>.</p>\n' % esc(sums_url))
-    if release.get('prerelease'):
-        w('<p><span class="pre">Pre-release</span> These extensions are new, and most of the testing so far has '
-          'been in OXT-Beyond. Please <a href="%s/issues">report</a> anything that goes wrong.</p>\n' % esc(suite))
+      '<a href="%s">SHA256SUMS</a>.</p>\n</details>\n' % esc(sums_url))
     w('</section>\n')
 
     for i, f in enumerate(families, 1):
@@ -751,47 +1016,65 @@ def render(release, packages, sums_url, repo=REPO, members=None, sources=None):
         links.append('<a href="%s/tree/%s/%s">Source at %s</a>' % (esc(suite), esc(tag), esc(f), esc(tag)))
         w('<ul class="navlinks">\n%s\n</ul>\n</header>\n' % '\n'.join('<li>%s</li>' % l for l in links))
         for p in [q for q in ordered if q['family'] == f]:
-            render_card(w, p, packages, by_id, suite, tag, sources)
+            render_card(w, p, packages, by_id, suite, tag, sources, fam_title(f))
         w('</section>\n')
     w('</main>\n</div>\n')
 
-    w('<footer>\n<div class="wrap">\n<p>OXT-Beyond includes all of these already, so its users need nothing '
+    w('<footer>\n<div class="wrap">\n'
+      '<ul class="navlinks">\n<li><a href="%s">Source code</a></li>\n<li><a href="%s">Release notes</a></li>\n'
+      '<li><a href="%s/releases">All releases</a></li>\n<li><a href="%s/issues">Report a problem</a></li>\n'
+      '<li><a href="%s">SHA256SUMS</a></li>\n</ul>\n'
+      '<p>OXT-Beyond includes all of these already, so its users need nothing '
       'from this page.</p>\n'
       '<p>Built from <a href="%s">release %s</a> of <a href="%s">xtalk-suite</a> by '
       '<code>tools/build-extensions-site.py</code>, from the packages themselves: their manifests, their '
       'documentation and the checksums of the release. The extensions are MIT-licensed, the libraries they '
       'bundle keep their own licences, and each package carries the text of every one.</p>\n</div>\n</footer>\n'
-      % (esc(rel_url), esc(tag), esc(suite)))
+      % (esc(suite), esc(rel_url), esc(suite), esc(suite), esc(sums_url), esc(rel_url), esc(tag), esc(suite)))
+    w('<a class="totop" id="totop" href="#top" aria-label="Back to the top" title="Back to the top" data-js-top hidden>'
+      '&uarr;</a>\n')
+    w('<script>%s</script>\n' % SCRIPT)
     w('</body>\n</html>\n')
     return ''.join(out)
 
 
-def render_card(w, p, packages, by_id, suite, tag, sources):
+def render_card(w, p, packages, by_id, suite, tag, sources, family_title=''):
     kind = 'native library' if p['platforms'] else ('LCB library' if p.get('lcb') else 'script library')
     needs = []
     for r in p['requires']:
         dep = by_id.get(r)
         needs.append('<a href="#pkg-%s">%s</a>' % (esc(dep['file']), esc(dep['title'])) if dep
                      else '<code>%s</code>' % esc(r))
-    w('<article class="pkg" id="pkg-%s">\n<div class="pkg-top">\n<div>\n'
-      '<h3>%s<span class="ver">%s</span><span class="kind">%s</span></h3>\n'
-      % (esc(p['file']), esc(p['title']), esc(p['version']), kind))
+    chips, oses = platform_chips(p['platforms']) if p['platforms'] else ([], ['any'])
     about = p['about']
+    # what the find box reads: lower case, the words a person would type
+    find = ' '.join([p['title'], family_title, p['family'], p['file'], kind, flat(about[0]) if about else p['description'],
+                     ' '.join(p['tags']), ' '.join(h['name'] for h in p['handlers'])]).lower()
+    find = re.sub(r'[<>]', '', find)
+    w('<article class="pkg" id="pkg-%s" data-os="%s" data-topics="%s" data-find="%s">\n<div class="pkg-top">\n<div>\n'
+      '<h3>%s<span class="ver">%s</span><span class="kind">%s</span></h3>\n'
+      % (esc(p['file']), ' '.join(oses) or 'other', esc(' '.join(slug(t) for t in p['tags'])), esc(find),
+         esc(p['title']), esc(p['version']), kind))
     if about:
-        w('<p>%s</p>\n' % rich(about[0], p))
+        w('<p class="about">%s</p>\n' % rich(about[0], p))
     elif p['description']:
-        w('<p>%s</p>\n' % esc(p['description']))
+        w('<p class="about">%s</p>\n' % esc(p['description']))
+    if needs:
+        w('<p class="first">Install first: %s</p>\n' % ', '.join(needs))
     if p['platforms']:
         w('<ul class="chips" aria-label="Platforms">%s</ul>\n' % ''.join(
-            '<li title="%s">%s</li>' % (esc(name), esc(short)) for name, short in platforms_of(p['platforms'])))
+            '<li title="%s">%s</li>' % (esc(name), esc(short)) for name, short in chips))
     else:
         w('<ul class="chips" aria-label="Platforms"><li title="%s">Any platform</li></ul>\n'
           % esc(LCB_PLATFORMS if p.get('lcb') else SCRIPT_PLATFORMS))
     w('</div>\n<div class="get"><a class="dl" href="%s" download>Download</a><small>%s &middot; %s</small></div>\n'
       '</div>\n' % (esc(p['url']), esc(p['file']), esc(human_size(p['size']))))
+    # everything else about the package opens on request: the rest of its
+    # description, what it needs, where its source is, its checksum, its
+    # handlers
+    w('<details class="more"><summary>More about %s</summary>\n' % esc(p['title']))
     if len(about) > 1:
-        w('<details><summary>More about %s</summary>\n%s\n</details>\n'
-          % (esc(p['title']), '\n'.join('<p>%s</p>' % rich(par, p) for par in about[1:])))
+        w('%s\n' % '\n'.join('<p>%s</p>' % rich(par, p) for par in about[1:]))
     w('<dl class="facts">\n')
     w('<dt>Install first</dt><dd>%s</dd>\n' % (', '.join(needs) if needs else 'nothing'))
     also = works_with(p, packages)
@@ -800,8 +1083,8 @@ def render_card(w, p, packages, by_id, suite, tag, sources):
             '<a href="#pkg-%s">%s</a>' % (esc(b['file']), esc(b['title'])) for b in also))
     if p['tags']:
         w('<dt>Topics</dt><dd>%s</dd>\n' % esc(', '.join(p['tags'])))
-    if p['author']:
-        w('<dt>Author</dt><dd>%s</dd>\n' % esc(p['author']))
+    if p['platforms']:
+        w('<dt>Platforms</dt><dd>%s</dd>\n' % esc(', '.join(name for name, _ in platforms_of(p['platforms']))))
     w('<dt>Extension id</dt><dd><code>%s</code></dd>\n' % esc(p['id']))
     src = sources.get(p['stem'])
     if src:
@@ -819,7 +1102,7 @@ def render_card(w, p, packages, by_id, suite, tag, sources):
               % (esc(anchor(p, h['name'])), esc(h['syntax'] or h['name']), esc(h['type']),
                  ('<span class="s">%s</span>' % rich([h['summary']], p)) if h['summary'] else ''))
         w('</ul>\n</details>\n')
-    w('</article>\n')
+    w('</details>\n</article>\n')
 
 
 def site_url(repo):

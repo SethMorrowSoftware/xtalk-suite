@@ -624,6 +624,84 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
+    # jsxt joined 2026-12-06 with no library committed: `ships` stays empty
+    # until its first release-binaries dispatch. Its rows will be the six
+    # desktop platforms, the four Android ABIs and a web archive.
+    {
+        "name": "jsxt",
+        "lib": "jsxt",
+        "lcb": ["jsxt/src/jsxt.lcb"],
+        "ships": [],
+        "shim": "jsxt/src/js_shim.c",
+        "prefix": "jsx_",
+        "abi_header": "jsxt/src/js_shim.c",
+        "abi_define": "JSX_ABI_VERSION",
+        "abi_symbol": "jsx_abi_version",
+        # src/jsxt.map and the ld64 pattern export jsx_* and nothing else:
+        # QuickJS declares its API with default visibility, and the script
+        # is what keeps JS_* out (measured on x86_64-linux, 2026-12-06: 44
+        # dynamic symbols, every one jsx_*).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": WASM_CLOSURE_REASON},
+    },
+    # lanxt joined 2026-12-06 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why).
+    {
+        "name": "lanxt",
+        "lib": "lanxt",
+        "lcb": ["lanxt/src/lanxt.lcb"],
+        "ships": [],
+        "shim": "lanxt/src/lan_shim.c",
+        "prefix": "lnx_",
+        "abi_header": "lanxt/src/lan_shim.c",
+        "abi_define": "LNX_ABI_VERSION",
+        "abi_symbol": "lnx_abi_version",
+        # src/lanxt.map and the ld64 pattern export lnx_* and nothing else
+        # (measured on x86_64-linux, 2026-12-06: 50 dynamic symbols, every
+        # one lnx_*); mdns.h is all static inline.
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
+    # gpioxt joined 2026-12-06 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why); only the three Linux ones reach hardware.
+    {
+        "name": "gpioxt",
+        "lib": "gpioxt",
+        "lcb": ["gpioxt/src/gpioxt.lcb"],
+        "ships": [],
+        "shim": "gpioxt/src/gpio_shim.c",
+        "prefix": "gpx_",
+        "abi_header": "gpioxt/src/gpio_shim.c",
+        "abi_define": "GPX_ABI_VERSION",
+        "abi_symbol": "gpx_abi_version",
+        # src/gpioxt.map and the ld64 pattern export gpx_* and nothing else
+        # (measured on x86_64-linux, 2026-12-06: 51 dynamic symbols, every
+        # one gpx_*; lg's own functions stay inside).
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
+    # camxt joined 2026-12-06 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why).
+    {
+        "name": "camxt",
+        "lib": "camxt",
+        "lcb": ["camxt/src/camxt.lcb"],
+        "ships": [],
+        "shim": "camxt/src/cam_shim.cpp",
+        "prefix": "cmx_",
+        "abi_header": "camxt/src/cam_shim.cpp",
+        "abi_define": "CMX_ABI_VERSION",
+        "abi_symbol": "cmx_abi_version",
+        # src/camxt.map and the ld64 pattern export cmx_* and nothing else,
+        # the statically linked C++ runtime, openpnp-capture's Cap_* and
+        # libjpeg-turbo included (measured on x86_64-linux, 2026-12-06: 36
+        # dynamic symbols, every one cmx_*).
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

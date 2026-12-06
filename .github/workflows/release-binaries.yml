@@ -492,6 +492,138 @@ jobs:
           # row needs the C++ multilib and -m32 for both languages.
           # native-webpxt.yml and native-barcodext.yml build and test the
           # same six on every change to the member.
+          # ---- jsxt: added 2026-12-06. QuickJS-ng is four C files compiled
+          # into the library by the member's CMake (FetchContent, pinned to
+          # a commit), with no dependency, so each row is webpxt's shape.
+          # native-jsxt.yml builds and tests the same six on every change.
+          - member: jsxt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: jsxt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: jsxt
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib cmake ninja-build
+            cmake_args: -DCMAKE_C_FLAGS=-m32
+          - member: jsxt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
+          - member: jsxt
+            platform_id: x86-win32
+            os: windows-2025
+            cmake_args: -A Win32
+          - member: jsxt
+            platform_id: universal-mac
+            os: macos-15
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          # ---- lanxt: added 2026-12-06. One C file over a vendored header
+          # (mjansson/mdns), with no dependency (Windows links the
+          # system's ws2_32 and iphlpapi), so each row is webpxt's shape.
+          # Desktop only. native-lanxt.yml builds and tests the same six.
+          - member: lanxt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: lanxt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: lanxt
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib cmake ninja-build
+            cmake_args: -DCMAKE_C_FLAGS=-m32
+          - member: lanxt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
+          - member: lanxt
+            platform_id: x86-win32
+            os: windows-2025
+            cmake_args: -A Win32
+          - member: lanxt
+            platform_id: universal-mac
+            os: macos-15
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          # ---- gpioxt: added 2026-12-06. One C file, and on Linux the
+          # vendored joan2937/lg beside it (kernel headers and pthreads, no
+          # other dependency), so each row is lanxt's shape. The Windows
+          # and macOS libraries are its simulator alone. The manylinux
+          # rows' kernel headers predate the GPIO v2 interface lg uses;
+          # gpioxt/src/gpio_v2_compat.h supplies it there. Desktop only.
+          # native-gpioxt.yml builds and tests the same six.
+          - member: gpioxt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: gpioxt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: gpioxt
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib cmake ninja-build
+            cmake_args: -DCMAKE_C_FLAGS=-m32
+          - member: gpioxt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
+          - member: gpioxt
+            platform_id: x86-win32
+            os: windows-2025
+            cmake_args: -A Win32
+          - member: gpioxt
+            platform_id: universal-mac
+            os: macos-15
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          # ---- camxt: added 2026-12-06. A C++ shim over the vendored
+          # openpnp-capture, so each row is barcodext's shape. The Linux
+          # rows fetch libjpeg-turbo at the member's pinned commit and
+          # build it statically with no assembly (no NASM needed); the
+          # Windows rows link DirectShow's libraries, which the SDK has;
+          # the mac row compiles Objective-C++ and links AVFoundation.
+          # Desktop only. native-camxt.yml builds and tests the same six.
+          - member: camxt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: camxt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: camxt
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib g++-multilib cmake ninja-build
+            cmake_args: -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32
+          - member: camxt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
+          - member: camxt
+            platform_id: x86-win32
+            os: windows-2025
+            cmake_args: -A Win32
+          - member: camxt
+            platform_id: universal-mac
+            os: macos-15
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          # ---- webpxt (the comment above this block is webpxt's and
+          # barcodext's).
           - member: webpxt
             platform_id: x86_64-linux
             os: ubuntu-24.04

@@ -146,6 +146,14 @@ CORPUS = [
     "ocrxt/src/ocrxt.lcb",
     # aixt (2026-11-30), not shipped by Beyond either, on the same reasoning.
     "aixt/src/aixt.lcb",
+    # jsxt (2026-12-06), not shipped by Beyond yet either.
+    "jsxt/src/jsxt.lcb",
+    # lanxt (2026-12-06), not shipped by Beyond yet either.
+    "lanxt/src/lanxt.lcb",
+    # gpioxt (2026-12-06), not shipped by Beyond yet either.
+    "gpioxt/src/gpioxt.lcb",
+    # camxt (2026-12-06), not shipped by Beyond yet either.
+    "camxt/src/camxt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

@@ -1,0 +1,1221 @@
+/*
+camxt.lcb - xTalk Builder (LCB) binding library for webcams, via the
+            cam_shim C++ shim over openpnp-capture. Part of camxt for
+            OpenXTalk.
+
+Once this extension is loaded, every public handler below is callable
+directly from xTalk script, e.g.
+    put camOpen(1, camFindFormat(1, 640, 480, 30)) into sCamera
+    if camGrab(sCamera) then set the imageData of image "view" to camFrame(sCamera)
+
+Conventions (the shim, src/cam_shim.cpp, is where each is enforced):
+  * A HANDLE is an integer (0 = invalid): one open camera. A stale or 0
+    handle is harmless: getters return 0 or empty, actions return false.
+  * A CAMERA of this computer and a FORMAT of a camera are numbered from 1.
+  * Nothing here throws, bar the ABI check. A refusal returns false, 0, -1
+    or empty, and camLastError() says why.
+  * NO MESSAGE ARRIVES BY ITSELF. The camera's frames are kept by the
+    native side; the stack takes the newest with camGrab, from a timer of
+    its own.
+  * A yes/no crosses the public boundary as a Boolean and the C boundary as
+    an int (`tR is not 0` on the way back).
+  * Pixels cross as a pointer and a length. Text out is a Pointer the
+    binding copies, never ZStringNative.
+  * THE SIMULATED CAMERA (camOpenSimulator) is this same code with no
+    camera under it, on every platform.
+
+The foreign handlers bind to the shared library "camxt" (built by
+CMakeLists.txt). Bindings resolve on first use, so the library only needs to
+be present at run time.
+*/
+
+/**
+Shows and reads a webcam: live video in an image, snapshots, and pictures
+for other libraries to read (a barcode, a face, a page of text).
+
+List the computer's cameras with <camCameras>. Pick a picture size with
+<camFindFormat> and open the camera with <camOpen>. Then, from a timer of
+your own, ask <camGrab> whether a new frame has arrived and put
+<camFrame> into the imageData of an image that has the camera's
+<camWidth> and <camHeight>. Close the camera with <camClose> when the
+card or the stack closes: its light goes out.
+
+A frame is the engine's own picture buffer, so it goes straight into an
+image and straight into anything that takes an imageData, such as
+barcodext's bcReadText.
+
+Nothing arrives by itself. The camera keeps its newest frame until you
+grab it, and frames you never grab are simply replaced: a stack that asks
+ten times a second shows ten frames a second.
+
+With no camera at hand, <camOpenSimulator> opens a camera that exists
+only in memory, on Windows, macOS and Linux alike. It shows a test
+picture, or any picture you give it with <camSimFeed>, and the same calls
+work on it.
+
+On a Mac the person is asked whether the application may use the camera
+the first time (<camPermission> says how that stands). On Windows and
+Linux a camera that the system's privacy settings forbid simply does not
+open.
+
+Tags: Webcam, Camera, Video, Capture, Library
+*/
+library org.openxtalk.library.camxt
+
+use com.livecode.foreign
+
+-- The engine's own builders, resolved by NAME (so no leading underscore).
+-- An LCB Data does not bridge to a C pointer: an input is its byte pointer
+-- and length, and a result is built from a pointer the shim owns.
+foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
+foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
+foreign handler MCDataGetLength(in pData as Data) returns CUInt binds to "<builtin>"
+foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pLength as CUInt, out rData as Data) returns CBool binds to "<builtin>"
+
+metadata title is "Webcams for OpenXTalk"
+metadata author is "OpenXTalk"
+metadata version is "0.1.0"
+metadata summary is "Webcams: live video in an image, snapshots and camera settings, with a simulated camera for every platform."
+
+-- =====================================================================
+-- Foreign bindings to the shim (private). One per export of
+-- src/cam_shim.cpp; the suite's tools/check-lcb-signatures.py holds every
+-- line to the C definition it binds (return type, each parameter type).
+-- =====================================================================
+
+private foreign handler _abi_version() returns CInt binds to "c:camxt>cmx_abi_version!cdecl"
+private foreign handler _library_version() returns Pointer binds to "c:camxt>cmx_version!cdecl"
+private foreign handler _last_error() returns Pointer binds to "c:camxt>cmx_last_error!cdecl"
+private foreign handler _text_length(in pText as Pointer) returns CInt binds to "c:camxt>cmx_text_length!cdecl"
+private foreign handler _last_bytes() returns CInt binds to "c:camxt>cmx_bytes!cdecl"
+private foreign handler _has_cameras() returns CInt binds to "c:camxt>cmx_has_cameras!cdecl"
+private foreign handler _set_log_level(in pLevel as CInt) returns CInt binds to "c:camxt>cmx_set_log_level!cdecl"
+private foreign handler _permission_state() returns CInt binds to "c:camxt>cmx_permission!cdecl"
+private foreign handler _device_refresh() returns CInt binds to "c:camxt>cmx_refresh!cdecl"
+private foreign handler _device_count() returns CInt binds to "c:camxt>cmx_device_count!cdecl"
+private foreign handler _device_name(in pDevice as CInt) returns Pointer binds to "c:camxt>cmx_device_name!cdecl"
+private foreign handler _device_id(in pDevice as CInt) returns Pointer binds to "c:camxt>cmx_device_id!cdecl"
+private foreign handler _format_count(in pDevice as CInt) returns CInt binds to "c:camxt>cmx_format_count!cdecl"
+private foreign handler _format_number(in pDevice as CInt, in pFormat as CInt, in pWhat as CInt) returns CInt binds to "c:camxt>cmx_format_number!cdecl"
+private foreign handler _format_code(in pDevice as CInt, in pFormat as CInt) returns Pointer binds to "c:camxt>cmx_format_code!cdecl"
+private foreign handler _format_find(in pDevice as CInt, in pWidth as CInt, in pHeight as CInt, in pFps as CInt) returns CInt binds to "c:camxt>cmx_format_find!cdecl"
+private foreign handler _camera_open(in pDevice as CInt, in pFormat as CInt) returns CInt binds to "c:camxt>cmx_open!cdecl"
+private foreign handler _open_sim(in pWidth as CInt, in pHeight as CInt, in pFps as CInt, in pLive as CInt) returns CInt binds to "c:camxt>cmx_open_sim!cdecl"
+private foreign handler _handle_close(in pHandle as CInt) returns CInt binds to "c:camxt>cmx_close!cdecl"
+private foreign handler _close_all() returns CInt binds to "c:camxt>cmx_close_all!cdecl"
+private foreign handler _open_count() returns CInt binds to "c:camxt>cmx_open_count!cdecl"
+private foreign handler _is_valid(in pHandle as CInt) returns CInt binds to "c:camxt>cmx_is_valid!cdecl"
+private foreign handler _is_sim(in pHandle as CInt) returns CInt binds to "c:camxt>cmx_is_sim!cdecl"
+private foreign handler _camera_number(in pHandle as CInt, in pWhat as CInt) returns CInt binds to "c:camxt>cmx_number!cdecl"
+private foreign handler _has_frame(in pHandle as CInt) returns CInt binds to "c:camxt>cmx_has_frame!cdecl"
+private foreign handler _frame_grab(in pHandle as CInt) returns CInt binds to "c:camxt>cmx_grab!cdecl"
+private foreign handler _frame_count(in pHandle as CInt, in pWhat as CInt) returns CDouble binds to "c:camxt>cmx_frame_count!cdecl"
+private foreign handler _frame_pixels(in pHandle as CInt, in pLayout as CInt) returns Pointer binds to "c:camxt>cmx_frame!cdecl"
+private foreign handler _set_view(in pHandle as CInt, in pWhat as CInt, in pValue as CInt) returns CInt binds to "c:camxt>cmx_set_view!cdecl"
+private foreign handler _view_get(in pHandle as CInt, in pWhat as CInt) returns CInt binds to "c:camxt>cmx_view!cdecl"
+private foreign handler _setting_query(in pHandle as CInt, in pSetting as CInt) returns CInt binds to "c:camxt>cmx_setting_query!cdecl"
+private foreign handler _setting_field(in pWhat as CInt) returns CInt binds to "c:camxt>cmx_setting_field!cdecl"
+private foreign handler _setting_set(in pHandle as CInt, in pSetting as CInt, in pValue as CInt) returns CInt binds to "c:camxt>cmx_setting_set!cdecl"
+private foreign handler _setting_set_auto(in pHandle as CInt, in pSetting as CInt, in pOn as CInt) returns CInt binds to "c:camxt>cmx_setting_set_auto!cdecl"
+private foreign handler _sim_advance(in pHandle as CInt, in pMilliseconds as CDouble) returns CInt binds to "c:camxt>cmx_sim_advance!cdecl"
+private foreign handler _sim_feed(in pHandle as CInt, in pPixels as Pointer, in pLength as CInt, in pLayout as CInt) returns CInt binds to "c:camxt>cmx_sim_feed!cdecl"
+
+-- =====================================================================
+-- Helpers (private)
+-- =====================================================================
+
+-- The binding and the native library must come from the same release: a
+-- changed export list read through an old binding is a marshalling fault in
+-- a call that looks right in both files. The number is CMX_ABI_VERSION in
+-- src/cam_shim.cpp (the suite's check-binary-freshness.py compares the two).
+-- Called where a script first reaches the library: the opens, the list of
+-- cameras and camLibraryVersion.
+private handler checkABI()
+   variable tV as Integer
+   unsafe
+      put _abi_version() into tV
+   end unsafe
+   if tV is not 1 then
+      throw "camxt: incompatible native library (this binding needs ABI 1) - update the camxt library beside the engine"
+   end if
+end handler
+
+-- One of the shim's own C strings (a name, a message), copied into a
+-- String at once: the shim's next call may replace it. The shim hands back
+-- a pointer to a buffer IT owns, so the foreign handlers return Pointer and
+-- never ZStringNative: the engine frees a returned C string (box3dxt's
+-- first engine run, 2026-11-20). Encoding 4 is UTF-8.
+private handler textOf(in pText as Pointer) returns String
+   variable tLength as Integer
+   variable tResult as String
+   variable tOk as CBool
+   unsafe
+      put _text_length(pText) into tLength
+   end unsafe
+   if tLength <= 0 then
+      return ""
+   end if
+   unsafe
+      put MCStringCreateWithBytes(pText, tLength, 4, false, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return ""
+   end if
+   return tResult
+end handler
+
+-- A layout's name as the shim's number; anything else is 0, which the shim
+-- refuses with its sentence.
+private handler layoutOf(in pLayout as String) returns Integer
+   variable tLayout as String
+   put the lower of pLayout into tLayout
+   if tLayout is "imagedata" or tLayout is "" then
+      return 1
+   end if
+   if tLayout is "rgb" then
+      return 2
+   end if
+   if tLayout is "rgba" then
+      return 3
+   end if
+   if tLayout is "grey" or tLayout is "gray" then
+      return 4
+   end if
+   return 0
+end handler
+
+-- A setting's name as the shim's number; anything else is 0, which the
+-- shim refuses with its sentence.
+private handler settingOf(in pSetting as String) returns Integer
+   variable tNames as List
+   variable tName as String
+   variable tIndex as Integer
+   put ["exposure", "focus", "zoom", "whitebalance", "gain", "brightness", "contrast", "saturation", "gamma", "hue", "sharpness", "backlight", "powerline"] into tNames
+   put the lower of pSetting into tName
+   repeat with tIndex from 1 up to 13
+      if tNames[tIndex] is tName then
+         return tIndex
+      end if
+   end repeat
+   return 0
+end handler
+
+-- The frame last grabbed, in one of the shim's layouts, copied into a Data
+-- at once.
+private handler frameOf(in pCamera as Integer, in pLayout as Integer) returns Data
+   variable tLength as Integer
+   variable tP as Pointer
+   variable tResult as Data
+   variable tOk as CBool
+   unsafe
+      put _frame_pixels(pCamera, pLayout) into tP
+      put _last_bytes() into tLength
+   end unsafe
+   if tLength <= 0 then
+      return the empty data
+   end if
+   unsafe
+      put MCDataCreateWithBytes(tP, tLength, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return the empty data
+   end if
+   return tResult
+end handler
+
+-- =====================================================================
+-- The library
+-- =====================================================================
+
+/**
+Summary: Returns the ABI number of the native library that is loaded.
+
+Returns: The ABI number; this binding needs 1.
+*/
+public handler camABIVersion() returns Integer
+   variable tR as Integer
+   unsafe
+      put _abi_version() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the versions of the native library and of the camera code inside it.
+
+Returns: Text such as "camxt ABI 1; openpnp-capture 0.0.30".
+
+Example:
+put camLibraryVersion() into field "status"
+
+Description: A good first call. It throws if the library on disk has a
+different ABI from this binding, which means the two come from different
+releases.
+*/
+public handler camLibraryVersion() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _library_version() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns why the last call was refused.
+
+Returns: A sentence, or empty if the last call was not refused.
+
+Description: Every call that can be refused clears this first, so it
+always describes the most recent call.
+*/
+public handler camLastError() returns String
+   variable tP as Pointer
+   unsafe
+      put _last_error() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns whether this copy of the library can reach real cameras.
+
+Returns: True for the library as it is released. False for a copy built with the simulated camera alone.
+*/
+public handler camHasCameras() returns Boolean
+   variable tR as Integer
+   unsafe
+      put _has_cameras() into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns whether the person has allowed this application to use the camera.
+
+Returns: One of "granted", "ask", "denied", "restricted" or "no usage text".
+
+Example:
+if camPermission() is "denied" then
+   answer "Allow the camera in System Settings, Privacy & Security, Camera."
+end if
+
+Description: Only macOS answers anything but "granted": on Windows and
+Linux there is no question this library can ask, and a camera the system
+forbids simply fails to open.
+
+"ask" means the person has not been asked yet. The first <camCount>,
+<camCameras> or <camOpen> puts the system's question in front of them
+and finds no camera; ask again once they have answered. "denied" means they said no (they can change it in
+System Settings). "restricted" means a policy on the Mac forbids it.
+
+"no usage text" means the application itself is not prepared to use a camera:
+its Info.plist has no NSCameraUsageDescription. macOS closes an
+application that asks for a camera without one, so this library finds
+no camera instead. A standalone needs that line added to its Info.plist.
+*/
+public handler camPermission() returns String
+   variable tR as Integer
+   variable tNames as List
+   unsafe
+      put _permission_state() into tR
+   end unsafe
+   put ["granted", "ask", "denied", "restricted", "no usage text"] into tNames
+   if tR < 0 or tR > 4 then
+      return "denied"
+   end if
+   return tNames[tR + 1]
+end handler
+
+/**
+Summary: Sets how much the camera code writes to the standard error stream.
+
+pLevel: 0 for nothing (as it starts), 3 for errors, 6 for an account of each step, 8 for everything.
+
+Returns: True if the level was taken, false if it is not 0 to 8.
+
+Description: For finding out why a camera will not open, when the
+application was started from a terminal that shows the stream.
+*/
+public handler camSetLogLevel(in pLevel as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_log_level(pLevel) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- The cameras of this computer
+-- =====================================================================
+
+/**
+Summary: Returns how many cameras this computer has.
+
+Returns: A count, 0 if there is none.
+
+Description: The cameras are found the first time anything asks about
+them. One plugged in later is not seen until <camRefresh>.
+
+On a Mac the cameras cannot even be listed until the person has allowed
+the camera: the first call puts the system's question on screen and
+returns 0, and <camLastError> says so. Ask again once <camPermission>
+is "granted".
+*/
+public handler camCount() returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _device_count() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Looks for cameras again and returns how many there are.
+
+Returns: A count, or -1 if a camera is open (<camLastError> says so).
+
+Description: Finds a camera plugged in, and forgets one unplugged, since
+the library first looked. It cannot be done while a real camera is open,
+because looking again would close it. The numbers of the cameras may change:
+find yours again by its <camID>.
+*/
+public handler camRefresh() returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _device_refresh() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the name of a camera.
+
+pCamera: The camera's number, from 1 to <camCount>.
+
+Returns: A name for a person to read, such as "HD Webcam C270"; empty if there is no such camera.
+*/
+public handler camName(in pCamera as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _device_name(pCamera) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns a text that tells one camera from another, to find the same camera on a later run.
+
+pCamera: The camera's number, from 1 to <camCount>.
+
+Returns: A text that stays the same from run to run; empty if there is no such camera.
+
+Description: Two cameras of the same model have the same name but, where
+the system can tell them apart, different IDs. A camera with no serial
+number is told apart by the socket it is plugged into, so its ID changes
+if it is moved to another socket.
+*/
+public handler camID(in pCamera as Integer) returns String
+   variable tP as Pointer
+   unsafe
+      put _device_id(pCamera) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the names of this computer's cameras, one on each line.
+
+Returns: The names in order, so that line 2 is camera 2; empty if there is no camera.
+
+Example:
+put camCameras() into button "Camera"   -- an option menu
+*/
+public handler camCameras() returns String
+   variable tCount as Integer
+   variable tIndex as Integer
+   variable tP as Pointer
+   variable tNames as String
+   checkABI()
+   unsafe
+      put _device_count() into tCount
+   end unsafe
+   put "" into tNames
+   repeat with tIndex from 1 up to tCount
+      unsafe
+         put _device_name(tIndex) into tP
+      end unsafe
+      if tIndex > 1 then
+         put "\n" after tNames
+      end if
+      put textOf(tP) after tNames
+   end repeat
+   return tNames
+end handler
+
+/**
+Summary: Returns how many formats a camera offers.
+
+pCamera: The camera's number.
+
+Returns: A count; 0 if there is no such camera.
+
+Description: A format is a picture size at a frame rate, in one of the
+ways the camera can pack it. A webcam commonly offers dozens.
+*/
+public handler camFormatCount(in pCamera as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _format_count(pCamera) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns one format of a camera.
+
+pCamera: The camera's number.
+pFormat: The format's number, from 1 to <camFormatCount>.
+
+Returns: An array with the keys "width", "height", "fps", "code" and "usable"; an empty array if there is no such camera or format.
+
+Example:
+put camFormat(1, 3) into tFormat
+put tFormat["width"] & "x" & tFormat["height"] && "at" && tFormat["fps"]
+
+Description: "code" is the four letters by which the camera names how it
+packs the picture, such as "YUYV" or "MJPG". The frames you read are
+plain pixels either way.
+
+"usable" is false for a format this library cannot turn into pixels. On
+Windows and macOS every format is usable. On Linux a few cameras offer
+packings other than YUYV, NV12, MJPG and RGB3; those are listed but
+<camOpen> refuses them and <camFindFormat> never picks one.
+*/
+public handler camFormat(in pCamera as Integer, in pFormat as Integer) returns Array
+   variable tFormat as Array
+   variable tWidth as Integer
+   variable tHeight as Integer
+   variable tFps as Integer
+   variable tUsable as Integer
+   variable tP as Pointer
+   put {} into tFormat
+   unsafe
+      put _format_number(pCamera, pFormat, 1) into tWidth
+   end unsafe
+   if tWidth is 0 then
+      return tFormat
+   end if
+   unsafe
+      put _format_number(pCamera, pFormat, 2) into tHeight
+      put _format_number(pCamera, pFormat, 3) into tFps
+      put _format_number(pCamera, pFormat, 4) into tUsable
+      put _format_code(pCamera, pFormat) into tP
+   end unsafe
+   put tUsable is not 0 into tFormat["usable"]
+   put tWidth into tFormat["width"]
+   put tHeight into tFormat["height"]
+   put tFps into tFormat["fps"]
+   put textOf(tP) into tFormat["code"]
+   return tFormat
+end handler
+
+/**
+Summary: Returns every format of a camera as lines of text.
+
+pCamera: The camera's number.
+
+Returns: One line for each format, in order: width, height, frames a second and code, separated by commas. Empty if there is no such camera.
+
+Example:
+put camFormats(1) into field "formats"   -- 640,480,30,YUYV and so on
+*/
+public handler camFormats(in pCamera as Integer) returns String
+   variable tCount as Integer
+   variable tIndex as Integer
+   variable tWidth as Integer
+   variable tHeight as Integer
+   variable tFps as Integer
+   variable tP as Pointer
+   variable tLines as String
+   unsafe
+      put _format_count(pCamera) into tCount
+   end unsafe
+   put "" into tLines
+   repeat with tIndex from 1 up to tCount
+      unsafe
+         put _format_number(pCamera, tIndex, 1) into tWidth
+         put _format_number(pCamera, tIndex, 2) into tHeight
+         put _format_number(pCamera, tIndex, 3) into tFps
+         put _format_code(pCamera, tIndex) into tP
+      end unsafe
+      if tIndex > 1 then
+         put "\n" after tLines
+      end if
+      put tWidth formatted as string & "," & tHeight formatted as string & "," & tFps formatted as string & "," & textOf(tP) after tLines
+   end repeat
+   return tLines
+end handler
+
+/**
+Summary: Returns the format of a camera that is nearest a picture you want.
+
+pCamera: The camera's number.
+pWidth: The width you want, in pixels.
+pHeight: The height you want, in pixels.
+pFps: The frames a second you want, or 0 for the fastest the camera has at that size.
+
+Returns: A format's number, or 0 if there is no such camera or it offers nothing usable.
+
+Example:
+put camFindFormat(1, 640, 480, 30) into tFormat
+put camOpen(1, tFormat) into sCamera
+
+Description: The nearest size wins (the differences in width and height
+added together), and among formats of that size the nearest frame rate.
+The camera may not have exactly what you asked for: read <camWidth> and
+<camHeight> after opening.
+*/
+public handler camFindFormat(in pCamera as Integer, in pWidth as Integer, in pHeight as Integer, in pFps as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _format_find(pCamera, pWidth, pHeight, pFps) into tR
+   end unsafe
+   return tR
+end handler
+
+-- =====================================================================
+-- Opening and closing
+-- =====================================================================
+
+/**
+Summary: Opens a camera.
+
+pCamera: The camera's number, from 1 to <camCount>.
+pFormat: One of its formats, from <camFindFormat> or 1 to <camFormatCount>.
+
+Returns: A handle, or 0 if the camera could not be opened (<camLastError> says why).
+
+Example:
+put camOpen(1, camFindFormat(1, 640, 480, 30)) into sCamera
+if sCamera is 0 then answer camLastError()
+
+Description: The camera's light comes on and its frames start to arrive
+a moment later: <camGrab> returns false until the first one is there.
+
+A camera that another program is using usually cannot be opened. On a
+Mac the person must have allowed the camera first; see <camPermission>.
+
+Up to 16 cameras can be open at once. Close each with <camClose>.
+*/
+public handler camOpen(in pCamera as Integer, in pFormat as Integer) returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _camera_open(pCamera, pFormat) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Opens a simulated camera, which needs no camera at all.
+
+pWidth: The width of its picture, 2 to 8192 pixels.
+pHeight: The height of its picture, 2 to 8192 pixels.
+pFps: Its frames a second, 1 to 240.
+pLive: True for frames that come with the real clock. False for frames that come only when you move its clock with <camSimAdvance>.
+
+Returns: A handle, or 0 if a number is out of range (<camLastError> says which).
+
+Example:
+if camCount() is 0 then
+   put camOpenSimulator(640, 480, 30, true) into sCamera
+else
+   put camOpen(1, camFindFormat(1, 640, 480, 30)) into sCamera
+end if
+
+Description: Works on every platform, and every other call works on it
+as on a real camera. It shows a test picture: eight colour bars (white,
+yellow, cyan, green, magenta, red, blue, black) over the top three
+quarters, a ramp from black to white under them, and an orange block
+that moves four pixels to the right each frame. <camSimFeed> gives it a
+picture of your own to show instead.
+
+Of the settings it has "brightness" (-255 to 255, added to every pixel)
+and "exposure" (1 to 10000, with an automatic; it changes nothing).
+
+Open it live to try a stack at a desk with no camera. Open it not live
+to test a stack exactly: nothing happens until <camSimAdvance>.
+*/
+public handler camOpenSimulator(in pWidth as Integer, in pHeight as Integer, in pFps as Integer, in pLive as Boolean) returns Integer
+   variable tR as Integer
+   variable tLive as Integer
+   checkABI()
+   put 0 into tLive
+   if pLive then
+      put 1 into tLive
+   end if
+   unsafe
+      put _open_sim(pWidth, pHeight, pFps, tLive) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Closes a camera.
+
+pCamera: An open camera.
+
+Returns: True if it was open, false if the handle was not an open camera.
+
+Description: The camera's light goes out and other programs can use it.
+The handle is dead afterwards, and using it is harmless.
+*/
+public handler camClose(in pCamera as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _handle_close(pCamera) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Closes every open camera.
+
+Returns: How many were open.
+
+Example:
+on closeStack
+   get camCloseAll()
+   pass closeStack
+end closeStack
+*/
+public handler camCloseAll() returns Integer
+   variable tR as Integer
+   unsafe
+      put _close_all() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how many cameras are open.
+
+Returns: A count, real and simulated together.
+*/
+public handler camOpenCount() returns Integer
+   variable tR as Integer
+   unsafe
+      put _open_count() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns whether a handle is an open camera.
+
+pCamera: A handle.
+
+Returns: True if it is open.
+*/
+public handler camIsOpen(in pCamera as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _is_valid(pCamera) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns whether an open camera is a simulated one.
+
+pCamera: An open camera.
+
+Returns: True for a camera opened with <camOpenSimulator>.
+*/
+public handler camIsSimulator(in pCamera as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _is_sim(pCamera) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the width of the frames a camera hands out.
+
+pCamera: An open camera.
+
+Returns: The width in pixels, after any shrinking; 0 if the handle is not an open camera.
+
+Example:
+set the width of image "view" to camWidth(sCamera)
+set the height of image "view" to camHeight(sCamera)
+*/
+public handler camWidth(in pCamera as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _camera_number(pCamera, 1) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the height of the frames a camera hands out.
+
+pCamera: An open camera.
+
+Returns: The height in pixels, after any shrinking; 0 if the handle is not an open camera.
+*/
+public handler camHeight(in pCamera as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _camera_number(pCamera, 2) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns what is known about an open camera.
+
+pCamera: An open camera.
+
+Returns: An array with the keys "width", "height", "fps", "cameraWidth", "cameraHeight", "camera", "shrink", "mirror", "flip" and "simulated"; an empty array if the handle is not an open camera.
+
+Description: "width" and "height" are of the frames handed out;
+"cameraWidth" and "cameraHeight" are of the camera's own picture, which
+differ when the picture is shrunk. "camera" is the number the camera had
+when it was opened (0 for a simulated one). "fps" is the frame rate of
+the format it was opened at: what the camera promised, not a measurement.
+*/
+public handler camInfo(in pCamera as Integer) returns Array
+   variable tInfo as Array
+   variable tR as Integer
+   variable tIndex as Integer
+   variable tKeys as List
+   put {} into tInfo
+   unsafe
+      put _is_valid(pCamera) into tR
+   end unsafe
+   if tR is 0 then
+      return tInfo
+   end if
+   put ["width", "height", "fps", "cameraWidth", "cameraHeight", "camera", "shrink"] into tKeys
+   repeat with tIndex from 1 up to 7
+      unsafe
+         put _camera_number(pCamera, tIndex) into tR
+      end unsafe
+      put tR into tInfo[tKeys[tIndex]]
+   end repeat
+   unsafe
+      put _view_get(pCamera, 1) into tR
+   end unsafe
+   put tR is not 0 into tInfo["mirror"]
+   unsafe
+      put _view_get(pCamera, 2) into tR
+   end unsafe
+   put tR is not 0 into tInfo["flip"]
+   unsafe
+      put _is_sim(pCamera) into tR
+   end unsafe
+   put tR is not 0 into tInfo["simulated"]
+   return tInfo
+end handler
+
+-- =====================================================================
+-- Frames
+-- =====================================================================
+
+/**
+Summary: Returns whether a camera has a frame that has not been grabbed yet.
+
+pCamera: An open camera.
+
+Returns: True if a new frame is waiting.
+
+Description: Asking does not take the frame. Most stacks do not need this:
+<camGrab> answers the same question and takes the frame at once.
+*/
+public handler camHasFrame(in pCamera as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _has_frame(pCamera) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Takes a camera's newest frame, if there is a new one.
+
+pCamera: An open camera.
+
+Returns: True if a new frame was taken, false if nothing new has arrived since the last one.
+
+Example:
+on showCamera
+   if camGrab(sCamera) then
+      set the imageData of image "view" to camFrame(sCamera)
+   end if
+   send "showCamera" to me in 50 milliseconds
+end showCamera
+
+Description: Call it from a timer. The frame taken is held until the
+next one is taken, and <camFrame> hands it out as often as you like.
+When it returns false the frame held before is still there.
+
+Only the newest frame can be taken. Frames that arrived in between are
+gone, which is what a live picture wants.
+*/
+public handler camGrab(in pCamera as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _frame_grab(pCamera) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the frame last grabbed, ready to put into an image.
+
+pCamera: An open camera.
+
+Returns: The frame as an imageData: 4 bytes for each pixel, row by row from the top left. Empty if no frame has been grabbed yet.
+
+Example:
+set the imageData of image "view" to camFrame(sCamera)
+
+Description: The image must have exactly the camera's <camWidth> and
+<camHeight>, or the engine will not take the pixels as they are. Set the
+image's size once after opening the camera. To show the picture at
+another size, lock the image's size (its lockLoc) and resize it: the
+engine scales what it draws.
+
+The frame is as <camSetMirror>, <camSetFlip> and <camSetShrink> have set
+it.
+*/
+public handler camFrame(in pCamera as Integer) returns Data
+   return frameOf(pCamera, 1)
+end handler
+
+/**
+Summary: Returns the frame last grabbed in a layout of your choice.
+
+pCamera: An open camera.
+pLayout: "imageData" (4 bytes a pixel, as <camFrame>), "rgb" (3 bytes a pixel), "rgba" (4 bytes a pixel, the last always 255) or "grey" (1 byte a pixel).
+
+Returns: The pixels, row by row from the top left; empty if no frame has been grabbed or the layout is not one of the four.
+
+Description: For handing a frame to something that wants its pixels
+another way. "grey" is each pixel's brightness, which is what a reader
+of barcodes or text mostly wants and a quarter of the size.
+*/
+public handler camFrameAs(in pCamera as Integer, in pLayout as String) returns Data
+   return frameOf(pCamera, layoutOf(pLayout))
+end handler
+
+/**
+Summary: Returns how many frames have been grabbed from a camera.
+
+pCamera: An open camera.
+
+Returns: A count of the times <camGrab> returned true.
+*/
+public handler camFramesGrabbed(in pCamera as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _frame_count(pCamera, 1) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns how many frames a camera has delivered since it was opened.
+
+pCamera: An open camera.
+
+Returns: A count, whether or not the frames were grabbed.
+
+Description: Read it twice a second apart to measure the frame rate the
+camera is really running at, which in poor light is often less than its
+format promised.
+*/
+public handler camFramesDelivered(in pCamera as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _frame_count(pCamera, 2) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Sets whether a camera's picture is mirrored, left to right.
+
+pCamera: An open camera.
+pMirror: True to swap left and right.
+
+Returns: True if it was set, false if the handle is not an open camera.
+
+Description: A person looking at themselves expects a mirror: turn this
+on for a camera that faces the person using the stack. It changes the
+frames handed out from now on, the one already grabbed included.
+*/
+public handler camSetMirror(in pCamera as Integer, in pMirror as Boolean) returns Boolean
+   variable tR as Integer
+   variable tOn as Integer
+   put 0 into tOn
+   if pMirror then
+      put 1 into tOn
+   end if
+   unsafe
+      put _set_view(pCamera, 1, tOn) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Sets whether a camera's picture is flipped, top to bottom.
+
+pCamera: An open camera.
+pFlip: True to swap top and bottom.
+
+Returns: True if it was set, false if the handle is not an open camera.
+
+Description: For a camera mounted upside down. Mirrored and flipped
+together, the picture is turned half way round.
+*/
+public handler camSetFlip(in pCamera as Integer, in pFlip as Boolean) returns Boolean
+   variable tR as Integer
+   variable tOn as Integer
+   put 0 into tOn
+   if pFlip then
+      put 1 into tOn
+   end if
+   unsafe
+      put _set_view(pCamera, 2, tOn) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Makes the frames a camera hands out smaller.
+
+pCamera: An open camera.
+pShrink: 1 for the camera's own size, or 2 to 8 to make the picture that many times smaller each way.
+
+Returns: True if it was set; false if the number is not 1 to 8 or the picture is too small for it.
+
+Example:
+get camSetShrink(sCamera, 2)   -- a 1280 by 720 camera now hands out 640 by 360
+set the width of image "view" to camWidth(sCamera)
+set the height of image "view" to camHeight(sCamera)
+
+Description: Each pixel handed out is the average of a block of the
+camera's pixels, so the smaller picture is smooth. A small picture is
+much quicker to put into an image. <camWidth> and <camHeight> change at once:
+resize the image before the next <camFrame>.
+*/
+public handler camSetShrink(in pCamera as Integer, in pShrink as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_view(pCamera, 3, pShrink) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- Settings
+-- =====================================================================
+
+/**
+Summary: Returns the names of the settings a camera may have.
+
+Returns: "exposure,focus,zoom,whitebalance,gain,brightness,contrast,saturation,gamma,hue,sharpness,backlight,powerline".
+
+Description: Few cameras have them all: ask <camSetting> about each.
+"backlight" is backlight compensation (for a face in front of a window)
+and "powerline" is the mains frequency the camera avoids flickering at.
+*/
+public handler camSettingNames() returns String
+   return "exposure,focus,zoom,whitebalance,gain,brightness,contrast,saturation,gamma,hue,sharpness,backlight,powerline"
+end handler
+
+/**
+Summary: Returns one setting of a camera: its range, its value and whether it is automatic.
+
+pCamera: An open camera.
+pSetting: One of the names <camSettingNames> lists.
+
+Returns: An array with the keys "minimum", "maximum", "value", "default" and "automatic"; an empty array if the camera does not have the setting.
+
+Example:
+put camSetting(sCamera, "brightness") into tSetting
+if tSetting is not empty then
+   set the startValue of scrollbar "brightness" to tSetting["minimum"]
+   set the endValue of scrollbar "brightness" to tSetting["maximum"]
+   set the thumbPosition of scrollbar "brightness" to tSetting["value"]
+end if
+
+Description: The numbers are the camera's own and mean what its maker decided:
+one camera's brightness runs from 0 to 255, another's from -64
+to 64. "default" is the value the camera's maker chose, for a Reset
+button. "automatic" is "on" or "off" for a setting the camera can look
+after by itself (exposure, focus and white balance, commonly) and
+"none" for one it cannot.
+*/
+public handler camSetting(in pCamera as Integer, in pSetting as String) returns Array
+   variable tSetting as Array
+   variable tR as Integer
+   variable tValue as Integer
+   put {} into tSetting
+   unsafe
+      put _setting_query(pCamera, settingOf(pSetting)) into tR
+   end unsafe
+   if tR is 0 then
+      return tSetting
+   end if
+   unsafe
+      put _setting_field(1) into tValue
+   end unsafe
+   put tValue into tSetting["minimum"]
+   unsafe
+      put _setting_field(2) into tValue
+   end unsafe
+   put tValue into tSetting["maximum"]
+   unsafe
+      put _setting_field(3) into tValue
+   end unsafe
+   put tValue into tSetting["value"]
+   unsafe
+      put _setting_field(5) into tValue
+   end unsafe
+   put tValue into tSetting["default"]
+   unsafe
+      put _setting_field(4) into tValue
+   end unsafe
+   if tValue is 1 then
+      put "on" into tSetting["automatic"]
+   else if tValue is 0 then
+      put "off" into tSetting["automatic"]
+   else
+      put "none" into tSetting["automatic"]
+   end if
+   return tSetting
+end handler
+
+/**
+Summary: Changes one setting of a camera.
+
+pCamera: An open camera.
+pSetting: One of the names <camSettingNames> lists.
+pValue: The new value, within the setting's "minimum" and "maximum".
+
+Returns: True if the camera took it; false if it has no such setting, the value is out of range or the camera refused (<camLastError> says which).
+
+Example:
+get camSetSetting(sCamera, "brightness", the thumbPosition of scrollbar "brightness")
+
+Description: Many cameras ignore a value while the setting is on automatic:
+turn that off first with <camSetAutomatic>. The frames that
+follow show the change, not the one already grabbed.
+*/
+public handler camSetSetting(in pCamera as Integer, in pSetting as String, in pValue as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _setting_set(pCamera, settingOf(pSetting), pValue) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Lets a camera look after a setting by itself, or stops it.
+
+pCamera: An open camera.
+pSetting: One of the names <camSettingNames> lists.
+pAutomatic: True for automatic, false to set the value yourself.
+
+Returns: True if it was set; false if the camera has no automatic for that setting.
+
+Example:
+get camSetAutomatic(sCamera, "focus", false)
+get camSetSetting(sCamera, "focus", 120)   -- hold the focus on a page at that distance
+*/
+public handler camSetAutomatic(in pCamera as Integer, in pSetting as String, in pAutomatic as Boolean) returns Boolean
+   variable tR as Integer
+   variable tOn as Integer
+   put 0 into tOn
+   if pAutomatic then
+      put 1 into tOn
+   end if
+   unsafe
+      put _setting_set_auto(pCamera, settingOf(pSetting), tOn) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- The simulated camera's other side
+-- =====================================================================
+
+/**
+Summary: Moves a simulated camera's clock forward.
+
+pCamera: A simulated camera that was not opened live.
+pMilliseconds: How far to move its clock, 0 to 86400000 (a day).
+
+Returns: How many frames the camera made in that time; -1 if the camera is real, is live, or the time is out of range.
+
+Example:
+put camOpenSimulator(320, 240, 30, false) into tCamera
+get camSimAdvance(tCamera, 1000)     -- a second passes: 30 frames
+put camGrab(tCamera)                 -- true: the 30th is there to take
+
+Description: A simulated camera that is not live makes a frame only when
+its clock says one is due, and its clock moves only here. That makes a
+test exact: after one second at 30 frames a second there have been 30
+frames, on any computer, however busy.
+*/
+public handler camSimAdvance(in pCamera as Integer, in pMilliseconds as Number) returns Integer
+   variable tR as Integer
+   unsafe
+      put _sim_advance(pCamera, pMilliseconds) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Gives a simulated camera a picture to show.
+
+pCamera: A simulated camera.
+pPixels: The picture's pixels, exactly the camera's own width by height. Empty to go back to the test picture.
+pLayout: How the pixels are laid out: "imageData" (an image's imageData), "rgb" or "rgba".
+
+Returns: True if the picture was taken; false if the camera is real or the pixels are not the right length for its size.
+
+Example:
+-- a stack that reads barcodes, tried with a photograph and no camera
+put camOpenSimulator(the width of image "photo", the height of image "photo", 10, true) into sCamera
+get camSimFeed(sCamera, the imageData of image "photo", "imageData")
+
+Description: The camera's next frame, and every one after it, shows the
+picture, as the settings and <camSetMirror>, <camSetFlip> and
+<camSetShrink> would show any other.
+*/
+public handler camSimFeed(in pCamera as Integer, in pPixels as Data, in pLayout as String) returns Boolean
+   variable tR as Integer
+   variable tLength as Integer
+   variable tP as Pointer
+   unsafe
+      put MCDataGetLength(pPixels) into tLength
+      if tLength is 0 then
+         put _last_error() into tP
+      else
+         put MCDataGetBytePtr(pPixels) into tP
+      end if
+      put _sim_feed(pCamera, tP, tLength, layoutOf(pLayout)) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+end library
