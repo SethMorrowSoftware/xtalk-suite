@@ -162,6 +162,10 @@ def test_table():
     # every Windows since 2000; Beyond's builder lists the same three
     for dll in ('SETUPAPI.dll', 'ole32.dll', 'SHELL32.dll'):
         expect('%s counts as a system DLL' % dll, lce.is_system_dll(dll))
+    # openpnp-capture inside camxt imports COM Automation, by the case the
+    # linker wrote (the release dispatch of 2026-12-06 refused it)
+    expect('OLEAUT32.dll counts as a system DLL', lce.is_system_dll('OLEAUT32.dll'))
+    expect('oleaut32.dll counts as a system DLL', lce.is_system_dll('oleaut32.dll'))
     # ...but SDL itself, linked as a DLL instead of statically, ships with
     # nothing, so a library importing it is refused
     expect('SDL3.dll is not a system DLL', not lce.is_system_dll('SDL3.dll'))
