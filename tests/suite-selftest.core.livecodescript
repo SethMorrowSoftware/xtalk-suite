@@ -280,15 +280,15 @@ constant kStHeight = 640
 -- hand-copied number that let coin-wallet's controls of 2026-09-02..04 never
 -- appear in a stack that already existed. The "suite-board-" prefix keeps the
 -- `is` in suBuild a TEXT compare (engine note 2.11).
-constant kSuUiVersion = "suite-board-a56b5cd8b340"
+constant kSuUiVersion = "suite-board-87f80b947eb8"
 -- One entry per tools/member-registry.py member, IN ITS ORDER AND ITS SPELLING,
 -- then the cross-member row. check-suite-selftest.py holds all three lists to
 -- the registry, so a new member cannot be missing from the board.
-constant kSuKeys = "sodiumxt,torrentxt,enetxt,datachannelxt,box2dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,coinxt,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,mailxt,onionxt,nostrxt,riptide,nocloud,holde-em,cross"
-constant kSuNames = "SodiumXT,TorrentXT,enetxt,DataChannelXT,Box2Dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,CoinXT,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,mailxt,OnionXT,NostrXT,Riptide Social,No Cloud Quick Share,holde-em,Cross-member + teardown"
+constant kSuKeys = "sodiumxt,torrentxt,enetxt,datachannelxt,box2dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,coinxt,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,lanxt,mailxt,onionxt,nostrxt,riptide,nocloud,holde-em,cross"
+constant kSuNames = "SodiumXT,TorrentXT,enetxt,DataChannelXT,Box2Dxt,box3dxt,audioxt,render3dxt,pdfxt,gamepadxt,CoinXT,xlsxt,duckdbxt,mssqlxt,ocrxt,curlxt,barcodext,webpxt,oscxt,midixt,artnetxt,docxt,aixt,jsxt,lanxt,mailxt,OnionXT,NostrXT,Riptide Social,No Cloud Quick Share,holde-em,Cross-member + teardown"
 -- The members with no in-engine harness (tools/build-suite-selftest.py's
 -- NO_HARNESS): a name in the band under the rows, and no pill or Run.
-constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbxt,gamepadxt,jsxt,mailxt,midixt,mssqlxt,nocloud,ocrxt,oscxt,pdfxt,render3dxt,webpxt,xlsxt"
+constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,duckdbxt,gamepadxt,jsxt,lanxt,mailxt,midixt,mssqlxt,nocloud,ocrxt,oscxt,pdfxt,render3dxt,webpxt,xlsxt"
 -- Row geometry: the first row's top, and the pitch. The pitch was 34 until
 -- curlxt made the thirteenth row (2026-11-14): at 34 its last row ran into the
 -- members caption at 546; at 31 a row's controls (+5 to +30) still clear the
@@ -334,7 +334,8 @@ constant kSuNoHarness = "aixt,artnetxt,audioxt,barcodext,box3dxt,curlxt,docxt,du
 -- buttons touch): the band needs more room. mailxt, mssqlxt, ocrxt and
 -- aixt (2026-11-30 to 2026-12-01, after the widening) make nineteen
 -- names, and the seventh line begins. jsxt (2026-12-06) is the
--- twentieth: one cell of the seventh line is left.
+-- twentieth and lanxt, the same day, the twenty-first: the seven lines
+-- are full, and the next name needs the band to have more room.
 -- suRowsFit and tools/check-suite-ui-boot.py fail a name that ends below
 -- the caption. A name takes its whole cell, 152 wide: a
 -- muted "gates" beside each left it 108, and the band's first engine draw

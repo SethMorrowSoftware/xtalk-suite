@@ -164,6 +164,9 @@ LCB_LIBS = {
     # it (the engine's JSON library is Json*, whose names all go on with
     # "on": no js* handler here is spelt that way).
     "jsxt/src/jsxt.lcb": ("js",),
+    # lanxt joined 2026-12-06. No other prefix begins with "lan" or begins
+    # it.
+    "lanxt/src/lanxt.lcb": ("lan",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

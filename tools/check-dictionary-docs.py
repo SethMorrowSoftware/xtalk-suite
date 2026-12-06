@@ -148,6 +148,8 @@ CORPUS = [
     "aixt/src/aixt.lcb",
     # jsxt (2026-12-06), not shipped by Beyond yet either.
     "jsxt/src/jsxt.lcb",
+    # lanxt (2026-12-06), not shipped by Beyond yet either.
+    "lanxt/src/lanxt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

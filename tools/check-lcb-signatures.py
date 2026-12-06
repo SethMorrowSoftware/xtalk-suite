@@ -84,6 +84,9 @@ BINDINGS = [
     # jsxt (2026-12-06): a C shim over QuickJS-ng.
     ("jsxt", "jsxt/src/jsxt.lcb", ["jsxt/src/js_shim.c"],
      "jsxt", "jsx_", "JSX_API"),
+    # lanxt (2026-12-06): a C shim over mjansson/mdns.
+    ("lanxt", "lanxt/src/lanxt.lcb", ["lanxt/src/lan_shim.c"],
+     "lanxt", "lnx_", "LNX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

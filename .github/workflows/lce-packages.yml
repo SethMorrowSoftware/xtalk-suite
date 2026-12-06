@@ -83,6 +83,7 @@ on:
       - 'pdfxt/src/**'
       - 'webpxt/src/**'
       - 'jsxt/src/**'
+      - 'lanxt/src/**'
       - 'barcodext/src/**'
       - 'oscxt/src/**'
       - 'midixt/src/**'

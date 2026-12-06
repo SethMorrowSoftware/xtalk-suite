@@ -644,6 +644,25 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
+    # lanxt joined 2026-12-06 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why).
+    {
+        "name": "lanxt",
+        "lib": "lanxt",
+        "lcb": ["lanxt/src/lanxt.lcb"],
+        "ships": [],
+        "shim": "lanxt/src/lan_shim.c",
+        "prefix": "lnx_",
+        "abi_header": "lanxt/src/lan_shim.c",
+        "abi_define": "LNX_ABI_VERSION",
+        "abi_symbol": "lnx_abi_version",
+        # src/lanxt.map and the ld64 pattern export lnx_* and nothing else
+        # (measured on x86_64-linux, 2026-12-06: 50 dynamic symbols, every
+        # one lnx_*); mdns.h is all static inline.
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

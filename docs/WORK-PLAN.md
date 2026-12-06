@@ -1815,7 +1815,41 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness holds twenty-one names and jsxt's is the twentieth: give it more room before the twenty-second | coding | 48 | the board fits every name above the caption |
+| 8 | The band of members with no harness holds twenty-one names; jsxt's was the twentieth and lanxt's, the same day, the twenty-first: give it more room before the twenty-second | coding | 48 | the board fits every name above the caption |
+
+### 2.28 lanxt
+
+- Joined 2026-12-06: mDNS and DNS-SD (RFC 6762, RFC 6763) over mjansson/mdns 1.4.3 (public
+  domain, one header vendored unchanged) behind the `lnx_*` C shim (ABI 1) and the `lan*`
+  binding: services announced with a name, type, port and TXT entries; types browsed, each
+  service a found, updated or lost event with its host, port and addresses; service types
+  listed; `.local` names resolved. No thread: everything happens in `lanPoll`. A loopback
+  kind of context runs the same code over 127.0.0.1 with no network. Records, all
+  2026-12-06: the shim's smoke test over every export (91 checks on loopback contexts,
+  hand-built and damaged packets among them, then a service announced and found over real
+  multicast between two sockets on one machine) and its random-call and random-packet test
+  (60 seeds), both clean under ASan/UBSan with the leak check; `tests/engine-selftest.lc`
+  on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64) over a locally built
+  library, 57 checks, none failed. Its native lane repeats all of it on six desktop
+  platforms. Two machines have not found each other with it on the record, nothing has been
+  exchanged with another mDNS program, and no IDE and no engine on Windows or macOS has
+  loaded it: verified statically; needs an OXT pass.
+- Binaries: none committed yet (row 1). Desktop only, by design (`lanxt/CLAUDE.md`).
+- Publishing: `SethMorrowSoftware/lanxt` does not exist yet; the owner creates it empty and
+  a publish-members dispatch adopts it (row 4).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: lanxt`, then the `ships` row | dispatch | - | `lanxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | The first IDE pass, on TWO machines on one network (Windows, Linux or a Mac, in any pair): each announces, each finds the other, a socket opened to the address found, a withdrawal seen as lost; and the firewall or local-network prompt each system shows written down | S1 + a second machine, after #1 | - | each side lists the other within two seconds and loses it on close |
+| 3 | Other mDNS programs: a printer or `_http._tcp` device found; a service of ours seen by `avahi-browse` and by `dns-sd -B`; a service of Avahi's and of Bonjour's found by us | S1 + those programs | - | each direction on the record, with what the names and TXT entries looked like |
+| 4 | The repository `SethMorrowSoftware/lanxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 5 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 6 | Probing before announcing (RFC 6762 section 8.1): a name already in use on the network is refused or renamed, and a conflict heard later is an event | coding | - | two contexts announcing one name are told, on loopback and on a network |
+| 7 | IPv6 transport (ff02::fb) beside IPv4, and known-answer suppression in queries | coding | - | a v6-only network finds services; a busy network's answers shrink |
+| 8 | A demo stack: a network explorer (types, services, a service's record) and a two-machine chat that finds its peers, with the kit's look | coding | - | paste-and-run examples in `lanxt/examples/` |
+| 9 | An in-engine harness folded into the suite paste (loopback contexts need no network), replacing its NO_HARNESS entry | coding | - | the board's lanxt row has a pill and a Run |
+| 10 | Android: a Java helper in OXT-Beyond's Android engine that takes the MulticastLock, after which the library could be built for it | OXT-Beyond | - | an Android app finds a desktop's service |
 
 ## 3. The apps
 

@@ -250,6 +250,10 @@ NO_HARNESS = {
             "its native smoke and fuzz tests (ASan/UBSan) and its own engine "
             "self-test on the headless server engine run in its native lane "
             "(jsxt/tests/engine-selftest.lc)",
+    "lanxt": "joined 2026-12-06 with no in-engine harness in the paste yet; "
+            "its native smoke and fuzz tests (ASan/UBSan) and its own engine "
+            "self-test on the headless server engine run in its native lane "
+            "(lanxt/tests/engine-selftest.lc)",
     "aixt": "joined 2026-11-30 with no in-engine harness in the paste yet: "
             "a model is a file of hundreds of megabytes the paste could not "
             "carry; its native smoke and random-call tests (ASan/UBSan) and "

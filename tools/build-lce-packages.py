@@ -242,6 +242,7 @@ VERSION_FROM = {
     'artnetxt': ('src/artnet.lcb', LCB_VERSION),
     'aixt': ('src/aixt.lcb', LCB_VERSION),
     'jsxt': ('src/jsxt.lcb', LCB_VERSION),
+    'lanxt': ('src/lanxt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
@@ -302,6 +303,8 @@ LICENCES = {
     'aixt': [('LICENSE', None, None)],
     # QuickJS-ng's MIT text is in the member's LICENSE
     'jsxt': [('LICENSE', None, None)],
+    # mjansson/mdns is public domain; its text is in the member's LICENSE
+    'lanxt': [('LICENSE', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -514,6 +517,12 @@ PACKAGES = [
     # jsLibraryVersion() checks the ABI first and makes no context.
     P('lcb', 'jsxt', 'org.openxtalk.library.jsxt', 'src/jsxt.lcb', 'jsxt',
       'jsLibraryVersion()', '^jsxt ABI [0-9]+; QuickJS-ng [0-9]+\\.[0-9]+'),
+    # lanxt (2026-12-06): mDNS and DNS-SD over mjansson/mdns, one header
+    # compiled in. Desktop only. It joined with no library committed, so
+    # this row WAITS until its first release-binaries dispatch lands them.
+    # lanLibraryVersion() checks the ABI first and opens no socket.
+    P('lcb', 'lanxt', 'org.openxtalk.library.lanxt', 'src/lanxt.lcb', 'lanxt',
+      'lanLibraryVersion()', '^lanxt ABI [0-9]+; mdns [0-9]+\\.[0-9]+'),
     # aixt (2026-11-30): local language models and speech recognition
     # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
     # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,

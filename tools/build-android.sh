@@ -127,7 +127,12 @@ MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt b
 #                        in memory beside the app, ggml's arm64 Android
 #                        paths would need their own tests, and the member
 #                        is new: the suite work plan carries the question.
-DESKTOP_ONLY="gamepadxt oscxt midixt aixt"
+#   lanxt (2026-12-06)   mDNS is multicast, and an Android app hears
+#                        multicast only while it holds a Wi-Fi
+#                        MulticastLock, which is Java's to take (and needs
+#                        the CHANGE_WIFI_MULTICAST_STATE permission): a
+#                        library alone would open and find nothing.
+DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt"
 
 # COMPANIONS (2026-11-20): a member whose library loads a second, PREBUILT
 # library from the folder it is itself in. pdfxt's shim opens pdfium.so
