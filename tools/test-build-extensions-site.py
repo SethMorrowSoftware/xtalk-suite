@@ -78,8 +78,12 @@ PACKAGES = {
     'betaxt-2.0.0.lce': lce([
         ('manifest.xml', manifest('beta', 'Beta &lt;script&gt;alert(1)&lt;/script&gt;', '2.0.0')),
         ('api.lcdoc', 'Library: beta\n\nDescription:\nIt composes AlphaXT <img src=x onerror=alert(2)>. '
-                      + LONG + '\n')]),
+                      + LONG + '\n\nTags: Networking, Odd one\n')]),
 }
+
+# The topics the fixture release gives a button: Networking is carried by
+# both families, "Odd one" by one
+TOPIC_BUTTONS = ['networking']
 
 
 def release(**over):
@@ -152,15 +156,15 @@ def test_good(tmp):
     expect('another repository, its own Pages address', site.site_url('Some-One/thing') == 'https://some-one.github.io/thing/')
     a = card(page, 'alphaxt-1.0.0.lce')
     expect('version from the manifest', '<h3>AlphaXT<span class="ver">1.0.0</span><span class="kind">native library</span>' in a, a[:300])
-    expect('platform chips with the full name on hover',
-           '<li title="Windows 64-bit">Win 64</li><li title="macOS (Intel and Apple silicon)">macOS</li>' in a)
+    expect('platform chips with the full name on hover: one platform of a system by its own name, a whole system by the system\'s',
+           '<li title="Windows 64-bit">Win 64</li><li title="macOS (Intel and Apple silicon)">macOS</li>' in a, a)
     expect('the file name and size beside the download', '<small>alphaxt-1.0.0.lce &middot; ' in a)
     expect('native platforms in order, an unknown id kept',
            'macOS</li><li title="riscv64-linux">riscv64-linux</li></ul>' in a, a)
     expect('Summary is the description, a name that is not a handler is code',
-           '<p>Bindings to <code>alLib</code>, the alpha library.</p>' in a, a)
+           '<p class="about">Bindings to <code>alLib</code>, the alpha library.</p>' in a, a)
     expect('the rest of the description is under More, a handler name links to its entry',
-           '<details><summary>More about AlphaXT</summary>' in a
+           '<details class="more"><summary>More about AlphaXT</summary>' in a
            and 'open one with <a href="#h-alphaxt-alOpen"><code>alOpen</code></a>. Note: not a key.' in a, a)
     expect('a list keeps its lines', '<p>The steps:<br>\n- one<br>\n- two</p>' in a, a)
     expect('every handler listed, with syntax, kind and summary',
@@ -178,7 +182,7 @@ def test_good(tmp):
            and '<dt>Install first</dt><dd>nothing</dd>' in a)
     h = card(page, 'alphaxt-helpers-1.0.0.lce')
     expect('a script library runs everywhere', site.SCRIPT_PLATFORMS in h)
-    expect('Description is the description', '<p>The everyday calls for alphaxt.</p>' in h)
+    expect('Description is the description', '<p class="about">The everyday calls for alphaxt.</p>' in h)
     expect('install first links the required package',
            '<dt>Install first</dt><dd><a href="#pkg-alphaxt-1.0.0.lce">AlphaXT</a></dd>' in h, h)
     expect('a required family is not repeated as works-with', 'Works with' not in h)
@@ -200,6 +204,7 @@ def test_good(tmp):
            '<a href="#alphaxt"><span class="num">01</span>alphaxt</a>' in page
            and '<a href="#betaxt"><span class="num">02</span>betaxt</a>' in page)
     expect('the count of packages and families', '<b>3</b> packages in <b>2</b> families' in page)
+    test_finding(page, a, h, b)
     _, page2, _ = build(tmp, release(prerelease=False), out='out2')
     expect('a full release does not say pre-release', page2 is not None and 'Pre-release' not in page2)
     _, page3, _ = build(tmp, release(), out='out3')
@@ -293,6 +298,57 @@ def test_description():
     expect('a short text is not cut', site.shorten('Short.') == 'Short.')
 
 
+def test_finding(page, a, h, b):
+    """What makes the page easy to move about in (2026-12-06): the bar that
+    stays at the top (find, platform), the grid of families, the topic
+    buttons, and each package a short row whose details open on request.
+    The finding is script, so everything it adds is written hidden and the
+    page is whole without it."""
+    bar = page[page.index('<div class="find"'):page.index('<div class="wrap layout">')]
+    expect('the find bar is written hidden, for script to show', bar.startswith('<div class="find" data-js hidden>')
+           and '<input id="q" type="search"' in bar, bar[:200])
+    expect('the platform choice offers every system', re.findall(r'<option value="([a-z]*)">', bar)
+           == ['', 'win', 'mac', 'linux', 'android'], bar)
+    expect('a native package is found under its systems', 'data-os="win mac"' in a, a[:200])
+    expect('a script library is found under any platform', 'data-os="any"' in h, h[:200])
+    expect('a package is found by its topics', 'data-topics="networking"' in a, a[:200])
+    expect('...and by its name, family, description and handler names',
+           re.search(r'data-find="[^"]*alphaxt-1\.0\.0\.lce[^"]*bindings to allib[^"]*alopen alclose"', a) is not None, a[:400])
+    expect('what a package brings is escaped in the find text too',
+           re.search(r'data-find="[^"<>]*"', b) is not None and 'data-find="' in b, b[:400])
+    tiles = page[page.index('<ul class="tiles">'):]
+    tiles = tiles[:tiles.index('</ul>')]
+    expect('a tile for every family, linked to it',
+           re.findall(r'<li data-fam="([a-z]+)"><a href="#([a-z]+)">', tiles) == [('alphaxt', 'alphaxt'), ('betaxt', 'betaxt')], tiles)
+    expect('a tile says what the family is for, from its topics', '<b>alphaxt</b><span>Networking</span>' in tiles, tiles)
+    expect('the contents can hide a family with its packages',
+           '<li data-fam="alphaxt"><a href="#alphaxt">' in page and '<li data-fam="betaxt"><a href="#betaxt">' in page)
+    topics = page[page.index('<ul class="topics"'):page.index('<ul class="tiles">')] if '<ul class="topics"' in page else ''
+    expect('a topic is a button only when more than one family carries it',
+           re.findall(r'data-topic="([a-z0-9-]+)"', topics) == TOPIC_BUTTONS, topics)
+    expect('the topic buttons are written hidden too', not topics or topics.startswith('<ul class="topics" aria-label="Topics" data-js hidden>'))
+    expect('what a package needs first is on its row, before its details',
+           '<p class="first">Install first: <a href="#pkg-alphaxt-1.0.0.lce">AlphaXT</a></p>' in h
+           and h.index('class="first"') < h.index('<details class="more">'), h)
+    expect('a package that needs nothing says so only in its details', 'class="first"' not in a)
+    expect('the rest of a package is in ONE details, closed', a.count('<details class="more">') == 1
+           and '<details class="more" open' not in page
+           and a.index('<details class="more">') < a.index('<dl class="facts">') < a.index('All 2 handlers'), a)
+    expect('the exact platforms are in the details', '<dt>Platforms</dt><dd>Windows 64-bit, macOS (Intel and Apple silicon), riscv64-linux</dd>' in a, a)
+    expect('no author line (a community effort)', '<dt>Author</dt>' not in page)
+    expect('the way back to the top', '<a class="totop" id="totop" href="#top"' in page and '<body id="top">' in page)
+    expect('one script, inline, after the page', page.count('<script>') == 2 and page.rindex('<script>') > page.index('</footer>'))
+    chips, oses = site.platform_chips(['x86_64-win32', 'x86-win32', 'x86_64-linux', 'arm64-linux', 'universal-mac', 'zz-os'])
+    expect('a system covered whole is one chip, one covered in part a chip per platform, an unknown id kept',
+           [c[1] for c in chips] == ['Windows', 'macOS', 'Linux 64', 'Linux ARM', 'zz-os']
+           and chips[0][0] == 'Windows 64-bit, Windows 32-bit' and oses == ['win', 'mac', 'linux'], repr((chips, oses)))
+    expect('a tile: the title where it says more than the name, then topics it has not said',
+           site.what_for({'title': 'Box2D for OpenXTalk', 'tags': ['Physics', 'Games', '3D']}, 'Box2Dxt') == 'Box2D - Physics, Games'
+           and site.what_for({'title': 'CoinXT', 'tags': ['Cryptography']}, 'CoinXT') == 'Cryptography'
+           and site.what_for({'title': 'Barcodes and QR codes for OpenXTalk', 'tags': ['Barcodes', 'Images']}, 'barcodext')
+           == 'Barcodes and QR codes - Images')
+
+
 def test_links(tmp):
     """The links that come from the tree's own tables: a family's
     repository, docs and examples (tools/member-registry.py) and each
@@ -343,7 +399,7 @@ def test_family(tmp):
     page = site.render(rel, packages, sums_url, 'example/suite', {}, {})
     expect('one family bar', page.count('<nav class="oxt-family"') == 1)
     expect('the bar comes first in the body, before the masthead',
-           page.index('<body>') < page.index('class="oxt-family"') < page.index('<header class="mast">'))
+           page.index('<body id="top">') < page.index('class="oxt-family"') < page.index('<header class="mast">'))
     bar = page[page.index('<nav class="oxt-family"'):]
     bar = bar[:bar.index('</nav>')]
     hrefs = re.findall(r'href="([^"]*)"', bar)
