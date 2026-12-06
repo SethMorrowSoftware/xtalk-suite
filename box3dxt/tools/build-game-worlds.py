@@ -262,6 +262,13 @@ CARS = {
 }
 
 
+# 4.0: dress's scatter at its usual size stands about knee high, but the
+# Nature Kit's single flowers are 1.1 to 1.3 m tall as the game fits them,
+# as tall as the hero; grown on open ground they are set down to this much
+# of that, so a meadow is flowers and not a hedge
+SCATTER_SCALE = {'v-flower': 0.5, 'j-flower': 0.55, 'j-flower2': 0.55}
+
+
 def seg_at(x, z, yaw, r, t):
     """Where a stretch of track that begins at x,z heading yaw (the game's:
     0 is +z, 90 +x) is t metres on: the game's oiSegAt, to the letter. A
@@ -380,6 +387,22 @@ class World:
         # the ground set a world's land wears as rocks that float (3.3's
         # "isle" lines, the game's oiIsleMake); None: plain blocks
         self.isle = None
+        # 4.0: the ground's own small things (dress): what grows on a
+        # field's open ground, in clumps (scatter), and the rocks fallen to
+        # the foot of its cliffs (foot); each field is noted as it is laid
+        # and dressed once the whole world is laid, so nothing put after it
+        # is grown over
+        self.scatter, self.foot, self.dress_jobs, self.dressed = (), (), [], False
+        # a clump to every so many square metres of field, but no more than
+        # dress_most clumps in a world: a world's scenery is drawn a cell at
+        # a time, and Windmill Vale's seventeen fields at that density cost
+        # its frames a quarter more on the processor (2026-12-06)
+        self.dress_every, self.dress_most, self.foot_size = 10.0, 260, 1.0
+        # and the flat tops of a world's floating isles and buttes (its
+        # "isle" pieces), noted as each is laid: (x, z, yaw, top, w, d,
+        # piece); their scatter is scatter_size times its usual size, so a
+        # butte's rocks, two metres as Kenney made them, are stones on it
+        self.dress_tops, self.scatter_size = [], 1.0
         self.rings, self.switches, self.colours = 0, [], []
         # which of the plan's places is put next: counted over the whole
         # world, so no two lands of it are dressed alike (2026-12-03)
@@ -519,6 +542,10 @@ class World:
         if self.isle and (block or self.block) == self.block and min(w, d) >= least[0] and thick >= least[1] and not flag:
             self.line('isle', self.isle, cx, self.y - thick / 2, cz, float(w), float(thick), float(d), float(self.h % 360),
                       *self.under(cx, cz, min(w, d), self.y - thick), 0)
+            # 4.0: a top wide enough to have ground off the way is dressed
+            # (dress); a pier's decks are planks, and stay bare
+            if self.isle != 'pier' and min(w, d) >= 5.0:
+                self.dress_tops.append((cx, cz, self.h, self.y, w, d, len(self.pieces)))
         else:
             self.line('b', block or self.block, cx, self.y - thick / 2, cz, float(w), float(thick), float(d), float(self.h % 360), flag)
         self.keep(cx, cz, w, d, self.y, self.y - thick, self.h, 'platform')
@@ -1273,6 +1300,7 @@ class World:
             got = self.letter(s, f, h, slope)
             return (paved(s, f) or got) if paved and got in 'abp' else got
         self.earth(w, d, height, letter)
+        self.dress_jobs.append((self.x, self.z, self.h, self.y, w, d, height, letter))
         for q, p, r, up in bumps:
             bx, bz = self.at(p, q)
             self.bumps.append((bx, bz, r, up))
@@ -3669,7 +3697,148 @@ class World:
         return self
 
     # ---- out
+    def taken(self):
+        """Where things already stand, as circles (x, z, r) and turned
+        rectangles (x, z, w, d, yaw, piece): what dress() keeps off. A
+        piece's own rectangle carries its number, so an isle's top can be
+        dressed without being kept off itself; anything else carries None."""
+        rings, rects = [], []
+        skip = {'ground', 'side', 'isle'}
+        for l in self.lines:
+            v = l.split(',') if l else []
+            if not v or v[0] in skip:
+                continue
+            i0 = next((i for i in range(1, len(v) - 2) if all(num_text(t) for t in v[i:i + 3])), None)
+            if i0 is None:
+                continue
+            x, z = float(v[i0]), float(v[i0 + 2])
+            rest = v[i0 + 3:]
+            if v[0] in ('water', 'n', 'st') and len(rest) >= 3:
+                try:
+                    if v[0] == 'water':
+                        rects.append((x, z, float(rest[0]), float(rest[1]), float(rest[2]), None))
+                    else:
+                        rects.append((x, z, float(rest[0]), float(rest[2]), float(rest[3]) if len(rest) > 3 else 0.0, None))
+                    continue
+                except ValueError:
+                    pass
+            r = 1.3
+            if v[0] == 'd':
+                try:
+                    r = 0.6 + 0.9 * float(v[6])
+                except (ValueError, IndexError):
+                    r = 1.3
+            rings.append((x, z, r))
+        for k, p in enumerate(self.pieces):
+            if p[7] != 'field':
+                rects.append((p[0], p[1], p[2] + 1.0, p[3] + 1.0, p[6], k))
+        for p in self.route:
+            rings.append((p[0], p[2], 1.4))
+        for p in self.path:
+            rings.append((p[0], p[2], 0.9))
+        return rings, rects
+
+    def dress(self):
+        """4.0: the open ground of every field dressed with what grows there
+        (self.scatter: grass, flowers, stones, in clumps of one to four),
+        kept off the way, off whatever stands on the ground, and off paving;
+        and rocks fallen to the foot of its cliffs (self.foot), sunk a
+        little, where the cliffs are (not on a coast, not on a floating
+        isle's edge). Scenery only: nothing in it is solid, nothing moves,
+        and a world dressed is played exactly as before. Its own random
+        numbers, so nothing else in the world moves for it."""
+        if self.dressed:
+            return
+        self.dressed = True
+        if not self.scatter and not self.foot:
+            return
+        rng = random.Random('dress ' + self.name)
+        rings, rects = self.taken()
+
+        def free(x, z, room, own=None):
+            for cx, cz, r in rings:
+                if (x - cx) ** 2 + (z - cz) ** 2 < (r + room) ** 2:
+                    return False
+            for cx, cz, w, d, yaw, k in rects:
+                if k is not None and k == own:
+                    continue
+                a = math.radians(yaw)
+                dx, dz = x - cx, z - cz
+                u = dx * cos(a) - dz * sin(a)
+                t = dx * sin(a) + dz * cos(a)
+                if abs(u) < w / 2 + room and abs(t) < d / 2 + room:
+                    return False
+            return True
+
+        area = sum(j[4] * j[5] for j in self.dress_jobs) + sum(j[4] * j[5] for j in self.dress_tops)
+        every = max(self.dress_every, area / self.dress_most)
+        for x0, z0, h0, y0, w, d, height, letter in self.dress_jobs:
+            a = math.radians(h0)
+
+            def spot(f, s):
+                return x0 - sin(a) * f + cos(a) * s, z0 - cos(a) * f - sin(a) * s
+            if self.scatter:
+                for _ in range(int(round(w * d / every))):
+                    # most of it near the way, where the camera looks
+                    if rng.random() < 0.6:
+                        s = rng.choice((-1, 1)) * rng.uniform(3.2, min(9.0, w / 2 - 1.0))
+                    else:
+                        s = rng.uniform(-(w / 2 - 1.0), w / 2 - 1.0)
+                    f = rng.uniform(1.0, d - 1.0)
+                    if abs(s) < 3.2:
+                        continue
+                    kind = rng.choice(self.scatter)
+                    for _ in range(rng.choice((1, 1, 2, 3, 4))):
+                        ss, ff = s + rng.uniform(-1.1, 1.1), f + rng.uniform(-1.1, 1.1)
+                        if abs(ss) < 3.0 or abs(ss) > w / 2 - 0.6 or not 0.6 < ff < d - 0.6:
+                            continue
+                        hh = height(ss, ff)
+                        slope = max(abs(height(ss + 1, ff) - hh), abs(height(ss, ff + 1) - hh))
+                        if letter(ss, ff, hh, slope) not in 'ab' or slope > 0.6:
+                            continue
+                        px, pz = spot(ff, ss)
+                        if not free(px, pz, 0.5):
+                            continue
+                        sc = round(rng.uniform(0.7, 1.15) * SCATTER_SCALE.get(kind, 1.0), 2)
+                        self.line('d', kind, px, y0 + hh - 0.05, pz, float(rng.randrange(360)), sc)
+                        rings.append((px, pz, 0.35))
+            if self.foot and not self.isle:
+                f = rng.uniform(1.0, 4.0)
+                while f < d - 1.0:
+                    for side in (-1, 1):
+                        if side == self.coast:
+                            continue
+                        s = side * (w / 2 + rng.uniform(0.5, 1.5))
+                        px, pz = spot(f + rng.uniform(-0.8, 0.8), s)
+                        if not free(px, pz, 0.8):
+                            continue
+                        over = abs(s) - w / 2
+                        self.line('d', rng.choice(self.foot), px, y0 + self.cliff(over) - 0.3, pz,
+                                  float(rng.randrange(360)), round(rng.uniform(0.55, 0.95) * self.foot_size, 2))
+                        rings.append((px, pz, 1.2))
+                    f += rng.uniform(4.0, 7.5)
+        # the tops of isles and buttes: the same clumps, kept a metre and a
+        # half off the line walked across the middle and off the rim, and
+        # off anything over the top (another piece above it is in its list)
+        for cx, cz, h0, y0, w, d, own in self.dress_tops if self.scatter else ():
+            a = math.radians(h0)
+            for _ in range(int(round(w * d / every))):
+                s = rng.choice((-1, 1)) * rng.uniform(1.6, max(1.7, w / 2 - 0.9))
+                f = rng.uniform(-(d / 2 - 0.9), d / 2 - 0.9)
+                kind = rng.choice(self.scatter)
+                for _ in range(rng.choice((1, 1, 2, 3))):
+                    ss, ff = s + rng.uniform(-0.8, 0.8), f + rng.uniform(-0.8, 0.8)
+                    if abs(ss) < 1.5 or abs(ss) > w / 2 - 0.7 or abs(ff) > d / 2 - 0.7:
+                        continue
+                    px, pz = cx - sin(a) * ff + cos(a) * ss, cz - cos(a) * ff - sin(a) * ss
+                    if not free(px, pz, 0.5, own):
+                        continue
+                    sc = round(rng.uniform(0.7, 1.15) * self.scatter_size * SCATTER_SCALE.get(kind, 1.0), 2)
+                    self.line('d', kind, px, y0 - 0.05, pz, float(rng.randrange(360)), sc)
+                    rings.append((px, pz, 0.35))
+
     def text(self):
+        self.dress()
         head = 'w,' + ','.join(str(v) for v in self.look)
         if self.skypic:
             head += ',%s,%s,%s' % self.skypic
@@ -3806,6 +3975,15 @@ class World:
         if self.orbs < self.need:
             self.errors.append('%s: %d orbs, %d needed' % (self.name, self.orbs, self.need))
         return self.errors
+
+
+def num_text(t):
+    """Whether a word of a world's line is a number."""
+    try:
+        float(t)
+        return True
+    except ValueError:
+        return False
 
 
 def off_line(x, z, x1, z1, x2, z2):
@@ -4053,6 +4231,8 @@ def bay():
     w = World('Buccaneer Bay', '#a8dcf0', '#2f8fc4', '#cfc3a4', '#66788e', (40, 104), (0.4, -0.7, -0.5), -3.4, -10, 8, -1.5, 'block-grass', 2)
     w.sky('day')
     w.pave, w.wall, w.ground, w.trees = 'p-dock', 'p-dock', 'sand', ('p-palm', 'p-palm2', 'p-palm', 'p-palm2', 'tree')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot, w.foot_size = ('p-grass', 'stones', 'plant', 'p-grass', 'sprig'), ('p-rocks', 'p-rocks2', 'g-rock2'), 0.6
     plan = PLANS['bay']
     w.coast = 1
     w.opening(34, 38, 25, 4, [(s * 9, f) for s in (-1, 1) for f in (8, 16, 24, 32)])
@@ -4151,6 +4331,8 @@ def castle():
     w = World('Castle Heights', '#bfd8ee', '#6f9f5a', '#cfc6b4', '#666e84', (40, 100), (0.5, -0.8, -0.3), -2.6, -10, 11, 'none', 'block-grass', 3)
     w.sky('day', '#e4ecff')
     w.pave, w.wall, w.ground, w.trees = 'c-stone', 'c-stone', 'meadow', ('c-tree', 'c-round', 'c-tree2', 'tree', 'pine')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot = ('tuft', 'sprig', 'flowers', 'flowers-tall', 'stones', 'tuft'), ('c-rocks', 'rocks', 'y-rock')
     plan = PLANS['castle']
     # the village
     w.z = 20.0
@@ -4248,6 +4430,8 @@ def hollow():
     w = World('Haunted Hollow', '#4a3f68', '#2c2a4a', '#b9a8e8', '#5c587c', (26, 74), (0.3, -0.8, 0.5), -2.6, -10, 9, 'none', 'block-grass', 4)
     w.sky('dusk')
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'g-wall', 'wood', ('g-pine', 'g-fall', 'g-pine', 'pine', 'g-fall')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot = ('sprig', 'g-broken', 'stones', 'mushrooms', 'sprig', 'g-broken', 'stones'), ('g-rocks', 'd-rocks')
     plan = PLANS['hollow']
     # the graveyard
     w.z = 20.0
@@ -4356,6 +4540,8 @@ def peaks():
     w = World('Frostbite Peaks', '#d6e8f6', '#c4d8e8', '#b8b2a8', '#6c7890', (36, 94), (0.5, -0.8, -0.4), -6, -10, 12, 'none', 'block-snow', 5)
     w.sky('day', '#eaf4ff')
     w.pave, w.wall, w.ground, w.trees = 'f-cabin', 'block-snow', 'snow', ('f-tree', 'pine-snow', 'f-tree2', 'tree-snow', 'f-tree')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot, w.foot_size = ('f-pile', 'stones', 'f-pile'), ('f-rocks2', 'f-rocks'), 0.7
     plan = PLANS['peaks']
     w.opening(36, 40, 27, 5, [(s * 9, f) for s in (-1, 1) for f in (10, 18, 26, 34)])
     for s, f, t in ((-11, -31, 80), (11, -30, -80), (-11.5, -19, 95), (11.5, -18, -100)):
@@ -4573,6 +4759,8 @@ def caverns():
     w = World('Crystal Caverns', '#1e2a3e', '#16202f', '#9ab4d0', '#62708c', (24, 70), (0.2, -0.9, 0.3), -6, -10, 9, 'none', 'd-stone', 8)
     w.sky('deep')
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'd-stone', 'cave', ('d-rocks', 'd-column', 'd-crystal', 'd-stones', 'd-crystal2')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot = ('d-crystal3', 'd-stones', 'x-rock2', 'd-mush', 'd-stones'), ('d-rocks', 'x-rock2', 'd-crystal2')
     w.CLIFF = 8.0
     plan = PLANS['caverns']
     w.opening(34, 38, 25, 4, [(s * 9, f) for s in (-1, 1) for f in (8, 16, 24, 32)])
@@ -4786,6 +4974,8 @@ def ruins():
     w = World('Emerald Ruins', '#a6dccb', '#2c8a74', '#e4e8b8', '#5c7a72', (36, 100), (0.35, -0.8, -0.45), -2.6, -10, 16, 'none', 'j-stone', 11)
     w.sky('day', '#d8ffee')
     w.pave, w.wall, w.ground, w.trees = 'g-wall', 'j-stone', 'jungle', ('j-palm', 'j-plateau', 'j-palm2', 'j-tree', 'j-palm3', 'j-fat')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot = ('j-flower', 'j-flower2', 'j-leafs', 'j-fern', 'tuft'), ('j-rock2', 'rocks')
     plan = PLANS['ruins']
     # the explorers' camp, under the cliff the boat came round. Its gate
     # teaches torches: two, side by side, with time to spare
@@ -4942,6 +5132,8 @@ def vale():
     # warm sandstone for what is built: the ruins' cliff stone read as ice
     # under this sky
     w.pave, w.wall, w.ground, w.trees = 'c-stone', 'c-stone', 'farm', ('v-tree', 'v-tree2', 'c-tree', 'v-tree', 'tree', 'v-tree2')
+    # 4.0: what grows on its open ground, and what lies at its cliffs' feet
+    w.scatter, w.foot = ('v-flower', 'flowers', 'tuft', 'sprig', 'flowers-tall'), ('rocks', 'c-rocks', 'y-rock')
     plan = PLANS['vale']
     # the farmyard: the farmhouse behind the start, the yard's beasts and
     # its harvest about it. Its gate teaches dominoes: a short straight
@@ -5151,6 +5343,8 @@ def skies():
     w = World('Galleon Skies', '#ffc890', '#f6d6cc', '#ffe6c0', '#7c6c80', (44, 130), (0.5, -0.62, -0.42), -16, -10, 18, -11, 'block-grass', 13)
     w.sky('morning', '#ffe4c4')
     w.pave, w.wall, w.isle = 'p-dock', 'c-stone', 'sky'
+    # 4.0: what grows on its isles' tops
+    w.scatter = ('sprig', 'tuft', 'v-flower', 'stones', 'j-flower2', 'sprig')
     plan = PLANS['skies']
     pr = ('g-palm', 'p-barrel', 'p-grass', 'g-crate', 'p-palm2', 'p-grass')
     so = ('g-palm', 'p-palm2')
@@ -5300,6 +5494,9 @@ def canyon():
     w = World('Copper Canyon', '#9fd4f2', '#3f9aa2', '#fff0d0', '#8c6e72', (50, 150), (0.45, -0.7, -0.4), -21, -10, 18, -18, 'r-block', 14)
     w.sky('day', '#fff4e6')
     w.pave, w.wall, w.isle = 'p-dock', 'r-block', 'mesa'
+    # 4.0: what lies on its buttes' tops: sandstone and dry brush, at two
+    # fifths of Kenney's size
+    w.scatter, w.scatter_size = ('r-rock3', 'r-weed', 'r-rock3', 'r-rock2', 'r-weed'), 0.4
     plan = PLANS['canyon']
     pr = ('r-cactus', 'p-barrel', 'r-rock3', 'r-cactus2', 'p-crate', 'r-rock3')
     so = ('r-cactus', 'r-cactus2')
@@ -5485,6 +5682,8 @@ def summit():
     w = World('Orb Summit', '#2a2a66', '#3a3c78', '#e8e2ff', '#5c5a8c', (48, 150), (0.45, -0.66, -0.5), -16, -10, 24, -11, 'block-grass', 16)
     w.sky('nebula')
     w.pave, w.wall, w.isle = 'stones', 'c-stone', 'sky'
+    # 4.0: what grows on its isles' tops
+    w.scatter = ('sprig', 'tuft', 'v-flower', 'stones', 'mushrooms', 'sprig')
     plan = PLANS['summit']
     pr = ('c-lamp', 'd-crystal3', 'j-pillar', 'c-hedge', 'd-crystal2', 'j-urn')
     so = ('c-tree', 'c-tree2')
