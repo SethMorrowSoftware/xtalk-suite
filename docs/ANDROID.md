@@ -80,7 +80,7 @@ could (C over two vendored files); its first Android build waits on the work pla
 artnetxt, is pure LCB with no library to build. **Nor aixt (2026-11-30)**: llama.cpp and
 whisper.cpp would build, but a useful language model is a gigabyte held in memory beside the
 app, and ggml's Android paths would need their own tests first. `tools/build-android.sh` names
-gamepadxt, oscxt, midixt, aixt and (since 2026-12-06) lanxt and gpioxt apart (`DESKTOP_ONLY`, each with its reason, which `--list`
+gamepadxt, oscxt, midixt, aixt and (since 2026-12-06) lanxt, gpioxt and camxt apart (`DESKTOP_ONLY`, each with its reason, which `--list`
 prints and a request to
 build one refuses by pointing at), so `tools/test-build-android.py` still holds every native
 member to one list or the other, and holds a desktop-only member's packager and `ships` row to
@@ -425,6 +425,7 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | jsxt | None. QuickJS-ng is plain C, four files compiled into the library, needing bionic's libm and pthreads only. | named in `tools/build-android.sh` 2026-12-06; built for the four ABIs and tested on the emulator for the two x86 ones by its own lane (`native-jsxt.yml`); none committed until its first release dispatch; no engine has loaded one |
 | lanxt | No Android library. mDNS is multicast, and an Android app hears multicast only while it holds a Wi-Fi `MulticastLock` (with the `CHANGE_WIFI_MULTICAST_STATE` permission), which only Java can take: a library alone would open and find nothing. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | gpioxt | No Android library. An Android app cannot open a GPIO character device, an I2C bus or an SPI device (they belong to the system there), so only the simulator could run, and that is a desktop tool. `tools/build-android.sh` names it desktop-only. | not built for Android |
+| camxt | No Android library. openpnp-capture has camera code for Video4Linux2, DirectShow and AVFoundation only; an Android camera is the Camera2 API, which is Java's, and needs the CAMERA permission asked at run time. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | aixt | No Android library (above). A language model of useful size is a gigabyte in memory, which a phone may grant an app or not; the question is in the work plan. | not built for Android |
 | docxt (script) | Pure script over the engine's own compress and decompress, with nothing to build. | not examined on Android |
 | duckdbxt | None in the library. DuckDB writes to disk only when a query does not fit in memory, to its `temp_directory`, which an app should set to a folder of its own (the engine's cache folder) in `duckOpen`'s settings. | joined 2026-11-30; release run 46690429266 (2026-12-01) committed its four libraries, its smoke test RUN and passed on the Android 5.0 emulator for the two x86 ABIs |

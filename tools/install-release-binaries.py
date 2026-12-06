@@ -168,10 +168,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # tools/build-android.sh (mDNS needs a lock only Java can take there).
 # GPIOXT JOINED 2026-12-06 too: six desktop rows, no library committed,
 # desktop-only (an Android app has no GPIO device to open).
+# CAMXT JOINED 2026-12-06 too: six desktop rows, no library committed,
+# desktop-only (openpnp-capture has no Android camera code).
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
            "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt",
-           "jsxt", "lanxt", "gpioxt")
+           "jsxt", "lanxt", "gpioxt", "camxt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

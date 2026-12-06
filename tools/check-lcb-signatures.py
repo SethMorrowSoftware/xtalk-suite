@@ -90,6 +90,10 @@ BINDINGS = [
     # gpioxt (2026-12-06): a C shim over joan2937/lg, and a simulator.
     ("gpioxt", "gpioxt/src/gpioxt.lcb", ["gpioxt/src/gpio_shim.c"],
      "gpioxt", "gpx_", "GPX_API"),
+    # camxt (2026-12-06): a C++ shim over openpnp-capture, and a simulated
+    # camera.
+    ("camxt", "camxt/src/camxt.lcb", ["camxt/src/cam_shim.cpp"],
+     "camxt", "cmx_", "CMX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

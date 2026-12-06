@@ -1815,7 +1815,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -1885,6 +1885,43 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 7 | A demo stack: a board drawn on the card over the simulator (LEDs, a button, a servo dial), the same script running on a board, with the kit's look | coding | - | a paste-and-run example in `gpioxt/examples/` |
 | 8 | An in-engine harness folded into the suite paste (the simulator needs no board), replacing its NO_HARNESS entry | coding | - | the board's gpioxt row has a pill and a Run |
 | 9 | Serial (UART), which lg's library half also offers | coding | - | serial ports behind a simulated one and the shim's tests |
+
+### 2.30 camxt
+
+- Joined 2026-12-06: webcams over openpnp-capture 0.0.30 (MIT; its common, linux, win and
+  mac sources vendored unchanged: Video4Linux2, DirectShow, AVFoundation) behind the
+  `cmx_*` C++ shim (ABI 1) and the `cam*` binding: the cameras listed with their formats,
+  one opened, each new frame read as an imageData (or RGB, RGBA, grey), mirrored, flipped
+  or shrunk; thirteen settings with ranges, defaults and automatics; the macOS permission
+  question asked before the cameras are so much as listed. libjpeg-turbo 3.1.4.1 (ocrxt's pin) is built into the Linux library for
+  cameras that send Motion-JPEG. A simulated camera answers the same calls with the same
+  refusals on every desktop platform. Records, all 2026-12-06 and ALL ON THE SIMULATED
+  CAMERA: the shim's smoke test over every export (491 checks) and its random-call test
+  (60 seeds), both clean under ASan/UBSan with the leak check, with openpnp-capture
+  compiled in and without; `tests/engine-selftest.lc` on OXT-Beyond's headless Linux
+  server engine (9.7.1-OXT, x86_64) over a locally built library, 69 checks, none failed.
+  **No real camera has been opened by it**, on any system; its Windows and macOS camera
+  code has been compiled by nothing yet (the native lane's first run does that), and the
+  macOS permission question has never been asked. Its native lane tries the kernel's
+  `vivid` test camera on the Linux runner (`tests/kernel-cam.sh`), best effort, and says
+  whether it reached it. Verified statically; needs an OXT pass with a camera on Windows,
+  macOS and Linux.
+- Binaries: none committed yet (row 1). Desktop only, by design (`camxt/CLAUDE.md`).
+- Publishing: `SethMorrowSoftware/camxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 5).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: camxt`, then the `ships` row | dispatch | - | `camxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | The first IDE pass with a camera, on Windows: the cameras listed, one opened near 640 by 480, a live picture in an image at 20 frames a second, mirror, shrink, a snapshot exported, every setting the camera has read and one changed, close and reopen, a second program holding the camera | S1 + a webcam, after #1 | - | each on the record with the camera's name and what its settings were |
+| 3 | The same on Linux (a UVC camera: its YUYV and its MJPG formats both) and on macOS (the permission question: ask, yes, no, and a standalone with and without the usage text) | S1 + a webcam, after #1 | - | each on the record; the labels in `camxt/README.md` narrowed to what ran |
+| 4 | The kernel test camera in CI on the record: whether the runner's kernel offers `vivid`, and the smoke test's real-camera section over it | CI | - | a lane run that names what it reached |
+| 5 | The repository `SethMorrowSoftware/camxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 7 | OXT-Beyond's macOS application and its standalone builder carry an `NSCameraUsageDescription` (without it `camOpen` refuses on a Mac, by design) | OXT-Beyond | - | `camPermission()` answers "ask" in the IDE on a Mac, then "granted" |
+| 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
+| 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
+| 10 | Cameras plugged in and unplugged noticed without `camRefresh`, and an open camera that is unplugged reported | coding | - | an event or an answer a stack can poll, on the three systems |
 
 ## 3. The apps
 

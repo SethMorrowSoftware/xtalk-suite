@@ -96,6 +96,8 @@ licenses, reproduced with their sources:
   jsxt            QuickJS-ng 0.18.0             MIT
   lanxt           mjansson/mdns 1.4.3           Public domain (Unlicense)
   gpioxt          joan2937/lg 0.2.2             Public domain (Unlicense)
+  camxt           openpnp-capture 0.0.30        MIT
+                  libjpeg-turbo 3.1.4.1         IJG License + BSD-3-Clause (Linux library)
   aixt            llama.cpp b12868 (with ggml)  MIT
                   whisper.cpp 1.9.6             MIT
                   miniaudio (the copy llama.cpp MIT No Attribution
@@ -161,7 +163,7 @@ coinxt/THIRD-PARTY-LICENSES.md.
 
 The full license text for each is reproduced inside the member that bundles it:
 in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext, jsxt, lanxt, gpioxt), in a THIRD-PARTY-LICENSES.md next to
-the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt), or
+the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, camxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
 each member that links it (torrentxt, datachannelxt, curlxt, mssqlxt).

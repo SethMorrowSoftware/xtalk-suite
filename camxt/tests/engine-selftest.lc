@@ -1,0 +1,393 @@
+<?lc
+-- engine-selftest.lc - camxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY
+--      MODULE   camxt.lcm, compiled from src/camxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../camxt for .../camxt.so)
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that the words a script passes ("rgb", "brightness") reach the
+-- shim as the numbers it means, that a frame arrives as binary data of the
+-- right length with its zeros and high bytes whole, that a picture fed in
+-- as binary data comes back the same, and that arrays come back with
+-- their keys.
+--
+-- It runs on the SIMULATED CAMERA, which needs no camera. One section asks
+-- about real cameras and prints what it saw as INFO; a machine with no
+-- camera is not a failure, unless the environment variable
+-- CAMXT_TEST_REQUIRE_CAMERA is 1, when the first camera must open and
+-- hand over a frame.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+--
+-- What this is NOT: a pass in the IDE, on Windows or macOS, or with a
+-- picture in an image object (the server engine has none to show). It
+-- runs the Linux x86-64 library on the Linux x86-64 server engine.
+
+local sPassed, sFailed
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=camxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- One element of an array a function returned (script cannot index a call)
+function keyOf pArray, pKey
+   return pArray[pKey]
+end keyOf
+
+-- The three colours of one pixel of the test picture, as "r,g,b": written
+-- from the words of docs/getting-started.md, not from the shim.
+function testPixel pWidth, pHeight, pFrame, pX, pY
+   local tSide, tTop, tLeft, tDx, tGrey
+   put pHeight div 8 into tSide
+   if tSide < 2 then put 2 into tSide
+   put pHeight div 2 - tSide div 2 into tTop
+   put (pFrame * 4) mod pWidth into tLeft
+   put (pX - tLeft + pWidth) mod pWidth into tDx
+   if pY >= tTop and pY < tTop + tSide and tDx < tSide then return "255,128,0"
+   if pY < (pHeight * 3) div 4 then
+      return line (pX * 8 div pWidth) + 1 of ("255,255,255" & return & "255,255,0" & return & "0,255,255" & return & \
+            "0,255,0" & return & "255,0,255" & return & "255,0,0" & return & "0,0,255" & return & "0,0,0")
+   end if
+   put (pX * 255) div (pWidth - 1) into tGrey
+   return tGrey & comma & tGrey & comma & tGrey
+end testPixel
+
+-- The whole test picture of a frame as an imageData (0, r, g, b a pixel),
+-- with pAdd added to every colour and held to 0..255.
+function testPicture pWidth, pHeight, pFrame, pAdd
+   local tData, tX, tY, tRGB, tItem
+   repeat with tY = 0 to pHeight - 1
+      repeat with tX = 0 to pWidth - 1
+         put testPixel(pWidth, pHeight, pFrame, tX, tY) into tRGB
+         put numToByte(0) after tData
+         repeat for each item tItem in tRGB
+            put numToByte(max(0, min(255, tItem + pAdd))) after tData
+         end repeat
+      end repeat
+   end repeat
+   return tData
+end testPicture
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", camABIVersion() is 1, camABIVersion()
+   check "version text", camLibraryVersion() begins with "camxt ABI 1; ", camLibraryVersion()
+   check "this build reaches real cameras through openpnp-capture", camHasCameras() and camLibraryVersion() ends with "openpnp-capture 0.0.30", camLibraryVersion()
+   check "nothing open", camOpenCount() is 0, camOpenCount()
+   check "permission is granted where there is no question", camPermission() is "granted", camPermission()
+   check "log level 0 is taken", camSetLogLevel(0) is true and camLastError() is empty, camLastError()
+   check "log level 9 is refused with a sentence", camSetLogLevel(9) is false and camLastError() is not empty, camLastError()
+   check "the setting names", camSettingNames() is "exposure,focus,zoom,whitebalance,gain,brightness,contrast,saturation,gamma,hue,sharpness,backlight,powerline", camSettingNames()
+end testLibrary
+
+command testFrames
+   local tCam, tInfo, tFrame, tWant
+   put camOpenSimulator(16, 12, 30, false) into tCam
+   check "a simulated camera opens", tCam > 0 and camIsOpen(tCam) and camIsSimulator(tCam) and camOpenCount() is 1, camLastError()
+   check "no error after it", camLastError() is empty, camLastError()
+   check "its size", camWidth(tCam) is 16 and camHeight(tCam) is 12, camWidth(tCam) && camHeight(tCam)
+   put camInfo(tCam) into tInfo
+   check "info is an array", tInfo["width"] is 16 and tInfo["height"] is 12 and tInfo["fps"] is 30 and tInfo["cameraWidth"] is 16 \
+         and tInfo["cameraHeight"] is 12 and tInfo["camera"] is 0 and tInfo["shrink"] is 1 and tInfo["mirror"] is false \
+         and tInfo["flip"] is false and tInfo["simulated"] is true, the keys of tInfo
+   check "no frame before the clock moves", camHasFrame(tCam) is false and camGrab(tCam) is false, camLastError()
+   check "no pixels before a grab, and a sentence", camFrame(tCam) is empty and camLastError() is not empty, the number of bytes in camFrame(tCam)
+   check "33 ms is not a frame at 30 a second", camSimAdvance(tCam, 33) is 0, camLastError()
+   check "34 ms is", camSimAdvance(tCam, 1) is 1 and camHasFrame(tCam), camLastError()
+   check "grab takes it once", camGrab(tCam) is true and camGrab(tCam) is false and camHasFrame(tCam) is false, camLastError()
+   check "counts", camFramesGrabbed(tCam) is 1 and camFramesDelivered(tCam) is 1, camFramesGrabbed(tCam) && camFramesDelivered(tCam)
+
+   put camFrame(tCam) into tFrame
+   put testPicture(16, 12, 1, 0) into tWant
+   check "the frame is an imageData of the right length", the number of bytes in tFrame is 16 * 12 * 4, the number of bytes in tFrame
+   check "every byte of the test picture crossed whole", tFrame is tWant, "byte 1.." & byteToNum(byte 1 of tFrame) && byteToNum(byte 2 of tFrame)
+   check "its first pixel is 0, 255, 255, 255", byteToNum(byte 1 of tFrame) is 0 and byteToNum(byte 2 of tFrame) is 255 and byteToNum(byte 4 of tFrame) is 255, byteToNum(byte 1 of tFrame)
+   check "camFrameAs imageData is camFrame", camFrameAs(tCam, "imageData") is tFrame and camFrameAs(tCam, "ImageData") is tFrame, "differs"
+
+   put camFrameAs(tCam, "rgb") into tFrame
+   check "rgb: 3 bytes a pixel, white first, black last of the first row", the number of bytes in tFrame is 16 * 12 * 3 and byteToNum(byte 1 of tFrame) is 255 \
+         and byteToNum(byte 46 of tFrame) is 0 and byteToNum(byte 48 of tFrame) is 0, the number of bytes in tFrame
+   put camFrameAs(tCam, "rgba") into tFrame
+   check "rgba: the fourth byte is 255", the number of bytes in tFrame is 16 * 12 * 4 and byteToNum(byte 4 of tFrame) is 255 and byteToNum(byte 64 of tFrame) is 255 \
+         and byteToNum(byte 61 of tFrame) is 0, the number of bytes in tFrame
+   put camFrameAs(tCam, "grey") into tFrame
+   check "grey: 1 byte a pixel, and gray is the same word", the number of bytes in tFrame is 16 * 12 and byteToNum(byte 1 of tFrame) is 255 \
+         and byteToNum(byte 16 of tFrame) is 0 and camFrameAs(tCam, "gray") is tFrame, the number of bytes in tFrame
+   check "a layout that is none is refused with a sentence", camFrameAs(tCam, "cmyk") is empty and camLastError() is not empty, camLastError()
+
+   check "a second is thirty frames", camSimAdvance(tCam, 1000) is 30 and camGrab(tCam), camLastError()
+   check "the newest is frame 31", camFrame(tCam) is testPicture(16, 12, 31, 0) and camFramesDelivered(tCam) is 31 and camFramesGrabbed(tCam) is 2, camFramesDelivered(tCam)
+
+   check "mirror", camSetMirror(tCam, true) and keyOf(camInfo(tCam), "mirror") is true, camLastError()
+   put camFrameAs(tCam, "rgb") into tFrame
+   check "mirrored: black first, white last of the first row", byteToNum(byte 1 of tFrame) is 0 and byteToNum(byte 46 of tFrame) is 255, byteToNum(byte 1 of tFrame)
+   check "flip", camSetFlip(tCam, true) and keyOf(camInfo(tCam), "flip") is true, camLastError()
+   put camFrameAs(tCam, "rgb") into tFrame
+   check "flipped and mirrored: the ramp's white end is the first pixel", byteToNum(byte 1 of tFrame) is 255 and byteToNum(byte 46 of tFrame) is 0 \
+         and byteToNum(byte (11 * 16 * 3) + 1 of tFrame) is 0, byteToNum(byte 1 of tFrame)
+   get camSetMirror(tCam, false)
+   get camSetFlip(tCam, false)
+   check "and back", camFrame(tCam) is testPicture(16, 12, 31, 0), "differs"
+
+   check "shrink by 2", camSetShrink(tCam, 2) and camWidth(tCam) is 8 and camHeight(tCam) is 6 and keyOf(camInfo(tCam), "cameraWidth") is 16, camLastError()
+   check "the shrunk frame is a quarter the bytes", the number of bytes in camFrame(tCam) is 8 * 6 * 4, the number of bytes in camFrame(tCam)
+   check "shrink by 9 is refused with a sentence", camSetShrink(tCam, 9) is false and camLastError() is not empty and camWidth(tCam) is 8, camLastError()
+   check "shrink by 0 is refused", camSetShrink(tCam, 0) is false, camLastError()
+   get camSetShrink(tCam, 1)
+   check "close", camClose(tCam) is true and camIsOpen(tCam) is false and camOpenCount() is 0, camLastError()
+end testFrames
+
+command testSettings
+   local tCam, tSetting
+   put camOpenSimulator(16, 12, 30, false) into tCam
+   put camSetting(tCam, "brightness") into tSetting
+   check "brightness is an array", tSetting["minimum"] is -255 and tSetting["maximum"] is 255 and tSetting["value"] is 0 and tSetting["default"] is 0 and tSetting["automatic"] is "none", \
+         tSetting["minimum"] && tSetting["maximum"] && tSetting["value"] && tSetting["automatic"]
+   check "a negative value crosses", camSetSetting(tCam, "Brightness", -40) and keyOf(camSetting(tCam, "brightness"), "value") is -40, camLastError()
+   get camSimAdvance(tCam, 40)
+   check "and darkens the next frame", camGrab(tCam) and camFrame(tCam) is testPicture(16, 12, 1, -40), camLastError()
+   check "out of range is refused with a sentence", camSetSetting(tCam, "brightness", 256) is false and camLastError() is not empty, camLastError()
+   put camSetting(tCam, "exposure") into tSetting
+   check "exposure starts automatic", tSetting["automatic"] is "on" and tSetting["value"] is 100 and tSetting["default"] is 100 and tSetting["minimum"] is 1 and tSetting["maximum"] is 10000, tSetting["automatic"]
+   check "a value by hand ends automatic", camSetSetting(tCam, "exposure", 500) and keyOf(camSetting(tCam, "exposure"), "automatic") is "off", camLastError()
+   check "automatic back on", camSetAutomatic(tCam, "exposure", true) and keyOf(camSetting(tCam, "exposure"), "automatic") is "on", camLastError()
+   check "and off", camSetAutomatic(tCam, "exposure", false) and keyOf(camSetting(tCam, "exposure"), "automatic") is "off", camLastError()
+   check "brightness has no automatic", camSetAutomatic(tCam, "brightness", true) is false and camLastError() is not empty, camLastError()
+   check "a setting it lacks is an empty array and a sentence", camSetting(tCam, "focus") is empty and camLastError() contains "focus" and camSetting(tCam, "powerline") is empty, camLastError()
+   check "a word that is no setting is refused", camSetting(tCam, "sharpness") is empty and camSetSetting(tCam, "sharpness", 1) is false \
+         and camSetAutomatic(tCam, "", true) is false and camLastError() is not empty, camLastError()
+   get camClose(tCam)
+end testSettings
+
+command testFeed
+   local tCam, tPicture, tIndex, tRGB
+   put camOpenSimulator(5, 3, 10, false) into tCam
+   -- every byte value somewhere, zeros and high bytes among them
+   repeat with tIndex = 0 to 5 * 3 - 1
+      put numToByte(0) & numToByte((tIndex * 37) mod 256) & numToByte(255 - tIndex) & numToByte((tIndex * 91 + 128) mod 256) after tPicture
+   end repeat
+   check "a picture is fed", camSimFeed(tCam, tPicture, "imageData"), camLastError()
+   get camSimAdvance(tCam, 100)
+   check "and comes back the same, byte for byte", camGrab(tCam) and camFrame(tCam) is tPicture, the number of bytes in camFrame(tCam)
+   put camFrameAs(tCam, "rgb") into tRGB
+   check "fed as rgb it is the same picture", camSimFeed(tCam, tRGB, "rgb") and camSimAdvance(tCam, 100) is 1 and camGrab(tCam) and camFrame(tCam) is tPicture, camLastError()
+   check "a picture of the wrong length is refused with a sentence", camSimFeed(tCam, byte 1 to 59 of tPicture, "imageData") is false and camLastError() contains "5 by 3", camLastError()
+   check "grey is no layout to feed", camSimFeed(tCam, tPicture, "grey") is false, camLastError()
+   check "empty goes back to the test picture", camSimFeed(tCam, empty, "imageData") and camSimAdvance(tCam, 100) is 1 and camGrab(tCam) \
+         and camFrame(tCam) is testPicture(5, 3, 3, 0), camLastError()
+   get camClose(tCam)
+end testFeed
+
+command testClockAndHandles
+   local tCam, tOther, tStart
+   put camOpenSimulator(8, 8, 50, true) into tCam
+   check "a live camera opens", tCam > 0, camLastError()
+   check "its clock cannot be moved", camSimAdvance(tCam, 10) is -1 and camLastError() is not empty, camLastError()
+   put the milliseconds into tStart
+   repeat until camHasFrame(tCam) or the milliseconds - tStart > 3000
+      wait 20 milliseconds
+   end repeat
+   check "a live camera makes frames by itself", camGrab(tCam) and the number of bytes in camFrame(tCam) is 8 * 8 * 4, camLastError()
+   check "a fraction of a millisecond crosses", camClose(tCam) and camSimAdvance(camOpenSimulator(4, 4, 100, false), 2.5) is 0, camLastError()
+   check "closeAll closes what is open", camOpenCount() is 1 and camCloseAll() is 1 and camOpenCount() is 0, camOpenCount()
+
+   check "a closed handle is harmless", camIsOpen(tCam) is false and camClose(tCam) is false and camGrab(tCam) is false and camFrame(tCam) is empty \
+         and camWidth(tCam) is 0 and camHeight(tCam) is 0 and camInfo(tCam) is empty and camSetMirror(tCam, true) is false \
+         and camSetting(tCam, "brightness") is empty and camSimAdvance(tCam, 1) is -1 and camFramesGrabbed(tCam) is 0, camLastError()
+   put camOpenSimulator(8, 8, 50, false) into tOther
+   check "the next camera has another number", tOther is not tCam and camIsOpen(tOther) and not camIsOpen(tCam), tOther && tCam
+   check "bad sizes are refused with a sentence", camOpenSimulator(1, 8, 30, false) is 0 and camLastError() is not empty and camOpenSimulator(8, 8, 0, false) is 0, camLastError()
+   get camCloseAll()
+end testClockAndHandles
+
+-- What this machine has. INFO, not a verdict, unless a camera is required.
+command testRealCameras
+   local tCount, tIndex, tFormat, tCam, tStart, tGot, tRequired, tInfo
+   put ($CAMXT_TEST_REQUIRE_CAMERA is 1) into tRequired
+   put camCount() into tCount
+   put "INFO cameras: " & tCount & return
+   check "the count is a number and the list has as many lines", tCount is an integer and tCount >= 0 and the number of lines in camCameras() is tCount, camCameras()
+   check "camera 0 and the one past the last are refused", camName(0) is empty and camName(tCount + 1) is empty and camID(tCount + 1) is empty \
+         and camFormatCount(tCount + 1) is 0 and camFormat(tCount + 1, 1) is empty and camFormats(tCount + 1) is empty \
+         and camFindFormat(tCount + 1, 640, 480, 0) is 0 and camOpen(tCount + 1, 1) is 0 and camLastError() is not empty, camLastError()
+   check "refresh answers the count", camRefresh() is tCount, camLastError()
+   repeat with tIndex = 1 to tCount
+      put "INFO camera " & tIndex & ": " & camName(tIndex) & " [" & camID(tIndex) & "], " & camFormatCount(tIndex) & " format(s)" & return
+      put "INFO   " & oneLine(line 1 to 6 of camFormats(tIndex)) & return
+   end repeat
+   if tCount is 0 then
+      if tRequired then check "CAMXT_TEST_REQUIRE_CAMERA: a camera is here", false, "none"
+      exit testRealCameras
+   end if
+   put camFindFormat(1, 640, 480, 0) into tFormat
+   put camFormat(1, tFormat) into tInfo
+   check "the nearest format is one of the camera's, as an array", tFormat >= 1 and tFormat <= camFormatCount(1) and tInfo["width"] > 0 and tInfo["height"] > 0 and tInfo["usable"] is true \
+         and the number of chars in tInfo["code"] is 4 and line tFormat of camFormats(1) begins with (tInfo["width"] & comma & tInfo["height"] & comma), tFormat
+   put camOpen(1, tFormat) into tCam
+   if tCam is 0 then
+      put "INFO camera 1 would not open: " & camLastError() & return
+      if tRequired then check "CAMXT_TEST_REQUIRE_CAMERA: the camera opens", false, camLastError()
+      exit testRealCameras
+   end if
+   check "the open camera has the format's size", camWidth(tCam) is tInfo["width"] and camHeight(tCam) is tInfo["height"] and not camIsSimulator(tCam) \
+         and keyOf(camInfo(tCam), "camera") is 1, camWidth(tCam) && camHeight(tCam)
+   check "refresh is refused while it is open", camRefresh() is -1 and camLastError() is not empty, camLastError()
+   put the milliseconds into tStart
+   put false into tGot
+   repeat until tGot or the milliseconds - tStart > 10000
+      put camGrab(tCam) into tGot
+      if not tGot then wait 20 milliseconds
+   end repeat
+   if tGot then
+      check "a real frame is an imageData of the camera's size", the number of bytes in camFrame(tCam) is camWidth(tCam) * camHeight(tCam) * 4, the number of bytes in camFrame(tCam)
+      put "INFO camera 1 gave a " & camWidth(tCam) & " x " & camHeight(tCam) & " frame; delivered " & camFramesDelivered(tCam) & return
+   else
+      put "INFO camera 1 opened and gave no frame in ten seconds" & return
+      if tRequired then check "CAMXT_TEST_REQUIRE_CAMERA: a frame arrives", false, "none in ten seconds"
+   end if
+   repeat for each item tIndex in camSettingNames()
+      put camSetting(tCam, tIndex) into tInfo
+      if tInfo is not empty then put "INFO   " & tIndex & ": " & tInfo["minimum"] & " to " & tInfo["maximum"] & ", now " & tInfo["value"] & ", automatic " & tInfo["automatic"] & return
+   end repeat
+   check "the real camera closes", camClose(tCam) and camOpenCount() is 0, camLastError()
+end testRealCameras
+
+-- Every public handler, called with zeros and empties: a bind that does
+-- not resolve, or a type that does not cross, throws here by name.
+-- tools/check-shim-coverage.py holds this list to the binding's.
+command sweepEveryHandler
+   local tName
+   try
+      put "camABIVersion" into tName
+      get camABIVersion()
+      put "camLibraryVersion" into tName
+      get camLibraryVersion()
+      put "camLastError" into tName
+      get camLastError()
+      put "camHasCameras" into tName
+      get camHasCameras()
+      put "camPermission" into tName
+      get camPermission()
+      put "camSetLogLevel" into tName
+      get camSetLogLevel(0)
+      put "camCount" into tName
+      get camCount()
+      put "camRefresh" into tName
+      get camRefresh()
+      put "camName" into tName
+      get camName(0)
+      put "camID" into tName
+      get camID(0)
+      put "camCameras" into tName
+      get camCameras()
+      put "camFormatCount" into tName
+      get camFormatCount(0)
+      put "camFormat" into tName
+      get camFormat(0, 0)
+      put "camFormats" into tName
+      get camFormats(0)
+      put "camFindFormat" into tName
+      get camFindFormat(0, 0, 0, 0)
+      put "camOpen" into tName
+      get camOpen(0, 0)
+      put "camOpenSimulator" into tName
+      get camOpenSimulator(0, 0, 0, false)
+      put "camClose" into tName
+      get camClose(0)
+      put "camCloseAll" into tName
+      get camCloseAll()
+      put "camOpenCount" into tName
+      get camOpenCount()
+      put "camIsOpen" into tName
+      get camIsOpen(0)
+      put "camIsSimulator" into tName
+      get camIsSimulator(0)
+      put "camWidth" into tName
+      get camWidth(0)
+      put "camHeight" into tName
+      get camHeight(0)
+      put "camInfo" into tName
+      get camInfo(0)
+      put "camHasFrame" into tName
+      get camHasFrame(0)
+      put "camGrab" into tName
+      get camGrab(0)
+      put "camFrame" into tName
+      get camFrame(0)
+      put "camFrameAs" into tName
+      get camFrameAs(0, empty)
+      put "camFramesGrabbed" into tName
+      get camFramesGrabbed(0)
+      put "camFramesDelivered" into tName
+      get camFramesDelivered(0)
+      put "camSetMirror" into tName
+      get camSetMirror(0, false)
+      put "camSetFlip" into tName
+      get camSetFlip(0, false)
+      put "camSetShrink" into tName
+      get camSetShrink(0, 0)
+      put "camSettingNames" into tName
+      get camSettingNames()
+      put "camSetting" into tName
+      get camSetting(0, empty)
+      put "camSetSetting" into tName
+      get camSetSetting(0, empty, 0)
+      put "camSetAutomatic" into tName
+      get camSetAutomatic(0, empty, false)
+      put "camSimAdvance" into tName
+      get camSimAdvance(0, 0)
+      put "camSimFeed" into tName
+      get camSimFeed(0, empty, empty)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["camxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.camxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & camLibraryVersion() & return
+      testLibrary
+      testFrames
+      testSettings
+      testFeed
+      testClockAndHandles
+      testRealCameras
+      sweepEveryHandler
+      check "nothing is left open", camOpenCount() is 0, camOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

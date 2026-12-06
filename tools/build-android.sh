@@ -135,7 +135,10 @@ MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt b
 #   gpioxt (2026-12-06)  its hardware is /dev/gpiochip, /dev/i2c and
 #                        /dev/spidev, which an Android app is not allowed
 #                        to open; only its simulator would be left.
-DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt gpioxt"
+#   camxt (2026-12-06)   openpnp-capture has camera code for Linux's
+#                        Video4Linux2, Windows and macOS only; an Android
+#                        camera is the Camera2 API, which is Java's.
+DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt gpioxt camxt"
 
 # COMPANIONS (2026-11-20): a member whose library loads a second, PREBUILT
 # library from the folder it is itself in. pdfxt's shim opens pdfium.so

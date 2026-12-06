@@ -9,7 +9,7 @@ lives in `docs/OXT-ENGINE-NOTES.md`, numbered and cited by number ("engine note 
 
 Extensions and apps for OpenXTalk (OXT) and the xTalk family, each a thin binding over a proven
 native library (or pure LiveCodeScript), developed together so they release and interoperate as a
-suite. Thirty-two members, all in `tools/member-registry.py` (the one table the split tooling
+suite. Thirty-three members, all in `tools/member-registry.py` (the one table the split tooling
 reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` section 8):
 
 - **Native extensions:** sodiumxt (libsodium), torrentxt (libtorrent), enetxt (ENet),
@@ -50,7 +50,10 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   its first release dispatch) and gpioxt (joan2937/lg: a Raspberry Pi's pins, I2C and SPI,
   with a simulator of all three on every desktop platform; joined 2026-12-06, desktop only,
   real pins on Linux only and met by none yet, no library committed until its first release
-  dispatch).
+  dispatch) and camxt (openpnp-capture: webcams, each frame an image's imageData, with a
+  simulated camera on every desktop platform and libjpeg-turbo inside the Linux library;
+  joined 2026-12-06, desktop only, no real camera opened by it yet, no library committed
+  until its first release dispatch).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and
@@ -256,7 +259,7 @@ because a harness once ran against a stale in-memory library and reported failur
   engine that day; mssqlxt's, the sixteenth, and ocrxt's, the seventeenth, followed, and jsxt's
   and lanxt's on 2026-12-06 were the twentieth and the twenty-first, which filled it; the same day the band went to four
   columns 117 apart, a name longer than fourteen characters taking two cells (`suNoteSpan`),
-  room for twenty-seven, and gpioxt's was the twenty-second: the four columns are verified
+  room for twenty-seven, and gpioxt's was the twenty-second and camxt's the twenty-third: the four columns are verified
   statically; needs an OXT pass), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
   name that ends below the caption. A row's Run is a subsequence of Run
   all, never a reordering, and every block tallies into its row. The kit builds the scaffold's four report controls under their own
@@ -378,7 +381,7 @@ worse than no gate, because it answers the question nobody asks twice.
 ## Building, CI and release
 
 - `tools/build-all.sh` builds the CMake members (sodiumxt, torrentxt, enetxt, datachannelxt,
-  box2dxt, curlxt, box3dxt, audioxt, render3dxt, pdfxt, xlsxt, gamepadxt, barcodext, webpxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, aixt, jsxt, lanxt, gpioxt; midixt needs ALSA's headers on Linux, duckdbxt builds DuckDB from source, the longest walk, and ocrxt builds Tesseract and four libraries under it) with `<MEMBER>_BUILD_TESTS=ON` and `ctest --no-tests=error`, runs coinxt's
+  box2dxt, curlxt, box3dxt, audioxt, render3dxt, pdfxt, xlsxt, gamepadxt, barcodext, webpxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, aixt, jsxt, lanxt, gpioxt, camxt; midixt needs ALSA's headers on Linux, duckdbxt builds DuckDB from source, the longest walk, and ocrxt builds Tesseract and four libraries under it) with `<MEMBER>_BUILD_TESTS=ON` and `ctest --no-tests=error`, runs coinxt's
   `native/build.sh asan` self-test and KATs, every member's `tools/run-gates.sh`, the suite gates
   and `tests/cross-member-test.py`. Iterate on a shim under gcc `-fsanitize=address,undefined`
   (clang's ASan runtime is not installed here); include native headers with `-isystem`.
@@ -428,7 +431,7 @@ worse than no gate, because it answers the question nobody asks twice.
   the runner's 15.0), the torrentxt and datachannelxt dylibs committed before 2026-10-16 needed
   macOS 15 and enetxt's 11; that day's dispatch rebuilt all six at 10.15 and 11.0 (work plan 1.1).
 - **Android (2026-11-18).** `tools/build-android.sh <member> <abi>-android` is the WHOLE recipe
-  for the native members (bar gamepadxt, oscxt, midixt, aixt, lanxt and gpioxt, which it names desktop-only, each with
+  for the native members (bar gamepadxt, oscxt, midixt, aixt, lanxt, gpioxt and camxt, which it names desktop-only, each with
   its reason) on `arm64-android`, `armv7-android`, `x86_64-android` and
   `x86-android`: the NDK revision OXT-Beyond pins, API 21 (torrentxt alone API 24 since
   2026-11-21: below it libtorrent uses a netlink socket Android 11 refuses an app, and a session

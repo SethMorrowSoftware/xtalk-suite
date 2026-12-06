@@ -170,6 +170,9 @@ LCB_LIBS = {
     # gpioxt joined 2026-12-06. No other prefix begins with "gpio" or
     # begins it (gamepadxt's is "gp").
     "gpioxt/src/gpioxt.lcb": ("gpio",),
+    # camxt joined 2026-12-06. No other prefix begins with "cam" or begins
+    # it (curlxt's is "curl", coinxt's "cx").
+    "camxt/src/camxt.lcb": ("cam",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

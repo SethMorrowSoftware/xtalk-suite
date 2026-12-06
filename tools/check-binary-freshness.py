@@ -682,6 +682,26 @@ MEMBERS = [
         # one gpx_*; lg's own functions stay inside).
         "closure": {"elf": [], "pe": [], "macho": []},
     },
+    # camxt joined 2026-12-06 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why).
+    {
+        "name": "camxt",
+        "lib": "camxt",
+        "lcb": ["camxt/src/camxt.lcb"],
+        "ships": [],
+        "shim": "camxt/src/cam_shim.cpp",
+        "prefix": "cmx_",
+        "abi_header": "camxt/src/cam_shim.cpp",
+        "abi_define": "CMX_ABI_VERSION",
+        "abi_symbol": "cmx_abi_version",
+        # src/camxt.map and the ld64 pattern export cmx_* and nothing else,
+        # the statically linked C++ runtime, openpnp-capture's Cap_* and
+        # libjpeg-turbo included (measured on x86_64-linux, 2026-12-06: 36
+        # dynamic symbols, every one cmx_*).
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

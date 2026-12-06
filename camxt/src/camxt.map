@@ -1,0 +1,14 @@
+/* camxt.map - the linker version script for the shipped shared library.
+ *
+ * It keeps only cmx_*, which is all the .lcb binds by name (the family's
+ * rule since enetxt's release run 10 leaked a vendored library's symbols:
+ * the script, not the default, decides). openpnp-capture's own C entry
+ * points (Cap_...) and, on Linux, libjpeg-turbo's (tj..., jpeg_...) are
+ * compiled in and stay inside; CMakeLists.txt gives ld64 the same pattern.
+ */
+{
+    global:
+        cmx_*;
+    local:
+        *;
+};

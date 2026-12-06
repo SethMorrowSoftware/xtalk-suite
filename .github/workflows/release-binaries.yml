@@ -588,6 +588,40 @@ jobs:
             platform_id: universal-mac
             os: macos-15
             cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          # ---- camxt: added 2026-12-06. A C++ shim over the vendored
+          # openpnp-capture, so each row is barcodext's shape. The Linux
+          # rows fetch libjpeg-turbo at the member's pinned commit and
+          # build it statically with no assembly (no NASM needed); the
+          # Windows rows link DirectShow's libraries, which the SDK has;
+          # the mac row compiles Objective-C++ and links AVFoundation.
+          # Desktop only. native-camxt.yml builds and tests the same six.
+          - member: camxt
+            platform_id: x86_64-linux
+            os: ubuntu-24.04
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            manylinux: "1"
+          - member: camxt
+            platform_id: arm64-linux
+            os: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            manylinux: "1"
+          - member: camxt
+            platform_id: x86-linux
+            os: ubuntu-24.04
+            apt: gcc-multilib g++-multilib cmake ninja-build
+            cmake_args: -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32
+          - member: camxt
+            platform_id: x86_64-win32
+            os: windows-2025
+            cmake_args: -A x64
+          - member: camxt
+            platform_id: x86-win32
+            os: windows-2025
+            cmake_args: -A Win32
+          - member: camxt
+            platform_id: universal-mac
+            os: macos-15
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           # ---- webpxt (the comment above this block is webpxt's and
           # barcodext's).
           - member: webpxt

@@ -245,6 +245,13 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-12-06); its repository is "
                        "created empty for the suite to publish into"),
+    # camxt (2026-12-06): openpnp-capture, the computer's webcams
+    # (Video4Linux2, DirectShow, AVFoundation), and a simulated camera that
+    # works on every platform. Its gates read its own files only.
+    Member("camxt", "camxt", "extension", OWNER + "/camxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
     # mailxt is one pure-LiveCodeScript library, but it has a
     # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
     # against local mail servers. Its gates read its own files only.

@@ -244,6 +244,7 @@ VERSION_FROM = {
     'jsxt': ('src/jsxt.lcb', LCB_VERSION),
     'lanxt': ('src/lanxt.lcb', LCB_VERSION),
     'gpioxt': ('src/gpioxt.lcb', LCB_VERSION),
+    'camxt': ('src/camxt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
@@ -308,6 +309,8 @@ LICENCES = {
     'lanxt': [('LICENSE', None, None)],
     # joan2937/lg is public domain; its text is in the member's LICENSE
     'gpioxt': [('LICENSE', None, None)],
+    # openpnp-capture (MIT) and, in the Linux libraries, libjpeg-turbo
+    'camxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -534,6 +537,14 @@ PACKAGES = [
     # probe runs on Linux, so it names lg.
     P('lcb', 'gpioxt', 'org.openxtalk.library.gpioxt', 'src/gpioxt.lcb', 'gpioxt',
       'gpioLibraryVersion()', '^gpioxt ABI [0-9]+; lg [0-9]+\\.[0-9]+'),
+    # camxt (2026-12-06): webcams over openpnp-capture (Video4Linux2,
+    # DirectShow, AVFoundation), with libjpeg-turbo inside the Linux
+    # libraries, and a simulated camera. Desktop only. It joined with no
+    # library committed, so this row WAITS until its first release-binaries
+    # dispatch lands them. camLibraryVersion() checks the ABI first and
+    # opens no camera.
+    P('lcb', 'camxt', 'org.openxtalk.library.camxt', 'src/camxt.lcb', 'camxt',
+      'camLibraryVersion()', '^camxt ABI [0-9]+; openpnp-capture [0-9]+\\.[0-9]+'),
     # aixt (2026-11-30): local language models and speech recognition
     # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
     # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,
