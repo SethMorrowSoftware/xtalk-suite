@@ -1,0 +1,15 @@
+/* jsxt.map - the linker version script for the shipped shared library.
+ *
+ * jsxt statically links QuickJS-ng, whose public functions are declared
+ * with default visibility (JS_EXTERN), so without this script every JS_*
+ * symbol would be exported from jsxt.so and could interpose on another copy
+ * of QuickJS in the same process (the enetxt lesson, release run 10,
+ * 2026-08-26). It keeps only jsx_*, which is all the .lcb binds by name;
+ * CMakeLists.txt gives ld64 the same pattern.
+ */
+{
+    global:
+        jsx_*;
+    local:
+        *;
+};

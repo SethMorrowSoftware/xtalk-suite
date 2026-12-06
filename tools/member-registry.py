@@ -225,6 +225,12 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository is "
                        "created empty for the suite to publish into"),
+    # jsxt (2026-12-06): QuickJS-ng, JavaScript run inside a stack. Its
+    # gates read its own files only.
+    Member("jsxt", "jsxt", "extension", OWNER + "/jsxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-06); its repository is "
+                       "created empty for the suite to publish into"),
     # mailxt is one pure-LiveCodeScript library, but it has a
     # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
     # against local mail servers. Its gates read its own files only.

@@ -82,6 +82,7 @@ on:
       - 'gamepadxt/src/**'
       - 'pdfxt/src/**'
       - 'webpxt/src/**'
+      - 'jsxt/src/**'
       - 'barcodext/src/**'
       - 'oscxt/src/**'
       - 'midixt/src/**'

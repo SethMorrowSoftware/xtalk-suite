@@ -164,7 +164,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # universal mac by lipo), desktop-only in tools/build-android.sh.
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
-           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt")
+           "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt",
+           "jsxt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

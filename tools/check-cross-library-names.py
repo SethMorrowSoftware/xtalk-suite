@@ -160,6 +160,10 @@ LCB_LIBS = {
     # aixt joined 2026-11-30. No other prefix begins with "ai", and "ai"
     # begins none ("artnet" and "au" share only the "a").
     "aixt/src/aixt.lcb": ("ai",),
+    # jsxt joined 2026-12-06. No other prefix begins with "js" or begins
+    # it (the engine's JSON library is Json*, whose names all go on with
+    # "on": no js* handler here is spelt that way).
+    "jsxt/src/jsxt.lcb": ("js",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

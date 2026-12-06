@@ -1784,6 +1784,39 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's mailxt row has a pill and a Run |
 | 6 | The adoption of `SethMorrowSoftware/mailxt` | a publish-members dispatch | - | the repository holds the member's history |
 
+### 2.27 jsxt
+
+- Joined 2026-12-06: QuickJS-ng 0.18.0 (MIT, four C files at the commit of its tag, compiled
+  into the library; `quickjs-libc` is NOT, so a context has no file, socket or process
+  access) behind the `jsx_*` C shim (ABI 1) and the `js*` binding: code and ES modules
+  evaluated, functions called with JSON arguments, values, JSON and bytes both ways, a
+  module registry a script library is loaded from, timers and promise jobs pumped by the
+  stack, events a script posts polled by the stack, and time, memory and stack limits.
+  Records, all 2026-12-06: the shim's smoke test over every export and its random-call test
+  (40 seeds), both clean under ASan/UBSan with the leak check; one fault the random test
+  found inside QuickJS-ng (a use after free when a context closes over a module stopped at
+  a top-level await) is worked around in the shim and held by a smoke case.
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
+  x86_64) over a locally built library: 92 checks, none failed. The web archive built with
+  Emscripten 6.0.12, its tests run by node (there a context's stack limit is fixed small,
+  as a browser's own stack cannot be measured). Its native lane repeats all of it on every
+  change, on six desktop platforms and four Android ABIs. No IDE, and no engine on Windows,
+  macOS, Android or the web, has loaded it: verified statically; needs an OXT pass.
+- Binaries: none committed yet (row 1).
+- Publishing: `SethMorrowSoftware/jsxt` does not exist yet; the owner creates it empty and a
+  publish-members dispatch adopts it (row 3).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: jsxt`, the web archive committed by hand beside it, then the `ships` row | dispatch | - | `jsxt/src/code/` holds every platform and the freshness gate demands them |
+| 2 | The first IDE pass: install the package from the site, `jsLibraryVersion()`, a script evaluated into a field, a JavaScript library loaded as a module and called, a timer pumped, a runaway loop stopped by the time limit, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `jsxt/docs/getting-started.md` says |
+| 3 | The repository `SethMorrowSoftware/jsxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
+| 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
+| 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
+| 8 | The band of members with no harness holds twenty-one names and jsxt's is the twentieth: give it more room before the twenty-second | coding | 48 | the board fits every name above the caption |
+
 ## 3. The apps
 
 ### 3.1 riptide

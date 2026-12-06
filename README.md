@@ -57,6 +57,7 @@ into its own repository ([docs/MEMBER-REPO-SPLIT.md](docs/MEMBER-REPO-SPLIT.md))
 | [artnetxt](artnetxt/) | `artnet*` / `scArtnet*` | pure LCB (no native library) | Art-Net DMX lighting: up to 512 channel levels per universe sent to nodes and read from other controllers, and nodes found by ArtPoll discovery, over the engine's own UDP sockets |
 | [docxt](docxt/) | `docx*` | pure script (no native library) | Word documents made from a stack: a template designed in Word filled from an array, its tags cut across runs found whole, table rows and paragraphs repeated per list item, sections shown or hidden, Word's own merge fields filled, and a mail merge of many records a page each, every font, picture, header and footer kept |
 | [aixt](aixt/) | `ai*` | llama.cpp b12868 + whisper.cpp 1.9.6 | Local AI with no service and no account: any GGUF language model (Llama, Qwen, Phi, Gemma, Mistral) answers a question or holds a conversation, its answer shown as it is written, held to a grammar when a script must read it; texts compared by meaning; and recordings in about a hundred languages turned into timed text, all on the computer the stack runs on |
+| [jsxt](jsxt/) | `js*` | QuickJS-ng 0.18.0 | JavaScript run inside a stack with no browser widget: evaluate code and ES modules, call functions with JSON arguments, hand values, JSON and bytes both ways, load libraries written in JavaScript (npm bundles included), timers and promises pumped from a script timer, and events a script posts read by polling. A context has no file, network or process access, and time, memory and stack limits |
 
 Design facts that decide how you use them (each member's own docs have the rest):
 
@@ -136,6 +137,12 @@ Design facts that decide how you use them (each member's own docs have the rest)
   a file the stack points at (none ships with the extension, as a useful one is hundreds of
   megabytes) and is trusted as a program is. 64-bit only, with no Android or web build
   (`aixt/docs/getting-started.md`).
+- **jsxt** runs JavaScript only inside the call that asked for it: there is no thread, and
+  JavaScript never calls script. Timers and promise jobs run when the stack calls `jsPump`
+  (from a script timer), and what a script wants to tell the stack it posts as an event the
+  stack polls. A context is a sandbox: no file, socket or process access, a time limit (10
+  seconds by default), a memory limit and a stack limit, so a script that never ends is
+  stopped, not waited for (`jsxt/docs/getting-started.md`).
 - **coinxt** signs only a digest the app hands it: the app owns custody. Secrets are wiped before
   free. `coinxt/examples/coin-wallet.livecodescript` is a full wallet over Esplora, Electrum or
   Bitcoin Core, clearnet or Tor.
@@ -210,6 +217,7 @@ holds every dated record); open work is in [docs/WORK-PLAN.md](docs/WORK-PLAN.md
 | artnetxt | pure LCB (no library to commit) | the same two suites on the same engine, 2026-11-21: lc-compile `-Werror`, real UDP, discovery and DMX against an independent virtual node | a hardware node or lighting desk on the record; any desktop IDE; Windows and macOS on the record outside CI; a row in the suite paste |
 | docxt | pure script (no library to commit) | its engine self-test in OXT-Beyond's headless standalone engine (`-ui`), Linux x86_64, 2026-11-30: five test templates filled (59 checks), every document it wrote read again by Python's zip and XML readers and by LibreOffice (`docxt/tools/run-engine-selftest.py`) | any desktop IDE; Windows and macOS on the record outside CI; Microsoft Word opening its documents; a row in the suite paste |
 | aixt | 4 platforms (64-bit only), ABI 1 | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-11-30, over a locally built library, and on 2026-12-01 over the committed `x86_64-linux` one (release run 46571526482): 70 checks each, none failed (the module loaded, jobs followed from script, options and conversations as arrays, text beyond ASCII both ways, embedding, transcription and cancelling; `aixt/tests/engine-selftest.lc`); and on 2026-12-01 its native lane's REAL section over pinned real models: a small language model wrote English, an embedding model found two sentences alike, and whisper's tiny model transcribed a recording (199 checks, none failed) | the committed libraries on any engine but 64-bit Linux's; any desktop IDE; a row in the suite paste |
+| jsxt | none yet (ABI 1; the first release dispatch is owed) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 92 checks, none failed (the module loaded, every public handler called, text beyond ASCII and bytes both ways, modules, timers, promises, events and the three limits; `jsxt/tests/engine-selftest.lc`); the same day its smoke and random-call tests clean under ASan/UBSan, and the web archive's tests run by node | committed libraries on any engine; any desktop IDE; Windows, macOS, Android and a browser outside CI; a row in the suite paste |
 | mailxt | pure script | the library in OXT-Beyond's standalone engine (`-ui`), 0.2.8-dp.3 and 0.2.7-rc.6, Linux x86-64, 2026-11-30, against local SMTP, IMAP, OAuth2 and HTTPS servers: every SMTP mode and mechanism, every IMAP call, the sign-in end to end and the refusals, with Python's email package re-reading every message sent (`mailxt/tools/run-engine-tests.py`; its native lane runs it on Linux, Windows and macOS on every change) | Gmail, Microsoft 365 or any real server; an IDE; HyperXTalk and LiveCode Community; mobile; a row in the suite paste |
 | onionxt | pure script | live-Tor core and `oxh*` hosting at bring-up (pre-suite, undated); offline self-test 74/0/1 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26; Esplora and Electrum over Tor from the coin wallet, 2026-09-02 and 09-03 | launching tor from the library (Mode B); four inline probes; an OnionXT-to-OnionXT round trip; live negative paths |
 | nostrxt | pure script | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (the NIP-44 cipher round trip included); relay connect, publish and ok-confirm live against wss://nos.lol, 2026-08-24 | the relay receive leg; NIP-42; `ws://`; bad-certificate TLS (engine note 6.8) |
@@ -283,6 +291,8 @@ emulator for the two x86 ABIs, the ARM ones built and checked, not run.
 gamepadxt, which joined the same day too, is not built for Android. oscxt and midixt joined on
 2026-11-21 with no Android build either, nor aixt on 2026-11-30 (`tools/build-android.sh` names
 the four desktop-only and says why); artnetxt and docxt have no library.
+jsxt joined on 2026-12-06, named in `tools/build-android.sh` for the four ABIs; none is committed
+until its first release dispatch.
 [docs/ANDROID.md](docs/ANDROID.md) has the method and what differs per member (curlxt reads
 Android's system certificate store; onionxt, nostrxt and the three apps are not examined there).
 
@@ -377,6 +387,7 @@ put oxVersion()          -- onionxt (its library in use)
 put nxVersion()          -- nostrxt (after start using stack "nostrxt")
 put docxVersion()        -- docxt (after start using stack "docxt")
 put aiLibraryVersion()   -- aixt
+put jsLibraryVersion()   -- jsxt
 ```
 
 ## The suite self-test

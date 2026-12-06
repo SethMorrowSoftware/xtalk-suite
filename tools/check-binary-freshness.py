@@ -624,6 +624,26 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
+    # jsxt joined 2026-12-06 with no library committed: `ships` stays empty
+    # until its first release-binaries dispatch. Its rows will be the six
+    # desktop platforms, the four Android ABIs and a web archive.
+    {
+        "name": "jsxt",
+        "lib": "jsxt",
+        "lcb": ["jsxt/src/jsxt.lcb"],
+        "ships": [],
+        "shim": "jsxt/src/js_shim.c",
+        "prefix": "jsx_",
+        "abi_header": "jsxt/src/js_shim.c",
+        "abi_define": "JSX_ABI_VERSION",
+        "abi_symbol": "jsx_abi_version",
+        # src/jsxt.map and the ld64 pattern export jsx_* and nothing else:
+        # QuickJS declares its API with default visibility, and the script
+        # is what keeps JS_* out (measured on x86_64-linux, 2026-12-06: 44
+        # dynamic symbols, every one jsx_*).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": WASM_CLOSURE_REASON},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

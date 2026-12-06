@@ -1,0 +1,368 @@
+<?lc
+-- engine-selftest.lc - jsxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY
+--      MODULE   jsxt.lcm, compiled from src/jsxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../jsxt for .../jsxt.so)
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that text crosses both ways whole (beyond ASCII, a NUL inside),
+-- that binary data crosses as bytes, that an event arrives as an array, and
+-- that a script's error comes back as empty and a message, never as an
+-- xTalk error.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE or on Windows, macOS, Android or the
+-- web. It runs the Linux x86-64 library on the Linux x86-64 server engine.
+
+local sPassed, sFailed
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=jsxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- Wait, pumping, until the context has no pending promise and no timer, or
+-- pMost milliseconds have gone.
+command pumpUntilQuiet pJS, pMost
+   local tStart
+   put the milliseconds into tStart
+   repeat while (jsPromisePending(pJS) or jsTimerCount(pJS) > 0) and the milliseconds - tStart < pMost
+      get jsPump(pJS)
+      wait 2 milliseconds
+   end repeat
+   get jsPump(pJS)
+end pumpUntilQuiet
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", jsABIVersion() is 1, jsABIVersion()
+   check "version text", jsLibraryVersion() begins with "jsxt ABI 1; QuickJS-ng 0.18.", jsLibraryVersion()
+   check "nothing open", jsContextOpenCount() is 0, jsContextOpenCount()
+end testLibrary
+
+command testValues
+   local tJS, tText
+   put jsContextCreate() into tJS
+   check "a context opens", tJS > 0 and jsContextIsValid(tJS) and jsContextOpenCount() is 1, tJS
+   check "no error after it", jsLastError() is empty, jsLastError()
+   check "arithmetic", jsEval(tJS, "6 * 7") is 42 and jsResultType(tJS) is "number" and not jsFailed(tJS), jsResultText(tJS)
+   check "a string", jsEval(tJS, "'a' + 'b'") is "ab" and jsResultType(tJS) is "string" and jsResultJSON(tJS) is quote & "ab" & quote, jsResultJSON(tJS)
+   check "a boolean", jsEval(tJS, "1 < 2") is "true" and jsResultType(tJS) is "boolean", jsResultText(tJS)
+   check "undefined and null are empty", jsEval(tJS, "undefined") is empty and jsResultType(tJS) is "undefined" \
+         and jsEval(tJS, "null") is empty and jsResultType(tJS) is "null" and jsResultJSON(tJS) is "null", jsResultType(tJS)
+   check "an object is JSON", jsEval(tJS, "({name: 'Ada', born: 1815})") is "{" & quote & "name" & quote & ":" & quote & "Ada" & quote & "," & quote & "born" & quote & ":1815}" \
+         and jsResultType(tJS) is "object", jsResultText(tJS)
+   check "an array is JSON", jsEval(tJS, "[1, 2, 3].map(x => x * 2)") is "[2,4,6]" and jsResultType(tJS) is "array", jsResultText(tJS)
+   check "a function", jsEval(tJS, "(function () {})") is not empty and jsResultType(tJS) is "function", jsResultType(tJS)
+   check "a BigInt", jsEval(tJS, "2n ** 100n") is "1267650600228229401496703205376" and jsResultType(tJS) is "bigint", jsResultText(tJS)
+   check "a symbol", jsEval(tJS, "Symbol('s')") is "s" and jsResultType(tJS) is "symbol", jsResultType(tJS)
+   check "state stays in the context", jsEval(tJS, "var kept = 5; function twice(n) { return n * 2 }") is empty and jsEval(tJS, "twice(kept)") is 10, jsResultText(tJS)
+
+   -- Text beyond ASCII, both ways: e acute, the euro sign, an emoji (two
+   -- UTF-16 code units), built from code points so this file stays ASCII.
+   put numToCodepoint(233) & numToCodepoint(8364) & numToCodepoint(128512) into tText
+   check "text beyond ASCII goes in", jsSet(tJS, "t", tText) and jsEval(tJS, "t.length + ':' + t.codePointAt(0) + ':' + t.codePointAt(1) + ':' + t.codePointAt(2)") is "4:233:8364:128512", jsResultText(tJS)
+   check "and comes out", jsEval(tJS, "t") is tText and jsGet(tJS, "t") is tText, the number of chars of jsResultText(tJS)
+   check "source beyond ASCII", jsEval(tJS, "'" & tText & "'.length") is 4, jsResultText(tJS)
+   check "a NUL inside a string goes in", jsSet(tJS, "z", "a" & numToCodepoint(0) & "b") and jsEval(tJS, "z.length + ':' + z.charCodeAt(1)") is "3:0", jsResultText(tJS)
+   put jsEval(tJS, "'x\0y'") into tText
+   check "and comes out", the number of chars of tText is 3 and codepointToNum(char 2 of tText) is 0, the number of chars of tText
+   check "an empty string", jsSet(tJS, "e", empty) and jsEval(tJS, "e === ''") is "true" and jsEval(tJS, "''") is empty and jsResultType(tJS) is "string", jsResultType(tJS)
+
+   -- Globals of each kind.
+   check "a number", jsSetNumber(tJS, "n", 2.5) and jsEval(tJS, "typeof n + n * 2") is "number5", jsResultText(tJS)
+   check "a number passed to jsSet is a string", jsSet(tJS, "five", 5) and jsEval(tJS, "typeof five + five") is "string5", jsResultText(tJS)
+   check "a boolean", jsSetBoolean(tJS, "yes", true) and jsSetBoolean(tJS, "no", false) and jsEval(tJS, "yes === true && no === false") is "true", jsResultText(tJS)
+   check "JSON", jsSetJSON(tJS, "rows", "[{" & quote & "paid" & quote & ":true},{" & quote & "paid" & quote & ":false}]") \
+         and jsEval(tJS, "rows.filter(r => r.paid).length") is 1, jsResultText(tJS) && jsLastError()
+   check "bad JSON is refused, with a message", not jsSetJSON(tJS, "bad", "{nope") and jsLastError() contains "SyntaxError", jsLastError()
+   check "a dotted path", jsGet(tJS, "rows.length") is 2 and jsGet(tJS, "Math.PI") begins with "3.14159", jsResultText(tJS)
+   check "a missing global is empty, not a failure", jsGet(tJS, "notThere") is empty and not jsFailed(tJS) and jsResultType(tJS) is "undefined", jsLastError()
+   check "a path through nothing is a failure", jsGet(tJS, "notThere.deeper") is empty and jsFailed(tJS) and jsLastError() contains "TypeError", jsLastError()
+   check "an empty name is refused", not jsSet(tJS, empty, "x") and jsLastError() contains "empty", jsLastError()
+
+   -- Calls.
+   check "a call with arguments", jsCall(tJS, "twice", "[21]") is 42, jsResultText(tJS) && jsLastError()
+   check "a call by path", jsCall(tJS, "Math.max", "[4, 9, 7]") is 9 and jsCall(tJS, "JSON.stringify", "[{" & quote & "a" & quote & ":[1]}]") is "{" & quote & "a" & quote & ":[1]}", jsResultText(tJS)
+   check "a call with no arguments", jsEval(tJS, "function hello() { return 'hi' }") is empty and jsCall(tJS, "hello", empty) is "hi", jsResultText(tJS)
+   check "text as an argument needs no escaping", jsEval(tJS, "function echo(s) { return s.length }") is empty \
+         and jsCall(tJS, "echo", "[" & quote & "line\nbreak \" & quote & "quoted\" & quote & quote & "]") is 19, jsResultText(tJS) && jsLastError()
+   check "what is not a function", jsCall(tJS, "kept", "[]") is empty and jsFailed(tJS) and jsLastError() contains "not a function", jsLastError()
+   check "arguments that are not an array", jsCall(tJS, "twice", "21") is empty and jsFailed(tJS) and jsLastError() contains "JSON array", jsLastError()
+
+   check "memory in use", jsMemoryUsed(tJS) > 1000, jsMemoryUsed(tJS)
+   jsCollectGarbage tJS
+   jsContextClose tJS
+   check "closed", not jsContextIsValid(tJS) and jsContextOpenCount() is 0, jsContextOpenCount()
+end testValues
+
+command testData
+   local tJS, tIn, tOut, tI
+   put jsContextCreate() into tJS
+   repeat with tI = 0 to 255
+      put numToByte(tI) after tIn
+   end repeat
+   check "data goes in whole", jsSetData(tJS, "bytes", tIn) and jsEval(tJS, "bytes instanceof Uint8Array && bytes.length === 256 && bytes.every((b, i) => b === i)") is "true", jsResultText(tJS) && jsLastError()
+   check "data is its own type", jsEval(tJS, "bytes.map(b => 255 - b)") is empty and jsResultType(tJS) is "data", jsResultType(tJS)
+   put jsResultData(tJS) into tOut
+   check "and comes out whole", the number of bytes of tOut is 256 and byteToNum(byte 1 of tOut) is 255 and byteToNum(byte 256 of tOut) is 0 \
+         and byteToNum(byte 129 of tOut) is 127, the number of bytes of tOut
+   get jsEval(tJS, "bytes.subarray(10, 13)")
+   check "a part of an array is that part", jsResultData(tJS) is numToByte(10) & numToByte(11) & numToByte(12), the number of bytes of jsResultData(tJS)
+   get jsEval(tJS, "new Uint8Array(0)")
+   check "no bytes", jsResultType(tJS) is "data" and jsResultData(tJS) is empty, jsResultType(tJS)
+   check "empty data goes in", jsSetData(tJS, "none", empty) and jsEval(tJS, "none.length") is 0, jsResultText(tJS)
+   get jsEval(tJS, "'text'")
+   check "a string has no data", jsResultData(tJS) is empty, the number of bytes of jsResultData(tJS)
+   jsContextClose tJS
+end testData
+
+command testErrors
+   local tJS
+   put jsContextCreate() into tJS
+   check "a throw is empty and a message, not an xTalk error", jsEval(tJS, "throw new RangeError('too far')") is empty and jsFailed(tJS) \
+         and jsLastError() is "RangeError: too far" and jsResultType(tJS) is "error" and jsResultText(tJS) is "RangeError: too far", jsLastError()
+   check "a returned Error is a value", jsEval(tJS, "new Error('held')") is "Error: held" and not jsFailed(tJS) and jsResultType(tJS) is "error", jsFailed(tJS)
+   check "a syntax error", jsEval(tJS, "let = ;") is empty and jsFailed(tJS) and jsLastError() contains "SyntaxError", jsLastError()
+   get jsEvalNamed(tJS, "function inner() { undefinedThing() }" & return & "inner()", "report.js")
+   check "the stack names the script and the function", jsFailed(tJS) and jsErrorStack(tJS) contains "inner" and jsErrorStack(tJS) contains "report.js", oneLine(jsErrorStack(tJS))
+   check "a good call clears the error", jsEval(tJS, "1") is 1 and jsLastError() is empty and not jsFailed(tJS) and jsErrorStack(tJS) is empty, jsLastError()
+   check "nothing reaches outside the context", jsEval(tJS, "typeof require + typeof process + typeof fetch + typeof std + typeof os") \
+         is "undefinedundefinedundefinedundefinedundefined", jsResultText(tJS)
+   check "recursion without end is an error", jsEval(tJS, "function r() { return r() + 1 } r()") is empty and jsFailed(tJS), jsLastError()
+   check "the default time limit", jsTimeLimit(tJS) is 10000, jsTimeLimit(tJS)
+   check "a time limit is set", jsSetTimeLimit(tJS, 60) and jsTimeLimit(tJS) is 60 and not jsSetTimeLimit(tJS, -1), jsTimeLimit(tJS)
+   check "an endless loop is stopped", jsEval(tJS, "while (true) {}") is empty and jsFailed(tJS) and jsLastError() contains "time limit of 60 ms", jsLastError()
+   check "the context still works", jsEval(tJS, "'alive'") is "alive", jsLastError()
+   check "a memory limit", jsSetMemoryLimit(tJS, 8 * 1024 * 1024) and jsSetTimeLimit(tJS, 20000) and not jsSetMemoryLimit(tJS, -1), jsLastError()
+   check "allocation without end is an error", jsEval(tJS, "var hoard = []; while (true) hoard.push(new Array(1000).fill('x'.repeat(100) + hoard.length))") is empty and jsFailed(tJS), jsLastError()
+   check "and the context still works", jsEval(tJS, "hoard = null; 'alive'") is "alive", jsLastError()
+   check "a stack limit", jsSetStackLimit(tJS, 65536) and not jsSetStackLimit(tJS, 100), jsLastError()
+   jsContextClose tJS
+end testErrors
+
+command testModules
+   local tJS
+   put jsContextCreate() into tJS
+   check "a module is added", jsModuleAdd(tJS, "geometry", "export function area(r) { return Math.round(Math.PI * r * r) } export default 'geo'") and jsModuleCount(tJS) is 1, jsLastError()
+   check "a name twice is refused", not jsModuleAdd(tJS, "geometry", "export {}") and jsLastError() contains "already added", jsLastError()
+   check "a module imports it", jsEvalModule(tJS, "import word, { area } from 'geometry'; globalThis.result = word + area(2)", "main.js") is empty and not jsFailed(tJS) \
+         and jsGet(tJS, "result") is "geo13", jsLastError() && jsResultText(tJS)
+   check "a module that is not there", jsEvalModule(tJS, "import 'absent'", "main.js") is empty and jsFailed(tJS) and jsLastError() contains "no module named 'absent'", jsLastError()
+   check "a dynamic import", jsEval(tJS, "import('geometry').then(m => m.area(1))") is 3, jsResultText(tJS) && jsLastError()
+   jsContextClose tJS
+end testModules
+
+command testTimersAndPromises
+   local tJS
+   put jsContextCreate() into tJS
+   check "a settled promise gives its value", jsEval(tJS, "Promise.resolve(20).then(v => v + 1)") is 21 and not jsPromisePending(tJS), jsResultText(tJS)
+   check "a rejected one is the call's error", jsEval(tJS, "Promise.reject(new Error('no'))") is empty and jsFailed(tJS) and jsLastError() is "Error: no" and jsEventCount(tJS) is 0, jsLastError()
+   check "an async function", jsEval(tJS, "(async () => { await null; return 'done' })()") is "done", jsResultText(tJS)
+   check "no timers yet", jsTimerCount(tJS) is 0 and jsTimerDelay(tJS) is -1 and jsPump(tJS) is 0, jsTimerCount(tJS)
+   check "a promise that waits on a timer", jsEval(tJS, "new Promise(done => setTimeout(() => done('ready'), 30))") is empty and jsPromisePending(tJS) \
+         and jsResultType(tJS) is "promise" and jsTimerCount(tJS) is 1 and jsTimerDelay(tJS) > 0 and jsTimerDelay(tJS) <= 30, jsResultType(tJS) && jsTimerDelay(tJS)
+   pumpUntilQuiet tJS, 5000
+   check "the pump settles it", not jsPromisePending(tJS) and jsResultText(tJS) is "ready" and jsResultType(tJS) is "string" and not jsFailed(tJS), jsResultType(tJS) && jsResultText(tJS)
+   get jsEval(tJS, "new Promise((ok, no) => setTimeout(() => no(new Error('late')), 5))")
+   pumpUntilQuiet tJS, 5000
+   check "or reports its rejection", jsFailed(tJS) and jsResultText(tJS) is "Error: late", jsResultText(tJS)
+   get jsEval(tJS, "var ticks = 0; var id = setInterval(() => { if (++ticks === 3) clearInterval(id) }, 2)")
+   pumpUntilQuiet tJS, 5000
+   check "an interval runs until it is cleared", jsGet(tJS, "ticks") is 3 and jsTimerCount(tJS) is 0, jsResultText(tJS)
+   jsContextClose tJS
+end testTimersAndPromises
+
+command testEvents
+   local tJS, tEvent
+   put jsContextCreate() into tJS
+   check "no events yet", jsEventCount(tJS) is 0 and jsNextEvent(tJS) is empty, jsEventCount(tJS)
+   get jsEval(tJS, "console.log('one', 2, {three: 3}); console.warn('careful'); xtalk.post('saved', {id: 7}); xtalk.post('note', 'plain')")
+   check "four events wait", jsEventCount(tJS) is 4, jsEventCount(tJS) && jsLastError()
+   put jsNextEvent(tJS) into tEvent
+   check "a console line", tEvent["kind"] is "log" and tEvent["text"] is "one 2 {" & quote & "three" & quote & ":3}" and tEvent["name"] is empty, tEvent["kind"] && tEvent["text"]
+   put jsNextEvent(tJS) into tEvent
+   check "a warning", tEvent["kind"] is "warn" and tEvent["text"] is "careful", tEvent["kind"]
+   put jsNextEvent(tJS) into tEvent
+   check "a post with an object", tEvent["kind"] is "post" and tEvent["name"] is "saved" and tEvent["text"] is "{" & quote & "id" & quote & ":7}", tEvent["name"] && tEvent["text"]
+   put jsNextEvent(tJS) into tEvent
+   check "a post with a string", tEvent["kind"] is "post" and tEvent["name"] is "note" and tEvent["text"] is "plain", tEvent["text"]
+   check "then none", jsNextEvent(tJS) is empty and jsEventCount(tJS) is 0 and jsEventsDropped(tJS) is 0, jsEventCount(tJS)
+   get jsEval(tJS, "setTimeout(() => { throw new Error('in a timer') }, 0); Promise.reject(new Error('unheard')); 1")
+   get jsPump(tJS)
+   put jsNextEvent(tJS) into tEvent
+   check "an unheard rejection is an event", tEvent["kind"] is "rejection" and tEvent["text"] is "Error: unheard", tEvent["kind"] && tEvent["text"]
+   put jsNextEvent(tJS) into tEvent
+   check "and so is a timer's error", tEvent["kind"] is "rejection" and tEvent["text"] is "Error: in a timer", tEvent["kind"] && tEvent["text"]
+   jsContextClose tJS
+end testEvents
+
+-- A real library's shape: an IIFE that hangs an API on globalThis, used
+-- through jsCall with data. (A stand-in written here: the test fetches
+-- nothing.)
+command testLibraryShape
+   local tJS, tSource
+   put jsContextCreate() into tJS
+   put "(function (root) { const api = {}; api.slug = s => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');" \
+         && "api.stats = list => ({ count: list.length, sum: list.reduce((a, b) => a + b, 0), max: Math.max(...list) });" \
+         && "root.tools = api })(globalThis)" into tSource
+   check "a library loads", jsEvalNamed(tJS, tSource, "tools.js") is empty and not jsFailed(tJS), jsLastError()
+   check "and is called with text", jsCall(tJS, "tools.slug", "[" & quote & "  Hello, xTalk World!  " & quote & "]") is "hello-xtalk-world", jsResultText(tJS)
+   check "and with a list", jsCall(tJS, "tools.stats", "[[3, 9, 4]]") is "{" & quote & "count" & quote & ":3," & quote & "sum" & quote & ":16," & quote & "max" & quote & ":9}", jsResultText(tJS)
+   jsContextClose tJS
+end testLibraryShape
+
+-- The boundary is typed: what a script is likely to pass must convert, and
+-- what cannot convert is an xTalk error naming the parameter, not a crash.
+command testTypedBoundary
+   local tJS, tThrew
+   put jsContextCreate() into tJS
+   check "a context number as text", jsEval(tJS & "", "1 + 1") is 2, jsResultText(tJS)
+   put false into tThrew
+   try
+      get jsEval(empty, "1")
+   catch tError
+      put true into tThrew
+   end try
+   check "an empty context is an xTalk error (the typed boundary), not a crash", tThrew, "no error"
+   check "a dead context is harmless", jsEval(0, "1") is empty and jsLastError() contains "not an open JavaScript context" and not jsFailed(0), jsLastError()
+   jsContextClose tJS
+   check "a closed context is harmless", jsEval(tJS, "1") is empty and jsGet(tJS, "x") is empty and jsCall(tJS, "f", "[]") is empty and not jsSet(tJS, "x", "y") \
+         and jsPump(tJS) is -1 and jsNextEvent(tJS) is empty and jsResultType(tJS) is "undefined", jsLastError()
+end testTypedBoundary
+
+command sweepEveryHandler
+   local tName
+   try
+      put "jsABIVersion" into tName
+      get jsABIVersion()
+      put "jsLibraryVersion" into tName
+      get jsLibraryVersion()
+      put "jsLastError" into tName
+      get jsLastError()
+      put "jsContextCreate" into tName
+      get jsContextCreate()
+      jsContextClose it
+      put "jsContextClose" into tName
+      jsContextClose 0
+      put "jsContextIsValid" into tName
+      get jsContextIsValid(0)
+      put "jsContextOpenCount" into tName
+      get jsContextOpenCount()
+      put "jsSetTimeLimit" into tName
+      get jsSetTimeLimit(0, 0)
+      put "jsTimeLimit" into tName
+      get jsTimeLimit(0)
+      put "jsSetMemoryLimit" into tName
+      get jsSetMemoryLimit(0, 0)
+      put "jsSetStackLimit" into tName
+      get jsSetStackLimit(0, 0)
+      put "jsMemoryUsed" into tName
+      get jsMemoryUsed(0)
+      put "jsCollectGarbage" into tName
+      jsCollectGarbage 0
+      put "jsEval" into tName
+      get jsEval(0, empty)
+      put "jsEvalNamed" into tName
+      get jsEvalNamed(0, empty, empty)
+      put "jsEvalModule" into tName
+      get jsEvalModule(0, empty, empty)
+      put "jsCall" into tName
+      get jsCall(0, empty, empty)
+      put "jsFailed" into tName
+      get jsFailed(0)
+      put "jsResultType" into tName
+      get jsResultType(0)
+      put "jsResultText" into tName
+      get jsResultText(0)
+      put "jsResultJSON" into tName
+      get jsResultJSON(0)
+      put "jsResultData" into tName
+      get jsResultData(0)
+      put "jsErrorStack" into tName
+      get jsErrorStack(0)
+      put "jsGet" into tName
+      get jsGet(0, empty)
+      put "jsSet" into tName
+      get jsSet(0, empty, empty)
+      put "jsSetNumber" into tName
+      get jsSetNumber(0, empty, 0)
+      put "jsSetBoolean" into tName
+      get jsSetBoolean(0, empty, false)
+      put "jsSetJSON" into tName
+      get jsSetJSON(0, empty, empty)
+      put "jsSetData" into tName
+      get jsSetData(0, empty, empty)
+      put "jsModuleAdd" into tName
+      get jsModuleAdd(0, empty, empty)
+      put "jsModuleCount" into tName
+      get jsModuleCount(0)
+      put "jsPump" into tName
+      get jsPump(0)
+      put "jsTimerCount" into tName
+      get jsTimerCount(0)
+      put "jsTimerDelay" into tName
+      get jsTimerDelay(0)
+      put "jsPromisePending" into tName
+      get jsPromisePending(0)
+      put "jsEventCount" into tName
+      get jsEventCount(0)
+      put "jsNextEvent" into tName
+      get jsNextEvent(0)
+      put "jsEventsDropped" into tName
+      get jsEventsDropped(0)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["jsxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.jsxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & jsLibraryVersion() & return
+      testLibrary
+      testValues
+      testData
+      testErrors
+      testModules
+      testTimersAndPromises
+      testEvents
+      testLibraryShape
+      testTypedBoundary
+      sweepEveryHandler
+      check "nothing is left open", jsContextOpenCount() is 0, jsContextOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

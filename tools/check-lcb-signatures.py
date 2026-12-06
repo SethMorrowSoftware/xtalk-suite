@@ -81,6 +81,9 @@ BINDINGS = [
     # aixt (2026-11-30): one C++ shim over llama.cpp and whisper.cpp.
     ("aixt", "aixt/src/aixt.lcb", ["aixt/src/aix_shim.cpp"],
      "aixt", "aix_", "AIX_API"),
+    # jsxt (2026-12-06): a C shim over QuickJS-ng.
+    ("jsxt", "jsxt/src/jsxt.lcb", ["jsxt/src/js_shim.c"],
+     "jsxt", "jsx_", "JSX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

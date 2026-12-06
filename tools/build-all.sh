@@ -75,7 +75,7 @@ done
 # eng.traineddata, and run their offline half when not. aixt (2026-11-30)
 # fetches llama.cpp and whisper.cpp by tag, shallow, and checks each
 # commit; the build is a few minutes of ggml.
-CMAKE_MEMBERS=(sodiumxt torrentxt enetxt datachannelxt box2dxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt duckdbxt mssqlxt ocrxt aixt)
+CMAKE_MEMBERS=(sodiumxt torrentxt enetxt datachannelxt box2dxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt duckdbxt mssqlxt ocrxt aixt jsxt)
 
 # HOW MANY COMPILER PROCESSES, and why this is not left to CMake.
 # `cmake --build --parallel` with NO NUMBER passes a BARE `-j` to GNU make,
@@ -486,7 +486,7 @@ fi
 # riptide, nocloud, and holde-em are not extensions but carry the same gate
 # shape (script checker, golden glob, vector gate, docs style), so they ride
 # the same loop.
-for m in sodiumxt torrentxt enetxt datachannelxt onionxt coinxt riptide nocloud box2dxt holde-em nostrxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt artnetxt duckdbxt docxt mailxt mssqlxt ocrxt aixt; do
+for m in sodiumxt torrentxt enetxt datachannelxt onionxt coinxt riptide nocloud box2dxt holde-em nostrxt curlxt box3dxt audioxt render3dxt pdfxt xlsxt gamepadxt barcodext webpxt oscxt midixt artnetxt duckdbxt docxt mailxt mssqlxt ocrxt aixt jsxt; do
   [ -d "$m" ] || continue
   # the same skip the native loop applies - see SUITE_ONLY_MEMBERS above for
   # why the gate walk has to honour it too
