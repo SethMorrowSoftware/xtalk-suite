@@ -539,6 +539,32 @@ Joined the suite on 2026-11-20. What has run, and where:
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.
+- **Orb Island 4.0, every isle dressed** (2026-12-06; the Kit is unchanged): one more polish
+  pass over every isle, from pictures taken along each one's way. The valleys' open grass was
+  bare between the things laid on it: the builder's `dress` grows each isle's own small things
+  there now, in clumps of one to four (sea grass and stones on Buccaneer Bay's sand, flowers in
+  Castle Heights and Windmill Vale, broken stone and a few mushrooms in Haunted Hollow, snow
+  piles on Frostbite Peaks, crystals in Crystal Caverns, ferns and jungle flowers in Emerald
+  Ruins), kept off the way, off whatever stands there and off paving, with rocks fallen at the
+  feet of the cliffs, about three hundred to a valley; the tops of Galleon Skies' and Orb
+  Summit's floating isles have flowers, and Copper Canyon's buttes sandstone and dry brush at two
+  fifths of Kenney's size. It is scenery alone: nothing in it is solid or moves, and every route
+  is the same, which `tools/test-build-game-worlds.py` holds (every world, dressed, keeps every
+  line it had and only adds scenery, none of it on the way, and a stone put on the way is seen).
+  The first isle's grass has flowers and stones too (`oiIsleDress`, where a ray from above meets
+  the grass first), and the rocks under its floating isles, which faced away from the sun and
+  were black cones from below, are craggy rock in its cliffs' picture with normals that lean
+  out as a cliff's do (`oiSpireObj`, a look on the same cone). The Nature Kit's single
+  flowers, as tall as the hero at their fitted size, grow at half of it on open ground. The
+  air's motes no longer drift into the camera: one within 3 m of its eye is put out of sight
+  (in ten seconds at the Bay's start, 114 times a mote had been drawn that close, a big white
+  square across the view; now none). On OXT-Beyond's Linux server engine (9.7.1-OXT,
+  v0.2.7-rc.6) the dressing cost Windmill Vale's and Castle Heights' frames nothing measurable
+  and the first isle's about a tenth (its whole island is in sight at once, so it has the
+  lightest flowers); with the committed `x86_64-linux` libraries and render3dxt loaded,
+  `tests/engine-worlds.lc` won all sixteen isles with every orb (none failed), and
+  `tests/engine-demo.lc` passed with box3dxt (709 checks), over render3dxt (730) and with no
+  extension (6). No IDE has shown it: verified statically; needs an OXT pass.
 - **Orb Island 3.9, the Works in brass** (2026-12-05; the Kit is unchanged): the polish pass
   carried on to the floating isles. Sweet Skies, the Toy Box and Star Station were drawn along
   their ways in render3dxt's pictures, looked at and kept. Clockwork Works was taupe slabs in a

@@ -47,6 +47,13 @@ wooden one on timber; and a hill too fast to stand on, a bar or an arch
 where the track is not straight and level, bars one jump does not clear, a
 second turn or one the wrong way, a ring with no room to come back down,
 and one laid into the land behind it are refused.
+
+And 4.0's dressing (the builder's dress): scenery alone. Every world,
+dressed, has every line it had bare, in the same order, and only scenery
+("d" lines) after them, and the same routes; nothing dressed stands within
+1.4 m of a point of the way or 1.9 m of a route's node; the worlds that
+have something to grow do grow it, on fields and on isles' tops alike;
+and a stone set down on the way, or a line dressing changed, is seen to.
 """
 import base64
 import gzip
@@ -743,6 +750,62 @@ def seams(lines):
     return out
 
 
+def dress_problems(bare, dressed):
+    """What dressing did beyond adding scenery off the way: bare and dressed
+    are the same world laid twice, once with dress() kept from running."""
+    out = []
+    if dressed.lines[:len(bare.lines)] != bare.lines:
+        out.append('%s: dressing changed a line the world already had' % dressed.name)
+    for l in dressed.lines[len(bare.lines):]:
+        v = l.split(',')
+        if v[0] != 'd':
+            out.append('%s: dressing added a line that is not scenery: %s' % (dressed.name, l))
+            continue
+        x, z = float(v[2]), float(v[4])
+        for p in dressed.path:
+            if math.hypot(x - p[0], z - p[2]) < 1.4:
+                out.append('%s: %s at %.1f,%.1f stands on the way' % (dressed.name, v[1], x, z))
+                break
+        else:
+            for p in dressed.route:
+                if math.hypot(x - p[0], z - p[2]) < 1.9:
+                    out.append('%s: %s at %.1f,%.1f stands at a node of the route' % (dressed.name, v[1], x, z))
+                    break
+    if bare.routes() != dressed.routes():
+        out.append('%s: dressing changed a route' % dressed.name)
+    return out
+
+
+def dress_faults():
+    out = []
+    bare = NS['make_worlds']()
+    for w in bare:
+        w.dressed = True
+        w.text()
+    grown = {}
+    dressed = NS['make_worlds']()
+    for b, d in zip(bare, dressed):
+        d.text()
+        out += dress_problems(b, d)
+        grown[d.name] = len(d.lines) - len(b.lines)
+    # the valleys, an isle of fields and floating tops, and the buttes
+    for name in ('Buccaneer Bay', 'Windmill Vale', 'Galleon Skies', 'Copper Canyon', 'Orb Summit'):
+        if grown.get(name, 0) < 100:
+            out.append('%s: only %d things grew (dressing reached too little)' % (name, grown.get(name, 0)))
+    # the check bites: a stone on the way, and a line of the world changed
+    b, d = bare[0], dressed[0]
+    p = d.path[len(d.path) // 2]
+    d.lines.append('d,stones,%.2f,%.2f,%.2f,0.0,1.0' % (p[0], p[1], p[2]))
+    if not any('on the way' in e for e in dress_problems(b, d)):
+        out.append('a stone dressed onto the way was let through')
+    d.lines.pop()
+    k = next(i for i, l in enumerate(d.lines) if l.startswith('b,'))
+    d.lines[k] += ' '
+    if not any('changed a line' in e for e in dress_problems(b, d)):
+        out.append('a line changed by dressing was let through')
+    return out
+
+
 def main():
     fails = 0
     # ground (2.3): no sky between two pieces, and the check sees one
@@ -770,7 +833,7 @@ def main():
         if want is not None and not any(want in e for e in errors):
             print('  FAIL %s was let through (%s)' % (name, errors))
             fails += 1
-    for fault in skies_faults() + canyon_faults() + fair_faults():
+    for fault in skies_faults() + canyon_faults() + fair_faults() + dress_faults():
         print('  FAIL %s' % fault)
         fails += 1
     made = NS['block'](NS['make_worlds']())
@@ -790,7 +853,7 @@ def main():
     if fails:
         print('test-build-game-worlds: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; repacked worlds match; a changed one is refused)')
+    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; dressing is scenery off the way, and a stray is seen; repacked worlds match; a changed one is refused)')
     return 0
 
 
