@@ -40,6 +40,11 @@ The seeded defects, and what each stands in for:
      so every slime walked backwards (box2dxt CLAUDE.md gotcha 26). The
      gate's sprite-facing watch must name it.
 
+  9. The frame reading the gamepad with gamepadxt absent (2026-12-07): the
+     gPadOn guard dropped, so every frame calls gpPoll, which on an engine
+     without the extension throws into b2kStep's `try` (gotcha 31). Only
+     pfPadStart's own `try` may meet a missing gamepadxt.
+
 Each mutation is asserted to APPLY (its anchor must occur exactly once), so
 a rename in the shipped game fails this test rather than silently turning a
 fixture into a no-op. The runs are independent processes, so they run side
@@ -112,6 +117,11 @@ FIXTURES = [
      '   put false into gSlimeFlip[pIdx]\n',
      "art",
      ("slime_normal_walk_", "facing the other way", "gotcha 26")),
+    ("a gamepad read with no gamepadxt loaded (the frame's gPadOn guard gone)",
+     '   if gPadOn is true then pfPadTick\n',
+     '   pfPadTick\n',
+     "placeholder",
+     ("b2kStep caught an error", "can't find handler (gpPoll)")),
 ]
 
 

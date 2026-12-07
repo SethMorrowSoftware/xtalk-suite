@@ -95,7 +95,7 @@ local gRep, gPass, gFail, gFellCount, gRunning
 local gMsgEnters, gMsgContacts   -- message-path counters (vs polling)
 
 constant kStUIVersion = "1"
-constant kStHarnessV = "36"  -- bump on EVERY harness change: the report
+constant kStHarnessV = "37"  -- bump on EVERY harness change: the report
                              -- header prints it, so a stale paste is
                              -- visible at a glance
 
@@ -775,7 +775,7 @@ command stEnsureSheetImage
 end stEnsureSheetImage
 
 command stTestSprites
-   local tRef, tF1
+   local tRef, tF1, tA, tN, tMs, i, tN2
    stNewWorld "sprites: generated sheet, anim advance, flip, remove"
    stEnsureSheetImage
    b2kSheetFromImage "stsheet", the long id of image "st_sheet", 16, 16
@@ -793,6 +793,34 @@ command stTestSprites
    stAssert "flip readback", (b2kSpriteFlipped(tRef) is true)
    b2kSpriteRemove tRef
    stAssert "removed sprite is forgotten", (b2kSpriteFrame(tRef) is empty)
+   -- a sprite whose random draw names a control that is already there: the
+   -- same randomSeed repeats the draw, and decoys hold that name for every
+   -- millisecond of the next half second. Before v37 the Kit "made" the
+   -- sprite by finding the decoy, so its long id was the decoy's, the new
+   -- button was never moved, and removing the sprite deleted the decoy
+   set the randomSeed to 4242
+   put random(1000000) into tN
+   put the milliseconds into tMs
+   repeat with i = 0 to 500
+      create button ("b2kspr_" & (tMs + i) & "_" & tN)
+      set the uStDecoy of it to true
+   end repeat
+   set the randomSeed to 4242
+   b2kSpriteNew "stsheet", 1, 140, 120
+   put the result into tA
+   stAssert "a sprite whose random name is taken is a new control (" & \
+         the short name of tA & ")", \
+         (tA is not empty and the uStDecoy of tA is not true)
+   b2kSpriteRemove tA
+   put 0 into tN2
+   repeat with i = the number of buttons of this card down to 1
+      if the uStDecoy of button i of this card is true then
+         add 1 to tN2
+         delete button i of this card
+      end if
+   end repeat
+   stAssert "removing it left the 501 controls that held the name (" & tN2 & ")", \
+         (tN2 is 501)
 end stTestSprites
 
 command stTestSounds
@@ -4444,6 +4472,13 @@ command b2kSpawnBox pScreenX, pScreenY, pW, pH, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   -- the name must be NEW: two sprites made in one millisecond that drew
+   -- the same random number shared a name, and `the long id of graphic
+   -- tName` then found the OLDER control, so the new one was never
+   -- moved and its removal deleted the other (2026-12-07)
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -4504,6 +4539,9 @@ command b2kSpawnBall pScreenX, pScreenY, pDiameter, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -4571,6 +4609,9 @@ command b2kSpawnCapsule pScreenX, pScreenY, pLength, pThickness, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -8841,6 +8882,9 @@ command b2kSpriteNew pSheet, pFrame, pX, pY
    put b2kNumberOr(pX, (the width of this card) div 2) into pX
    put b2kNumberOr(pY, (the height of this card) div 2) into pY
    put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a button tName
+      put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create button tName
    else
@@ -8901,6 +8945,9 @@ command b2kSpriteFromGIF pPath, pX, pY
    put URL ("binfile:" & pPath) into tData   -- content-load, like the sheets
    if tData is empty then return empty
    put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is an image tName
+      put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create image tName
    else
@@ -9733,6 +9780,9 @@ command b2kSheetEnsureIcon pSheet, pKey
       end if
    else
       put "b2kfr_" & the milliseconds & "_" & random(1000000) into tName
+      repeat while there is an image tName
+         put "b2kfr_" & the milliseconds & "_" & random(1000000) into tName
+      end repeat
    end if
    if sSheetData[pSheet] is empty then
       put the imageData of sSheetSrc[pSheet] into sSheetData[pSheet]
@@ -9812,6 +9862,9 @@ command b2kSheetEnsureFlip pSheet, pKey
       end if
    else
       put "b2kfl_" & the milliseconds & "_" & random(1000000) into tName
+      repeat while there is an image tName
+         put "b2kfl_" & the milliseconds & "_" & random(1000000) into tName
+      end repeat
    end if
    b2kSheetEnsureIcon pSheet, pKey
    if sSheetIcon[pSheet][pKey] is empty then exit b2kSheetEnsureFlip
@@ -10020,6 +10073,9 @@ command b2kPlayerMake pX, pY, pW, pH, pSheet
    put b2kNumberOr(pX, sOriginX) into pX
    put b2kNumberOr(pY, sOriginY) into pY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create graphic (tName)
    else

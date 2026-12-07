@@ -169,6 +169,22 @@ if not os.path.isfile(RUNNER):
 DB = _load("check_demo_boot", RUNNER)
 LCS = DB.LCS                    # the ONE interpreter the run executes on
 Thrown = LCS.Thrown
+
+# gamepadxt (2026-12-07): the game asks for it in a `try` and plays on the
+# keyboard alone without it. This model never loads it, so its handlers (gp
+# and a capital) are what an engine without the extension makes of them: a
+# call that throws, which only pfPadStart's `try` may meet (DESIGNED_CATCHES).
+# Every other gp call sits behind gPadOn, so reaching one is a failure.
+_GP_ABSENT = "Handler: can't find handler (%s)"
+
+
+# What a script may set of one line of a field: text styling, which the model
+# keeps and never draws.
+_LINE_PROPS = ("textsize", "textstyle", "textcolor", "textfont")
+
+
+def _absent_gamepadxt(word):
+    return len(word) > 2 and word[:2] == "gp" and word[2].isupper()
 _rx, _rxi = DB._rx, DB._rxi
 
 
@@ -2825,11 +2841,38 @@ class _Statements(object):
             key = cx.expr(True)
             cx.need_op("]")
         ref = None
+        line_no = None
         if cx.take("of"):
+            if cx.lw() == "line" and key is None:
+                # `set the textSize of line 1 of field X` (the win card's
+                # title line, 2026-12-07): text styling of one line, paint
+                # only. The field must exist and the line must be there.
+                if prop not in _LINE_PROPS:
+                    raise ModelRefusal("%s: the %s of a line is not modelled"
+                                       % (scope.name, prop))
+                cx.i += 1
+                line_no = cx.expr(False)
+                cx.need("of")
             ref = cx.p_objref()
         cx.need("to")
         val = cx.expr(True)
         cx.done()
+        if line_no is not None:
+            def set_line(env):
+                o = ref(env)
+                n = line_no(env)
+                if o.kind != "field":
+                    raise ModelRefusal("the %s of a line of a %s"
+                                       % (prop, o.kind))
+                if not isinstance(n, int) and not (_s(n).isdigit()):
+                    raise ModelRefusal("a line number that is not a whole "
+                                       "number: %r" % (n,))
+                n = int(_s(n))
+                if n < 1 or n > len(o.text.split("\n")):
+                    raise ModelRefusal("line %d of a field of %d line(s)"
+                                       % (n, len(o.text.split("\n"))))
+                o.props.setdefault("lineprops", {})[(n, prop)] = _s(val(env))
+            return set_line
         if ref is None:
             return self.compile_global_set(prop, key, val, scope)
         if key is not None:
@@ -3210,6 +3253,10 @@ class _Statements(object):
             def lcb(env):
                 ip.w.result = bridge.call(word, [a(env) for a in args])
             return lcb
+        if _absent_gamepadxt(word):
+            def gone(env):
+                raise Thrown(_GP_ABSENT % word)
+            return gone
         raise ModelRefusal("%s: an unknown command %s" % (scope.name, word))
 
 
@@ -4049,11 +4096,12 @@ _PROP_SET = {"rect": _s_rect, "rectangle": _s_rect, "loc": _s_loc,
              "angle": _s_angle, "filled": _s_filled}
 for _n in ("opaque", "traversalon", "locktext", "showname", "autohilite",
            "hscrollbar", "vscrollbar", "unboundedhscroll",
-           "unboundedvscroll"):
+           "unboundedvscroll", "threed"):
     _PROP_GET[_n], _PROP_SET[_n] = _bool_prop(_n)
 for _n in ("backgroundcolor", "foregroundcolor", "textcolor", "textsize",
            "textstyle", "textalign", "linesize", "label", "menumode",
-           "layermode", "repeatcount", "currentframe", "title"):
+           "layermode", "repeatcount", "currentframe", "title",
+           "bordercolor", "hilitecolor"):
     _g, _st = _plain_prop(_n)
     _PROP_GET.setdefault(_n, _g)
     _PROP_SET[_n] = _st
@@ -4061,6 +4109,18 @@ for _n in ("style", "blendlevel", "filled", "lockloc", "showborder",
            "menuhistory", "hscroll", "vscroll", "margins", "angle"):
     _PROP_GET[_n] = (lambda name: (lambda ip, o: ip.p(o, name)))(_n)
 del _n, _g, _st
+
+
+# The fill gradient of a graphic (the goo and the backdrop bands, 2026-12-07)
+# is paint only: the model stores the array and never draws it, and nothing in
+# the game reads it back, so there is no getter (a read is refused).
+def _s_fillgradient(ip, o, v):
+    if not isinstance(v, dict):
+        raise ModelRefusal("a fillGradient that is not an array")
+    o.props["fillgradient"] = dict(v)
+
+
+_PROP_SET["fillgradient"] = _s_fillgradient
 
 
 def _gg_keysdown(ip):
@@ -4548,6 +4608,10 @@ class PfInterp(_Statements, _Objects):
                 ip.w.result = v
                 return v
             return lcb
+        if _absent_gamepadxt(word):
+            def gone(env):
+                raise Thrown(_GP_ABSENT % word)
+            return gone
         raise ModelRefusal("an unknown function %s()" % word)
 
     # -- messages --------------------------------------------------------------
@@ -5276,6 +5340,9 @@ class Run(object):
 # swallowed: on an engine that error is silent (box2dxt's CLAUDE.md, gotcha
 # 31), and here it is the commonest way a broken level would still "play".
 DESIGNED_CATCHES = (
+    ("pfpadstart", r"^Handler: can't find handler \(gpStart\)$",
+     "gamepadxt is not loaded (it never is here): the game plays on the "
+     "keyboard alone"),
     ("b2ksensorenter", r"^Chunk: no such object",
      "the `delete` after b2kSpriteRemove: a Kit sprite is gone already, "
      "and only a no-art fallback shape is left for it to delete"),

@@ -1,7 +1,10 @@
--- STATUS: verified statically; NEEDS AN OXT PASS. box2dxt's selftest runs
--- inside the suite paste, but this GAME does not - no session has confirmed
--- its window builds or that it plays. It had no runbook tick-sheet row until
--- 2026-08-17, which is why: nothing ever asked anyone to open it.
+-- STATUS (2026-12-07): PLAYED ON A REAL ENGINE, OXT-Beyond 0.2.7-rc.6's
+-- headless Linux server engine (tests/engine-platformer.lc): every level
+-- with a death on purpose after each pickup, door and switch, every pickup
+-- reached with keys alone, the whole run to the win screen with the art and
+-- with none, and the gamepad over gamepadxt's virtual pad. In an IDE window,
+-- by a person, with a real pad: verified statically; needs an OXT pass
+-- (the June 2026 IDE rounds predate the levels as they now are).
 -- =====================================================================
 -- box2dxt-platformer.livecodescript  /  Game Kit Phases 1+2+3+4 showcase
 --
@@ -49,6 +52,11 @@
 --           (they carry you) / the MOUSE DRAGS the crate (chained weights
 --           are NOT draggable) / R restarts the CURRENT level / ESC pauses
 --           / M mutes the synthesized sound
+-- GAMEPAD   (with the gamepadxt extension loaded; without it the game plays
+--           on the keyboard alone) left stick or d-pad runs, climbs and
+--           ducks / A jumps / X or B dashes / Start pauses / Back restarts
+--           the level / at the title A or Start starts and the d-pad picks
+--           the hero / on the win screen A or Start plays again
 --
 -- THE SEVEN LEVELS (every beat holds a coin; the flag advances):
 --   LEVEL 1  GREEN HILLS (8640px) - movement + the toys: the
@@ -481,7 +489,7 @@ local gMovHurtW, gMovHurtH, gMovFlip
 local gConvN, gConvL, gConvR, gConvY, gConvDir   -- Phase B: conveyor-belt zones
 -- Wave 3 (bestiary I): the piranha burrows, the ghost, the spooks sheet
 local gPlantN, gPlantSpr, gPlantX, gPlantState, gPlantT
-local gGhostSpr, gGhostX, gGhostY, gGhostShy
+local gGhostSpr, gGhostX, gGhostY, gGhostShy, gGhostHomeX, gGhostHomeY
 local gSpooksOK        -- enemies.png loaded (ghost/bat/piranha/mimic art)
 local gCheckSpr, gCheckpointOn, gRespawnX, gRespawnY
 -- Wave 1 (the iconic-feel base): springboard, bonk row, lever, key+door
@@ -500,6 +508,10 @@ local gLeverSpr, gLeverX, gLeverArmed, gSawOn, gSawMov, gSawSpr
 -- vanish when a door consumes the key - this retired the ride-along key sprite).
 -- The rest are per-door arrays indexed 1..gDoorN (gDoorX/gDoorWord were single
 -- globals - one door per level).
+-- the GAMEPAD, through gamepadxt when it is loaded (pfPad*): started once,
+-- the pad in use (0 = none), whether its keys are being fed to the Kit this
+-- frame, and the generation of the idle poll that reads it while no frame runs
+local gPadOn, gPadNow, gPadFeeding, gPadIdleGen
 local gKeysHeld, gDoorN, gDoorOpen, gLockSpr, gDoorSprT, gDoorSprB, gDoorHostNm
 -- LATCHING switch-gates (Phase C slice 3, part 2): a floor/ledge switch that,
 -- once pressed, opens its coloured gate FOR GOOD (the kinematic gate rises out
@@ -572,7 +584,7 @@ local gSpiderMinX, gSpiderMaxX, gSpiderDir, gSpiderState
 
 constant kMoveSpeed = 280
 constant kJumpSpeed = 430
-constant kPfUIVersion = "11"   -- Polish: transition card + boot title screen + recomposed win card
+constant kPfUIVersion = "12"   -- 2026-12-07: the gamepad in the pause overlay, the restyled buttons (11: transition card + boot title screen + recomposed win card)
 -- The first-run IMPORT's version (pfImportMedia stamps it on the stack as
 -- uPfMediaV once everything is inside; pfMedia checks it). Bump it when the
 -- art set or a cue changes: a stack stamped with an older value re-imports
@@ -621,6 +633,7 @@ on openCard
    -- the import to re-pick the art folder).
    b2kSheetPersist true
    if the uPfUIVersionTag of this stack is not kPfUIVersion then buildPfUI
+   if gPadOn is empty then pfPadStart
    if gStarted is true then
       b2kStart                 -- a run already in progress (e.g. a reopened stack): resume it
    else
@@ -633,6 +646,7 @@ end openCard
 
 on closeCard
    b2kStop
+   add 1 to gPadIdleGen   -- the pad's idle poll ends with the card
    pass closeCard
 end closeCard
 
@@ -687,14 +701,17 @@ command buildPfUI
    set the lockText of it to true
    set the traversalOn of it to false
    set the textSize of it to 11
+   -- the two play buttons, drawn as part of the HUD (dark rounded pills with
+   -- light words, like the hearts across from them) rather than as grey
+   -- system buttons sitting on the grass (2026-12-07)
    create button "pfbtn_pause"
-   set the rect of it to 800, 582, 884, 610
+   set the rect of it to 812, 588, 902, 620
    set the label of it to "Pause"
-   set the traversalOn of it to false
+   pfStyleButton the long id of button "pfbtn_pause"
    create button "pfbtn_reset"
-   set the rect of it to 900, 582, 984, 610
-   set the label of it to "Reset"
-   set the traversalOn of it to false
+   set the rect of it to 910, 588, 1004, 620
+   set the label of it to "Restart"
+   pfStyleButton the long id of button "pfbtn_reset"
    -- intro splash (shown during the opening pan)
    create field "pfSplash"
    set the rect of it to 112, 220, 912, 330
@@ -712,13 +729,13 @@ command buildPfUI
    -- more opaque than before so the stats read as a finished payoff screen
    create graphic "pfWinShade"
    set the style of it to "roundrect"
-   set the rect of it to 212, 116, 812, 512
+   set the rect of it to 192, 84, 832, 556   -- room for every line above the button (2026-12-07: the last line ran under it)
    set the filled of it to true
    set the backgroundColor of it to "22,28,48"
-   set the blendLevel of it to 10
+   set the blendLevel of it to 4
    set the visible of it to false
    create field "pfWinText"
-   set the rect of it to 236, 146, 788, 452
+   set the rect of it to 212, 104, 812, 494
    set the lockText of it to true
    set the traversalOn of it to false
    set the textAlign of it to "center"
@@ -728,9 +745,9 @@ command buildPfUI
    set the showBorder of it to false
    set the visible of it to false
    create button "pfbtn_again"
-   set the rect of it to 452, 468, 572, 500
+   set the rect of it to 452, 508, 572, 540
    set the label of it to "Play again"
-   set the traversalOn of it to false
+   pfStyleButton the long id of button "pfbtn_again"
    set the visible of it to false
    -- the PAUSE overlay (Phase F): the controls reference, now that the top help
    -- bar is retired. Shown by pfTogglePause on ESC / the pause button.
@@ -739,7 +756,7 @@ command buildPfUI
    set the rect of it to 152, 150, 872, 500
    set the filled of it to true
    set the backgroundColor of it to "24,28,40"
-   set the blendLevel of it to 16
+   set the blendLevel of it to 4   -- near opaque: at 16 the level showed through the words
    set the visible of it to false
    create field "pfPauseText"
    set the rect of it to 172, 176, 852, 484
@@ -750,7 +767,7 @@ command buildPfUI
    set the textColor of it to "248,249,240"
    set the opaque of it to false
    set the showBorder of it to false
-   set the text of it to "P A U S E D" & cr & cr & "Arrows / A-D  -  run          SPACE  -  jump" & cr & "jump again in mid-air = DOUBLE  /  off a wall = WALL-JUMP" & cr & "SHIFT / X  -  dash          DOWN  -  duck (DOWN+JUMP drops through)" & cr & "UP / DOWN  -  climb ladders          MOUSE  -  drag the crate" & cr & "Pick your hero on the TITLE screen  (1 - 5 there)" & cr & cr & "ESC  resume       R  restart       M  mute       `  debug overlay"
+   set the text of it to "P A U S E D" & cr & cr & "Arrows / A-D  -  run          SPACE  -  jump" & cr & "jump again in mid-air = DOUBLE  /  off a wall = WALL-JUMP" & cr & "SHIFT / X  -  dash          DOWN  -  duck (DOWN+JUMP drops through)" & cr & "UP / DOWN  -  climb ladders          MOUSE  -  drag the crate" & cr & "Pick your hero on the TITLE screen  (1 - 5 there)" & cr & cr & "ESC  resume       R  restart       M  mute       `  debug overlay" & cr & cr & "GAMEPAD:  stick / d-pad  run, climb, duck      A  jump      X / B  dash" & cr & "START  pause / resume      BACK  restart"
    set the visible of it to false
    -- ===== the TRANSITION CARD: a full-screen opaque overlay that COVERS each
    -- level teardown + rebuild (no visible construction), and doubles as the boot
@@ -779,6 +796,23 @@ command buildPfUI
    set the visible of it to false
    set the uPfUIVersionTag of this stack to kPfUIVersion
 end buildPfUI
+
+-- a HUD button: a dark rounded pill with light bold words
+command pfStyleButton pBtn
+   set the traversalOn of pBtn to false
+   set the style of pBtn to "roundrect"
+   set the opaque of pBtn to true
+   set the showBorder of pBtn to true
+   set the threeD of pBtn to false
+   set the borderColor of pBtn to "235,238,245"
+   set the backgroundColor of pBtn to "36,42,62"
+   set the hiliteColor of pBtn to "70,82,118"
+   set the foregroundColor of pBtn to "245,246,236"
+   set the textColor of pBtn to "245,246,236"
+   set the textStyle of pBtn to "bold"
+   set the textSize of pBtn to 14
+   set the blendLevel of pBtn to 8
+end pfStyleButton
 
 -- =====================================================================
 -- Transition card + boot title screen (the polish pass)
@@ -947,6 +981,7 @@ function pfTitleCardText
       end if
    end repeat
    put "B O X 2 D X T" & cr & "a Box2D physics platformer demo" & cr & cr & cr & cr & cr & cr & cr & "Choose your hero    ( 1 - 5 )" & cr & tNames & cr & cr & cr & "Press   SPACE   to start" & cr & cr & "Arrows / WASD  move      ESC  controls      M  mute" into tMsg
+   if gPadNow is an integer and gPadNow > 0 then put cr & cr & "Gamepad: " & pfPadName() & "  -  A starts, the d-pad picks the hero" after tMsg
    return tMsg
 end pfTitleCardText
 
@@ -1042,6 +1077,7 @@ command pfCardArtBuildLevel
    -- hides the cropped-off foreground.
    put pfLevelBgFrame(gLevel) into tBg
    if tBg is not empty and b2kSheetHasFrame("bg", tBg) then
+      pfSkyEnsure tBg
       if pfCardArtImage("bg", tBg, "pfCardBgA") is not empty then
          put the width of image "pfCardBgA" into tBW    -- natural sliced size (~640x640 at bg scale 2.5)
          put the height of image "pfCardBgA" into tBH
@@ -1201,6 +1237,7 @@ command pfShowTitle
    if there is a field "pfCardText" then set the rect of field "pfCardText" to 32, 40, 992, 600
    pfCardShow pfTitleCardText(), "26,30,44", true
    pfTitleHero                              -- the live hero preview, above the card
+   pfPadIdleStart
 end pfShowTitle
 
 -- The title's live hero preview: a single idle frame of the chosen skin, floating
@@ -1529,6 +1566,7 @@ command pfImportWarm
       repeat for each line tF in tWant[tSheet]
          b2kSheetEnsureIcon tSheet, tF
          if pfWarmFlips(tSheet, tF) then b2kSheetEnsureFlip tSheet, tF
+         if tSheet is "bg" then pfSkyEnsure tF   -- the saved scene carries its sky
          add 1 to tDone
          if tDone >= tNext then
             unlock screen
@@ -1646,6 +1684,92 @@ end pfImportSave
 -- the slower-than-foreground drift. No art = no backdrop (the card shows), as
 -- before. Built before b2kCamOn so the panels stay on the card, not in the
 -- scrolling camera group.
+-- THE SKY (2026-12-07). Kenney's scenes leave their sky WHITE, so every
+-- outdoor level played under a blank white band (the panoramas
+-- tests/engine-platformer.lc photographs showed it on all five). Each scene's
+-- white is painted once with a sky that fades from a deep colour at the top to
+-- a pale one at the horizon, in the frame image itself, so every panel, the
+-- level cards and a saved stack carry it; uPfSkyV stamps a painted frame (a
+-- re-slice, after a scale change, comes back white and unstamped and is
+-- painted again). Only exact white is painted, pixel by pixel on the rows that
+-- mix sky and hills (a row that is ALL sky is painted whole), never by a
+-- byte-wise replace: the pale hills end in a 255 byte, so a replace could
+-- match across two pixels. About 0.3 s a scene, at the import.
+constant kPfSkyV = "1"
+
+-- the sky's top and horizon colours for a scene, "r,g,b|r,g,b"
+function pfSkyColours pFrame
+   switch pFrame
+      case "background_fade_hills"
+         return "150,196,236|232,242,250"   -- the frozen citadel: pale and cold
+      case "background_color_mushrooms"
+         return "92,74,140|226,188,214"     -- the haunted hollow: a violet dusk
+      case "background_color_desert"
+         return "86,160,226|250,226,188"    -- the dunes: hot blue to a sandy haze
+      default
+         return "84,162,232|214,236,252"    -- green hills, the works
+   end switch
+end pfSkyColours
+
+-- paint the white sky of the frame image pImg (an image id) for scene pFrame
+command pfSkyPaint pImg, pFrame
+   local tW, tH, tD, tTop, tBot, tWhite, tAllWhite, tRow, y, x, tF, tSky, tP, tOut, tN
+   if there is no image id pImg then exit pfSkyPaint
+   if the uPfSkyV of image id pImg is kPfSkyV then exit pfSkyPaint
+   put the width of image id pImg into tW
+   put the height of image id pImg into tH
+   put the imageData of image id pImg into tD
+   if the number of bytes in tD is not tW * tH * 4 then exit pfSkyPaint
+   set the itemDelimiter to "|"
+   put item 1 of pfSkyColours(pFrame) into tTop
+   put item 2 of pfSkyColours(pFrame) into tBot
+   set the itemDelimiter to comma
+   put numToByte(255) & numToByte(255) & numToByte(255) & numToByte(255) into tWhite
+   put empty into tAllWhite
+   repeat with tN = 1 to tW
+      put tWhite after tAllWhite
+   end repeat
+   put empty into tOut
+   repeat with y = 0 to tH - 1
+      put byte (y * tW * 4 + 1) to ((y + 1) * tW * 4) of tD into tRow
+      if tWhite is in tRow then
+         -- the sky's colour on this row: deep at the top, pale by 70% down
+         put min(1, y / (tH * 0.7)) into tF
+         put numToByte(255) & numToByte(round(item 1 of tTop + (item 1 of tBot - item 1 of tTop) * tF)) \
+               & numToByte(round(item 2 of tTop + (item 2 of tBot - item 2 of tTop) * tF)) \
+               & numToByte(round(item 3 of tTop + (item 3 of tBot - item 3 of tTop) * tF)) into tSky
+         if tRow is tAllWhite then
+            put empty into tRow
+            repeat with tN = 1 to tW
+               put tSky after tRow
+            end repeat
+         else
+            repeat with x = 0 to tW - 1
+               put x * 4 + 1 into tP
+               if byte tP to tP + 3 of tRow is tWhite then put tSky into byte tP to tP + 3 of tRow
+            end repeat
+         end if
+      end if
+      put tRow after tOut
+   end repeat
+   set the imageData of image id pImg to tOut
+   set the uPfSkyV of image id pImg to kPfSkyV
+end pfSkyPaint
+
+-- make sure scene pFrame's sliced frame has its sky (the frame image is the
+-- icon of a throwaway sprite, as pfCardArtImage finds it)
+command pfSkyEnsure pFrame
+   local tSpr
+   if gAssetsOK is not true and gAssetsOK is not empty then exit pfSkyEnsure
+   if pFrame is empty or not b2kSheetHasFrame("bg", pFrame) then exit pfSkyEnsure
+   if pFrame begins with "background_solid" then exit pfSkyEnsure
+   b2kSpriteNew "bg", pFrame, -4000, -4000
+   put the result into tSpr
+   if tSpr is empty then exit pfSkyEnsure
+   pfSkyPaint the icon of tSpr, pFrame
+   b2kSpriteRemove tSpr
+end pfSkyEnsure
+
 command pfBuildBackdrop
    local tFrame, i, tRef
    put empty into gBgPanel
@@ -1672,6 +1796,7 @@ command pfBuildBackdrop
          put "background_color_hills" into tFrame     -- green hills / the works
    end switch
    if gAssetsOK is not true or not b2kSheetHasFrame("bg", tFrame) then exit pfBuildBackdrop
+   pfSkyEnsure tFrame
    repeat with i = 1 to 3
       b2kSpriteNew "bg", tFrame, (i - 1) * 640 + 320, 320
       put the result into tRef
@@ -1906,6 +2031,7 @@ command pfBuildCaveBackdrop
    create graphic "pf_bgcave1"
    set the style of graphic "pf_bgcave1" to "rectangle"
    set the showBorder of graphic "pf_bgcave1" to false
+   set the lineSize of graphic "pf_bgcave1" to 0   -- no hairline edge across the screen
    set the filled of graphic "pf_bgcave1" to true
    set the backgroundColor of graphic "pf_bgcave1" to "36,28,21"
    set the rect of graphic "pf_bgcave1" to 0, 0, 1064, 640
@@ -1913,11 +2039,27 @@ command pfBuildCaveBackdrop
    create graphic "pf_bgcave2"
    set the style of graphic "pf_bgcave2" to "rectangle"
    set the showBorder of graphic "pf_bgcave2" to false
+   set the lineSize of graphic "pf_bgcave2" to 0   -- no hairline edge across the screen
    set the filled of graphic "pf_bgcave2" to true
    set the backgroundColor of graphic "pf_bgcave2" to "54,42,32"
-   set the rect of graphic "pf_bgcave2" to 0, 388, 1064, 584
+   set the rect of graphic "pf_bgcave2" to 0, 340, 1064, 632
    set the layer of graphic "pf_bgcave2" to 2
+   pfSoftBand "pf_bgcave2", "36,28,21", "54,42,32"
 end pfBuildCaveBackdrop
+
+-- The lit band of the cave and keep backdrops fades in and out (2026-12-07):
+-- a flat band drew two hard lines across the screen that read as seams. A
+-- vertical gradient from the wall colour pBase up to pLit and back.
+command pfSoftBand pName, pBase, pLit
+   local tGrad, tR
+   put the rect of graphic pName into tR
+   put "linear" into tGrad["type"]
+   put "0.0," & pBase & ",255" & cr & "0.6," & pLit & ",255" & cr & "1.0," & pBase & ",255" into tGrad["ramp"]
+   put "0," & item 2 of tR into tGrad["from"]
+   put "0," & item 4 of tR into tGrad["to"]
+   put item 3 of tR & "," & item 2 of tR into tGrad["via"]
+   set the fillGradient of graphic pName to tGrad
+end pfSoftBand
 
 -- The STONE KEEP (L7) interior, like the cavern, has no outdoor scene in the bg
 -- atlas, so build a dark stone backdrop (cooler gray-blue than the cave's
@@ -1928,6 +2070,7 @@ command pfBuildStoneBackdrop
    create graphic "pf_bgcave1"
    set the style of graphic "pf_bgcave1" to "rectangle"
    set the showBorder of graphic "pf_bgcave1" to false
+   set the lineSize of graphic "pf_bgcave1" to 0   -- no hairline edge across the screen
    set the filled of graphic "pf_bgcave1" to true
    set the backgroundColor of graphic "pf_bgcave1" to "40,42,52"
    set the rect of graphic "pf_bgcave1" to 0, 0, 1064, 640
@@ -1935,10 +2078,12 @@ command pfBuildStoneBackdrop
    create graphic "pf_bgcave2"
    set the style of graphic "pf_bgcave2" to "rectangle"
    set the showBorder of graphic "pf_bgcave2" to false
+   set the lineSize of graphic "pf_bgcave2" to 0   -- no hairline edge across the screen
    set the filled of graphic "pf_bgcave2" to true
    set the backgroundColor of graphic "pf_bgcave2" to "58,61,74"
-   set the rect of graphic "pf_bgcave2" to 0, 388, 1064, 584
+   set the rect of graphic "pf_bgcave2" to 0, 340, 1064, 632
    set the layer of graphic "pf_bgcave2" to 2
+   pfSoftBand "pf_bgcave2", "40,42,52", "58,61,74"
 end pfBuildStoneBackdrop
 
 -- Drift the backdrop slower than the 1:1 foreground (parallax depth) and wrap
@@ -3003,6 +3148,9 @@ end pfMakeBat
 -- A mimic: a GRASS block sitting in the purple biome - wrong on
 -- purpose, that is the tell - dead still until the hero comes close,
 -- then it wakes and lunges in short hops.
+-- How far a woken mimic may lunge from where it lay, either way (px).
+constant kMimicLeash = 240
+
 command pfMakeMimic pIdx, pX
    local tName, tBody, tSpr
    if gSpooksOK is not true then exit pfMakeMimic
@@ -3195,6 +3343,8 @@ command pfMakeGhost pX, pY
    put tSpr into gGhostSpr
    put pX into gGhostX
    put pY into gGhostY
+   put pX into gGhostHomeX
+   put pY into gGhostHomeY
    put true into gGhostShy
 end pfMakeGhost
 
@@ -3298,19 +3448,35 @@ end pfMakeLava
 -- pSensorTop defaults to y596 (a hero on the bank is clear, a slip into the goo
 -- burns). Create the serpent BEFORE this so the goo draws OVER its lower body.
 command pfMakeSlimePool pL, pR, pSensorTop
-   local tRef
+   local tRef, tGrad, tPts, tX
    if pSensorTop is empty then put 596 into pSensorTop
    create graphic ("pf_goo" & pL)
    set the style of it to "rectangle"
    set the rect of it to pL, 576, pR, 640
    set the filled of it to true
+   set the lineSize of it to 0
    set the backgroundColor of it to "96,176,72"      -- toxic green goo
+   -- deeper toward the bottom, not one flat green slab (2026-12-07)
+   put "linear" into tGrad["type"]
+   put "0.0,150,222,96,255" & cr & "0.45,92,176,70,255" & cr & "1.0,44,104,46,255" into tGrad["ramp"]
+   put ((pL + pR) div 2) & ",576" into tGrad["from"]
+   put ((pL + pR) div 2) & ",640" into tGrad["to"]
+   put (pL & ",576") into tGrad["via"]
+   set the fillGradient of graphic ("pf_goo" & pL) to tGrad
    b2kCamAdopt the long id of graphic ("pf_goo" & pL)
+   -- a rippled surface, as the water and lava tiles have, in place of a ruler line
+   put empty into tPts
+   put pL into tX
+   repeat while tX <= pR
+      put tX & comma & (578 + round(3 * sin(tX / 9))) & cr after tPts
+      add 6 to tX
+   end repeat
+   put pR & comma & (578 + round(3 * sin(pR / 9))) after tPts
    create graphic ("pf_gooSurf" & pL)
-   set the style of it to "line"
-   set the points of it to pL & comma & 578 & cr & pR & comma & 578
-   set the lineSize of it to 3
-   set the foregroundColor of it to "168,228,128"    -- a brighter goo surface line
+   set the style of it to "curve"
+   set the points of it to tPts
+   set the lineSize of it to 4
+   set the foregroundColor of it to "190,240,150"    -- a brighter goo surface
    b2kCamAdopt the long id of graphic ("pf_gooSurf" & pL)
    create graphic ("pf_goosens" & pL)
    set the style of it to "rectangle"
@@ -3901,11 +4067,28 @@ command pfMakeLift pX, pY, pW, pH, pMinX, pMaxX, pSpeed
    b2kSetSleepEnabled tRef, false   -- a lift that naps at a turn would strand its rider
    b2kSetVelocity tRef, pSpeed, 0   -- initial drift toward pMaxX (signed pSpeed)
    put tRef into gLift[tIdx]
+   -- the deck wears two plank tiles (the tiles atlas's "bridge"), not the bare
+   -- grey box it was (2026-12-07): the plank fills the top 34px of its 64px
+   -- frame, so each tile sits 21px below the body's centre to put its top on
+   -- the body's top; the two overlap at the middle and overhang by a few px
+   if gAssetsOK is true and b2kSheetHasFrame("tiles", "bridge") then
+      set the visible of tRef to false
+      pfLiftPlank tRef, pX - (pW div 4), pY, 0 - (pW div 4), 32 - (pH div 2)
+      pfLiftPlank tRef, pX + (pW div 4), pY, pW div 4, 32 - (pH div 2)
+   end if
    put pMinX into gLiftMin[tIdx]
    put pMaxX into gLiftMax[tIdx]
    put pSpeed into gLiftSpeed[tIdx]
    put pSpeed into gLiftVX[tIdx]    -- the last vx written (write-on-change cache)
 end pfMakeLift
+
+-- one plank tile of a lift's deck, bound to the lift at pDX, pDY
+command pfLiftPlank pLift, pX, pY, pDX, pDY
+   local tSpr
+   b2kSpriteNew "tiles", "bridge", pX, pY + pDY
+   put the result into tSpr
+   if tSpr is not empty then b2kSpriteBind tSpr, pLift, pDX, pDY
+end pfLiftPlank
 
 -- =====================================================================
 -- LEVEL 1 - "GREEN HILLS" (8640px). Movement and the Wave 1 toys:
@@ -4484,7 +4667,7 @@ command pfL2Scene
       b2kCamAdopt the long id of graphic "pf_cloudledgeJ"
    end if
    if gAssetsOK is true and b2kSheetHasFrame("tiles", "bush") then
-      pfTile "sign", 3980, 512        -- a way-marker into the crusher alley
+      pfTile "sign", 3920, 512        -- a way-marker into the crusher alley (3980 until 2026-12-07: half hidden behind the green gate at 4000)
       pfTile "bush", 5160, 512        -- last greenery before the stone vault (was 5400, now inside the stone finale)
    end if
    if gToysOK is true then
@@ -4815,7 +4998,7 @@ command pfL3Cast
          pfAddMover tRef, 2608, 548, 96, 1000, 0, 1, 38, 42, false
       end if
    end if
-   pfMakeSlime 1, "normal", 2113, 2078, 2118, 576   -- right limit pulled IN off the crusher: at 2148 its right edge (2172) all but touched the crusher body (left 2178 - a 6px gap) and the two stuck together; 2118 -> far edge 2142 clears the crusher by 36px (the slime body is 48px wide). Coin stays at 2113, inside the band.
+   pfMakeSlime 1, "normal", 2113, 2098, 2118, 576   -- left limit 2098 since 2026-12-07: at 2078 its left edge reached the checkpoint's respawn and hurt every respawn there. Right limit pulled IN off the crusher: at 2148 its right edge (2172) all but touched the crusher body (left 2178 - a 6px gap) and the two stuck together; 2118 -> far edge 2142 clears the crusher by 36px (the slime body is 48px wide). Coin stays at 2113, inside the band.
    -- a LADYBUG ambles the early ice (new variety; native foes art)
    pfMakeCritter 2, "normal", 1100, 1010, 1180, 576, 64, "ladybug_walk_a", "ladywalk", empty, 22, 30, "200,70,70", -4   -- ladybug art faces LEFT, like every walker
    pfMakeThwomp 1, 2208     -- it guards the red key
@@ -4845,7 +5028,7 @@ command pfL3Cast
    -- Phase E: a SNAKE slithers the second ice platform, auto-turning at the
    -- right spike pit (the new slither movement; clear of the ladybug's band).
    pfMakeSnake 6, 1450, 1250, 1792, 576
-   pfMakeCheckpoint 2048
+   pfMakeCheckpoint 2010   -- just past the second pit (it ends at 1984), 50px clear of the snow slime's sweep (2048 until 2026-12-07: the slime walked into every respawn)
    if gToysOK is true then pfMakeDebrisPool   -- this level has bricks
    pfMakeGoal 6200, 416
 end pfL3Cast
@@ -5273,11 +5456,11 @@ command pfL5Cast
          pfAddMover tRef, 4700, 380, 80, 720, 50, 450, 36, 44, true
       end if
    end if
-   pfMakeBoulder 4544, 458, 4160, -90    -- a sand BOULDER rolls down the dune at you, re-parks at 4160
+   pfMakeBoulder 4544, 458, 4300, -90    -- a sand BOULDER rolls down the dune at you, re-parks at 4300: short of the checkpoint bank at 4160 by more than its reach (40px), so a respawn there is never rolled over (re-parked at 4160 until 2026-12-07, it hit every respawn)
    pfMakeCritter 4, "spike", 5000, 4940, 5060, 576, 52, "slime_fire_walk_a", "firewalk", "slime_fire_flat", 24, 36, "230,120,60", -6   -- a FIRE slime (scorched!): no stomp
    pfMakeFrog 5, 5240, 5160, 5320, 576
    -- ACT 3 cast: a treasure MIMIC, a 2nd fly, a homeward snail
-   pfMakeMimic 6, 5700
+   pfMakeMimic 6, 5760   -- 128px past the checkpoint at 5632, outside its 110px wake (at 5700 a respawn woke it under the hero)
    if gAssetsOK is true and b2kSheetHasFrame("foes", "fly_a") then
       b2kSpriteNew "foes", "fly_a", 5850, 380
       put the result into tRef
@@ -5457,7 +5640,7 @@ command pfL6Scene
    -- PIT3 - a spiked chasm a horizontal LIFT ferries across (ride it, or just
    -- double-jump the 192px gap - the lift is variety, never a gate).
    pfMakeSpikes 4736, 4928
-   pfMakeLift 4736, 544, 112, 24, 4720, 4944, 70
+   pfMakeLift 4736, 544, 112, 24, 4720, 4880, 70   -- turns at 4880 (its right edge 4936, just over the far lip at 4928); at 4944 it reached 5000 and shoved a hero respawned at the checkpoint onto the belt (2026-12-07)
    -- a SECOND CONVEYOR on the deep run, pushing RIGHT (+1) this time: it speeds
    -- you along - control the slide so it does not carry you into the next beat.
    pfMakeConveyor 5056, 5248, 1
@@ -5561,13 +5744,13 @@ command pfL6Cast
    pfMakeBarnacle 1, 4400, 544              -- a clam-trap on the floor (it telegraphs)
    pfMakeBat 6, 4544, 320, 4448, 4640       -- a lone bat by the G3 cloud
    pfMakePlant 1, 4640                       -- a carnivorous cave plant (burrow-and-snap)
-   pfMakeBlockSlime 7, 5184, 5056, 5312, 576   -- a second hopping cube on the speed belt
+   pfMakeBlockSlime 7, 5184, 5120, 5312, 576   -- a second hopping cube on the speed belt (its band began at 5056 until 2026-12-07, a hop from the checkpoint: it landed on every respawn)
    pfMakeCritter 8, "spike", 5440, 5360, 5520, 576, 52, "slime_fire_walk_a", "firewalk", "slime_fire_flat", 24, 36, "230,120,60", -6   -- a FIRE slime (hurts from every side)
    pfMakeMimic 9, 5808                       -- a treasure MIMIC (lunges when you near)
    pfMakeThwomp 3, 5984                       -- the finale's chained crusher before the flag
    pfMakeCheckpoint 1900    -- past PIT1, before the depths
    pfMakeCheckpoint 3840    -- past PIT2, entering the deep run
-   pfMakeCheckpoint 5008    -- past PIT3, before the descent
+   pfMakeCheckpoint 4996    -- past PIT3 (it ends at 4928), clear of the lift (its right edge turns at 4936) and off the belt (5056)
    pfMakeGoal 6336, 416
 end pfL6Cast
 
@@ -5812,6 +5995,7 @@ end pfWipeStage
 on b2kFrame
    local tHud, tPos, tHS, tCamX, tCamY
    if gHero is empty then exit b2kFrame
+   if gPadOn is true then pfPadTick
    if gBuildFirstMS is empty then put the milliseconds - gBuildT0 into gBuildFirstMS   -- the build clock: this level's first frame
    -- THE HERO SNAPSHOT, once per frame: position and controller state
    -- feed the kill plane, edge failsafe, sound cues and every pf tick
@@ -6195,9 +6379,18 @@ command pfTickSlimes
             end if
             break
          case "mimiclive"
-            -- short lunges at the hero whenever it has settled
+            -- short lunges at the hero whenever it has settled, on a LEASH
+            -- (kMimicLeash either side of where it lay): unleashed, a woken
+            -- mimic followed the hero down the whole level and waited on his
+            -- respawn point (L4's two piled up on the start, found by
+            -- tests/engine-platformer.lc 2026-12-07). Past the leash it hops
+            -- back toward home instead.
             if tMS > gSlimeT[i] and abs(item 2 of b2kVelocity(tBody)) < 8 then
-               if gHeroPX < tX then
+               if tX < gSlimeMin[i] - kMimicLeash then
+                  put 170 into gSlimeDir[i]
+               else if tX > gSlimeMin[i] + kMimicLeash then
+                  put -170 into gSlimeDir[i]
+               else if gHeroPX < tX then
                   put -170 into gSlimeDir[i]
                else
                   put 170 into gSlimeDir[i]
@@ -6497,6 +6690,14 @@ command pfTickThwomps
       switch gBlockState[i]
          case "falling"
             pfBlockUndersideCheck tHX, tHY, tBX, tBY
+            -- a weight on a chain falls STRAIGHT: landing on the hero's
+            -- round head it slid off sideways, and rose and hung 70px off
+            -- its chain from then on (L2's second weight, seen by
+            -- tests/engine-platformer.lc 2026-12-07). Held to its column.
+            if abs(tBX - gBlockX[i]) > 1 then
+               b2kMoveTo tBody, gBlockX[i], tBY
+               b2kSetVelocity tBody, 0, item 2 of b2kVelocity(tBody)
+            end if
             if abs(item 2 of b2kVelocity(tBody)) < 4 and tBY > 320 then
                put "down" into gBlockState[i]
                put the milliseconds into gBlockT[i]
@@ -7361,6 +7562,7 @@ command pfHurt
    put kHearts into gHearts   -- a respawn restores the full buffer (the forgiving model)
    b2kSound "hurt"
    b2kCamShake 7, 280
+   pfPadRumble 0.9, 0.6, 320
    -- the controller must not steer or re-anim during the hit pose; it
    -- keeps observing (state stays fresh) and resumes in pfHurtDone.
    -- (The explicit control call also cancels any Kit knockback in
@@ -7392,6 +7594,7 @@ command pfOuch pFromX
    end if
    b2kSound "hurt"
    b2kCamShake 5, 200
+   pfPadRumble 0.5, 0.3, 180
    b2kPlayerHurt pFromX
 end pfOuch
 
@@ -7470,7 +7673,7 @@ command pfWin
    end repeat
    -- the final-run payoff, composed like a level card: a title header, the chosen
    -- hero, then every banked stat, the flawless callout, and the replay prompt
-   put "Y O U   W I N" & cr & "all seven levels clear" & cr & cr & cr into tMsg
+   put "Y O U   W I N" & cr & "all seven levels clear" & cr & cr into tMsg
    put "Hero   -   " & pfHeroName(gHeroSkin) & cr & cr after tMsg
    put "Time  " & format("%d:%02d", tSecs div 60, tSecs mod 60) & "          Falls  " & gTotalFalls & cr & cr after tMsg
    if gGemsAllTotal > 0 then put "Gems   " & gGemsBank & " / " & gGemsAllTotal & cr after tMsg
@@ -7478,8 +7681,10 @@ command pfWin
    if gScoreAllTotal > 0 then put "Coin score   " & gScoreBank & " / " & gScoreAllTotal & cr after tMsg
    put cr after tMsg
    if gTotalFalls is 0 then put "A FLAWLESS RUN - not a single tumble." & cr & cr after tMsg
-   put "Press  Play again  for a fresh run from level 1." after tMsg
+   put "Press  Play again  (or A on a gamepad)  for a fresh run from level 1." after tMsg
    set the text of field "pfWinText" to tMsg
+   set the textSize of line 1 of field "pfWinText" to 30
+   set the textStyle of line 1 of field "pfWinText" to "bold"
    set the visible of graphic "pfWinShade" to true
    set the visible of field "pfWinText" to true
    set the visible of button "pfbtn_again" to true
@@ -7495,6 +7700,7 @@ command pfTogglePause
    local tTop
    if b2kIsRunning() then
       b2kPause
+      pfPadIdleStart                        -- no frame reads the pad while paused
       put the milliseconds into gPausedAt
       set the label of button "pfbtn_pause" to "Resume"
       -- show the controls overlay, raised to the very top (above the HUD + world)
@@ -7525,9 +7731,230 @@ on pfHurtDone pSprite, pAnim
    if gHurtLock is not true then exit pfHurtDone
    b2kMoveTo gHero, gRespawnX, gRespawnY
    b2kSetVelocity gHero, 0, 0
+   pfCalmFoes
    put false into gHurtLock
    b2kPlayerControl true   -- re-asserts the state anim over the hit pose
 end pfHurtDone
+
+-- =====================================================================
+-- The GAMEPAD, through gamepadxt when it is loaded (2026-12-07). Nothing
+-- here throws without it: pfPadStart asks once, inside a try, and every
+-- other handler does nothing unless that worked. The pad PRESSES KEYS: each
+-- frame what it holds becomes the keys the Kit's player reads (b2kInputInject,
+-- the keyboard's own keys still counted alongside), so it runs, jumps,
+-- double-jumps, wall-jumps, dashes, climbs and swims exactly as the keyboard
+-- does, with no second controller to keep in step. Let go, it hands the
+-- keyboard back (b2kInputInjectOff).
+--   left stick or d-pad  run / climb / duck (down + A drops through a deck)
+--   A (south)  jump      X (west) or B (east)  dash
+--   Start  pause / resume (and starts the game, or plays again)
+--   Back   restart the level
+--   at the title: A or Start starts, the d-pad left/right picks the hero
+-- =====================================================================
+command pfPadStart
+   local tOk, tErr
+   put false into gPadOn
+   put 0 into gPadNow
+   put false into gPadFeeding
+   try
+      put gpStart() into tOk
+   catch tErr
+      put false into tOk
+   end try
+   if tOk is not true then exit pfPadStart
+   put true into gPadOn
+   -- a worn stick rests a little off centre: past gamepadxt's 0.15 it
+   -- walked the hero away on its own (Orb Island's lesson)
+   gpSetDeadZone 0.24
+   pfPadPick
+end pfPadStart
+
+-- the pad in use: the first one connected
+command pfPadPick
+   local tPad
+   put 0 into gPadNow
+   if gPadOn is not true then exit pfPadPick
+   put line 1 of gpPads() into tPad
+   if tPad is not an integer or tPad <= 0 then exit pfPadPick
+   put tPad into gPadNow
+end pfPadPick
+
+function pfPadName
+   if gPadOn is not true or gPadNow is 0 then return empty
+   return gpPadName(gPadNow)
+end pfPadName
+
+-- the keys the pad holds this frame, as the Kit names them
+function pfPadKeys
+   local tKeys, tStick, tX, tY
+   set the itemDelimiter to comma
+   put gpPadStick(gPadNow, "left") into tStick
+   put item 1 of tStick into tX
+   put item 2 of tStick into tY
+   if tX is not a number then put 0 into tX
+   if tY is not a number then put 0 into tY
+   if tX < -0.5 or gpPadButton(gPadNow, "dpleft") then put ",left" after tKeys
+   if tX > 0.5 or gpPadButton(gPadNow, "dpright") then put ",right" after tKeys
+   if tY < -0.5 or gpPadButton(gPadNow, "dpup") then put ",up" after tKeys
+   if tY > 0.5 or gpPadButton(gPadNow, "dpdown") then put ",down" after tKeys
+   if gpPadButton(gPadNow, "south") then put ",space" after tKeys
+   if gpPadButton(gPadNow, "west") or gpPadButton(gPadNow, "east") then put ",x" after tKeys
+   delete char 1 of tKeys
+   return tKeys
+end pfPadKeys
+
+-- one frame of the pad (from b2kFrame): its button presses, then what it
+-- holds, fed to the Kit's input with the keyboard's keys beside it
+command pfPadTick
+   local tKeys
+   pfPadEvents
+   if gPadNow is 0 then
+      put empty into tKeys
+   else
+      put pfPadKeys() into tKeys
+   end if
+   if tKeys is not empty then
+      if the keysDown is not empty then put comma & the keysDown after tKeys
+      b2kInputInject tKeys
+      put true into gPadFeeding
+   else if gPadFeeding is true then
+      b2kInputInjectOff
+      put false into gPadFeeding
+   end if
+end pfPadTick
+
+-- the pad's queued events: plugged in, unplugged, a button pressed
+command pfPadEvents
+   local tEvent
+   set the itemDelimiter to comma
+   get gpPoll()
+   repeat for each line tEvent in gpEvents()
+      switch item 1 of tEvent
+         case "connected"
+         case "disconnected"
+            pfPadPick
+            if gAtTitle is true then pfShowTitle   -- the title names the pad
+            if gPadNow is 0 and gPadFeeding is true then
+               -- a pad let go of mid-run (unplugged, asleep) lets go of the hero
+               b2kInputInjectOff
+               put false into gPadFeeding
+            end if
+            break
+         case "button"
+            if item 2 of tEvent is gPadNow and item 4 of tEvent is "down" then pfPadButton item 3 of tEvent
+            break
+      end switch
+   end repeat
+end pfPadEvents
+
+-- a button pressed: the ones that are not held keys
+command pfPadButton pButton
+   if gAtTitle is true then
+      switch pButton
+         case "south"
+         case "start"
+            pfStartFromTitle
+            break
+         case "dpleft"
+            pfTitlePickHero pfPadHeroStep(-1)
+            break
+         case "dpright"
+            pfTitlePickHero pfPadHeroStep(1)
+            break
+      end switch
+      exit pfPadButton
+   end if
+   if gWon is true then
+      -- the win screen: A or Start plays again, as its button does
+      if pButton is "south" or pButton is "start" then
+         put 1 into gLevel
+         pfResetRun
+         pfStartGame
+      end if
+      exit pfPadButton
+   end if
+   switch pButton
+      case "start"
+         pfTogglePause
+         break
+      case "back"
+         if gWinLock is not true and gBuilding is not true then pfStartGame   -- as R does
+         break
+   end switch
+end pfPadButton
+
+-- the hero a step along the title's row from the one chosen (1 to 5, round)
+function pfPadHeroStep pStep
+   local tN
+   set the itemDelimiter to comma
+   put itemOffset(gHeroSkin, "beige,green,pink,purple,yellow") into tN
+   if tN < 1 then put 1 into tN
+   put ((tN - 1 + pStep + 5) mod 5) + 1 into tN
+   return tN
+end pfPadHeroStep
+
+-- While no frame runs (the title, a pause) the pad is read on its own
+-- timer instead, so A starts and Start resumes. One poll runs at a time:
+-- pGen is the poll it belongs to, and it ends when the game runs again.
+command pfPadIdleStart
+   if gPadOn is not true then exit pfPadIdleStart
+   add 1 to gPadIdleGen
+   send ("pfPadIdle " & gPadIdleGen) to me in 50 milliseconds
+end pfPadIdleStart
+
+command pfPadIdle pGen
+   set the defaultStack to the short name of this stack
+   if pGen is not gPadIdleGen or gPadOn is not true then exit pfPadIdle
+   if gAtTitle is not true and b2kIsRunning() then exit pfPadIdle
+   pfPadEvents
+   if pGen is gPadIdleGen and (gAtTitle is true or not b2kIsRunning()) then
+      send ("pfPadIdle " & pGen) to me in 50 milliseconds
+   end if
+end pfPadIdle
+
+-- shake the pad, where it can: pLow and pHigh 0 to 1, for pMs
+command pfPadRumble pLow, pHigh, pMs
+   if gPadOn is not true or gPadNow is 0 then exit pfPadRumble
+   get gpPadRumble(gPadNow, pLow, pHigh, pMs)
+end pfPadRumble
+
+-- A respawn is a fresh start for the hero, so the foes that HUNT him start
+-- again too: a woken mimic goes back to sleep where it lay, disguised, a
+-- sliding shell stops where it is (a parked shell is harmless until touched)
+-- and the ghost goes back to where it began.
+-- Without it a respawn could land in what the last life stirred up: L4's
+-- mimics waiting on the start, a shell rallying between L2's walls through
+-- the checkpoint (tests/engine-platformer.lc, 2026-12-07).
+command pfCalmFoes
+   local i
+   set the itemDelimiter to comma
+   repeat with i = 1 to gSlimeN
+      if gSlimeB[i] is empty then next repeat
+      if gSlimeKind[i] is "mimiclive" then
+         put "mimic" into gSlimeKind[i]
+         put 0 into gSlimeDir[i]
+         b2kSetVelocity gSlimeB[i], 0, 0
+         b2kSetStatic gSlimeB[i]
+         b2kMoveTo gSlimeB[i], gSlimeMin[i], 548
+         -- a STATIC body is not sprite-synced: place the face by hand
+         if gSlimeSpr[i] is not empty then
+            b2kSpriteMoveTo gSlimeSpr[i], gSlimeMin[i], 545
+            b2kSpriteSetFrame gSlimeSpr[i], "grassBlock.png"
+         end if
+      else if gSlimeKind[i] is "shellslide" then
+         put "shell" into gSlimeKind[i]
+         put 0 into gSlimeDir[i]
+         b2kSetVelocity gSlimeB[i], 0, item 2 of b2kVelocity(gSlimeB[i])
+      end if
+   end repeat
+   -- the ghost drifts after the hero wherever he goes, so it was waiting
+   -- over L6's last checkpoint for the next life: it goes home
+   if gGhostSpr is not empty then
+      put gGhostHomeX into gGhostX
+      put gGhostHomeY into gGhostY
+      b2kSpriteMoveTo gGhostSpr, gGhostX, gGhostY
+   end if
+end pfCalmFoes
 
 -- =====================================================================
 -- Mouse: buttons by name; everything else is a camera-corrected grab
@@ -9067,6 +9494,13 @@ command b2kSpawnBox pScreenX, pScreenY, pW, pH, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   -- the name must be NEW: two sprites made in one millisecond that drew
+   -- the same random number shared a name, and `the long id of graphic
+   -- tName` then found the OLDER control, so the new one was never
+   -- moved and its removal deleted the other (2026-12-07)
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -9127,6 +9561,9 @@ command b2kSpawnBall pScreenX, pScreenY, pDiameter, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -9194,6 +9631,9 @@ command b2kSpawnCapsule pScreenX, pScreenY, pLength, pThickness, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -13464,6 +13904,9 @@ command b2kSpriteNew pSheet, pFrame, pX, pY
    put b2kNumberOr(pX, (the width of this card) div 2) into pX
    put b2kNumberOr(pY, (the height of this card) div 2) into pY
    put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a button tName
+      put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create button tName
    else
@@ -13524,6 +13967,9 @@ command b2kSpriteFromGIF pPath, pX, pY
    put URL ("binfile:" & pPath) into tData   -- content-load, like the sheets
    if tData is empty then return empty
    put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is an image tName
+      put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create image tName
    else
@@ -14356,6 +14802,9 @@ command b2kSheetEnsureIcon pSheet, pKey
       end if
    else
       put "b2kfr_" & the milliseconds & "_" & random(1000000) into tName
+      repeat while there is an image tName
+         put "b2kfr_" & the milliseconds & "_" & random(1000000) into tName
+      end repeat
    end if
    if sSheetData[pSheet] is empty then
       put the imageData of sSheetSrc[pSheet] into sSheetData[pSheet]
@@ -14435,6 +14884,9 @@ command b2kSheetEnsureFlip pSheet, pKey
       end if
    else
       put "b2kfl_" & the milliseconds & "_" & random(1000000) into tName
+      repeat while there is an image tName
+         put "b2kfl_" & the milliseconds & "_" & random(1000000) into tName
+      end repeat
    end if
    b2kSheetEnsureIcon pSheet, pKey
    if sSheetIcon[pSheet][pKey] is empty then exit b2kSheetEnsureFlip
@@ -14643,6 +15095,9 @@ command b2kPlayerMake pX, pY, pW, pH, pSheet
    put b2kNumberOr(pX, sOriginX) into pX
    put b2kNumberOr(pY, sOriginY) into pY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create graphic (tName)
    else
