@@ -24,7 +24,7 @@
 -- back by the game's own flags when it falls. Falls are counted: a world
 -- that throws it off too often is too hard for a person.
 
-global gPrOut, gPrPassed, gPrFailed, gPrRoutes, gPrWorlds, gPrTrace
+global gPrOut, gPrPassed, gPrFailed, gPrRoutes, gPrWorlds, gPrTrace, gPrDeaths, gPrFrom
 
 local sRoute          -- [world name][route] -> its lines
 local sFrames         -- frames played in this world
@@ -35,6 +35,17 @@ local sAway, sCameAt  -- whether a ferry was seen away, and when it came in
 local sLastX, sLastZ  -- where the player was a frame ago, at a portal
 local sHold           -- frames Space is still to be held
 local sFight          -- frames of the fight with the boss, every try of it
+-- 4.1's deaths (gPrDeaths, see prDie): the places died at on purpose
+local sDied           -- [route line number] -> true, on the way itself
+local sDiedAt         -- [a line's text] -> true: half way through a ride, a flight, a fight, a side way
+local sDeaths         -- how many times in this world
+local sWaits          -- the long waits for something to ride, a line each
+local sCarry          -- the "g" line of what is being carried to its "d", empty when nothing is
+local sSideDone       -- [side way] -> true once it has been walked out and back
+local sNoDie          -- true on a see-saw's stretch of the way (see prRoute)
+local sCrateTrain     -- [route line number] -> true once prCrateTrain has been played there
+local sMirrorWant     -- [mirror] -> how it stands when the way's turns of it are done
+local sOverboard      -- [route line number] -> true once prCrateOverboard has been played there; "wait" while its flag is walked to
 
 command prCheck pName, pOk, pDetail
    if pOk is true then
@@ -182,6 +193,8 @@ command prBuild pWorld
    set the itemDelimiter to comma
    prCheck tName & " has its sky", b3kSky() is not empty and item 1 of b3kSky() is among the lines of b3kTextures(), b3kSky()
    prCheck tName & " is listed with its test route", sRoute[tName][0] is not empty, tName
+   prCannons tName
+   prFixed tName
    b3kPause
    b3kUseRenderer "none"
    b3kInputInject empty
@@ -192,6 +205,53 @@ command prBuild pWorld
    b3kUseRenderer "none"
    b3kInputInject empty
 end prBuild
+
+-- 4.1: every cannon of the world points at the place it throws the player
+-- to (the way its model's muzzle is turned, against the way from the one
+-- place to the other)
+command prCannons pName
+   local tLine, tN, tA, tDx, tDz, tD, tBad
+   put 0 into tN
+   put empty into tBad
+   set the itemDelimiter to comma
+   repeat for each line tLine in oiCannons()
+      add 1 to tN
+      put oiCannonYaw(tN) * pi / 180 into tA
+      put item 5 of tLine - item 1 of tLine into tDx
+      put item 7 of tLine - item 3 of tLine into tDz
+      put sqrt(tDx * tDx + tDz * tDz) into tD
+      if oiCannonYaw(tN) is not a number or tD < 1 or (sin(tA) * tDx + cos(tA) * tDz) / tD < 0.999 then put item 1 to 3 of tLine && "turned" && oiCannonYaw(tN) & "; " after tBad
+   end repeat
+   if tN > 0 then prCheck pName & ": every cannon points where it fires", tBad is empty, tBad
+end prCannons
+
+-- 4.1: what is part of the world is not picked up: no plank of a rope
+-- bridge, and no domino that stands in its line (F took either, until
+-- the game stopped knowing them by a name only one of them had)
+command prFixed pName
+   local tThing, tLine, tN, tBad
+   put 0 into tN
+   put empty into tBad
+   repeat for each line tThing in oiRopePlanks()
+      if not b3kIsThing(tThing) then next repeat
+      add 1 to tN
+      if oiCanCarry(tThing) then put "plank at " & b3kPosition(tThing) & "; " after tBad
+   end repeat
+   repeat for each line tLine in oiDominoLines()
+      repeat for each line tThing in oiDominoThings(tLine)
+         if not b3kIsThing(tThing) then next repeat
+         add 1 to tN
+         if oiCanCarry(tThing) then put "domino at " & b3kPosition(tThing) & "; " after tBad
+      end repeat
+   end repeat
+   if tN > 0 then prCheck pName & ": no plank of a bridge and no domino in its line can be picked up (" & tN & ")", tBad is empty, char 1 to 300 of tBad
+   -- and what IS there to carry can be
+   put empty into tBad
+   repeat for each line tThing in oiCrates()
+      if b3kIsThing(tThing) and not oiCanCarry(tThing) then put b3kPosition(tThing) & "; " after tBad
+   end repeat
+   if oiCrates() is not empty then prCheck pName & ": every crate and loose domino can be picked up", tBad is empty, tBad
+end prFixed
 
 -- a shut gate holds: along its line, as far out as a jump can carry and as
 -- high as one can climb, a ray through it meets something that does not move
@@ -253,13 +313,31 @@ command prPlay pWorld
    put 0 into sFrames
    put 0 into sHold
    put empty into sWhere
+   put empty into sDied
+   put empty into sDiedAt
+   put 0 into sDeaths
+   put empty into sWaits
+   put empty into sCarry
+   put empty into sSideDone
+   put false into sNoDie
+   put empty into sCrateTrain
+   put empty into sMirrorWant
+   put empty into sOverboard
    prRoute tName, 0
    put oiState("falls") into tFalls
    put round(sFrames / 60) into tSecs
    prCheck tName & " can be won with the keys alone", oiState("won") is true, \
          "stopped at " & sWhere & ", player " & b3kPosition(b3kPlayer()) & ", orbs " & oiState("found") & " of " & oiState("need") & ", falls " & tFalls
    prCheck tName & " is marked as beaten, so the next opens", oiState("beaten") is true, empty
-   prCheck tName & " can be won with few falls", tFalls <= 6, tFalls
+   if gPrDeaths is empty then
+      prCheck tName & " can be won with few falls", tFalls <= 6, tFalls
+   else
+      -- (the falls nobody asked for are counted as they always are)
+      prCheck tName & " can be won whatever place the player dies at", oiState("won") is true and sDeaths > 5, sDeaths
+      prCheck tName & " can be won with few falls beside those", tFalls - sDeaths <= 12, tFalls - sDeaths
+      prInfo tName & ": died on purpose " & sDeaths & " times, fell " & (tFalls - sDeaths) & " times beside"
+      prCheck tName & ": nothing to ride kept the player waiting over 20 s after a death", sWaits is empty, sWaits
+   end if
    prInfo tName & ": " & tSecs & " s of play, " & oiState("found") & " of " & oiState("orbs") & " orbs, " & oiState("coins") & " of " & \
          oiState("coincount") & " coins, " & tFalls & " falls, hearts " & oiState("hearts")
    prCheck tName & ": every orb of it can be reached", oiState("found") is oiState("orbs"), oiState("found") & " of " & oiState("orbs") & ": " & prLeft()
@@ -305,18 +383,171 @@ command prRoute pName, pN
       add 1 to tI
       if oiState("won") is true then exit repeat
       if word 1 of line tI of tLines is "y" then
-         prSide pName, word 5 of line tI of tLines
+         -- (once: who is sent back past a side way does not walk it again)
+         if sSideDone[word 5 of line tI of tLines] is not true then
+            prSide pName, word 5 of line tI of tLines
+         end if
       else
+         -- 4.1: a train that is for a crate, boarded from its platform
+         -- with the crate in hand: first (once) it is boarded WITHOUT it
+         if word 1 of line tI of tLines is "b" and word 1 of line tI - 1 of tLines is "w" and sCrateTrain[tI] is not true and oiHeld() is not empty then
+            if oiTrainWantsCrate(prMover(word 5 of line tI of tLines)) then
+               put true into sCrateTrain[tI]
+               prCrateTrain line tI - 1 of tLines, line tI of tLines
+            end if
+         end if
          put prTo(line tI of tLines, line tI + 1 of tLines) into tOut
          if tOut is "lost" then exit repeat
+         -- what is carried, from where it is picked up to where it is set down
+         if tOut is "ok" and word 1 of line tI of tLines is "g" then put line tI of tLines into sCarry
+         if tOut is "ok" and word 1 of line tI of tLines is among the items of "d,e" then put empty into sCarry
+         -- (4.1) and picked up again, by who lost it and comes on it
+         if tOut is "ok" and sCarry is not empty then prFetch
+         -- 4.1: off the last of the trains that are for a crate, with the
+         -- crate in hand: (once) it goes overboard there, where no train
+         -- goes back, and must be at the flag that is reached next
+         if tOut is "ok" and word 1 of line tI of tLines is "r" and word 1 of line tI + 1 of tLines is not "b" and sOverboard[tI] is not true and oiHeld() is not empty then
+            if oiTrainWantsCrate(prMover(word 5 of line tI of tLines)) then
+               put true into sOverboard[tI]
+               prCrateOverboard
+            end if
+         end if
+         if tOut is "ok" and sOverboard["wait"] is true and word 1 of line tI of tLines is "f" then
+            put false into sOverboard["wait"]
+            prFrames 20
+            prCheck "and comes on to the flag that is reached next", prCrateBy(4) or oiHeld() is not empty, "crate " & prCrateNear(b3kX(b3kPlayer()), b3kZ(b3kPlayer())) & ", player " & b3kPosition(b3kPlayer())
+            prFetch
+         end if
+         -- (no death is asked for on a see-saw, from its crate to the flag
+         -- over it: the plank lies as the crate left it, which the game
+         -- is built for and this player's one way up it is not)
+         if word 5 of line tI of tLines is "saw" or sOverboard["wait"] is true then put true into sNoDie
+         if word 1 of line tI of tLines is "f" then put false into sNoDie
+         -- 4.1: the place is reached, and (once) the player dies there
+         if tOut is "ok" and not sNoDie and prDiesAt(line tI of tLines) and sDied[tI] is not true and oiState("won") is not true and oiState("falls") is tFalls and (gPrFrom is empty or tI >= gPrFrom) then
+            put true into sDied[tI]
+            prDie "at " & line tI of tLines
+         end if
       end if
       if oiState("falls") > tFalls then
          put oiState("falls") into tFalls
-         if tFalls > 14 then exit repeat
+         if tFalls - sDeaths > 14 then exit repeat
          put min(tI, prNearLine(tLines)) into tI
+         -- (a crate that follows is by the flag: taken up again there)
+         if sCarry is not empty then
+            prFrames 3
+            prFetch
+         end if
       end if
    end repeat
 end prRoute
+
+-- 4.1: the crate is set down on the platform, the train boarded without
+-- it and stood on for five seconds: it has not left. Then back to the
+-- platform, the crate taken up, and the way goes on (aboard, with it)
+-- 4.1: the crate that follows goes overboard beyond the trains (it is
+-- set down, and put under the place a fall ends at: the game finds it
+-- fallen as it finds any). Nobody can walk back to the flag it is made
+-- again at, so it must come on to the next: the check of that is
+-- prRoute's, at the flag, and nobody dies on purpose until then
+command prCrateOverboard
+   local tCrate, tP, tN, tCheck, tAt
+   put oiHeld() into tCrate
+   prPressF
+   prFrames 30
+   if oiHeld() is not empty or not b3kIsThing(tCrate) then exit prCrateOverboard
+   put b3kPosition(tCrate) into tP
+   set the itemDelimiter to comma
+   b3kMoveTo tCrate, item 1 of tP, item 2 of tP - 60, item 3 of tP
+   put oiState("check") into tCheck
+   repeat with tN = 1 to 240
+      prFrames 1
+      put prCrateNear(item 1 of tCheck, item 3 of tCheck) into tAt
+      if tAt is not empty then
+         if (item 1 of tAt - item 1 of tCheck) ^ 2 + (item 3 of tAt - item 3 of tCheck) ^ 2 < 16 then exit repeat
+      end if
+   end repeat
+   prCheck "a crate lost beyond the trains is made again at the flag behind", tN <= 240, "nearest to the flag " & tAt & ", flag " & tCheck
+   put true into sOverboard["wait"]
+   put true into sNoDie
+end prCrateOverboard
+
+-- is a crate within so many metres of the player?
+function prCrateBy pMetres
+   local tP, tAt
+   put b3kPosition(b3kPlayer()) into tP
+   set the itemDelimiter to comma
+   put prCrateNear(item 1 of tP, item 3 of tP) into tAt
+   if tAt is empty then return false
+   return (item 1 of tAt - item 1 of tP) ^ 2 + (item 3 of tAt - item 3 of tP) ^ 2 < pMetres * pMetres
+end prCrateBy
+
+command prCrateTrain pPlatform, pBoard
+   local tMover, tFalls
+   put prMover(word 5 of pBoard) into tMover
+   put oiState("falls") into tFalls
+   prPressF
+   prFrames 40
+   if oiHeld() is not empty then exit prCrateTrain
+   if prTo(pBoard, empty) is "ok" then
+      prStand
+      prFrames 300
+      prCheck "a train that is for a crate does not leave without it", oiMoverWaits(tMover) and oiState("falls") is tFalls, \
+            oiMoverWaits(tMover) && b3kPosition(tMover)
+   end if
+   get prTo(pPlatform, empty)
+   prFetch
+   prCheck "and the crate is taken up again from its platform", oiHeld() is not empty, b3kPosition(b3kPlayer())
+end prCrateTrain
+
+-- 4.1: who was carrying something and is not (a death put it down, or
+-- sent it to the flag) picks it up again when it lies within four metres
+command prFetch
+   local tAt, tP
+   if oiHeld() is not empty or prPlateOn(word 5 of sCarry) then exit prFetch
+   set the itemDelimiter to comma
+   put b3kPosition(b3kPlayer()) into tP
+   put prCrateNear(item 1 of tP, item 3 of tP) into tAt
+   if tAt is empty then exit prFetch
+   if (item 1 of tAt - item 1 of tP) ^ 2 + (item 3 of tAt - item 3 of tP) ^ 2 > 16 or abs(item 2 of tAt - item 2 of tP) > 2 then exit prFetch
+   if gPrTrace is true then prInfo "fetches the crate at " & tAt & " from " & tP
+   get prTo("g" && item 1 of tAt && (item 2 of tP - 0.8) && item 3 of tAt && word 5 of sCarry, empty)
+   -- (and back to where it was fetched from, the place on the way: what
+   -- is set down next is set down in front of who walks the way's own
+   -- line to its place, not in front of who comes at it from the crate)
+   if oiHeld() is not empty then get prTo("w" && item 1 of tP && (item 2 of tP - 0.8) && item 3 of tP, empty)
+end prFetch
+
+-- 4.1: THE DEATHS. With gPrDeaths set the player of this test dies on
+-- purpose, once at each place of the way it reaches ("all") or once at
+-- each place where something is ridden, carried, thrown or fought
+-- ("rides"), and half way through every ride, flight and fight; it is put
+-- back at its last flag as anybody is, and goes on from there. A world
+-- that can still be won so has nothing in it that a death leaves where
+-- the way cannot go on: a train gone from its station, a crate out of
+-- reach, a gate shut again behind what opened it. (Until this was
+-- written the test fell only where it happened to, three or four times
+-- an isle, and seth's game of 2026-12-06 was the first to die on a train.)
+function prDiesAt pLine
+   if gPrDeaths is empty then return false
+   if word 1 of pLine is "h" then return false
+   if gPrDeaths is "all" then return true
+   return word 1 of pLine is among the items of "b,r,rj,n,j,g,d,v,p,i,z,e,o,m,t,u,x,k,a"
+end prDiesAt
+
+-- the death itself: the game is told what the Kit tells it when the
+-- player is under the world's floor, so what follows is the game's own
+command prDie pWhy
+   local tAt, tFalls
+   put b3kPosition(b3kPlayer()) into tAt
+   put oiState("falls") into tFalls
+   b3kInputInject empty
+   put 0 into sHold
+   dispatch "b3kFell" to stack "OrbIsland" with b3kPlayer()
+   prFrames 2
+   if oiState("falls") > tFalls then add 1 to sDeaths
+   if gPrTrace is true then prInfo "died " & pWhy & ", from " & tAt & " to " & b3kPosition(b3kPlayer())
+end prDie
 
 -- a side way, out and back along the same places
 command prSide pName, pN
@@ -341,8 +572,17 @@ command prSide pName, pN
       repeat with tI = 2 to the number of lines of tAll
          if prTo(line tI of tAll, line tI + 1 of tAll) is "lost" then exit repeat
          if oiState("falls") > tFalls then exit repeat
+         -- 4.1: at the side way's far end, once, the player dies
+         if gPrDeaths is not empty and tI is the number of lines of tLines and sDiedAt["side" && pName && pN] is not true then
+            put true into sDiedAt["side" && pName && pN]
+            prDie "at the end of side way " & pN
+            exit repeat
+         end if
       end repeat
-      if oiState("falls") is tFalls then exit prSide
+      if oiState("falls") is tFalls then
+         put true into sSideDone[pN]
+         exit prSide
+      end if
       -- fell: from the flag to the side way's start, and again
       prWalkBack pName, line 1 of tLines
    end repeat
@@ -417,7 +657,7 @@ end prMoverNear
 
 -- play until one place is reached: "ok", "fell" or "lost"
 function prTo pLine, pNext
-   local tKind, tX, tY, tZ, tFalls, tMax, tN, tP, tDx, tDz, tD, tMover, tM, tGo, tOut, tV, tGround, tFoe
+   local tKind, tX, tY, tZ, tFalls, tMax, tN, tP, tDx, tDz, tD, tMover, tM, tGo, tOut, tV, tGround, tFoe, tRide0, tWaited, tOff
    put word 1 of pLine into tKind
    put word 2 of pLine into tX
    put word 3 of pLine into tY
@@ -436,6 +676,12 @@ function prTo pLine, pNext
       multiply tMax by 1400
    end if
    if tKind is "b" or tKind is "r" or tKind is "rj" then put 2400 into tMax
+   -- (4.1: who died on a ride waits for it to come back, however long:
+   -- the wait is what is measured, below)
+   if gPrDeaths is not empty and tKind is "b" then put 9000 into tMax
+   put 0 into tWaited
+   put 0 into tOff
+   put empty into tRide0
    put empty into sAway
    put empty into sLastX
    put 0 into sCameAt
@@ -461,7 +707,12 @@ function prTo pLine, pNext
             if word 6 of pLine is an integer then put prMoverNear(pLine, tX, tY, tZ) into tMover
             put b3kPosition(tMover) into tM
             put sqrt((item 1 of tM - item 1 of tP) ^ 2 + (item 3 of tM - item 3 of tP) ^ 2) into tD
-            if tD < 0.5 and tGround and item 2 of tP > item 2 of tM then return "ok"
+            if tD < 0.5 and tGround and item 2 of tP > item 2 of tM then
+               -- 4.1: how long the player stood where it is boarded
+               if gPrDeaths is not empty and tWaited > 1200 and oiRideHomes(tMover) then put pLine & ": " & round(tWaited / 60) & " s; " after sWaits
+               return "ok"
+            end if
+            if tDx * tDx + tDz * tDz < 16 then add 1 to tWaited
             if tD < 1.7 and item 2 of tP > item 2 of tM + 0.5 then
                prSteer item 1 of tM, tY, item 3 of tM, "ride"
             else
@@ -493,7 +744,23 @@ function prTo pLine, pNext
          case "r"
             if word 6 of pLine is an integer then put prMoverNear(pLine, item 1 of tP, item 2 of tP - 0.8, item 3 of tP) into tMover
             put b3kPosition(tMover) into tM
-            if sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) < 0.45 and tGround then return "ok"
+            put sqrt((item 1 of tM - tX) ^ 2 + (item 2 of tM - tY) ^ 2 + (item 3 of tM - tZ) ^ 2) into tD
+            if tD < 0.45 and tGround then return "ok"
+            -- 4.1: half way there, once, the player dies
+            if gPrDeaths is not empty and sDiedAt[pLine] is not true then
+               if tRide0 is empty then put tD into tRide0
+               if tRide0 > 8 and tD < tRide0 / 2 then
+                  put true into sDiedAt[pLine]
+                  prDie "half way along " & pLine
+                  -- what is boarded is where it is boarded again, at once
+                  if oiRideHomes(tMover) then
+                     prFrames 30
+                     prCheck "after a death on it, what was ridden to " & word 2 to 4 of pLine & " waits where it is boarded", oiMoverWaits(tMover), \
+                           b3kPosition(tMover)
+                  end if
+                  next repeat
+               end if
+            end if
             prSteer item 1 of tM, item 2 of tM, item 3 of tM, "ride"
             next repeat
          case "rj"
@@ -528,6 +795,12 @@ function prTo pLine, pNext
                return "ok"
             end if
             add 1 to sFight
+            -- 4.1: seven seconds into the fight, once, the player dies
+            if gPrDeaths is not empty and sDiedAt[pLine] is not true and tN > 420 and oiState("bossstate") is not "sleep" then
+               put true into sDiedAt[pLine]
+               prDie "in the fight"
+               next repeat
+            end if
             prBoss word 2 of pLine, word 4 of pLine
             next repeat
          case "m"
@@ -535,9 +808,16 @@ function prTo pLine, pNext
             if tD < 0.5 and tGround then
                put word 5 of pLine into tM
                set the itemDelimiter to "-"
+               put item 1 of tM into tGo
                put item 2 of tM into tM
                set the itemDelimiter to comma
-               repeat tM times
+               -- (4.1: until it stands as the way wants it, which is so
+               -- many turns on from how it stood when first come to: who
+               -- died after turning it finds it turned, and a second
+               -- turning would put it wrong)
+               if sMirrorWant[tGo] is empty then put (oiMirrorAt(tGo) + tM) mod 4 into sMirrorWant[tGo]
+               repeat 4 times
+                  if oiMirrorAt(tGo) is sMirrorWant[tGo] then exit repeat
                   prPressF
                   prFrames 20
                end repeat
@@ -559,6 +839,12 @@ function prTo pLine, pNext
             -- a cannon: in, and wait to come down
             if oiFlying() then
                put true into sAway
+               -- 4.1: in the air, once, the player dies
+               if gPrDeaths is not empty and sDiedAt[pLine] is not true and not tGround and item 2 of tP - 0.8 > tY + 2.5 then
+                  put true into sDiedAt[pLine]
+                  prDie "in the air from " & pLine
+                  next repeat
+               end if
                prStand
                next repeat
             end if
@@ -600,6 +886,19 @@ function prTo pLine, pNext
             -- a switch of the switch blocks: stepped on until the colour
             -- the way needs stands (already so after a fall, perhaps)
             if oiTogState() is word 5 of pLine then return "ok"
+            -- 4.1: who stands on it already (sent back to it by a death,
+            -- with nothing to fetch on the way) steps off toward where
+            -- the way goes next, and on again: a switch is stepped ON
+            if tOff > 0 then
+               subtract 1 from tOff
+               if word 2 of pNext is a number then
+                  prSteer word 2 of pNext, tY, word 4 of pNext, "nojump"
+               else
+                  prSteer tX + 3, tY, tZ, "nojump"
+               end if
+               next repeat
+            end if
+            if tD < 0.35 and tGround then put 45 into tOff
             prSteer tX, tY, tZ, "nojump"
             next repeat
          case "i"
@@ -629,6 +928,10 @@ function prTo pLine, pNext
                put item 1 of tFoe into tX
                put item 3 of tFoe into tZ
                put sqrt((tX - item 1 of tP) ^ 2 + (tZ - item 3 of tP) ^ 2) into tD
+            else if gPrDeaths is not empty and sDeaths > 0 then
+               -- 4.1: not where it stood: it lies where a death left it,
+               -- further on, and is taken up there (prFetch)
+               return "ok"
             end if
             -- walk at the crate until it is in reach, and pick it up
             if tD < 1.35 then
@@ -641,6 +944,13 @@ function prTo pLine, pNext
             next repeat
          case "d"
             if oiHeld() is empty and prPlateOn(word 5 of pLine) then return "ok"
+            -- 4.1: set down here before a death, and here still
+            if oiHeld() is empty and gPrDeaths is not empty and sDeaths > 0 then
+               put prCrateNear(tX, tZ) into tFoe
+               if tFoe is not empty then
+                  if (item 1 of tFoe - tX) ^ 2 + (item 3 of tFoe - tZ) ^ 2 < 4 then return "ok"
+               end if
+            end if
             if tD < 0.3 then
                b3kInputInject empty
                prFrames 12
@@ -713,6 +1023,12 @@ function prTo pLine, pNext
             break
          default
             if tD < 0.55 and tGround and abs(item 2 of tP - 0.8 - tY) < 0.7 then return "ok"
+            -- (4.1: or on a crate that a death left lying on the place)
+            if gPrDeaths is not empty and tD < 0.55 and tGround and item 2 of tP - 0.8 - tY > 0 and item 2 of tP - 0.8 - tY < 1.6 then
+               if prCrateNear(item 1 of tP, item 3 of tP) is not empty then
+                  if (item 1 of prCrateNear(item 1 of tP, item 3 of tP) - item 1 of tP) ^ 2 + (item 3 of prCrateNear(item 1 of tP, item 3 of tP) - item 3 of tP) ^ 2 < 1.5 then return "ok"
+               end if
+            end if
       end switch
       -- a foe that can be jumped on, close ahead, is
       put prFoeNear(tP, tDx, tDz, tD) into tFoe
@@ -734,6 +1050,7 @@ function prTo pLine, pNext
       prSteer tX, tY, tZ, empty
    end repeat
    prInfo "gave up on " & pLine & " at " & tP
+   if gPrTrace is true then prInfo "nearest crate " & prCrateNear(item 1 of tP, item 3 of tP) & "; held " & oiHeld()
    -- a line of dominoes that stopped: where each stands, to see where
    if tKind is "z" then prInfo "line " & word 5 of pLine & " (up,down,done) " & oiDominoState(word 5 of pLine) & ": " & prDominoes(word 5 of pLine)
    -- a gate that never opened: which of the world's openers are on, and
@@ -1040,8 +1357,11 @@ end prAtFoe
 function prCrateNear pX, pZ
    local tThing, tP, tD, tNear, tBest
    put 64 into tNear
-   repeat for each line tThing in b3kThings()
-      if b3kNameOf(tThing) is not "heavy crate" and b3kNameOf(tThing) is not "bridge crate" and b3kNameOf(tThing) is not "loose domino" then next repeat
+   -- (4.1: what the game itself lists as there to carry. Until then
+   -- this went by the names "heavy crate" and "loose domino", which only
+   -- the last made of each has: the Kit keeps a name for one thing)
+   repeat for each line tThing in oiCrates()
+      if not b3kIsThing(tThing) then next repeat
       put b3kPosition(tThing) into tP
       put (item 1 of tP - pX) ^ 2 + (item 3 of tP - pZ) ^ 2 into tD
       if tD < tNear then

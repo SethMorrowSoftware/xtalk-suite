@@ -539,6 +539,46 @@ Joined the suite on 2026-11-20. What has run, and where:
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.
+- **Orb Island 4.1, the last six isles audited** (2026-12-06; the Kit is unchanged): asked for
+  by the maintainer after playing them (a cannon on the last isle faced the wrong way, and
+  "the trains do not respawn if you die, so the game becomes unwinnable"). Found and mended:
+  every cannon that is climbed into (Buccaneer Bay's, Galleon Skies', Orb Summit's) stood breech
+  first, drawn at the turn its path had and not at where it fires: `oiCannonMake` turns it from
+  its two places, the builder writes that turn, and its `check` refuses a cannon, or a ship's
+  gun, that points anywhere else (both of Kenney's cannons have the muzzle along +z, measured
+  from the models, and each mended one was looked at in a picture). A train, coaster or ship
+  that waits to be boarded went on round its ring without whoever died on it and was back in up
+  to 55 seconds (measured on Orb Summit's Last Ride with the 4.0 game), an empty platform for
+  most of a minute: at a death each is back where it is boarded at once (`oiRidesHome`), and
+  what is not boarded keeps its own time. Copper Canyon had a real dead end: its crate is
+  wanted beyond two trains and no train goes back, so whoever crossed without it could only
+  fall on purpose. The two trains wait for the crate now (a halt `b,crate`, which the builder
+  writes between a crate that follows and its plate and whose absence its `check` refuses), a
+  train stays at its far halt while such a crate stands on its deck (and for no other crate:
+  the first form of this held for any, and `tests/engine-demo.lc`'s railway, whose train
+  carries a loose crate round its oval, caught its train never coming round again; it checks
+  both now), a crate that follows comes to the flag with whoever dies (`oiCratesFollow`), and
+  one lost in the river beyond the trains is at the next flag that is taken
+  (`oiCratesToFlag`). F picked up the planks of Emerald Ruins'
+  rope bridge and Windmill Vale's standing dominoes, all but the last made of each: they were
+  told by name, and the Kit keeps a name for one thing (`oiCanCarry` asks the game's own lists
+  now). And a ring of red coins ran on over a fall, so the run begun again from the flag was
+  out of time half way round: a fall calls it off. The audit's instrument is new:
+  `tests/engine-worlds.lc` takes DEATHS, `rides` or `all`, and its player dies on purpose, once
+  at each place of an isle's way and half way through every ride, flight and fight, then must
+  still win the isle; it also boards a crate train without the crate, throws the crate
+  overboard beyond the trains, and checks that no plank or standing domino can be carried and
+  that every cannon points at its target. On OXT-Beyond's Linux server engine (9.7.1-OXT,
+  v0.2.7-rc.6) with the committed `x86_64-linux` library and the game as committed, `all` won
+  each of the six isles with every orb: Emerald Ruins after 178 deaths on purpose, Windmill
+  Vale 139, Galleon Skies 123, Copper Canyon 143, Starlight Pier 117 and Orb Summit 112. `rides`,
+  which the lane now runs on the far isles at every change, won all six; with render3dxt
+  loaded `tests/engine-worlds.lc` won all sixteen isles with every orb (none failed), and
+  `tests/engine-demo.lc` passed with box3dxt (711 checks), over render3dxt (732) and with no
+  extension (6). Every train, coaster and ship was drawn where it waits (render3dxt's
+  pictures) and faces the way it goes. The first ten isles were run through `rides` once that
+  evening, on builds before the committed one, and won; they were not audited with `all`. No
+  IDE has shown any of it: verified statically; needs an OXT pass.
 - **Orb Island 4.0, every isle dressed** (2026-12-06; the Kit is unchanged): one more polish
   pass over every isle, from pictures taken along each one's way. The valleys' open grass was
   bare between the things laid on it: the builder's `dress` grows each isle's own small things

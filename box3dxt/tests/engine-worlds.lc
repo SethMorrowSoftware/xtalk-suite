@@ -3,17 +3,27 @@
 -- by the keyboard player of engine-worlds-probe.livecodescript, on a REAL
 -- engine with no window.
 --
---   server-community tests/engine-worlds.lc MODULE LIBRARY DEMO PROBE ROUTES [WORLDS [R3MODULE R3LIBRARY]]
+--   server-community tests/engine-worlds.lc MODULE LIBRARY DEMO PROBE ROUTES [WORLDS [R3MODULE R3LIBRARY [DEATHS [trace [FROM]]]]]
 --      MODULE, LIBRARY, DEMO as engine-demo.lc's
 --      PROBE      the full path of tests/engine-worlds-probe.livecodescript
 --      ROUTES     the full path of tests/orb-routes.txt
 --      WORLDS     optional: the worlds to play, "2,3"; "-" for all
---      R3MODULE, R3LIBRARY  optional: render3dxt's, so the scenery is made too
+--      R3MODULE, R3LIBRARY  optional: render3dxt's, so the scenery is made too ("-" "-" for none)
+--      DEATHS     optional: "rides" or "all". The player dies on purpose, once
+--                 at each place where something is ridden, carried, thrown or
+--                 fought ("rides") or at EVERY place of the way ("all"), and
+--                 half way through each ride, flight and fight, and the world
+--                 must still be won (the probe's prDie). "all" plays an isle
+--                 some six times over.
+--      trace      optional, the word itself: every death is printed, with
+--                 where it was and where it led, and what was fetched
+--      FROM       optional: the line of the world's way that the deaths
+--                 begin at (to look at one stretch of an isle again)
 --
 -- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
 -- exit status is the number of failures.
 
-global gPrOut, gPrPassed, gPrFailed, gPrRoutes, gPrWorlds
+global gPrOut, gPrPassed, gPrFailed, gPrRoutes, gPrWorlds, gPrDeaths, gPrTrace, gPrFrom
 local sPassed, sFailed
 
 on check pName, pOk, pDetail
@@ -39,11 +49,14 @@ try
    set the revLibraryMapping["box3dxt"] to $1
    load extension from file $0
    check "box3dxt loads", the result is empty, oneLine(the result)
-   if $6 is not empty then
+   if $6 is not empty and $6 is not "-" then
       set the revLibraryMapping["render3dxt"] to $7
       load extension from file $6
       check "render3dxt loads", the result is empty, oneLine(the result)
    end if
+   if $8 is "rides" or $8 is "all" then put $8 into gPrDeaths
+   if $9 is "trace" then put true into gPrTrace
+   if $10 is a number then put $10 into gPrFrom
    put $4 into gPrRoutes
    if $5 is not "-" then put $5 into gPrWorlds
    create stack "OrbIsland"
@@ -54,7 +67,7 @@ try
    set the script of button "Probe" of card 1 of stack "OrbIsland" to URL ("file:" & $3)
    check "the probe compiles", the result is empty, oneLine(the result)
    if sFailed is 0 then
-      send ("prRunAll" && ($6 is not empty) & comma & true) to button "Probe" of card 1 of stack "OrbIsland"
+      send ("prRunAll" && ($6 is not empty and $6 is not "-") & comma & true) to button "Probe" of card 1 of stack "OrbIsland"
       put gPrOut
       add gPrPassed to sPassed
       add gPrFailed to sFailed
