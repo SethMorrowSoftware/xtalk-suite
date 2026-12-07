@@ -72,7 +72,7 @@ you start it from there.
   dash · **↓** duck (**↓ + Space** drops through a one-way platform) · **↑ / ↓**
   climb ladders · the **mouse** drags the crate · **R** restarts the level ·
   **ESC** pauses and lists the controls · **M** mute. Grab every coin (the flag
-  turns gold) and touch the flag to advance — there are seven levels.
+  turns gold) and touch the flag to advance — there are ten levels.
 
 That's it. Enjoy the physics.
 

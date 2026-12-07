@@ -12,6 +12,10 @@
 --      DEATHS   optional: "deaths" - the hero dies on purpose after every
 --               pickup, door and switch, and must come back whole; or
 --               "keys" - each pickup is first reached by the keys player
+--               (levels 8 to 10, the puzzle levels, are then WALKED
+--               THROUGH with keys alone: every puzzle solved in order,
+--               every coin, the flag; PF_SHOTS=<folder> in the
+--               environment exports a picture of each step)
 --      trace    optional, the word itself: every PASS is printed too ("-" for not)
 --      PADMODULE, PADLIBRARY  optional: gamepadxt's module and library. With
 --               them LEVELS "pad" plays the gamepad check alone: a virtual

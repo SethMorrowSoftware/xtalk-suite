@@ -27,7 +27,7 @@ stand on the flag first (short of the coins it must refuse, and say so); take
 every key, open every door, press every switch, take every coin, gem and
 star, touch every checkpoint, jump into every ?-box and brick (three tries,
 as a player would retry a jump a slime spoiled); hold the coin count to the
-level's own total; then the flag must clear the level, or on L7 win the run.
+level's own total; then the flag must clear the level, or on the last level win the run.
 The hero is MOVED to each thing (b2kMoveTo, as the game's own edge clamp
 moves him), not steered there: this settles that every level builds, that
 each thing in it works and that the level can be finished, not that a player
@@ -4927,7 +4927,7 @@ K_SPACE = 32
 BUDGET_EVENT = 600000          # one frame, one key, one timer
 BUDGET_BUILD = 1000000         # one level's build (pfStartGame)
 BUDGET_IMPORT = 10000000       # openCard: the first-run import
-LEVELS = 7
+LEVELS = 10
 
 # Enemy art that faces LEFT as drawn, so a sprite showing it must be
 # mirrored exactly while it moves RIGHT (box2dxt CLAUDE.md gotcha 26). Read

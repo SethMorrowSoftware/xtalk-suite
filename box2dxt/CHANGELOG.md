@@ -8,6 +8,24 @@ The native shim's ABI is tracked separately by `b2Version()` (currently `4`).
 
 ## [Unreleased]
 
+- **The platformer grows into a puzzle platformer: three new levels, ten in
+  all** (2026-12-07). Levels 8 to 10 are built on two and three storeys,
+  with the camera on the storey the hero stands in, and are made of
+  puzzles: floor plates held by the hero or a pushed crate, coloured gates
+  and bridges that a switch opens or swaps, "!" blocks to headbutt (a flip,
+  or a timer that blinks before it runs out), keys and locks, torches to
+  light, lifts that need power, bombs to push against cracked walls,
+  ladders and a flooded hall to swim. A sign at each puzzle says what it
+  wants, in a new hint bar. WHISPERING WOODS runs out along the forest
+  floor and home through its caves; SUNKEN TEMPLE hides a key under water;
+  SKY CITADEL climbs from a cellar to a cloud deck, and its flag is now the
+  win. The puzzle parts are game code (THE PUZZLE KIT in the game file); no
+  Kit handler changed. The engine test walks each new level through with
+  keys alone, every puzzle in order and every coin, and the headless model
+  plays all ten. A stack saved by an earlier build imports its art again
+  once (`kPfMediaV` 2). Played on the headless server engine only; needs an
+  OXT pass in an IDE window.
+
 - **The platformer, played through on a real engine and polished**
   (2026-12-07). A new engine test (`tests/engine-platformer.lc`, run by
   `native-box2dxt.yml`'s `engine` job) plays every level on OXT-Beyond's

@@ -157,7 +157,7 @@ command prRunAll
    put 0 into gPrPassed
    put 0 into gPrFailed
    set the randomSeed to 20261207
-   if gPrLevels is empty then put "1,2,3,4,5,6,7" into gPrLevels
+   if gPrLevels is empty then put "1,2,3,4,5,6,7,8,9,10" into gPrLevels
    prCheck "the game opens at its title", gAtTitle is true, gAtTitle
    if gPrPad is true then
       prPad
@@ -170,7 +170,11 @@ command prRunAll
    end if
    repeat for each item tN in gPrLevels
       if gLevel is not tN then pfJumpToLevel tN
-      prLevel tN
+      if gPrKeys is true and tN >= 8 then
+         prSolve tN   -- a puzzle level: the whole walkthrough, with keys alone
+      else
+         prLevel tN
+      end if
    end repeat
    b2kInputInjectOff
 end prRunAll
@@ -257,10 +261,10 @@ command prLevel pN
    put b2kPosition(tGoal) into tAt
    prSettle
    prTeleport item 1 of tAt, item 2 of tAt
-   if pN is 7 then
-      prCheck "L7: the flag wins the run", prUntil("gWon is true", 60), prWhere()
+   if pN is 10 then
+      prCheck "L10: the flag wins the run", prUntil("gWon is true", 60), prWhere()
       prFrames 60
-      prCheck "L7: the win screen shows", the visible of field "pfWinText", the visible of field "pfWinText"
+      prCheck "L10: the win screen shows", the visible of field "pfWinText", the visible of field "pfWinText"
       prInfo "win screen: " & field "pfWinText"
    else
       prCheck "L" & pN & ": the flag clears the level", prUntil("gWinLock is true", 60), prWhere()
@@ -532,3 +536,440 @@ function prKeysRide pBlock, pTX, pTY, pDone
    end if
    return prKeysTry(item 1 of b2kPosition(gHero), item 2 of b2kPosition(gHero) + gHeroHalfH + 4, pTX, pTY, "jump", pDone)
 end prKeysRide
+
+-- =====================================================================
+-- THE PUZZLE LEVELS' WALKTHROUGHS (levels 8 to 10, "keys" mode). Each is
+-- the level PLAYED from its spawn to its flag with the keyboard alone:
+-- no teleport, every puzzle solved the way a player solves it, every
+-- coin taken on the way. A step that fails says where the hero stood.
+-- =====================================================================
+
+local sPrSolveBad, sPrRef, sPrFlagX, sPrShot
+
+-- one step's verdict; after the first failure the rest of the walkthrough
+-- is skipped (every later step would only fail for the same reason)
+command prStep pName, pOk
+   if sPrSolveBad is true then exit prStep
+   if pOk is true then
+      add 1 to gPrPassed
+      if gPrTrace is true then
+         put "PASS L" & gLevel & " walk: " & pName & " [hits " & gOuches & ", falls " & gFalls & "]" & return after gPrOut
+      end if
+      -- PF_SHOTS=<folder> in the environment: a picture of every step made
+      if $PF_SHOTS is not empty then
+         add 1 to sPrShot
+         export snapshot from rect (0,0,1024,640) of this card to file ($PF_SHOTS & "/L" & gLevel & "_" & format("%02d", sPrShot) & ".png") as PNG
+      end if
+   else
+      put true into sPrSolveBad
+      b2kInputInject empty
+      prCheck "L" & gLevel & " walk: " & pName, false, prWhere() & " coins " & gCoins & "/" & gCoinsTotal & " hearts " & gHearts & " falls " & gFalls & " signals " & prSignals()
+   end if
+end prStep
+
+-- the signals that are on, for a failure's detail
+function prSignals
+   local tKey, tOut
+   repeat for each key tKey in gSig
+      if gSig[tKey] is true then put tKey & " " after tOut
+   end repeat
+   return "[" & tOut & "]"
+end prSignals
+
+-- run to pX (hold the arrow until within 10 px); true when there
+function prRun pX, pMax
+   local tF, tHX, tHY, tKeys, tI, tAt
+   if sPrSolveBad is true then return false
+   if pMax is empty then put 700 into pMax
+   set the itemDelimiter to comma
+   repeat with tF = 1 to pMax
+      put item 1 of b2kPosition(gHero) into tHX
+      if abs(tHX - pX) <= 14 then
+         b2kInputInject empty
+         return true
+      end if
+      if gHurtLock is true then
+         b2kInputInject empty
+         prSettle
+      end if
+      if tHX < pX then
+         put "right" into tKeys
+      else
+         put "left" into tKeys
+      end if
+      -- a walker in the way is jumped (and so stomped, or cleared)
+      put item 2 of b2kPosition(gHero) into tHY
+      repeat with tI = 1 to gSlimeN
+         if gSlimeB[tI] is empty then next repeat
+         put b2kPosition(gSlimeB[tI]) into tAt
+         if tAt is empty then next repeat
+         if abs(item 2 of tAt - tHY) > 70 or abs(tHX - pX) < 60 then next repeat
+         if (tKeys is "right" and item 1 of tAt > tHX and item 1 of tAt - tHX < 110) \
+               or (tKeys is "left" and item 1 of tAt < tHX and tHX - item 1 of tAt < 110) then
+            put tKeys & ",space" into tKeys
+            exit repeat
+         end if
+      end repeat
+      b2kInputInject tKeys
+      prFrames 1
+   end repeat
+   b2kInputInject empty
+   return false
+end prRun
+
+-- jump from the ground toward pX (a double jump when pDouble), steering
+-- to it in the air - with pAboveY, only once the feet are above that
+-- height (up past the side of a ledge first, then over it); true when the
+-- hero has landed within 40 px of it
+function prJumpTo pX, pDouble, pAboveY
+   local tF, tPos, tHX, tVY, tKeys, tSecond, tRel
+   if sPrSolveBad is true then return false
+   set the itemDelimiter to comma
+   prSettle
+   get prUntil("prStands()", 120)
+   if pAboveY is not empty then prFrames 14   -- stand still first: a straight rise
+   if gPrTrace is true then prInfo "jump from " & prWhere() && "ground " & b2kPlayerOnGround()
+   put false into tSecond
+   put 0 into tRel
+   repeat with tF = 1 to 260
+      put b2kPosition(gHero) into tPos
+      put item 1 of tPos into tHX
+      put item 2 of b2kVelocity(gHero) into tVY
+      put empty into tKeys
+      if pAboveY is empty or item 2 of tPos + gHeroHalfH < pAboveY then
+         if tHX < pX - 6 then put "right" into tKeys
+         if tHX > pX + 6 then put "left" into tKeys
+      end if
+      if pDouble is true and tSecond is not true and tF > 6 and tVY >= -40 then
+         if tRel < 5 then   -- let go long enough for a slow frame to see it
+            add 1 to tRel
+         else
+            put true into tSecond
+         end if
+      end if
+      if tRel is 0 or tSecond is true then put comma & "space" after tKeys
+      if char 1 of tKeys is comma then delete char 1 of tKeys
+      b2kInputInject tKeys
+      if gPrTrace is true and tF mod 4 is 0 then prInfo "jump " & tF & ": " & tPos && round(tVY) && "[" & tKeys & "]"
+      prFrames 1
+      if gHurtLock is true then exit repeat
+      if tF > 10 and prStands() then exit repeat
+   end repeat
+   b2kInputInject empty
+   prFrames 3
+   return (abs(item 1 of b2kPosition(gHero) - pX) <= 40 and gHurtLock is not true)
+end prJumpTo
+
+-- on the ground and not moving up or down. (b2kPlayerOnGround alone can
+-- read true for a frame in mid-air, over a coin: the walkthrough saw it
+-- over the coin on level 9's step.)
+function prStands
+   set the itemDelimiter to comma
+   return (b2kPlayerOnGround() and abs(item 2 of b2kVelocity(gHero)) < 8)
+end prStands
+
+-- jump straight up under a "!" block until signal pSig reads pWant
+function prBonk pSig, pWant
+   local tTry
+   if sPrSolveBad is true then return false
+   repeat with tTry = 1 to 4
+      prSettle
+      get prUntil("b2kPlayerOnGround()", 60)
+      b2kInputInject "space"
+      get prUntil("(gSig[" & quote & pSig & quote & "] is true) is " & pWant, 30)
+      b2kInputInject empty
+      if (gSig[pSig] is true) is pWant then return true
+      prFrames 20
+   end repeat
+   return false
+end prBonk
+
+function prHeroX
+   set the itemDelimiter to comma
+   return item 1 of b2kPosition(gHero)
+end prHeroX
+
+function prHeroY
+   set the itemDelimiter to comma
+   return item 2 of b2kPosition(gHero)
+end prHeroY
+
+command prSolve pN
+   local tT0
+   put the milliseconds into tT0
+   put false into sPrSolveBad
+   put 0 into sPrShot
+   prCheck "L" & pN & " builds", gLevel is pN and gHero is not empty, gLevel
+   prCheck "L" & pN & ": the reveal ends", prUntil("gIntroPan is 0 and not the visible of graphic " & quote & "pfCardShade" & quote, 400), gIntroPan
+   prFrames 20
+   switch pN
+      case 8
+         prSolve8
+         break
+      case 9
+         prSolve9
+         break
+      case 10
+         prSolve10
+         break
+   end switch
+   b2kInputInject empty
+   prStep "every coin was taken on the way (" & gCoins & " of " & gCoinsTotal & ")", gCoins is gCoinsTotal
+   prStep "to the flag", (prRun(sPrFlagX) or gWinLock is true)
+   if pN is 10 then
+      prStep "the flag wins the run", prUntil("gWon is true", 120)
+   else
+      -- in a run of several levels the next one may already be building
+      prStep "the flag clears the level", prUntil("gWinLock is true or gLevel > " & pN, 120)
+      if sPrSolveBad is not true then prCheck "L" & pN & ": the next level builds", prUntil("gLevel is " & (pN + 1) & " and gBuilding is not true and gHero is not empty", 300), gLevel
+   end if
+   prInfo "L" & pN & ": walked through in " & (the milliseconds - tT0) div 1000 & " s, " & gFalls & " falls, " & gOuches & " hits"
+end prSolve
+
+command prSolve8
+   set the itemDelimiter to comma
+   -- 1: the crate onto the switch, through gate 1
+   prStep "gate 1 starts shut", gSig["p1"] is not true
+   prStep "the crate is pushed to the switch", prRun(1486) and prUntil("gSig[" & quote & "p1" & quote & "] is true", 30)
+   prStep "over the crate onto the rise", prJumpTo(1660, true)
+   prStep "along the rise", prRun(1800)
+   prStep "through gate 1 to the checkpoint", prRun(2330) and prUntil("gRespawnOrd is 1", 30)
+   -- 2: the two-colour bridge
+   prStep "the blue half starts as an outline", gSbSolid[1] is false and gSbSolid[2] is true
+   prStep "the first ! block turns blue on", prRun(2496) and prBonk("b", true)
+   prStep "across the blue half", prRun(3100) and prHeroY() < 560
+   prStep "the middle ! block is hit on the way over, landing on red", prJumpTo(3230, false) and gSig["b"] is not true and prHeroY() < 560
+   prStep "across the red half to the checkpoint", prRun(3840) and prUntil("gRespawnOrd is 2", 30)
+   -- 3: blue steps, the red key, the blue door
+   prStep "the blue door lets the hero by while blue is off", gSbSolid[4] is false
+   prStep "the third ! block turns blue on", prRun(3904) and prBonk("b", true)
+   prStep "the blue door is shut now", prUntil("gSbSolid[4] is true", 30)
+   prStep "up onto the blue steps", prRun(4232) and prJumpTo(4352, true, 380) and prHeroY() < 384
+   prStep "up onto the key ledge", prRun(4400) and prJumpTo(4530, true, 124) and prHeroY() < 128
+   prStep "the red key is taken", prRun(4608) and prUntil("gKeysHeld is " & quote & "red" & quote, 30)
+   prStep "the star above the ledge", prJumpTo(4608, false) and gStars is 1
+   prStep "the far coin of the ledge", prRun(4690)
+   prStep "back down, and blue off again", prRun(3904) and prBonk("b", false)
+   prStep "through the blue door", prRun(5180)
+   prStep "the red key opens gate 2", prUntil("gSig[" & quote & "k1" & quote & "] is true", 60) and gKeysHeld is empty
+   prStep "through gate 2 to the checkpoint", prRun(5420) and prUntil("gRespawnOrd is 3", 30)
+   prStep "to the hole's lip", prRun(5590)
+   -- 4: over the hole, and the second crate down it
+   prStep "over the hole", prJumpTo(5900, true)
+   prStep "over the second crate", prRun(5990) and prJumpTo(6200, true)
+   put gCr[2] into sPrRef
+   prStep "the second crate is pushed down the hole", prRun(5850, 400) and prUntil("item 2 of b2kPosition(sPrRef) > 1100", 200)
+   -- 5: down, the gem in the dead end, then the crate along to the cave's switch
+   prStep "down the hole", prRun(5750, 200) and prUntil("item 2 of b2kPosition(gHero) > 1100 and b2kPlayerOnGround()", 300)
+   prStep "the gem in the dead end", prRun(6300) and gGems is 1
+   prStep "the crate is pushed to the cave's switch", prRun(5206) and prUntil("gSig[" & quote & "p2" & quote & "] is true", 30)
+   prStep "over the crate onto the cave's rise", prJumpTo(5020, true)
+   prStep "through gate 3 to the checkpoint", prRun(4300) and prUntil("gRespawnOrd is 4", 30)
+   -- 6: the torches
+   prStep "the first torch", prRun(4060) and gTcLit[1] is true
+   prStep "up to the second torch's ledge", prRun(3960) and prJumpTo(3808, true, 1020) and gTcLit[2] is true
+   prStep "the coin over that ledge", prJumpTo(3808, false)
+   prStep "up to the third torch's ledge", prRun(3730) and prJumpTo(3456, true, 828) and gTcLit[3] is true
+   prStep "the coin over that ledge", prJumpTo(3456, false)
+   prStep "all three torches open gate 4", gSig["t"] is true
+   prStep "through gate 4", prRun(3060)
+   -- 7: the six-second bridge
+   prStep "the bridge starts as an outline", gSbSolid[5] is false
+   prStep "the ! block lends the bridge", prRun(2976) and prBonk("y", true)
+   prStep "across the bridge in time", prRun(1800) and prHeroY() < 1200
+   prStep "the checkpoint past the bridge", prRun(1580) and prUntil("gRespawnOrd is 5", 30)
+   -- 8: the five-second step, the power switch, the elevator
+   prStep "the elevator is asleep", gSig["pw"] is not true
+   prStep "the ! block lends the step", prRun(1664) and prBonk("z", true)
+   prStep "up onto the step in time", prRun(1126) and prJumpTo(1024, true, 1020) and prHeroY() < 1024
+   prStep "up onto the ledge", prRun(980) and prJumpTo(840, true, 828) and prHeroY() < 832
+   prStep "the green switch powers the elevator", prRun(736) and prUntil("gSig[" & quote & "pw" & quote & "] is true", 30)
+   prStep "the gem at the cave's west end", prRun(560) and prRun(160) and gGems is 2
+   prStep "onto the elevator", prRun(400) and prJumpTo(512, false)
+   prStep "the elevator carries the hero up into the garden", prUntil("item 2 of b2kPosition(gHero) < 545 and b2kPlayerOnGround()", 600)
+   prStep "the garden's coin", prRun(330)
+   put 200 into sPrFlagX
+end prSolve8
+
+-- swim to pX,pY (arrows, in water); true when within 30 px of it
+function prSwim pX, pY, pMax
+   local tF, tPos, tKeys
+   if sPrSolveBad is true then return false
+   if pMax is empty then put 500 into pMax
+   set the itemDelimiter to comma
+   repeat with tF = 1 to pMax
+      put b2kPosition(gHero) into tPos
+      if abs(item 1 of tPos - pX) <= 30 and abs(item 2 of tPos - pY) <= 30 then
+         b2kInputInject empty
+         return true
+      end if
+      if gHurtLock is true then
+         b2kInputInject empty
+         prSettle
+      end if
+      put empty into tKeys
+      if item 1 of tPos < pX - 12 then put ",right" after tKeys
+      if item 1 of tPos > pX + 12 then put ",left" after tKeys
+      if item 2 of tPos < pY - 12 then put ",down" after tKeys
+      if item 2 of tPos > pY + 12 then put ",up" after tKeys
+      delete char 1 of tKeys
+      b2kInputInject tKeys
+      prFrames 1
+   end repeat
+   b2kInputInject empty
+   return false
+end prSwim
+
+-- hold pKeys until pCond is true (pMax frames at most)
+function prHold pKeys, pCond, pMax
+   local tOk
+   if sPrSolveBad is true then return false
+   b2kInputInject pKeys
+   put prUntil(pCond, pMax) into tOk
+   b2kInputInject empty
+   return tOk
+end prHold
+
+-- swim strokes (JUMP tapped, with pKeys held) until pCond is true: the
+-- way out of water onto a bank or up through a deck
+function prStrokes pKeys, pCond, pMax
+   local tF
+   if sPrSolveBad is true then return false
+   repeat with tF = 1 to pMax
+      if value(pCond) is true then
+         b2kInputInject empty
+         return true
+      end if
+      if tF mod 12 < 5 then
+         if pKeys is empty then
+            b2kInputInject "space"
+         else
+            b2kInputInject pKeys & ",space"
+         end if
+      else
+         b2kInputInject pKeys
+      end if
+      prFrames 1
+   end repeat
+   b2kInputInject empty
+   return false
+end prStrokes
+
+command prSolve9
+   set the itemDelimiter to comma
+   -- 1: the bomb and the cracked wall
+   prStep "the first wall stands", gSig["w1"] is not true and gCwGone[1] is not true
+   prStep "the bomb is pushed to the wall and its fuse lights", prRun(1272) and prUntil("gBmState[1] is not " & quote & "idle" & quote, 30)
+   prStep "back from the blast, and the wall is down", prRun(1040) and prUntil("gSig[" & quote & "w1" & quote & "] is true", 150)
+   prStep "through the gap to the checkpoint", prRun(1500) and prUntil("gRespawnOrd is 1", 30)
+   -- 2: two switches, one gate
+   prStep "the first crate is pushed to its switch", prRun(1936) and prUntil("gSig[" & quote & "a1" & quote & "] is true", 30)
+   prStep "one switch does not open the gate", gSgWas[1] is not true
+   prStep "over the crate onto the rise", prJumpTo(2080, true)
+   prStep "down, and up onto the ledge behind the second crate", prRun(2200) and prJumpTo(2304, true, 380) and prHeroY() < 384
+   put gCr[2] into sPrRef
+   prStep "the second crate is pushed off the ledge", prRun(2438, 300) and prUntil("item 2 of b2kPosition(sPrRef) > 520", 120)
+   prStep "down the ledge's other side", prRun(2230, 300) and prUntil("b2kPlayerOnGround() and item 2 of b2kPosition(gHero) > 500", 120)
+   prStep "the second crate is pushed to its switch", prRun(2736) and prUntil("gSig[" & quote & "a2" & quote & "] is true", 30)
+   prStep "both switches open the gate", prUntil("gSgWas[1] is true", 30)
+   prStep "over the crate onto the second rise", prJumpTo(2880, true)
+   prStep "through the gate to the checkpoint", prRun(3400) and prUntil("gRespawnOrd is 2", 30)
+   -- 3: the lent bridge with its blue half, and the blue door
+   prStep "blue is turned on", prRun(3552) and prBonk("b", true)
+   prStep "the ! block lends the bridge", prRun(3648) and prBonk("y", true)
+   prStep "across both halves in time", prRun(4790) and prHeroY() < 560
+   prStep "the blue door is shut", gSbSolid[3] is true
+   prStep "blue is turned off again", prRun(4832) and prBonk("b", false)
+   prStep "through the blue door to the checkpoint", prRun(5110) and prUntil("gRespawnOrd is 3", 30)
+   -- 4, 5: down the hole, the torches east of it and on the rim, then the hall
+   prStep "down the hole into the temple", prRun(5280, 200) and prUntil("item 2 of b2kPosition(gHero) > 1100 and b2kPlayerOnGround()", 300)
+   prStep "the torch east of the ladder", prRun(5700) and gTcLit[1] is true
+   prStep "up the step", prRun(4990) and prJumpTo(4864, true, 1020) and prHeroY() < 1024
+   prStep "up onto the east rim, and its torch", prJumpTo(4736, true, 828) and prHeroY() < 832 and gTcLit[2] is true
+   prStep "into the water", prRun(4630, 200) and prUntil("b2kPlayerInWater()", 120)
+   prStep "the first coin under the water", prSwim(4300, 1000)
+   prStep "the second", prSwim(3900, 1120)
+   prStep "the blue key on the hall's floor", prSwim(3488, 1160) and prUntil("gKeysHeld is " & quote & "blue" & quote, 30)
+   prStep "up under the island", prSwim(3440, 890)
+   prStep "up through the island's deck, and its torch", prStrokes(empty, "b2kPlayerOnGround() and item 2 of b2kPosition(gHero) < 832", 300) and prRun(3488) and gTcLit[3] is true
+   prStep "all three torches power the east elevator", gSig["t"] is true
+   prStep "the island's coin", prRun(3420)
+   prStep "back into the water", prRun(3340, 200) and prUntil("b2kPlayerInWater()", 120)
+   prStep "the third coin under the water", prSwim(3100, 1120)
+   prStep "the fourth", prSwim(2700, 1000)
+   prStep "to the west rim", prSwim(2540, 870)
+   -- the rim is two tiles wide and a stroke may carry the hero over it and
+   -- down its far side, which is where he is going: out and west is enough
+   prStep "out of the water over the west rim", prStrokes("left", "item 1 of b2kPosition(gHero) < 2440 and not b2kPlayerInWater()", 400)
+   -- 6: the blue lock, the second bomb
+   prStep "down to the checkpoint", prRun(2250) and prUntil("gRespawnOrd is 4", 60)
+   prStep "the blue key opens the lock", prRun(2100) and prUntil("gSig[" & quote & "kb" & quote & "] is true", 60) and gKeysHeld is empty
+   prStep "the second bomb is pushed to the second wall", prRun(1160, 900) and prUntil("gBmState[2] is not " & quote & "idle" & quote, 30)
+   prStep "back from the blast, and the wall is down", prRun(1420) and prUntil("gSig[" & quote & "w2" & quote & "] is true", 150)
+   -- 7: the treasure room
+   prStep "into the treasure room", prRun(900) and prUntil("gRespawnOrd is 5", 30)
+   prStep "the treasure", prRun(420) and gGems is 1
+   put 200 into sPrFlagX
+end prSolve9
+
+command prSolve10
+   set the itemDelimiter to comma
+   -- the cellar. 1: the crate over the blue bridge to its switch
+   prStep "the blue bridge starts as an outline", gSbSolid[1] is false
+   prStep "blue is turned on", prRun(480) and prBonk("b", true)
+   prStep "the crate is pushed over the bridge to its switch", prRun(1264) and prUntil("gSig[" & quote & "c1" & quote & "] is true", 30)
+   prStep "over the crate onto the rise", prJumpTo(1408, true)
+   prStep "through gate 1 to the checkpoint", prRun(2130) and prUntil("gRespawnOrd is 1", 30)
+   -- 2: the doors that swap, and the red key
+   prStep "the blue door is shut, the red one open", gSbSolid[2] is true and gSbSolid[4] is false
+   prStep "blue is turned off", prRun(2336) and prBonk("b", false)
+   prStep "through the blue door, and blue on again", prRun(2624) and prBonk("b", true)
+   prStep "up onto the blue step", prRun(2700) and prJumpTo(2816, true, 1660) and prHeroY() < 1664
+   prStep "up onto the key ledge", prRun(2850) and prJumpTo(2980, true, 1404) and prHeroY() < 1408
+   prStep "the red key is taken", prRun(3040) and prUntil("gKeysHeld is " & quote & "red" & quote, 30)
+   prStep "the ledge's far coin", prRun(3100)
+   prStep "down, and through the red door to the checkpoint", prRun(3440) and prUntil("gRespawnOrd is 2", 30)
+   -- 3: the lock and the first elevator
+   prStep "the first elevator is asleep", gSig["kr"] is not true
+   prStep "the red key wakes it", prRun(4300) and prUntil("gSig[" & quote & "kr" & quote & "] is true", 60)
+   prStep "onto the first elevator", prRun(4570) and prJumpTo(4672, false)
+   prStep "it carries the hero up into the halls", prUntil("item 2 of b2kPosition(gHero) < 1185 and b2kPlayerOnGround()", 600)
+   -- the halls. 4: the bomb off its ledge and along to the wall
+   prStep "the checkpoint east of the shaft", prRun(4880) and prUntil("gRespawnOrd is 3", 30)
+   prStep "back over the shaft", prRun(4790) and prJumpTo(4540, true) and prHeroY() < 1216
+   prStep "up onto the ledge behind the bomb", prRun(4340) and prJumpTo(4264, true, 1020) and prHeroY() < 1024
+   put gBm[1] into sPrRef
+   prStep "the bomb is pushed off the ledge", prRun(4118, 300) and prUntil("item 2 of b2kPosition(sPrRef) > 1150", 120)
+   prStep "down the ledge's east side", prRun(4330, 300) and prUntil("prStands() and item 2 of b2kPosition(gHero) > 1100", 120)
+   prStep "the bomb is pushed to the wall and its fuse lights", prRun(3592, 900) and prUntil("gBmState[1] is not " & quote & "idle" & quote, 30)
+   prStep "back from the blast, and the wall is down", prRun(3740) and prUntil("gSig[" & quote & "w" & quote & "] is true", 150)
+   prStep "through the gap to the checkpoint", prRun(3340) and prUntil("gRespawnOrd is 4", 30)
+   -- 5: the two green switches
+   prStep "up onto the blue step", prRun(2770) and prJumpTo(2624, true, 1020) and prHeroY() < 1024
+   prStep "up onto its ledge, and the first green switch", prRun(2594) and prJumpTo(2400, true, 828) and prRun(2336) and prUntil("gSig[" & quote & "g1" & quote & "] is true", 30)
+   prStep "one switch does not wake the second elevator", gEvLit[2] is not true
+   prStep "down, and blue off", prRun(2290) and prRun(1920) and prBonk("b", false)
+   prStep "up onto the red step", prRun(1800) and prJumpTo(1664, true, 1020) and prHeroY() < 1024
+   prStep "up onto its ledge, and the second green switch", prRun(1634) and prJumpTo(1440, true, 828) and prRun(1376) and prUntil("gSig[" & quote & "g2" & quote & "] is true", 30)
+   prStep "the checkpoint by the second elevator", prRun(1420) and prRun(860) and prUntil("gRespawnOrd is 5", 30)
+   prStep "onto the second elevator", prRun(800) and prJumpTo(704, false)
+   prStep "it carries the hero up onto the battlements", prUntil("item 2 of b2kPosition(gHero) < 545 and b2kPlayerOnGround()", 600)
+   -- the battlements. 6: three seconds of bridge, and three more
+   prStep "the checkpoint on the battlements", prRun(860) and prUntil("gRespawnOrd is 6", 30)
+   prStep "the ! block lends the bridge", prRun(1056) and prBonk("y", true)
+   prStep "half way across", prRun(1630) and prHeroY() < 560
+   prStep "the ! block half way is hit on the run", prJumpTo(1770, false) and gSigEnd["y"] - the milliseconds > 2000 and prHeroY() < 560
+   prStep "across the rest to the checkpoint", prRun(2400) and prUntil("gRespawnOrd is 7", 30)
+   -- 7: the torches
+   prStep "the first torch", prRun(2660) and gTcLit[1] is true
+   prStep "up to the second torch's deck", prRun(2830) and prJumpTo(2976, true, 380) and gTcLit[2] is true
+   prStep "the coin over that deck", prJumpTo(2976, false)
+   prStep "up to the third torch's deck", prRun(3040) and prJumpTo(3328, true, 188) and gTcLit[3] is true
+   prStep "the coin over that deck", prJumpTo(3328, false)
+   prStep "through the last gate to the checkpoint", prRun(3820) and prUntil("gRespawnOrd is 8", 30)
+   -- 8: the lent step up to the flag
+   prStep "the ! block lends the step", prRun(3968) and prBonk("z", true)
+   prStep "up onto the step in time", prRun(4300) and prJumpTo(4416, true, 380) and prHeroY() < 384
+   prStep "up onto the flag's cloud", prJumpTo(4690, true, 188) and prHeroY() < 192
+   put 4860 into sPrFlagX
+end prSolve10
