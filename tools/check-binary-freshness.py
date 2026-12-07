@@ -624,14 +624,17 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
-    # jsxt joined 2026-12-06 with no library committed: `ships` stays empty
-    # until its first release-binaries dispatch. Its rows will be the six
-    # desktop platforms, the four Android ABIs and a web archive.
+    # jsxt joined 2026-12-06; its first release-binaries dispatch (run
+    # 47704336105, the same day) landed the six desktop platforms and the
+    # four Android ABIs. The web archive is not committed yet.
     {
         "name": "jsxt",
         "lib": "jsxt",
         "lcb": ["jsxt/src/jsxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac",
+                  "arm64-android", "armv7-android", "x86_64-android",
+                  "x86-android"],
         "shim": "jsxt/src/js_shim.c",
         "prefix": "jsx_",
         "abi_header": "jsxt/src/js_shim.c",
@@ -644,15 +647,15 @@ MEMBERS = [
         "closure": {"elf": [], "pe": [], "macho": [],
                     "wasm": WASM_CLOSURE_REASON},
     },
-    # lanxt joined 2026-12-06 with no library committed: `ships` stays
-    # empty until its first release-binaries dispatch. Its rows will be the
-    # six desktop platforms (no Android, no web: tools/build-android.sh's
-    # DESKTOP_ONLY says why).
+    # lanxt joined 2026-12-06; its first release-binaries dispatch (run
+    # 47704336105, the same day) landed the six desktop platforms (no
+    # Android, no web: tools/build-android.sh's DESKTOP_ONLY says why).
     {
         "name": "lanxt",
         "lib": "lanxt",
         "lcb": ["lanxt/src/lanxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac"],
         "shim": "lanxt/src/lan_shim.c",
         "prefix": "lnx_",
         "abi_header": "lanxt/src/lan_shim.c",
@@ -663,15 +666,16 @@ MEMBERS = [
         # one lnx_*); mdns.h is all static inline.
         "closure": {"elf": [], "pe": [], "macho": []},
     },
-    # gpioxt joined 2026-12-06 with no library committed: `ships` stays
-    # empty until its first release-binaries dispatch. Its rows will be the
-    # six desktop platforms (no Android, no web: tools/build-android.sh's
-    # DESKTOP_ONLY says why); only the three Linux ones reach hardware.
+    # gpioxt joined 2026-12-06; its first release-binaries dispatch (run
+    # 47704336105, the same day) landed the six desktop platforms (no
+    # Android, no web: tools/build-android.sh's DESKTOP_ONLY says why);
+    # only the three Linux ones reach hardware.
     {
         "name": "gpioxt",
         "lib": "gpioxt",
         "lcb": ["gpioxt/src/gpioxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac"],
         "shim": "gpioxt/src/gpio_shim.c",
         "prefix": "gpx_",
         "abi_header": "gpioxt/src/gpio_shim.c",
@@ -682,15 +686,15 @@ MEMBERS = [
         # one gpx_*; lg's own functions stay inside).
         "closure": {"elf": [], "pe": [], "macho": []},
     },
-    # camxt joined 2026-12-06 with no library committed: `ships` stays
-    # empty until its first release-binaries dispatch. Its rows will be the
-    # six desktop platforms (no Android, no web: tools/build-android.sh's
-    # DESKTOP_ONLY says why).
+    # camxt joined 2026-12-06; its first release-binaries dispatch (run
+    # 47704336105, the same day) landed the six desktop platforms (no
+    # Android, no web: tools/build-android.sh's DESKTOP_ONLY says why).
     {
         "name": "camxt",
         "lib": "camxt",
         "lcb": ["camxt/src/camxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac"],
         "shim": "camxt/src/cam_shim.cpp",
         "prefix": "cmx_",
         "abi_header": "camxt/src/cam_shim.cpp",
