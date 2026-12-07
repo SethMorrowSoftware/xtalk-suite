@@ -46,6 +46,8 @@ local sNoDie          -- true on a see-saw's stretch of the way (see prRoute)
 local sCrateTrain     -- [route line number] -> true once prCrateTrain has been played there
 local sMirrorWant     -- [mirror] -> how it stands when the way's turns of it are done
 local sOverboard      -- [route line number] -> true once prCrateOverboard has been played there; "wait" while its flag is walked to
+local sAgain          -- [route line number] -> how many times it was begun again from the flag (see prRoute)
+local sAgains         -- how many times in this world
 
 command prCheck pName, pOk, pDetail
    if pOk is true then
@@ -316,6 +318,8 @@ command prPlay pWorld
    put empty into sDied
    put empty into sDiedAt
    put 0 into sDeaths
+   put empty into sAgain
+   put 0 into sAgains
    put empty into sWaits
    put empty into sCarry
    put empty into sSideDone
@@ -336,6 +340,7 @@ command prPlay pWorld
       prCheck tName & " can be won whatever place the player dies at", oiState("won") is true and sDeaths > 5, sDeaths
       prCheck tName & " can be won with few falls beside those", tFalls - sDeaths <= 12, tFalls - sDeaths
       prInfo tName & ": died on purpose " & sDeaths & " times, fell " & (tFalls - sDeaths) & " times beside"
+      if sAgains > 0 then prInfo tName & ": " & sAgains & " of those deaths were to begin a place again that was not reached"
       prCheck tName & ": nothing to ride kept the player waiting over 20 s after a death", sWaits is empty, sWaits
    end if
    prInfo tName & ": " & tSecs & " s of play, " & oiState("found") & " of " & oiState("orbs") & " orbs, " & oiState("coins") & " of " & \
@@ -397,6 +402,20 @@ command prRoute pName, pN
             end if
          end if
          put prTo(line tI of tLines, line tI + 1 of tLines) into tOut
+         -- 4.2: a place not reached by who is alive, where deaths are
+         -- asked for: the way to it is walked a dozen times and more, each
+         -- at another moment of whatever swings, patrols or gives way on
+         -- it, and once in those the player is knocked off a bridge to the
+         -- ground under it (the first isle's north bridge, 2026-12-07:
+         -- nobody is stuck there, but this player knows one way). It
+         -- begins again from the flag, twice at most for a place: what a
+         -- death really left out of reach is out of reach then too
+         if tOut is "lost" and gPrDeaths is not empty and sDeaths > 0 and oiState("won") is not true and sAgain[tI] is not 2 then
+            add 1 to sAgain[tI]
+            add 1 to sAgains
+            prDie "to begin again for " & line tI of tLines
+            put "again" into tOut
+         end if
          if tOut is "lost" then exit repeat
          -- what is carried, from where it is picked up to where it is set down
          if tOut is "ok" and word 1 of line tI of tLines is "g" then put line tI of tLines into sCarry
@@ -922,6 +941,9 @@ function prTo pLine, pNext
          case "g"
             -- after a fall the crate may stand on the plate already
             if prPlateOn(word 5 of pLine) then return "ok"
+            -- 4.2: or be in hand already, taken up on the way here from
+            -- where a death left it (prFetch)
+            if gPrDeaths is not empty and sDeaths > 0 and oiHeld() is not empty then return "ok"
             -- where it is now, if something has pushed it
             put prCrateNear(tX, tZ) into tFoe
             if tFoe is not empty then
@@ -944,6 +966,13 @@ function prTo pLine, pNext
             next repeat
          case "d"
             if oiHeld() is empty and prPlateOn(word 5 of pLine) then return "ok"
+            -- 4.2: a plate that is held down already, seen from off it,
+            -- wants nothing set down on it. What is in hand is another
+            -- plate's crate, taken up where a death left it by the way to
+            -- this one (Frostbite Peaks' two crates lie either side of one
+            -- path), and it is carried on: set down here it stood on the
+            -- first crate, and its own plate was never held down
+            if gPrDeaths is not empty and sDeaths > 0 and tD > 1.7 and prPlateOn(word 5 of pLine) then return "ok"
             -- 4.1: set down here before a death, and here still
             if oiHeld() is empty and gPrDeaths is not empty and sDeaths > 0 then
                put prCrateNear(tX, tZ) into tFoe
