@@ -63,6 +63,28 @@ frames are simply replaced, never queued.
 Close the camera when you are done with it. Its light goes out, and other programs can
 use it again.
 
+### In the IDE: keep the picture quick
+
+In the IDE `the paintCompression` is "png", and an image then compresses every frame it
+is given: about 100 milliseconds for a 640 by 360 frame on the PC this was measured on
+(2026-12-06), against 3 as "rle", which is what a standalone uses. A preview that crawls
+at five frames a second in the IDE is this. Set it to "rle" while the frame goes in, and
+put the person's own setting back:
+
+```livecodescript
+on showCamera
+   local tWas
+   if not camIsOpen(sCamera) then exit showCamera
+   if camGrab(sCamera) then
+      put the paintCompression into tWas
+      set the paintCompression to "rle"
+      set the imageData of image "view" to camFrame(sCamera)
+      set the paintCompression to tWas
+   end if
+   send "showCamera" to me in 50 milliseconds
+end showCamera
+```
+
 ### A mirror
 
 A person looking at themselves expects a mirror:

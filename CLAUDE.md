@@ -50,7 +50,7 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   with a simulator of all three on every desktop platform; joined 2026-12-06, desktop only,
   real pins on Linux only and met by none yet, its libraries committed that day) and camxt (openpnp-capture: webcams, each frame an image's imageData, with a
   simulated camera on every desktop platform and libjpeg-turbo inside the Linux library;
-  joined 2026-12-06, desktop only, no real camera opened by it yet, its libraries committed that day).
+  joined 2026-12-06, desktop only, its libraries committed that day, and one real camera opened by it, on Windows, that evening).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and

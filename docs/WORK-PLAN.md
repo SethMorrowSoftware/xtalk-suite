@@ -1900,20 +1900,20 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   (60 seeds), both clean under ASan/UBSan with the leak check, with openpnp-capture
   compiled in and without; `tests/engine-selftest.lc` on OXT-Beyond's headless Linux
   server engine (9.7.1-OXT, x86_64) over a locally built library, 69 checks, none failed.
-  **No real camera has been opened by it**, on any system; its Windows and macOS camera
-  code has been compiled by nothing yet (the native lane's first run does that), and the
-  macOS permission question has never been asked. Its native lane tries the kernel's
+  **One real camera has been opened by it**: a Logitech C920 on Windows, in OXT-Beyond's
+  IDE, the same day (row 2; `camxt/README.md` says what the run exercised). None on macOS
+  or Linux, and the macOS permission question has never been asked. Its native lane tries the kernel's
   `vivid` test camera on the Linux runner (`tests/kernel-cam.sh`), best effort, and says
-  whether it reached it. Verified statically; needs an OXT pass with a camera on Windows,
-  macOS and Linux.
-- Binaries: none committed yet (row 1). Desktop only, by design (`camxt/CLAUDE.md`).
+  whether it reached it. Verified statically; needs an OXT pass with a camera on macOS and
+  Linux.
+- Binaries: the six desktop platforms, committed 2026-12-06 (row 1). Desktop only, by design (`camxt/CLAUDE.md`).
 - Publishing: `SethMorrowSoftware/camxt` does not exist yet; the owner creates it empty
   and a publish-members dispatch adopts it (row 5).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: camxt`, then the `ships` row | dispatch | - | `camxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
-| 2 | The first IDE pass with a camera, on Windows: the cameras listed, one opened near 640 by 480, a live picture in an image at 20 frames a second, mirror, shrink, a snapshot exported, every setting the camera has read and one changed, close and reopen, a second program holding the camera | S1 + a webcam, after #1 | - | each on the record with the camera's name and what its settings were |
+| 1 | DONE 2026-12-06 (run 47704336105, with jsxt, lanxt and gpioxt; pull request 269): the first release-binaries dispatch with `build: named`, `members: camxt`, then the `ships` row | dispatch | - | `camxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | PARTLY DONE 2026-12-06 (OXT-Beyond's IDE on Windows x86_64, a Logitech C920: listed with 35 formats, opened at three sizes, a live picture at 20 frames a second on screen, mirror, flip, shrink, a snapshot exported, brightness read and changed, closed and reopened; `camxt/README.md`). OWED: every other setting, and a second program holding the camera. The first IDE pass with a camera, on Windows: the cameras listed, one opened near 640 by 480, a live picture in an image at 20 frames a second, mirror, shrink, a snapshot exported, every setting the camera has read and one changed, close and reopen, a second program holding the camera | S1 + a webcam, after #1 | - | each on the record with the camera's name and what its settings were |
 | 3 | The same on Linux (a UVC camera: its YUYV and its MJPG formats both) and on macOS (the permission question: ask, yes, no, and a standalone with and without the usage text) | S1 + a webcam, after #1 | - | each on the record; the labels in `camxt/README.md` narrowed to what ran |
 | 4 | The kernel test camera in CI on the record: whether the runner's kernel offers `vivid`, and the smoke test's real-camera section over it | CI | - | a lane run that names what it reached |
 | 5 | The repository `SethMorrowSoftware/camxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
