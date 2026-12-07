@@ -157,7 +157,7 @@
 --            floor and home through the caves under it: a crate held on a
 --            plate, a two-colour bridge that one block swaps, a key behind
 --            the blue steps, the hole down, a second crate for the cave
---            gate, three torches, a six-second bridge, a five-second step
+--            gate, three torches, an eight-second bridge, an eight-second step
 --            to the switch that powers the lift back up to the garden flag.
 --   LEVEL 9  SUNKEN TEMPLE (6400px, two storeys) - a bomb for the cracked
 --            wall, a gate that wants two switches at once (one takes a
@@ -168,9 +168,9 @@
 --   LEVEL 10 SKY CITADEL (5120px, three storeys) - from the cellar to a
 --            cloud deck: a crate carried over a bridge it must not fall
 --            through, two doors that swap, a lift a lock powers, a bomb
---            off a ledge, two switches for the second lift, a three-second
+--            off a ledge, two switches for the second lift, a four-second
 --            bridge with a block to re-arm it half way, three torches, and
---            a four-second step to the flag (the win).
+--            a six-second step to the flag (the win).
 --
 -- WHAT TO VERIFY (the Phase 3 + level-rebuild OXT pass)
 --   1. Feel: a TAPPED jump is clearly shorter than a HELD one; jumping
@@ -638,6 +638,7 @@ local gPf2D, gCamYNow, gStoreyNow, gRespawnOrd, gSig, gSigEnd
 local gSnN, gSnX, gSnY, gSnText, gHintUntil, gHintText
 local gPlN, gPlId, gPlX, gPlY, gPlCol, gPlMode, gPlOn, gPlHold, gPlSpr
 local gCrN, gCr, gCrHX, gCrHY, gCrLose, gCrMin, gCrMax
+local gCrStuck, gCrFreedX   -- a crate caught on a seam of the floor (pfTickCrates)
 local gSgN, gSgRef, gSgExpr, gSgInv, gSgX, gSgShutY, gSgOpenY, gSgRest, gSgVel, gSgWas
 local gSbN, gSbRef, gSbLook, gSbExpr, gSbWant, gSbL, gSbT, gSbR, gSbB, gSbSolid, gSbBlink
 local gHbN, gHbSpr, gHbId, gHbX, gHbY, gHbKind, gHbSecs, gHbLook, gHbMS
@@ -4662,6 +4663,30 @@ command pfTickCrates
          b2kMoveTo gCr[i], gCrHX[i], gCrHY[i]
          b2kSetVelocity gCr[i], 0, 0
          b2kSound "deny"
+         put 0 into gCrStuck[i]
+         put empty into gCrFreedX[i]
+         next repeat
+      end if
+      -- A SEAM OF THE FLOOR. A box shoved along a floor made of several
+      -- bodies can catch its leading corner where two of them meet, flush as
+      -- they are (seen on the engine: the cellar crate of level 10 stopped
+      -- dead at the end of its bridge, about one run in five). So a crate
+      -- the hero is running into that has not moved for eight frames is
+      -- lifted a hair, once for each place it stops: enough to ride over a
+      -- seam, and nothing to a crate that is against a real wall.
+      if gHeroState is "run" and abs(gHeroPY - item 2 of tPos) < 40 \
+            and abs(gHeroPX - item 1 of tPos) < b2kPlayerHalfW() + 40 \
+            and abs(item 1 of b2kVelocity(gCr[i])) < 4 then
+         add 1 to gCrStuck[i]
+         if gCrStuck[i] >= 8 then
+            put 0 into gCrStuck[i]
+            if gCrFreedX[i] is empty or abs(gCrFreedX[i] - item 1 of tPos) > 6 then
+               put item 1 of tPos into gCrFreedX[i]
+               b2kMoveTo gCr[i], item 1 of tPos, item 2 of tPos - 4
+            end if
+         end if
+      else
+         put 0 into gCrStuck[i]
       end if
    end repeat
 end pfTickCrates
@@ -5180,7 +5205,10 @@ command pfMakeFish pX, pY, pAmpX, pPerMS, pColour
    put the result into tRef
    if tRef is empty then exit pfMakeFish
    b2kSpritePlay tRef, "fish" & pColour
-   pfAddMover tRef, pX, pY, pAmpX, pPerMS, 12, 900, 30, 26, true
+   -- no hurt box: a fish is company, not a foe. With one (30 x 26, as the
+   -- flyers have) the swimmer of the flooded hall, who cannot jump or dash
+   -- out of the way, was hit two and three times on some crossings.
+   pfAddMover tRef, pX, pY, pAmpX, pPerMS, 12, 900, 0, 0, true
 end pfMakeFish
 
 command pfTickBombs
@@ -5356,6 +5384,8 @@ command pfPuzzleReset
    put empty into gCrLose
    put empty into gCrMin
    put empty into gCrMax
+   put empty into gCrStuck
+   put empty into gCrFreedX
    put 0 into gSgN
    put empty into gSgRef
    put empty into gSgExpr
@@ -7414,15 +7444,16 @@ command pfL8Scene
    pfMakeUnlitTorch "t", 3456, 776
    pfMakeSigGate "t", 3136, 1216, "green"
    pfCurtain "dirt", "pf_cu5", 3136, 640, 1088
-   -- ===== 7: the six-second bridge =====
-   pfMakeSign 3040, 1216, "This ! block lends a bridge - for six seconds. Run!"
+   -- ===== 7: the eight-second bridge (six, then five for its step, were too
+   -- tight: a slow machine, or a slow thumb, ran out of bridge) =====
+   pfMakeSign 3040, 1216, "This ! block lends a bridge - for eight seconds. Run!"
    pfMakeLavaTrench 1856, 2880, 1216
    pfMakeSigSpan "y", true, 1856, 1216, 16, "yellow"
-   pfMakeHitBlock "y", 2976, 1216, "timer", 6
-   pfMakeHitBlock "y", 1792, 1216, "timer", 6
-   -- ===== 8: the four-second step, the power switch, the elevator =====
+   pfMakeHitBlock "y", 2976, 1216, "timer", 8
+   pfMakeHitBlock "y", 1792, 1216, "timer", 8
+   -- ===== 8: the eight-second step, the power switch, the elevator =====
    pfMakeSign 1500, 1216, "The elevator sleeps until the green switch is pressed - up on that ledge"
-   pfMakeHitBlock "z", 1664, 1216, "timer", 5
+   pfMakeHitBlock "z", 1664, 1216, "timer", 8
    pfMakeSigSpan "z", true, 960, 1024, 2, "yellow"
    pfLand "dirt", "pf_gC4", 640, 832, 896, 896, true, true
    pfMakePlate "pw", 736, 832, "green", "latch"
@@ -7495,9 +7526,9 @@ command pfL8Cast
    pfMakeCoin 3808, 900      -- over the first torch ledge
    pfMakeCoin 3456, 712      -- over the high torch ledge
    pfMakeCoin 3168, 1160     -- in gate 4's doorway
-   pfMakeCoin 2624, 1140     -- on the six-second bridge
+   pfMakeCoin 2624, 1140     -- on the eight-second bridge
    pfMakeCoin 2112, 1140
-   pfMakeCoin 1024, 980      -- on the five-second step
+   pfMakeCoin 1024, 980      -- on the eight-second step
    pfMakeCoin 840, 780       -- by the power switch
    pfMakeCoin 512, 900       -- up the elevator shaft
    pfMakeCoin 330, 500       -- the garden
@@ -7578,9 +7609,9 @@ command pfL9Scene
    pfMakeSigSpan "y", true, 3712, 576, 8, "yellow"
    pfMakeSigSpan "y+b", true, 4224, 576, 8, "blue"
    pfMakeHitBlock "b", 3552, 576, "flip"
-   pfMakeHitBlock "y", 3648, 576, "timer", 6
+   pfMakeHitBlock "y", 3648, 576, "timer", 8
    pfMakeHitBlock "b", 4832, 576, "flip"
-   pfMakeHitBlock "y", 4928, 576, "timer", 6
+   pfMakeHitBlock "y", 4928, 576, "timer", 8
    pfMakeSigSpan "b", true, 4992, 448, 2, "blue", true
    pfCurtain "sand", "pf_cu3", 4992, 0, 448
    -- ===== 4: the hole and its ladder; the sealed corner beyond =====
@@ -7700,8 +7731,8 @@ end pfL9Cast
 --     5. two green switches wake the second elevator (704): one up a
 --        blue step, one up a red.
 --   BATTLEMENTS (storey 0, floor 576), eastward:
---     6. three seconds of bridge over 16 tiles of lava (1152-2176): the
---        "!" block half way lends three more, hit on the run;
+--     6. four seconds of bridge over 16 tiles of lava (1152-2176): the
+--        "!" block half way lends four more, hit on the run;
 --     7. three torches for the last gate (3712);
 --     8. a lent step up to the flag's cloud.
 -- The "!" blocks of storeys 1 and 2 hang under pillars (pfMakeHungBlock):
@@ -7764,13 +7795,13 @@ command pfL10Scene
    pfLand "stone", "pf_gB5", 1280, 832, 1472, 896, true, true
    pfMakePlate "g2", 1376, 832, "green", "latch"
    pfMakeElevator 704, 576, 1192, 112, "g1+g2"
-   -- ===== 6: three seconds of bridge, and three more half way =====
-   pfMakeSign 900, 576, "Three seconds of bridge. The ! block half way across lends three more - hit it on the run."
+   -- ===== 6: four seconds of bridge, and four more half way =====
+   pfMakeSign 900, 576, "Four seconds of bridge. The ! block half way across lends four more - hit it on the run."
    pfMakeLavaTrench 1152, 2176, 576
    pfMakeSigSpan "y", true, 1152, 576, 16, "yellow"
-   pfMakeHitBlock "y", 1056, 576, "timer", 3
-   pfMakeHitBlock "y", 1664, 576, "timer", 3
-   pfMakeHitBlock "y", 2272, 576, "timer", 3
+   pfMakeHitBlock "y", 1056, 576, "timer", 4
+   pfMakeHitBlock "y", 1664, 576, "timer", 4
+   pfMakeHitBlock "y", 2272, 576, "timer", 4
    -- ===== 7: three torches, the last gate =====
    pfMakeSign 2520, 576, "Three cold torches on the battlements. The last gate wants them all."
    pfDeck "snow", 2880, 3072, 384
@@ -7781,8 +7812,8 @@ command pfL10Scene
    pfMakeSigGate "t", 3712, 576, "green"
    pfCurtain "snow", "pf_cu6", 3712, 0, 448
    -- ===== 8: the lent step up to the flag's cloud =====
-   pfMakeSign 3860, 576, "One last ! block: it lends a step up to the flag, for four seconds"
-   pfMakeHitBlock "z", 3968, 576, "timer", 4
+   pfMakeSign 3860, 576, "One last ! block: it lends a step up to the flag, for six seconds"
+   pfMakeHitBlock "z", 3968, 576, "timer", 6
    pfMakeSigSpan "z", true, 4352, 384, 2, "yellow"
    pfDeck "snow", 4608, 4992, 192
    -- ===== dressing =====
@@ -7857,7 +7888,8 @@ command pfL10Cast
    pfMakeSpinner 3780, 1066, 140, 2600, true
    pfMakeSlime 3, "normal", 1080, 960, 1200, 1216
    pfMakeBat 4, 500, 700, 200, 620
-   pfMakeSlime 5, "normal", 3100, 2760, 3400, 576
+   -- east of both torch decks: under them it stood where their jumps begin
+   pfMakeSlime 5, "normal", 3550, 3440, 3660, 576
    pfMakeCheckAt 2130, 1856, 1
    pfMakeCheckAt 3440, 1856, 2
    pfMakeCheckAt 4880, 1216, 3

@@ -390,7 +390,12 @@ rule was earned by a measured regression:
   hang it under a pillar; walkers stay away from checkpoints, "!" blocks
   and timed runs; a crate or bomb pushed past its marks goes home, and
   there is no stop on its home side to strand it; a bank is at most 16 px
-  above the water it is climbed out of.
+  above the water it is climbed out of; a blade over a road a crate or bomb
+  is pushed along sweeps at jump height, never on the floor; a fish has no
+  hurt box (a swimmer cannot dodge); a timer is generous (8 s for a 16-tile
+  bridge), because CI's runner and a slow thumb both ran out of the first
+  ones. A pushed crate that stops dead on a seam between two floor bodies
+  is lifted 4 px once per place (`pfTickCrates`, `gCrStuck`).
 - Health: a forgiving 5-heart buffer LAYERED on knockback + mercy (the emptying
   hit routes to a checkpoint respawn that refills). The flag gates on coin
   COUNT; bronze/silver/gold tiers (1/2/3) feed a separate bonus `gScore`.
@@ -482,7 +487,9 @@ rule was earned by a measured regression:
   keys mode as a WALKTHROUGH (`prSolve8` to `prSolve10`: every puzzle in
   order, every coin, the flag), each step a named check that prints the hero
   and the signals when it fails; `PF_SHOTS=<folder>` exports a picture per
-  step. It stands with `prStands()`, not `b2kPlayerOnGround()`, which can
+  step. A jump that comes up short is tried again from where it began,
+  up to three times (the probe's frames are not the game's, and a slow
+  runner drops a press). It stands with `prStands()`, not `b2kPlayerOnGround()`, which can
   read true for a frame in mid-air over a coin sensor (a Kit quirk, not
   fixed here).
 - `audit-platformer.py` skips the vertical L7 and the storeyed L8 to L10, and ignores `pfMakeSnake`/

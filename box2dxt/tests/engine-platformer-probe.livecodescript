@@ -563,11 +563,22 @@ command prStep pName, pOk
    else
       put true into sPrSolveBad
       b2kInputInject empty
-      prCheck "L" & gLevel & " walk: " & pName, false, prWhere() & " coins " & gCoins & "/" & gCoinsTotal & " hearts " & gHearts & " falls " & gFalls & " signals " & prSignals()
+      prCheck "L" & gLevel & " walk: " & pName, false, prWhere() & " coins " & gCoins & "/" & gCoinsTotal & " hearts " & gHearts & " falls " & gFalls & " signals " & prSignals() & " crates " & prCrates()
    end if
 end prStep
 
 -- the signals that are on, for a failure's detail
+-- where the crates are, for a failed step's line
+function prCrates
+   local tI, tOut, tAt
+   set the itemDelimiter to comma
+   repeat with tI = 1 to gCrN
+      put b2kPosition(gCr[tI]) into tAt
+      put round(item 1 of tAt) & "," & round(item 2 of tAt) & " " after tOut
+   end repeat
+   return "[" & tOut & "]"
+end prCrates
+
 function prSignals
    local tKey, tOut
    repeat for each key tKey in gSig
@@ -621,7 +632,41 @@ end prRun
 -- to it in the air - with pAboveY, only once the feet are above that
 -- height (up past the side of a ledge first, then over it); true when the
 -- hero has landed within 40 px of it
+-- A jump is timed by this probe's frames, which are not the game's: on a
+-- slow machine a release or a second press can fall between two steps of the
+-- world and the jump comes up short (seen on a CI runner, never here). A
+-- player would walk back and jump again, and so does this: up to three
+-- tries, each from where the first began, while the hero is unhurt and came
+-- down no lower than he started.
 function prJumpTo pX, pDouble, pAboveY
+   local tTry, tFromX, tFromY, tPos
+   if sPrSolveBad is true then return false
+   -- the run here may have ended in the air (it hops a walker in its way):
+   -- a jump begun there is a second jump with no first under it
+   prSettle
+   get prUntil("prStands()", 120)
+   set the itemDelimiter to comma
+   put b2kPosition(gHero) into tPos
+   put item 1 of tPos into tFromX
+   put item 2 of tPos into tFromY
+   repeat with tTry = 1 to 3
+      if prJumpOnce(pX, pDouble, pAboveY) then
+         if pAboveY is empty then return true
+         if item 2 of b2kPosition(gHero) < pAboveY then return true   -- up there, as the step then asks
+      end if
+      if gHurtLock is true then return false
+      if tTry is 3 then return false
+      get prUntil("prStands()", 120)
+      set the itemDelimiter to comma
+      put b2kPosition(gHero) into tPos
+      if abs(item 2 of tPos - tFromY) > 24 then return false   -- somewhere else: not a short jump
+      prInfo "L" & gLevel & ": a jump came up short at " & prWhere() & ", again (" & tTry & ")"
+      if not prRun(tFromX, 200) then return false
+   end repeat
+   return false
+end prJumpTo
+
+function prJumpOnce pX, pDouble, pAboveY
    local tF, tPos, tHX, tVY, tKeys, tSecond, tRel
    if sPrSolveBad is true then return false
    set the itemDelimiter to comma
@@ -658,7 +703,7 @@ function prJumpTo pX, pDouble, pAboveY
    b2kInputInject empty
    prFrames 3
    return (abs(item 1 of b2kPosition(gHero) - pX) <= 40 and gHurtLock is not true)
-end prJumpTo
+end prJumpOnce
 
 -- on the ground and not moving up or down. (b2kPlayerOnGround alone can
 -- read true for a frame in mid-air, over a coin: the walkthrough saw it
@@ -773,12 +818,12 @@ command prSolve8
    prStep "the coin over that ledge", prJumpTo(3456, false)
    prStep "all three torches open gate 4", gSig["t"] is true
    prStep "through gate 4", prRun(3060)
-   -- 7: the six-second bridge
+   -- 7: the eight-second bridge
    prStep "the bridge starts as an outline", gSbSolid[5] is false
    prStep "the ! block lends the bridge", prRun(2976) and prBonk("y", true)
    prStep "across the bridge in time", prRun(1800) and prHeroY() < 1200
    prStep "the checkpoint past the bridge", prRun(1580) and prUntil("gRespawnOrd is 5", 30)
-   -- 8: the five-second step, the power switch, the elevator
+   -- 8: the eight-second step, the power switch, the elevator
    prStep "the elevator is asleep", gSig["pw"] is not true
    prStep "the ! block lends the step", prRun(1664) and prBonk("z", true)
    prStep "up onto the step in time", prRun(1126) and prJumpTo(1024, true, 1020) and prHeroY() < 1024
@@ -954,7 +999,7 @@ command prSolve10
    prStep "the checkpoint by the second elevator", prRun(1420) and prRun(860) and prUntil("gRespawnOrd is 5", 30)
    prStep "onto the second elevator", prRun(800) and prJumpTo(704, false)
    prStep "it carries the hero up onto the battlements", prUntil("item 2 of b2kPosition(gHero) < 545 and b2kPlayerOnGround()", 600)
-   -- the battlements. 6: three seconds of bridge, and three more
+   -- the battlements. 6: four seconds of bridge, and four more
    prStep "the checkpoint on the battlements", prRun(860) and prUntil("gRespawnOrd is 6", 30)
    prStep "the ! block lends the bridge", prRun(1056) and prBonk("y", true)
    prStep "half way across", prRun(1630) and prHeroY() < 560
