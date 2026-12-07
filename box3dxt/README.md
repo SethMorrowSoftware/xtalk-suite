@@ -539,6 +539,55 @@ Joined the suite on 2026-11-20. What has run, and where:
   machine closed by itself twice during earlier filming, with nothing in Windows' record of
   crashes; why is not known. Nobody has played 3.6 by hand in a window: the skies and the
   mended tours at a person's pace are verified statically; needs an OXT pass.
+- **Orb Island 4.2, the first ten isles audited** (2026-12-07; the Kit and the game's own code are
+  unchanged, the worlds are not): asked for by the maintainer the day after 4.1 ("go over the first
+  ten episodes with the same skeptical view"). `tests/engine-worlds.lc` with DEATHS `all` found no
+  place on them that a death leaves unwinnable, and every crate, key and gate of worlds 2 to 10 was
+  read for an opener that can be left behind: each puzzle and its gate share one land, each key lies
+  beside its lock, and a crate that is lost comes home. What the audit found is in how the isles
+  look, on all fifteen that are built. Kenney's models are not all made the same way round, and
+  nothing knew which side of one is its front: every set piece of every plan (`place`) had its back
+  to the way, so a statue was a plinth and a neck, a row of arcade cabinets a row of grey boxes and
+  a snowman a pile of snow to whoever walked past. All 338 models the worlds use were drawn alone,
+  high over an isle, from +z and from -z (and the doubtful from four sides), and
+  `tools/build-game-worlds.py` has a `FRONT` table of the ones whose front is not on +z: fifteen
+  made back to front (a stall, a screen, a stone head, a windmill, a turret, a tall house ...),
+  twelve with it on -x (a hedge, a fence and a gate, which run along z; a banner's cloth, a
+  lollipop's disc, a cart wheel, a bench, the second windmill), and a ballista that aims along +x.
+  The turn a world asks for now says where a model's front looks, a set piece looks at the way, and
+  a gun (`GUNS`) away from it. With that: Castle Heights' and Orb Summit's hedges and Windmill
+  Vale's fences, which stood end-on to their borders like the teeth of a comb (their unseen boxes
+  lying along the border, as written), run along them; a banner, a flag and Sweet Skies' lollipops
+  show their faces to whoever walks up and not their edges; the tall houses of Castle Heights and
+  Frostbite Peaks, Clockwork Works' screens, Starlight Pier's two stalls and its ride, Star
+  Station's gate turrets and Emerald Ruins' camp tent look at the way. What stands round an isle's
+  rim took the four quarters in turn, so every other pair of machines, cabinets or screens had its
+  back to its isle: a pair looks in, or back at whoever comes. Turned by hand: Buccaneer Bay's two
+  cliff-top guns (aimed inland; out over the bay now), Galleon Skies' harbour gun (across its own
+  quay; out over the edge), Emerald Ruins' head at the bend (at the cliff; across the bend) and the
+  one by its start (past the start; at it). A landmark on the cliff tops looks back down the way by
+  default: the windmills and the stone head already did, by a turn that suited models made back to
+  front, while Windmill Vale's second mill showed its sails to the cliff and the Bay's lookout its
+  blind wall. The builder's `check` refuses a set piece that does not look at the way, a gun that
+  does, and anything on a rim that looks out, and `tools/test-build-game-worlds.py` turns each about
+  to see that it does. Whether `FRONT` is right about a model no check can say: after the change
+  every kind of set piece of every isle (51), every landmark, the borders, the guns and the start of
+  every isle whose rim changed were photographed from the way, and each shows its front. The test's
+  player was mended on the way, not the game: on the first isle it fell alive off the north bridge
+  to the ground and gave the isle up, and on Frostbite Peaks it carried the wrong crate to a plate;
+  with DEATHS it now begins a place again from the flag when it cannot reach it (twice at most, and
+  says how often: once on the first isle while it was being mended, and never in the round that
+  follows), and neither picks up a second crate nor carries one to a plate that is already held
+  down. On OXT-Beyond's Linux server engine (9.7.1-OXT, v0.2.7-rc.6) with the committed
+  `x86_64-linux` library and the game as committed, `all` won every one of the sixteen isles with
+  every orb, after 1831 deaths on purpose in all (Orb Island 154, Buccaneer Bay 89, Castle Heights
+  100, Haunted Hollow 76, Frostbite Peaks 92, Sweet Skies 115, Clockwork Works 118, Crystal Caverns
+  70, The Toy Box 111, Star Station 94, Emerald Ruins 178, Windmill Vale 139, Galleon Skies 123,
+  Copper Canyon 143, Starlight Pier 117, Orb Summit 112); `rides` won the six far isles; played
+  without dying on purpose and with render3dxt loaded, all sixteen were won with every orb, and
+  `tests/engine-demo.lc` passed with box3dxt (711 checks), over render3dxt (732) and with no
+  extension (6). The first isle is built by hand of the platformer kit's pieces, none of which has a
+  front. No IDE has shown any of it: verified statically; needs an OXT pass.
 - **Orb Island 4.1, the last six isles audited** (2026-12-06; the Kit is unchanged): asked for
   by the maintainer after playing them (a cannon on the last isle faced the wrong way, and
   "the trains do not respawn if you die, so the game becomes unwinnable"). Found and mended:

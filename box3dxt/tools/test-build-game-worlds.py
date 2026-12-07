@@ -895,6 +895,96 @@ def crate_train_faults():
     return faults
 
 
+def facing_faults():
+    """4.2: scenery looks where it was turned to look. FRONT's turn is
+    added to the one a world asks for, so a model made back to front or
+    sideways still shows its front; a place's set pieces look at the way
+    and its guns away from it, a border's hedge runs along the border, a
+    landmark looks back down the way, and what stands on an isle's rim
+    never looks out over the edge or on; and one turned about is seen.
+    (Until seth asked for the first ten isles to be gone over, 2026-12-07,
+    every set piece of every plan had its back to the way.)"""
+    faults = []
+    front = NS['FRONT']
+    # every model FRONT and GUNS name is one the game carries
+    game = open(NS['GAME'], encoding='utf-8').read()
+    for name in sorted(set(front) | set(NS['GUNS'])):
+        if 'case "%s.obj"' % name not in game:
+            faults.append('%s, which is given a front, is no model of the game' % name)
+    if not all(front[k] in (90, 180, 270) for k in front):
+        faults.append('a front that is no quarter turn')
+
+    def turn_of(w, model):
+        got = [float(l.split(',')[5]) for l in w.lines if l.startswith('d,%s,' % model)]
+        return got[0] if len(got) == 1 else None
+
+    # a plan of one place: a model made the usual way round, one made back
+    # to front, one made sideways and a gun, right of a way that goes north
+    plan = {'posts': 'c-lamp', 'border': ['c-hedge'], 'places': [['y-rack', 'c-banner', 'y-statue', 'j-head', 'p-cannon']]}
+    w = valley()
+    w.land(36, 30, 0, 0, plan).place(-19, 8.4)
+    home(w)
+    errors = w.check()
+    if any('look' in e or 'aimed' in e for e in errors):
+        faults.append('a place as it is laid was refused: %s' % errors)
+    # (a turn of 0 looks along +z and of 270 along -x, which is where the
+    # way is from a place on its right)
+    want = {'y-statue': 270.0, 'j-head': 90.0, 'c-banner': 0.0, 'p-cannon': 90.0}
+    for model in sorted(want):
+        if turn_of(w, model) != want[model]:
+            faults.append("a place's %s is turned %s, and to do as it should it is turned %s" % (model, turn_of(w, model), want[model]))
+    hedges = sorted(set(float(l.split(',')[5]) for l in w.lines if l.startswith('d,c-hedge,')))
+    if not hedges or any(t not in (0.0, 180.0) for t in hedges):
+        faults.append("a border's hedges, which are long along z, are turned %s: they do not run along the border" % hedges)
+    for model, said in (('y-statue', 'does not look at the way'), ('j-head', 'does not look at the way'), ('p-cannon', 'not aimed away')):
+        line = [l for l in w.lines if l.startswith('d,%s,' % model)][0]
+        v = line.split(',')
+        v[5] = str((float(v[5]) + 180) % 360)
+        at = w.lines.index(line)
+        w.lines[at] = ','.join(v)
+        if not any(said in e for e in w.check()):
+            faults.append('a %s turned about in its place was let through' % model)
+        w.lines[at] = line
+        w.errors = [e for e in w.errors if said not in e]
+    # a box takes the turn that was asked for, whatever FRONT adds: its
+    # width lies along the front of what it is the box of
+    w = valley()
+    w.prop('c-hedge', -4, 3, 0, 0, 1.0, (2.4, 1.6, 1.0))
+    box = [l for l in w.lines if l.startswith('n,') and l.endswith(',2.4,1.6,1,0')]
+    if turn_of(w, 'c-hedge') != 90.0 or len(box) != 1:
+        faults.append("a hedge asked to look back down the way is turned %s, its box %s" % (turn_of(w, 'c-hedge'), box))
+    # a landmark looks back down the way: a mill, made back to front, 180
+    w = valley()
+    w.landmark('v-mill', 7, 0)
+    if turn_of(w, 'v-mill') != 180.0:
+        faults.append('a windmill on the cliff ahead is turned %s: its sails are not to whoever walks up' % turn_of(w, 'v-mill'))
+    # an isle's rim: every pair looks in or back, and one that looks out is seen
+    w = small()
+    w.island(12, 12, 2.0, 0.0, ('t-arcade',), 8)
+    w.goal(-3)
+    if any('rim' in e for e in w.check()):
+        faults.append("an isle's rim as it is laid was refused")
+    rim = [l for l in w.lines if l.startswith('d,t-arcade,')]
+    if len(rim) != 8:
+        return faults + ["an isle asked for eight things on its rim has %d" % len(rim)]
+    for l in rim:
+        v = l.split(',')
+        # (the isle lies north of the start, about x = 0: in is toward 0)
+        t = math.radians(float(v[5]))
+        if math.sin(t) * (1 if float(v[2]) > 0 else -1) > 0.1 or math.cos(t) < -0.1:
+            faults.append("a cabinet on an isle's rim at %s,%s is turned %s: its back is to the isle or to whoever comes" % (v[2], v[4], v[5]))
+    v = rim[0].split(',')
+    v[5] = str(90.0 if float(v[2]) > 0 else 270.0)
+    w.lines[w.lines.index(rim[0])] = ','.join(v)
+    if not any('rim that looks away' in e for e in w.check()):
+        faults.append("a cabinet on an isle's rim that looks out over its edge was let through")
+    # and the game's own: its plans' places are all held to this
+    held = sum(len(world.faces) for world in NS['make_worlds']())
+    if held < 400:
+        faults.append('only %d things of the game are held to where they look' % held)
+    return faults
+
+
 def main():
     fails = 0
     # ground (2.3): no sky between two pieces, and the check sees one
@@ -922,7 +1012,7 @@ def main():
         if want is not None and not any(want in e for e in errors):
             print('  FAIL %s was let through (%s)' % (name, errors))
             fails += 1
-    for fault in skies_faults() + canyon_faults() + fair_faults() + dress_faults() + cannon_faults() + crate_train_faults():
+    for fault in skies_faults() + canyon_faults() + fair_faults() + dress_faults() + cannon_faults() + crate_train_faults() + facing_faults():
         print('  FAIL %s' % fault)
         fails += 1
     made = NS['block'](NS['make_worlds']())
@@ -942,7 +1032,7 @@ def main():
     if fails:
         print('test-build-game-worlds: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; dressing is scenery off the way, and a stray is seen; a cannon points where it fires, and one turned about is seen; trains wait for a crate on its way, and one that does not is seen; repacked worlds match; a changed one is refused)')
+    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; dressing is scenery off the way, and a stray is seen; a cannon points where it fires, and one turned about is seen; trains wait for a crate on its way, and one that does not is seen; scenery looks where it was turned to look, and one turned about is seen; repacked worlds match; a changed one is refused)')
     return 0
 
 

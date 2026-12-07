@@ -134,6 +134,32 @@ TOYS = {'p-barrel': (1.0, 1.3), 'p-crate': (1.2, 1.1), 'y-fish': (1.4, 0.6), 'y-
 # whether it is near enough to draw; still, a ceiling
 TOYS_MOST = 110
 
+# WHICH WAY A MODEL LOOKS (4.2, 2026-12-07). The turn a world gives a piece
+# of scenery says where its FRONT looks: a statue's face, a stall's
+# counter, a machine's screen, a tent's way in, and of what is long and
+# thin (a hedge, a fence, a banner's cloth) its long side. Most of
+# Kenney's models have that on +z, which is what every world here was
+# written for; these do not, and decor_at() turns each on by what is
+# written against it (180: made back to front; 90: its front on -x; 270: on
+# +x). Until 4.2 nothing knew, so a stall here and there traded with the
+# cliff behind it, Castle Heights' hedges and Windmill Vale's fences stood
+# end-on to their borders like the teeth of a comb (while their boxes, as
+# written, ran along them), a banner's cloth was edge-on to whoever walked
+# up to it, and Star Station's gate turrets looked away. Found by
+# photographing all 338 models from +z and -z (and the doubtful from four
+# sides), not from their names: a new model wants the same look before it
+# is given a place with a front.
+FRONT = {'a-drinks': 180, 'a-ride': 180, 'j-head': 180, 'j-tent': 180, 't-info': 180, 't-racer': 180, 't-stall': 180,
+         'v-mill': 180, 'w-screen': 180, 'w-screen2': 180, 'x-dish': 180, 'x-dish2': 180, 'x-turret': 180,
+         'y-house2': 180, 'y-shop': 180,
+         'c-banner': 90, 'c-flag': 90, 'c-hedge': 90, 'c-water': 90, 's-lolly': 90, 'v-banner': 90, 'v-banner2': 90,
+         'v-bench': 90, 'v-fence': 90, 'v-gate': 90, 'v-mill2': 90, 'v-wheel': 90,
+         'c-ball': 270}
+# what is aimed: among a place's set pieces these alone look AWAY from the
+# way, over whatever lies beyond, so that whoever walks in stands where
+# the gunner would and not before the muzzle
+GUNS = ('p-cannon', 'g-cannon', 'c-ball')
+
 # ---- 3.3, Galleon Skies: Kenney's two great ships (one hull) as the game
 # moves them. The mover is the waist's deck; SHIP_PARTS are the rest of
 # what is solid, each one more box of the same body (the game's
@@ -384,6 +410,8 @@ class World:
         self.wall = block
         self.keep_off = []
         self.far = set()
+        # 4.2: what was turned to look at something (face), for check()
+        self.faces = []
         # the ground set a world's land wears as rocks that float (3.3's
         # "isle" lines, the game's oiIsleMake); None: plain blocks
         self.isle = None
@@ -612,14 +640,20 @@ class World:
         for r in range(rows if props and edge > 1.5 else 0):
             f = -d + 1.3 + (d - 2.6) * (r + 0.5) / rows
             name = props[(r + len(self.pieces)) % len(props)]
-            turn = 90.0 * ((r + len(self.pieces)) % 4)
+            # in turn, one pair looks back down the way at whoever comes and
+            # the next in over the land (4.2: until then they took the four
+            # quarters in turn, so every other pair of machines, cabinets
+            # or screens had its back to the land it stood on)
+            turn = 270.0 * ((r + len(self.pieces)) % 2)
             for s in (-edge, edge):
                 px, pz = self.at(f, s)
                 loose = name in TOYS
                 if loose:
                     self.toy_at(name, px, self.y, pz, self.h)
                 else:
+                    at = len(self.lines)
                     self.decor_at(name, px, self.y, pz, self.h + turn * (1 if s > 0 else -1), 1.0)
+                    self.face(at, name, 'rim', 1 if s > 0 else -1)
                 i, j = len(self.lines) - 1, None
                 if name in solid and not loose:
                     self.line('n', px, self.y + 1.0, pz, 0.7, 2.0, 0.7, 0.0)
@@ -627,6 +661,16 @@ class World:
                 self.props.append((i, j, px, pz))
         self.x, self.z = x, z
         return self
+
+    def face(self, i, model, kind, out):
+        """What the scenery just put as line i was turned to look at, for
+        check(): the way it stands beside ('way'), anything but ('gun'), or
+        its own land or whoever comes ('rim'); `out` is the side of the way
+        it stands on. Kept by the start of its line, which is where it
+        stands, not by i: lines are put in before it later (a cannon)."""
+        if len(self.lines) > i and self.lines[i].startswith('d,%s,' % model):
+            a = math.radians(self.h)
+            self.faces.append((','.join(self.lines[i].split(',')[:5]) + ',', kind, -out * cos(a), out * sin(a), sin(a), cos(a)))
 
     def toy_at(self, model, x, y, z, turn=0.0):
         w, h = TOYS[model]
@@ -646,11 +690,15 @@ class World:
             return
         if far:
             self.far.add(len(self.lines))
-        self.line('d', model, float(x), float(y), float(z), float(turn % 360), float(scale))
+        # the turn asked for is where its front looks (FRONT)
+        self.line('d', model, float(x), float(y), float(z), float((turn + FRONT.get(model, 0)) % 360), float(scale))
 
     def prop(self, model, fwd, side, up=0.0, turn=0.0, scale=1.0, box=None):
-        """Scenery placed from where the turtle stands; box gives it something
-        to bump into, "w,h,d"."""
+        """Scenery placed from where the turtle stands, its front looking
+        where `turn` says (0: back down the way, at whoever comes; FRONT
+        knows which side of a model that is); box gives it something to bump
+        into, "w,h,d", w along its front, whichever side of the model that
+        is (so the box takes the turn asked for, not FRONT's)."""
         px, pz = self.at(fwd, side)
         up += self.hill(px, pz)
         self.decor_at(model, px, self.y + up, pz, self.h + turn, scale)
@@ -706,11 +754,14 @@ class World:
             self.keys += 1
         return self
 
-    def landmark(self, model, fwd, side=0.0, scale=1.6, up=None, room=None, turn=180.0):
+    def landmark(self, model, fwd, side=0.0, scale=1.6, up=None, room=None, turn=0.0):
         """Something tall on the cliff tops, seen from far down the valley:
         at a bend, straight ahead of the player walking up to it, and at the
         end, over the arena (the audit of 2026-12-03: steer by sight, not
-        by the map)."""
+        by the map). Its front looks back down the way, at whoever walks up
+        to it (4.2: it looked the other way, which a windmill made back to
+        front and a stone head hid, while the lookout showed its blind wall
+        and the second mill its sails to the cliff)."""
         px, pz = self.at(fwd, side)
         # the cliff tops' trees keep out of its way, those put already and
         # those put after (a bend's are put after the landmark before it)
@@ -722,7 +773,7 @@ class World:
         ex, ez = self.at(min(fwd - 30.0, -6.0), 0.0)
         self.eyes.append((ex, self.y + 2.4, ez, px, self.y + self.CLIFF + 3.0, pz))
         # (not by decor_at, which would keep a tree-shaped landmark out)
-        self.line('d', model, float(px), float(self.y + (self.CLIFF - 0.4 if up is None else up)), float(pz), float((self.h + turn) % 360), float(scale))
+        self.line('d', model, float(px), float(self.y + (self.CLIFF - 0.4 if up is None else up)), float(pz), float((self.h + turn + FRONT.get(model, 0)) % 360), float(scale))
         return self
 
     def centerpiece(self, block, size, models, up=-3.0, low=10.0):
@@ -982,7 +1033,10 @@ class World:
         """One of the plan's places: what belongs together, in a horseshoe
         open to the way, with an orb in its middle and a cracked crate by it.
         They are dealt in turn over the world, not over each land, so the
-        beach and the fort's yard are not furnished the same."""
+        beach and the fort's yard are not furnished the same. Every set
+        piece looks at the way (4.2: each had its back to it, so a statue
+        was a plinth and a neck, an arcade a row of grey cabinets and a
+        snowman a pile of snow to whoever walked past), bar a gun (GUNS)."""
         places = self.plan['places']
         things = places[self.vign % len(places)]
         self.vign += 1
@@ -995,7 +1049,9 @@ class World:
                 px, pz = self.at(f, s)
                 self.toy_at(model, px, self.y, pz, self.h)
             else:
-                self.prop(model, f, s, turn=90 * out, box=(1.1, 1.8, 1.1))
+                at, gun = len(self.lines), model in GUNS
+                self.prop(model, f, s, turn=(90 if gun else -90) * out, box=(1.1, 1.8, 1.1))
+                self.face(at, model, 'gun' if gun else 'way', out)
         self.orb(fwd, side)
         self.crack(fwd + 1.5, side - out * 2.6, 3, 1 if self.nook == 2 else 0)
         return self
@@ -3921,6 +3977,24 @@ class World:
                 self.errors.append('%s: a light that is on its crystal from the start' % self.name)
             if not self.trace(beam, done):
                 self.errors.append('%s: a light that cannot be brought to its crystal' % self.name)
+        # 4.2: what was turned to look at the way does (FRONT says which
+        # side of a model looks), a gun looks the other way, and nothing on
+        # an isle's rim looks out over its edge or on, its back to whoever
+        # comes. (This holds a turn to what was meant by it. Whether FRONT
+        # is right about a model is a photograph's to say, not a check's.)
+        put = {','.join(l.split(',')[:5]) + ',': l for l in self.lines if l.startswith('d,')}
+        for pre, kind, ix, iz, bx, bz in self.faces:
+            if pre not in put:
+                continue
+            v = put[pre].split(',')
+            t = math.radians(float(v[5]) - FRONT.get(v[1], 0))
+            inward, back = sin(t) * ix + cos(t) * iz, sin(t) * bx + cos(t) * bz
+            if kind == 'way' and inward < 0.9:
+                self.errors.append('%s: a %s at %s,%s,%s that does not look at the way it stands beside' % (self.name, v[1], v[2], v[3], v[4]))
+            elif kind == 'gun' and inward > -0.9:
+                self.errors.append('%s: a %s at %s,%s,%s that is not aimed away from the way' % (self.name, v[1], v[2], v[3], v[4]))
+            elif kind == 'rim' and (inward < -0.1 or back < -0.1):
+                self.errors.append("%s: a %s at %s,%s,%s on an isle's rim that looks away from it" % (self.name, v[1], v[2], v[3], v[4]))
         # a gate has its walls, they stand in nobody's way, and a bridge is
         # further across than a jump
         gates = sum(1 for l in self.lines if l.startswith(('l,', 'p,')) or (l.startswith('door,') and ',gate,' in l))
@@ -4352,7 +4426,9 @@ def bay():
     def foot(w, d):
         for s in (-1, 1):
             w.prop('p-barrel', 0.6, s * 3.4, 0, 30 * s, 1.0, (1.0, 1.2, 1.0)).prop('p-flag', 0.2, s * 2.8, 0, 0)
-            w.prop('g-cannon', d - 2.0, s * 9.0, 4.8, 180 + 20 * s)
+            # the captain's guns, on the cliff top: out over the bay the way
+            # came up from (until 4.2 they aimed inland, breech to the sea)
+            w.prop('g-cannon', d - 2.0, s * 9.0, 4.8, 20 * s)
     w.stair_up(4.8, ('wood', '.62 .44 .3'), 1, foot)
     # the captain's beach, high over the bay
     w.field(34, 34, 0).orb(-29, 8).orb(-29, -8).coins_ring(-17, 0, 9, 12)
@@ -5023,7 +5099,9 @@ def ruins():
     w.prop('j-tent', -27, -10, 0, 70, 1.0, (3.0, 2.4, 3.0)).prop('j-canvas', -21, -11.5, 0, 95, 1.0, (2.6, 2.2, 2.0)).prop('j-fire', -23, -6.8)
     w.prop('j-stand', -23, -6.8).prop('j-bench', -14, 10.5, 0, -90, 1.0, (2.0, 1.2, 1.2)).prop('j-chest', -17, 11, 0, -100)
     w.prop('j-crate', -30, 9, 0, 10, 1.0, (1.4, 0.9, 0.9)).prop('j-planks', -27, 11.5, 0, 40).prop('j-log', -10, -11, 0, 30, 1.0, (2.6, 0.8, 0.9))
-    w.prop('j-head', -33, 13, 0, 200, 1.1, (2.4, 3.4, 2.4)).prop('j-rock', -34, -13, 0, 60, 1.0, (2.4, 3.4, 2.4))
+    # (the head by the start looks at the start: until 4.2 it looked south,
+    # past it, and its face was only ever seen by walking back round it)
+    w.prop('j-head', -33, 13, 0, 240, 1.1, (2.4, 3.4, 2.4)).prop('j-rock', -34, -13, 0, 60, 1.0, (2.4, 3.4, 2.4))
     w.prop('j-pot', -12.5, -5.2, 0, 20).prop('j-pot2', -11.4, -6.1, 0, 70).prop('j-leafs', -36, 4, 0, 30).prop('j-flower2', -35, -6, 0, 0)
     for s, f in ((-4, -24), (4, -24), (-4, -13), (4, -13)):
         w.prop('j-column', f, s, 0, 0, 0.7, (0.8, 2.8, 0.8))
@@ -5051,7 +5129,10 @@ def ruins():
     w.bend(-90)
     for i, (s, f) in enumerate(((-11, -27), (-7, -30), (9, -29), (13, -22), (-13, -15), (13, -9), (-10, -6), (8, -5))):
         w.prop(w.trees[i % 6], f, s, 0, 50 * i, 1.0 + 0.1 * (i % 3), (0.9, 4.0, 0.9))
-    w.prop('j-head', -30, 0, 0, 180, 1.6, (3.6, 5.4, 3.6))
+    # the head in the bend's far corner looks across it, at whoever comes
+    # up from the south and at whoever goes on west (until 4.2 it looked
+    # east, at the cliff, and both saw the back of it)
+    w.prop('j-head', -30, 0, 0, 225, 1.6, (3.6, 5.4, 3.6))
     w.coins_ring(-17, 0, 5, 10).orb(-24, -11).walker('j-bug', 0.9, 2.2, True, -13)
     w.plinth(-23, 11, 1.2, 2.4).pet('monkey', -23, 11, 1.2)
     # the switch temple's chasm. On the near bank a switch swaps the
@@ -5132,7 +5213,7 @@ def ruins():
     w.orb(-34, 22).orb(-22, 4)
     w.colonnade(-36, -6, 27, 6.0, ('j-pillar', 'j-pillar', 'j-broken'))
     w.ruin_wall(-38.6, -28.0, (2.8, 3.4, 0, 2.2, 1.4)).ruin_wall(-38.6, 18.0, (1.6, 2.6, 0, 3.2, 2.4))
-    w.prop('j-head', -4, -15.5, 0, 180, 1.5, (3.2, 5.0, 3.2)).prop('j-head', -4, 15.5, 0, 180, 1.5, (3.2, 5.0, 3.2))
+    w.prop('j-head', -4, -15.5, 0, 0, 1.5, (3.2, 5.0, 3.2)).prop('j-head', -4, 15.5, 0, 0, 1.5, (3.2, 5.0, 3.2))
     w.prop('j-pot', -30, 16, 0, 0).prop('j-pot2', -31, 17.2, 0, 30).prop('j-urn', -36, -4.6, 0, 0).prop('j-urn', -6, 21, 0, 0).prop('j-pot', -13, -27.4, 0, 0)
     w.prop('j-leafs', -20, 26, 0, 0).prop('j-flower2', -33, -25, 0, 0).prop('j-debris', -37, 14, 0, 30)
     w.foe('walk', 'g-skeleton', 1.6, 2.0, -24, 6, -24, 22).foe('walk', 'g-skeleton', 1.6, 2.2, -16, 24, -16, 8)
@@ -5153,7 +5234,7 @@ def ruins():
         w.prop('j-palm3', -20, s + (1.0 if s > 0 else -1.0), 0, 100, 1.1, (0.9, 4.0, 0.9)).prop('j-urn', -57, s * 0.2, 0, 0)
     w.pyramid(-30.0)
     w.cap(60, 0.001)
-    w.prop('j-head', 7, 0, 6, 180, 2.8)
+    w.prop('j-head', 7, 0, 6, 0, 2.8)
     return w
 
 
@@ -5390,7 +5471,9 @@ def skies():
     so = ('g-palm', 'p-palm2')
     # Port Lantern: the harbour the way begins at, its lookout and its sheds
     w.begin(24, 24, pr, 8, so)
-    w.prop('g-tower', -17, -8, 0, 0, 1.0, (3.4, 9.0, 3.4)).prop('g-shed', -9, 8, 0, 90, 1.0).prop('p-cannon', -20, 6.5, 0, -60)
+    # (the harbour gun looks out over the isle's edge; until 4.2 it was
+    # aimed across the quay at the lookout)
+    w.prop('g-tower', -17, -8, 0, 0, 1.0, (3.4, 9.0, 3.4)).prop('g-shed', -9, 8, 0, 90, 1.0).prop('p-cannon', -20, 6.5, 0, 120)
     w.prop('g-pennant', -1.2, -3.2).prop('g-pennant', -1.2, 3.2).prop('p-boat', -4.5, -8.5, 0, 30)
     for f, sd, m in ((-10.2, 9.2, 'g-crate'), (-8, 6.4, 'p-barrel'), (-13.5, -3.6, 'g-bottle'), (-6, -5, 'p-barrel')):
         px, pz = w.at(f, sd)

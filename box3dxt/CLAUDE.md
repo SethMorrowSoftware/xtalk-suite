@@ -74,6 +74,14 @@ member's CLAUDE.md for the reasons behind the shared shape.
 | Orb Island's models between its GAME MODELS markers, from `examples/models/` | `tools/build-game-models.py` |
 | Orb Island's worlds from the second on between its GAME WORLDS markers, and `tests/orb-routes.txt` | `tools/build-game-worlds.py` (the levels are laid out in it) |
 
+**A world's scenery is turned to where its FRONT looks** (`prop`, `place`, `landmark`: a turn of
+0 looks back down the way, at whoever comes). Kenney's models are not all made the same way
+round, and the builder's `FRONT` table names the ones whose front is not on +z (made back to
+front, or long and thin along z). Nothing can check that table but a picture: before a model
+is given a place where a front matters, draw it from +z and from -z (and from the sides if it
+is long) and add it if it needs it. Until 4.2 nothing knew, and every set piece of every plan
+had its back to the way (the README's "Orb Island 4.2").
+
 ## As built
 
 - **Text results share ONE static buffer** (the move list has its own): the next text call
