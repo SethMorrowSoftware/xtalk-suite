@@ -44,16 +44,13 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   (llama.cpp and whisper.cpp: local language models and speech recognition; joined
   2026-11-30, 64-bit desktop only, its libraries committed 2026-12-01); and jsxt (QuickJS-ng:
   JavaScript run inside a stack, sandboxed, with time, memory and stack limits; joined
-  2026-12-06, no library committed until its first release dispatch) and lanxt
+  2026-12-06, its libraries committed that day) and lanxt
   (mjansson/mdns: services announced and found on the local network by mDNS and DNS-SD,
-  poll-driven with no thread; joined 2026-12-06, desktop only, no library committed until
-  its first release dispatch) and gpioxt (joan2937/lg: a Raspberry Pi's pins, I2C and SPI,
+  poll-driven with no thread; joined 2026-12-06, desktop only, its libraries committed that day) and gpioxt (joan2937/lg: a Raspberry Pi's pins, I2C and SPI,
   with a simulator of all three on every desktop platform; joined 2026-12-06, desktop only,
-  real pins on Linux only and met by none yet, no library committed until its first release
-  dispatch) and camxt (openpnp-capture: webcams, each frame an image's imageData, with a
+  real pins on Linux only and met by none yet, its libraries committed that day) and camxt (openpnp-capture: webcams, each frame an image's imageData, with a
   simulated camera on every desktop platform and libjpeg-turbo inside the Linux library;
-  joined 2026-12-06, desktop only, no real camera opened by it yet, no library committed
-  until its first release dispatch).
+  joined 2026-12-06, desktop only, no real camera opened by it yet, its libraries committed that day).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and
