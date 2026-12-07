@@ -360,6 +360,9 @@ def selftest():
     """The rule on made-up changes. Exits non-zero on the first wrong answer."""
     cases = [
         (["holde-em/src/x.livecodescript"], ["holde-em"]),
+        # what a release dispatch's installer writes (release-binaries.yml
+        # scopes its commit job's gates by this rule since 2026-12-06)
+        (["lanxt/src/code/x86_64-win32/lanxt.dll", "lanxt/src/code/MANIFEST.sha256"], ["lanxt"]),
         # coinxt's gates load riptide's runner: a riptide change reaches them
         (["riptide/tools/check-demo-boot.py"],
          [m.name for m in MEMBERS

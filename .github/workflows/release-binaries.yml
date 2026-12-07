@@ -2402,8 +2402,34 @@ jobs:
       # platform is printed either way, and the next ordinary push refuses it
       # until the row is updated - so the follow-up edit cannot be forgotten,
       # which is what a permanently silent tolerance would have allowed.
+      #
+      # WHICH MEMBERS' gates (2026-12-06). Until this date the step ran every
+      # member's gates whatever the dispatch installed: a release of four
+      # small members (run 47704336105) built in twenty-five minutes and then
+      # spent two hours forty here, nearly two of them in coinxt's wallet
+      # gates, over a tree in which coinxt had not changed by a byte. On main
+      # the unchanged members' gates have already run on the commit this
+      # started from (suite-gates.yml, on every push), so the step runs the
+      # gates of the members whose files the installer CHANGED, and of every
+      # member that lists one of those as a gate sibling: the same rule a
+      # pull request is scoped by (tools/member-registry.py --affected), asked
+      # of what git says is different, never of the `members` input. The
+      # suite-level gates are not scoped (build-all.sh), so the freshness
+      # gate, every MANIFEST and the package table still see the whole tree.
+      # It fails OPEN to every member: on any other ref than main (nothing
+      # has gated that tree), when the rule answers "all", and when nothing
+      # changed at all.
       - name: Static gates over the updated tree
-        run: bash tools/build-all.sh --gates --installing
+        run: |
+          set -euo pipefail
+          scope=""
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            scope="$(git status --porcelain --untracked-files=all --no-renames | cut -c4- \
+                     | python3 tools/member-registry.py --affected)"
+            case "$scope" in all|none) scope="" ;; esac
+          fi
+          echo "members whose gates this run reaches: ${scope:-every member}"
+          SUITE_ONLY_MEMBERS="$scope" bash tools/build-all.sh --gates --installing
 
       # NOTE for anyone editing below: every line of a `run: |` block must stay
       # indented. A multi-line commit message written flush-left terminates the
