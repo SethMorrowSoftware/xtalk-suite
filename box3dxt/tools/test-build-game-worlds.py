@@ -806,6 +806,95 @@ def dress_faults():
     return out
 
 
+def cannon_faults():
+    """4.1: a cannon points where it fires, and a ship's gun the way its
+    ball goes; one turned about is seen. (Every cannon of the game stood
+    backwards until seth's game of 2026-12-06: its turn was the turtle's
+    heading, and Kenney's cannon has its muzzle the other way.)"""
+    faults = []
+    w = small()
+    w.cannon(26, 8, 14, 14)
+    w.goal(-3)
+    errors = w.check()
+    if any('cannon' in e for e in errors):
+        faults.append('a cannon as it is laid was refused: %s' % errors)
+    line = [l for l in w.lines if l.startswith('cannon,')]
+    if len(line) != 1:
+        return faults + ['a cannon that is %d lines' % len(line)]
+    v = line[0].split(',')
+    x, z, turn, tx, tz = float(v[1]), float(v[3]), float(v[4]), float(v[5]), float(v[7])
+    a = math.radians(turn)
+    # (the game's yaw: a turn of 0 is +z, and its sine is the x of it)
+    if (math.sin(a) * (tx - x) + math.cos(a) * (tz - z)) / math.hypot(tx - x, tz - z) < 0.999:
+        faults.append('a cannon at %s,%s turned %s does not point at %s,%s' % (v[1], v[3], v[4], v[5], v[7]))
+    v[4] = str((turn + 180) % 360)
+    w.lines[w.lines.index(line[0])] = ','.join(v)
+    if not any('does not point where it fires' in e for e in w.check()):
+        faults.append('a cannon with its back to where it fires was let through')
+    # a ship's gun
+    w = skies_small()
+    if any('gun' in e for e in w.check()):
+        faults.append("a ship's gun as it is laid was refused")
+    gun = [l for l in w.lines if l.startswith('d,g-cannon,')]
+    if len(gun) != 1:
+        return faults + ['a ship with one gun on her way that has %d' % len(gun)]
+    v = gun[0].split(',')
+    v[5] = str((float(v[5]) + 180) % 360)
+    w.lines[w.lines.index(gun[0])] = ','.join(v)
+    if not any('does not point the way its ball goes' in e for e in w.check()):
+        faults.append("a ship's gun with its back to her was let through")
+    # and every cannon of the game itself
+    met = 0
+    for world in NS['make_worlds']():
+        for l in world.lines:
+            if l.startswith('cannon,'):
+                met += 1
+    if met < 3:
+        faults.append('only %d cannons were found in the game' % met)
+    return faults
+
+
+def crate_train_faults():
+    """4.1: the trains between a crate that follows and its plate wait
+    for it, and one that does not is seen. (Copper Canyon's two were
+    ridden without it, to where no train goes back, until the audit of
+    2026-12-06.)"""
+    faults = []
+    w = small()
+    w.pave, w.wall, w.isle = 'p-dock', 'r-block', 'mesa'
+    w.island(20, 20, 3, 0)
+    w.crate_here(-5.0, 4.0)
+    w.change(46.0, 52.0, ('r-loco', 'r-deck', 'r-coal'), ('r-loco', 'r-deck', 'r-tank'), 1, 1, 1)
+    w.island(20, 20, 0.0, 0.0)
+    w.plate_here(w.channel(), -5.0, -4.0)
+    w.goal(-3)
+    w.trestles()
+    if any('does not wait for it' in e for e in w.check()):
+        faults.append('two trains that wait for their crate were refused')
+    halts = [l for l in w.lines if l.startswith('halt,') and l.split(',')[3] == 'b']
+    if len(halts) != 2 or any(l.split(',')[4] != 'crate' for l in halts):
+        return faults + ['the two trains of a change with a crate do not both wait for it: %s' % halts]
+    w.lines[w.lines.index(halts[1])] = halts[1][:-len('crate')]
+    if not any('does not wait for it' in e for e in w.check()):
+        faults.append('a train that leaves without the crate was let through')
+    # a ride laid there waits too, and one laid where no crate is owed does not
+    w = small()
+    w.pave, w.wall, w.isle = 'p-dock', 'r-block', 'mesa'
+    w.island(20, 20, 3, 0)
+    w.ride([('s', 40.0)], ('r-loco', 'r-deck', 'r-box'), 1, 1)
+    w.island(20, 20, 0.0, 0.0)
+    w.crate_here(-5.0, 4.0)
+    w.ride([('s', 40.0)], ('r-loco', 'r-deck', 'r-box'), 1, 1)
+    halts = [l.split(',')[4] for l in w.lines if l.startswith('halt,') and l.split(',')[3] == 'b']
+    if halts != ['', 'crate']:
+        faults.append('rides before and after a crate is given ask for %s' % halts)
+    # and the game's own: Copper Canyon's two
+    met = sum(1 for world in NS['make_worlds']() for l in world.lines if l.startswith('halt,') and l.endswith(',b,crate'))
+    if met != 2:
+        faults.append('%d trains of the game wait for a crate, and Copper Canyon has two' % met)
+    return faults
+
+
 def main():
     fails = 0
     # ground (2.3): no sky between two pieces, and the check sees one
@@ -833,7 +922,7 @@ def main():
         if want is not None and not any(want in e for e in errors):
             print('  FAIL %s was let through (%s)' % (name, errors))
             fails += 1
-    for fault in skies_faults() + canyon_faults() + fair_faults() + dress_faults():
+    for fault in skies_faults() + canyon_faults() + fair_faults() + dress_faults() + cannon_faults() + crate_train_faults():
         print('  FAIL %s' % fault)
         fails += 1
     made = NS['block'](NS['make_worlds']())
@@ -853,7 +942,7 @@ def main():
     if fails:
         print('test-build-game-worlds: FAILED (%d)' % fails)
         return 1
-    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; dressing is scenery off the way, and a stray is seen; repacked worlds match; a changed one is refused)')
+    print('test-build-game-worlds: OK (bad layouts are refused; a swing, a ship, floating land and their refusals hold; a railway, its buttes and their refusals hold; the rides of a fair, its pier and their refusals hold; dressing is scenery off the way, and a stray is seen; a cannon points where it fires, and one turned about is seen; trains wait for a crate on its way, and one that does not is seen; repacked worlds match; a changed one is refused)')
     return 0
 
 

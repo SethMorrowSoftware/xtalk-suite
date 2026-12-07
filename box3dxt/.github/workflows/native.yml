@@ -175,6 +175,15 @@ jobs:
       # failure here. How many there are is the game's own constant: a list
       # written here stopped at twelve when the thirteenth was built
       # (2026-12-04), so a new isle is played without anyone adding it.
+      #
+      # The far isles (the eleventh on) are then played once more by a
+      # player that DIES on purpose (DEATHS "rides", 2026-12-06): once at
+      # each place where something is ridden, carried, thrown or fought,
+      # and half way through each ride, flight and fight. Those are the
+      # isles with trains, coasters, ships and a crate that is carried
+      # over two trains: a ride that is not back for whoever died on it,
+      # or a crate that cannot be had again, was an isle that could not be
+      # finished, and nothing that only ever wins would see it.
       - name: Play every world of Orb Island
         run: |
           set -o pipefail
@@ -184,14 +193,24 @@ jobs:
             echo "::error::could not read how many worlds the game has (kOiWorldCount: '$count')"; exit 1
           fi
           worlds="$(seq 1 "$count")"
+          far="$(seq 11 "$count")"
           play() {
             "$engine" tests/engine-worlds.lc "$RUNNER_TEMP/lcb/box3dxt.lcm" "$PWD/build/box3dxt" \
               "$PWD/examples/box3dxt-orb-island.livecodescript" "$PWD/tests/engine-worlds-probe.livecodescript" \
               "$PWD/tests/orb-routes.txt" "$1" > "$RUNNER_TEMP/world-$1.log" 2>&1 || true
           }
+          die() {
+            "$engine" tests/engine-worlds.lc "$RUNNER_TEMP/lcb/box3dxt.lcm" "$PWD/build/box3dxt" \
+              "$PWD/examples/box3dxt-orb-island.livecodescript" "$PWD/tests/engine-worlds-probe.livecodescript" \
+              "$PWD/tests/orb-routes.txt" "$1" - - rides > "$RUNNER_TEMP/deaths-$1.log" 2>&1 || true
+          }
           for world in $worlds; do
             play "$world" &
             # no more at once than there are processors
+            while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do sleep 1; done
+          done
+          for world in $far; do
+            die "$world" &
             while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do sleep 1; done
           done
           wait
@@ -200,6 +219,13 @@ jobs:
             cat "$RUNNER_TEMP/world-$world.log"
             grep -qE '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/world-$world.log" || bad=1
             grep '^INFO .* s of play' "$RUNNER_TEMP/world-$world.log" | sed 's/^INFO /- /' >> "$GITHUB_STEP_SUMMARY" || true
+          done
+          for world in $far; do
+            cat "$RUNNER_TEMP/deaths-$world.log"
+            grep -qE '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/deaths-$world.log" || bad=1
+            # a run that never died says nothing about dying
+            grep -qE '^INFO .*: died on purpose [1-9][0-9]* times' "$RUNNER_TEMP/deaths-$world.log" || bad=1
+            grep '^INFO .*: died on purpose' "$RUNNER_TEMP/deaths-$world.log" | sed 's/^INFO /- /' >> "$GITHUB_STEP_SUMMARY" || true
           done
           exit $bad
       - name: The member's gates

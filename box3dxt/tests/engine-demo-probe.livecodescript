@@ -2737,6 +2737,26 @@ command prRailway
    prCheck "a jump on a deck at speed, on the turn, comes down on the deck where it left it", tTop > item 3 of tWas + 1.7 and b3kPlayerOnGround() and \
          abs(item 1 of tQ - item 1 of tWas) < 0.5 and abs(item 2 of tQ - item 2 of tWas) < 0.5 and abs(item 3 of tQ - item 3 of tWas) < 0.1 and \
          item 3 of oiTrainState(1) > 8.9, tTop && tWas && tQ && oiTrainState(1)
+   -- 4.1: a crate that FOLLOWS (a world's cargo, "k,...,follow") holds the
+   -- train at its far halt for as long as it stands on a deck, as who
+   -- rides does: set down there, it is not carried off round the oval
+   -- while who brought it steps across to the next train. The loose
+   -- crate above is not one, and the train left with it ("left, it
+   -- waits two seconds more and goes on": the first 4.1 held for any
+   -- crate, and this railway's train never came round again)
+   put prTrainUntil(1, "a", 2400) into tN
+   put b3kPosition(tCar) into tP
+   oiWorldBuild "k," & item 1 of tP & comma & (item 2 of tP + 0.25) & comma & item 3 of tP & ",cargo crate,,,follow"
+   put b3kThingNamed("cargo crate") into tCrate
+   b3kPlayerRespawn 0, 61, 0
+   prSteps 300
+   put b3kPosition(tCrate) into tQ
+   prCheck "a crate that follows, stood on a deck, holds its train at the far halt", tN <= 2400 and tCrate is not empty and item 4 of oiTrainState(1) is "a" and \
+         item 2 of tQ > item 2 of tP + 0.5 and sqrt((item 1 of tQ - item 1 of tP) ^ 2 + (item 3 of tQ - item 3 of tP) ^ 2) < 1, tN && oiTrainState(1) && tQ && tP
+   b3kMoveTo tCrate, 4, 60.6, 0
+   b3kSetVelocity tCrate, 0, 0, 0
+   prSteps 200
+   prCheck "and taken off, the train waits its two seconds and goes on", item 4 of oiTrainState(1) is empty, oiTrainState(1)
    -- beside a line, and on it. A train of two runs 50 m along the floor
    -- to the end of its line
    prFloor

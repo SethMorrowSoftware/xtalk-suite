@@ -51,7 +51,10 @@ member's CLAUDE.md for the reasons behind the shared shape.
    engine; a Kit change passes `tests/engine-kit.lc` with and without render3dxt and
    `tests/engine-demo.lc` with box3dxt, with render3dxt and with `-` (no extension); a change to
    Orb Island's player or its worlds passes `tests/engine-worlds.lc`, which plays every world from
-   start to end with keys alone (each world in its own process, some 30 s); all pass
+   start to end with keys alone (each world in its own process, some 30 s), and a change to
+   what a death does, or to anything that is ridden or carried, passes it with DEATHS too
+   (`rides`, or `all` for an audit: its player dies on purpose at each such place, or at every
+   place, and must still win; the isles it has been run on are in the README's records); all pass
    `bash tools/run-gates.sh`. An ABI change bumps `B3X_ABI_VERSION`, the two literals in
    `checkABI()` and the one in `b3ABIVersion`'s doc block together (the signature gate holds
    all four; the sky's bump left the doc block at 2 until 2026-11-22). Native-library

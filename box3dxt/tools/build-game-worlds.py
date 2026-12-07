@@ -1587,7 +1587,12 @@ class World:
         self.island(w, d, 0.0, 0.0, props, count, solid, block)
         self.clear(self.cx, self.cz, 1.6)
         tx, tz = self.cx, self.cz
-        self.lines.insert(at, 'cannon,%s,%s,%s,%s,%s,%s,%s' % tuple(n(v) for v in (cx, y0, cz, h0 % 360, tx, self.y, tz)))
+        # 4.1: its turn is the way it fires, in the game's own degrees
+        # (the cannon's muzzle is along its model's +z: a turn of 0 fires
+        # toward +z). Until now it was the turtle's heading, which is the
+        # other way about, and every cannon stood backwards
+        aim = math.degrees(math.atan2(tx - cx, tz - cz)) % 360
+        self.lines.insert(at, 'cannon,%s,%s,%s,%s,%s,%s,%s' % tuple(n(v) for v in (cx, y0, cz, aim, tx, self.y, tz)))
         # (a line put in moves the numbers the props are known by)
         self.props = [(i + 1 if i >= at else i, j + 1 if j is not None and j >= at else j, px, pz) for i, j, px, pz in self.props]
         g, t = -self.gravity, max(1.2, math.hypot(tx - cx, tz - cz) / 13)
@@ -2603,7 +2608,9 @@ class World:
             self.halt(t, gap + hide - 1.0, 's', held)
             px, pz = t.beside(gap + hide + 1.0, -side * 2.6)
             self.line('signal', float(px), float(ty), float(pz), float((self.h + 90 * side) % 360), held)
-        self.halt(t, m_a, 'b')
+        # (4.1: with a crate on its way to a plate it waits for it, as
+        # change()'s two do)
+        self.halt(t, m_a, 'b', 'crate' if getattr(self, 'cargo', 0) > self.sources else '')
         self.halt(t, m_b, 'a', 2.0)
         self.tunnel(t, hide, hide, False)
         self.tunnel(t, total - hide, hide, True)
@@ -2673,7 +2680,10 @@ class World:
         m_a = gap + hide1 + ARC + plat / 2 + back1
         m_x = m_a + d1
         t1 = self.train(p, m_a, speed, cars1)
-        self.halt(p, m_a, 'b')
+        # 4.1: with a crate on its way to a plate (crate_here), neither
+        # train leaves without it: there is no way back for who forgot it
+        need = 'crate' if getattr(self, 'cargo', 0) > self.sources else ''
+        self.halt(p, m_a, 'b', need)
         self.halt(p, m_x, 'a', 2.0)
         self.tunnel(p, hide1, hide1, False)
         self.tunnel(p, total - hide1, hide1, True)
@@ -2689,7 +2699,7 @@ class World:
         m_qb = gap + hide2 + ARC + f_e + back2 - f_q0
         m_qa = m_qb + d2
         t2 = self.train(q, m_qb, speed, cars2)
-        self.halt(q, m_qb, 'b')
+        self.halt(q, m_qb, 'b', need)
         self.halt(q, m_qa, 'a', 2.0)
         self.tunnel(q, hide2, hide2, False)
         self.tunnel(q, total - hide2, hide2, True)
@@ -3970,6 +3980,35 @@ class World:
             for j, (px, pz, pw, pd, top, bottom, ph, what) in enumerate(self.pieces):
                 if j != i and (what != 'mesa' or j > i) and overlap((mx, mz, mw + 1.0, md + 1.0, mh), (px, pz, pw, pd, ph)):
                     self.errors.append('%s: a butte at %.1f,%.1f stands in a %s at %.1f,%.1f' % (self.name, mx, mz, what, px, pz))
+        # 4.1: a cannon points where it fires, and a ship's gun at her way
+        for l in self.lines:
+            v = l.split(',')
+            if v[0] == 'cannon':
+                x, _, z, turn, tx, _, tz = [float(q) for q in v[1:8]]
+                if math.hypot(tx - x, tz - z) < 1.0 or abs((math.degrees(math.atan2(tx - x, tz - z)) - turn + 180) % 360 - 180) > 1.0:
+                    self.errors.append('%s: the cannon at %.1f,%.1f does not point where it fires' % (self.name, x, z))
+        # 4.1: between a crate that follows and the plate it is for, no
+        # train is boarded that does not wait for it ("halt,track,metres,
+        # b,crate"): a train does not go back, and whoever rode on without
+        # the crate could only fall on purpose to see it again
+        owed = False
+        for l in self.lines:
+            v = l.split(',')
+            if v[0] == 'k' and v[-1] == 'follow':
+                owed = True
+            elif v[0] == 'src' and v[1] == 'plate':
+                owed = False
+            elif v[0] == 'halt' and v[3] == 'b' and owed and (len(v) < 5 or v[4] != 'crate'):
+                self.errors.append('%s: track %s is boarded with a crate on its way, and does not wait for it' % (self.name, v[1]))
+        guns = [l.split(',') for l in self.lines if l.startswith('d,g-cannon,')]
+        for l in self.lines:
+            v = l.split(',')
+            if v[0] != 'e' or v[1] != 'shot':
+                continue
+            x, y, z, tx, _, tz = [float(q) for q in v[5:11]]
+            mine = [g for g in guns if math.hypot(float(g[2]) - x, float(g[4]) - z) < 0.5 and abs(float(g[3]) - y) < 4]
+            if mine and abs((math.degrees(math.atan2(tx - x, tz - z)) - float(mine[0][5]) + 180) % 360 - 180) > 1.0:
+                self.errors.append('%s: the gun at %.1f,%.1f does not point the way its ball goes' % (self.name, x, z))
         if self.need > 0.8 * self.orbs and self.orbs > 4:
             self.errors.append('%s: %d orbs needed of %d, which leaves too few to miss' % (self.name, self.need, self.orbs))
         if self.orbs < self.need:
@@ -4301,7 +4340,8 @@ def bay():
     w.move(24)
     w.field(34, 16, 0)
     tx, tz = w.at(-9)
-    w.line('cannon', cx, w.y, cz, float(h0 % 360), tx, w.y, tz)
+    # (4.1: its turn is the way it fires, as World.cannon's is)
+    w.line('cannon', cx, w.y, cz, math.degrees(math.atan2(tx - cx, tz - cz)) % 360, tx, w.y, tz)
     w.pend = [p for p in w.pend if p[0] > -8]
     w.route.append((cx, w.y, cz, 'n', '%s_%s_%s' % (n(tx), n(w.y), n(tz))))
     w.flag(-5, 3.2).orb(-5, -8).orb(-5, 8)
