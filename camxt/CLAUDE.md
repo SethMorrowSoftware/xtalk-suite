@@ -73,9 +73,10 @@ the commit `CAMXT_LIBJPEG_COMMIT` names (ocrxt pins the same one) and linked in 
 
 ## Honesty
 
-No real camera has been opened by this member. Say so wherever status is stated, until a
-dated record of a run with a camera exists; then say exactly which system and camera, and
-what the run exercised, and no more. The kernel's `vivid` device in the native lane is a
+One real camera has been opened by this member: a Logitech C920 on Windows, in
+OXT-Beyond's IDE, on 2026-12-06 (README.md, "Status", says what that run exercised). No
+camera has been opened on macOS or Linux. Wherever status is stated, say exactly which
+system and camera a record is of, and what the run exercised, and no more. The kernel's `vivid` device in the native lane is a
 real Video4Linux2 capture device and is not a webcam: it proves the calls reach the kernel
 and frames come back as pixels, not that a UVC camera's settings or its Motion-JPEG work.
 

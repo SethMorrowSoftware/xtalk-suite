@@ -97,16 +97,22 @@ Joined the suite on 2026-12-06. What has run, and where:
   failed. It loaded the module, passed the ABI check, read frames as binary data and
   compared every byte with the test picture, fed a picture in and read it back, read
   settings and camera information as arrays, and called every public handler once.
-- **Not yet: no real camera.** No webcam has been opened through this library, on any
-  system: the machine it was built and tested on has none. openpnp-capture is compiled in
-  and its refusals are tested (a camera that is not there), and the native lane opens the
-  Linux kernel's own test camera (`vivid`) where a CI machine can load it, which is a real
-  Video4Linux2 device and not a webcam. The Windows and macOS camera code has not been
-  compiled by this member yet (its native lane does that), and the macOS permission
-  question has never been asked. No picture has been put into an image object: the engine
-  test runs with no window. No library is committed under `src/code/` (the suite's release
-  dispatch builds them), and no IDE has loaded it. Beyond the records above it is verified
-  statically; needs an OXT pass with a camera on each of the three systems.
+- **One real camera, on Windows.** 2026-12-06, in OXT-Beyond's IDE on Windows (engine 9.7.1-BeyondEngine, x86_64), with the `x86_64-win32` library of that day's release dispatch installed from `camxt-0.1.0.lce` and a Logitech HD Pro Webcam C920:
+  the camera was listed by name with its 35 formats (YUY2 and Motion-JPEG, to 1920 by
+  1080); it was opened at 320 by 240, 640 by 480 and 1280 by 720 (shrunk by 2) and its
+  frames shown live in an image, 20 a second on screen of the 24 it sent at 1280 by 720;
+  mirror and flip changed the picture; brightness was read (0 to 255, at 128) and changed;
+  a frame was exported as a PNG; the camera was closed and opened again several times. A
+  sample stack built that evening through the IDE did all of it. That run also found that
+  an image in the IDE compresses each frame it is given unless `the paintCompression` is
+  "rle" (docs/getting-started.md, "In the IDE").
+- **Not yet.** Every other system and camera: no webcam has been opened on macOS or
+  Linux, the macOS permission question has never been asked, and the 32-bit Windows
+  library has been loaded by nothing. On Windows, not tried: two cameras at once, a camera
+  another program holds, unplugging while open, and any setting but brightness. The native
+  lane opens the Linux kernel's own test camera (`vivid`) where a CI machine can load it,
+  which is a real Video4Linux2 device and not a webcam. Beyond the records above it is
+  verified statically; needs an OXT pass with a camera on macOS and Linux.
 
 ## Building and testing
 
