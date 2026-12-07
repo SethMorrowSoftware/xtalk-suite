@@ -1,0 +1,80 @@
+<?lc
+-- engine-platformer.lc - the platformer, built and played on a REAL engine
+-- with no window, by the probe in engine-platformer-probe.livecodescript.
+--
+--   server-community tests/engine-platformer.lc MODULE LIBRARY GAME PROBE ART [LEVELS [DEATHS [trace [PADMODULE PADLIBRARY]]]]
+--      MODULE   box2dxt.lcm, compiled by lc-compile from src/box2dxt.lcb
+--      LIBRARY  the native library (src/code/x86_64-linux/box2dxt.so)
+--      GAME     the full path of examples/box2dxt-platformer.livecodescript
+--      PROBE    the full path of tests/engine-platformer-probe.livecodescript
+--      ART      the full path of Spritesheets/, or "-" for the placeholder art
+--      LEVELS   optional: the levels to play, "2,3"; "-" for all
+--      DEATHS   optional: "deaths" - the hero dies on purpose after every
+--               pickup, door and switch, and must come back whole; or
+--               "keys" - each pickup is first reached by the keys player
+--      trace    optional, the word itself: every PASS is printed too ("-" for not)
+--      PADMODULE, PADLIBRARY  optional: gamepadxt's module and library. With
+--               them LEVELS "pad" plays the gamepad check alone: a virtual
+--               pad starts the game, runs, jumps, pauses and restarts it.
+--
+-- Every failure prints FAIL, then a line SUMMARY passed failed; the exit
+-- status is the number of failures.
+
+global gPrOut, gPrPassed, gPrFailed, gPrLevels, gPrDeaths, gPrTrace, gPrPad, gPrKeys
+local sPassed, sFailed
+
+on check pName, pOk, pDetail
+   if pOk is true then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=Platformer engine test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " | " in pText
+   return pText
+end oneLine
+
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["box2dxt"] to $1
+   load extension from file $0
+   check "box2dxt loads", the result is empty, oneLine(the result)
+   if $8 is not empty then
+      set the revLibraryMapping["gamepadxt"] to $9
+      load extension from file $8
+      check "gamepadxt loads", the result is empty, oneLine(the result)
+   end if
+   if $5 is "pad" then
+      put true into gPrPad
+   else if $5 is not empty and $5 is not "-" then
+      put $5 into gPrLevels
+   end if
+   if $6 is "deaths" then put true into gPrDeaths
+   if $6 is "keys" then put true into gPrKeys
+   if $7 is "trace" then put true into gPrTrace
+   create stack "Platformer"
+   set the defaultStack to "Platformer"
+   -- the game's script with the probe after it (see the probe's header)
+   set the script of stack "Platformer" to URL ("file:" & $2) & return & URL ("file:" & $3)
+   check "the game and its probe compile on the engine", the result is empty, oneLine(the result)
+   if $4 is not "-" then set the uSpriteSheetFolderPath of stack "Platformer" to $4
+   if sFailed is 0 then
+      dispatch "openCard" to card 1 of stack "Platformer"
+      send "prRunAll" to stack "Platformer"
+      put gPrOut
+      add gPrPassed to sPassed
+      add gPrFailed to sFailed
+   end if
+catch tError
+   put gPrOut
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed

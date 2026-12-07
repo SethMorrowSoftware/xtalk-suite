@@ -42,6 +42,13 @@ permissions:
 # matches the release one. Only Apple toolchains read the variable.
 env:
   MACOSX_DEPLOYMENT_TARGET: "10.15"
+  # The OXT-Beyond release whose lc-compile and server engine the `engine`
+  # job uses: lce-packages.yml's pins, as native-box3dxt.yml's are. Bump the
+  # files together.
+  OXT_BEYOND_REPO: SethMorrowSoftware/OpenXTalk-Beyond
+  OXT_BEYOND_TAG: v0.2.7-rc.6
+  OXT_BEYOND_BINARIES: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
+  OXT_BEYOND_BINARIES_SHA256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
 
 jobs:
   # The instrumented lane. Box2D is a solver full of hand-rolled array
@@ -105,6 +112,117 @@ jobs:
           # nothing under the sanitizer.
           ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
           ctest --test-dir build-asan --output-on-failure --no-tests=error
+
+  # The platformer PLAYED on a real engine (2026-12-07): OXT-Beyond's headless
+  # server engine loads the binding over the COMMITTED x86_64-linux library
+  # (the one the game ships with), builds the game's window, and a probe
+  # appended to the game's script plays it (tests/engine-platformer.lc says
+  # how). Every level twice, each in a process of its own: once dying on
+  # purpose after every pickup, door and switch, where the hero must come back
+  # whole near the checkpoint with no foe waiting on it; once with each pickup
+  # reached by a player that presses keys and nothing else. Then the whole run
+  # from level 1 to the win screen, the same run with no art, and the gamepad
+  # check over gamepadxt's virtual pad (only where gamepadxt sits beside this
+  # member: the suite, not the member's own repository, which says so).
+  # Green needs an exit of 0 AND a SUMMARY line with no failure.
+  #
+  # The binding is compiled WITHOUT -Werror: lc-compile warns on the module's
+  # name (org.openxtalk.box2dxt) and on `_dlopen`, and renaming either would
+  # break every stack that already loads it. gamepadxt compiles clean.
+  engine:
+    name: the platformer on OXT-Beyond's server engine (linux x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # lc-compile, modules/lci and the server engine from the release's
+      # binaries archive, checked against its pin (the folder is renamed from
+      # linux-x86_64-bin: a folder of that name in the engine's path makes the
+      # engine look for a source checkout).
+      - name: Fetch OXT-Beyond's tools
+        run: |
+          oxt="$RUNNER_TEMP/oxt"
+          mkdir -p "$oxt"
+          base="https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/bin.tar.xz" "$base/$OXT_BEYOND_BINARIES"
+          echo "$OXT_BEYOND_BINARIES_SHA256  $RUNNER_TEMP/bin.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/bin.tar.xz" -C "$oxt" --wildcards \
+            'linux-x86_64-bin/lc-compile' 'linux-x86_64-bin/server-community' \
+            'linux-x86_64-bin/server-revzip.so' 'linux-x86_64-bin/server-revxml.so' \
+            'linux-x86_64-bin/modules/lci/*'
+          mv "$oxt/linux-x86_64-bin" "$oxt/engine"
+          rm "$RUNNER_TEMP/bin.tar.xz"
+      - name: Compile the bindings
+        run: |
+          mkdir -p "$RUNNER_TEMP/lcb"
+          "$RUNNER_TEMP/oxt/engine/lc-compile" \
+            --modulepath "$RUNNER_TEMP/oxt/engine/modules/lci" \
+            --modulepath "$RUNNER_TEMP/lcb" \
+            --output "$RUNNER_TEMP/lcb/box2dxt.lcm" src/box2dxt.lcb
+          if [ -f ../gamepadxt/src/gamepadxt.lcb ]; then
+            "$RUNNER_TEMP/oxt/engine/lc-compile" -Werror \
+              --modulepath "$RUNNER_TEMP/oxt/engine/modules/lci" \
+              --modulepath "$RUNNER_TEMP/lcb" \
+              --output "$RUNNER_TEMP/lcb/gamepadxt.lcm" ../gamepadxt/src/gamepadxt.lcb
+          fi
+      - name: Play the platformer on the engine
+        run: |
+          engine="$RUNNER_TEMP/oxt/engine/server-community"
+          logs="$RUNNER_TEMP/platformer"
+          mkdir -p "$logs"
+          set -- tests/engine-platformer.lc "$RUNNER_TEMP/lcb/box2dxt.lcm" \
+            "$PWD/src/code/x86_64-linux/box2dxt.so" \
+            "$PWD/examples/box2dxt-platformer.livecodescript" \
+            "$PWD/tests/engine-platformer-probe.livecodescript"
+          printf '%s\n' "$@" > "$logs/args"
+          # one line per run: its name, ART, LEVELS, DEATHS
+          {
+            for n in 1 2 3 4 5 6 7; do
+              echo "deaths-$n $PWD/Spritesheets $n deaths"
+              echo "keys-$n $PWD/Spritesheets $n keys"
+            done
+            echo "full $PWD/Spritesheets - -"
+            echo "no-art - - -"
+          } > "$logs/runs"
+          play() {
+            mapfile -t a < "$logs/args"
+            timeout 1200 "$engine" "${a[@]}" "$2" "$3" "$4" > "$logs/$1.log" 2>&1
+            echo "$1 exit $?"
+          }
+          export -f play
+          export engine logs
+          xargs -P 4 -L 1 bash -c 'play "$@"' _ < "$logs/runs"
+          if [ -f "$RUNNER_TEMP/lcb/gamepadxt.lcm" ]; then
+            timeout 600 "$engine" "$@" "$PWD/Spritesheets" pad - - \
+              "$RUNNER_TEMP/lcb/gamepadxt.lcm" "$PWD/../gamepadxt/src/code/x86_64-linux/gamepadxt.so" \
+              > "$logs/pad.log" 2>&1 || true
+          fi
+          bad=0
+          {
+            echo "### The platformer on OXT-Beyond $OXT_BEYOND_TAG (Linux x86-64)"
+            echo
+            for f in "$logs"/*.log; do
+              name=$(basename "$f" .log)
+              line=$(grep '^SUMMARY ' "$f" | tail -n 1)
+              if echo "$line" | grep -qE '^SUMMARY [1-9][0-9]* 0$'; then
+                echo "- $name: $(echo "$line" | awk '{print $2}') passed"
+              else
+                echo "- $name: FAILED (${line:-no SUMMARY line})"
+                bad=1
+              fi
+            done
+            [ -f "$logs/pad.log" ] || echo "- pad: skipped, gamepadxt is not beside this member here"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "$logs"/*.log; do
+            grep -E '^(FAIL|::error)' "$f" | sed "s|^|$(basename "$f" .log): |" || true
+          done
+          exit $bad
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platformer-engine-logs
+          path: ${{ runner.temp }}/platformer/*.log
+          if-no-files-found: warn
 
   # Linux binaries build inside a manylinux2014 container (CentOS 7, glibc
   # 2.17) so they load on virtually any Linux from 2013 onward. Checkout on

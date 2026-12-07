@@ -8,6 +8,30 @@ The native shim's ABI is tracked separately by `b2Version()` (currently `4`).
 
 ## [Unreleased]
 
+- **The platformer, played through on a real engine and polished**
+  (2026-12-07). A new engine test (`tests/engine-platformer.lc`, run by
+  `native-box2dxt.yml`'s `engine` job) plays every level on OXT-Beyond's
+  headless Linux server engine: dying on purpose after every pickup, door
+  and switch, reaching every pickup with keys alone, the whole run to the
+  win screen with and without art. What it found is fixed: a respawn now
+  puts woken mimics back to sleep, stops sliding shells and sends the
+  ghost home; a mimic's lunge is leashed; the L3 slime, the L5 boulder and
+  mimic, and the L6 block slime and lift keep clear of the checkpoints; L2's
+  falling weight stays on its chain. Gamepad support through gamepadxt,
+  when it is loaded (stick or d-pad, A jumps, X or B dashes, Start pauses,
+  Back restarts). The look: real sky colours in place of white, styled
+  Pause and Restart buttons, a clearer win card, plank-topped lifts, a
+  rippled goo pool, and the cave and keep backdrops without hard seams.
+  Verified on that engine; needs an OXT IDE pass with a real pad.
+
+- **No two Kit controls share a name** (2026-12-07). A sprite, spawn,
+  frame or flip was named from the millisecond and one random draw, unchecked;
+  two made in one millisecond with one draw shared a name, the second's
+  long id was the first's, and removing it deleted the other. Each maker
+  now draws again while the name is taken. Harness v37: `stTestSprites`
+  adds two assertions that fail without the fix (424/0 on OXT-Beyond
+  0.2.7-rc.6's Linux server engine).
+
 - **A spawn no longer flashes at the card's middle** (2026-11-03).
   `b2kSpawnBox`, `b2kSpawnBall` and `b2kSpawnCapsule` made their graphic at
   the engine's default size and place and only then sized and placed it, so

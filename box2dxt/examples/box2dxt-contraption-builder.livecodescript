@@ -1463,6 +1463,13 @@ command b2kSpawnBox pScreenX, pScreenY, pW, pH, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   -- the name must be NEW: two sprites made in one millisecond that drew
+   -- the same random number shared a name, and `the long id of graphic
+   -- tName` then found the OLDER control, so the new one was never
+   -- moved and its removal deleted the other (2026-12-07)
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -1523,6 +1530,9 @@ command b2kSpawnBall pScreenX, pScreenY, pDiameter, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -1590,6 +1600,9 @@ command b2kSpawnCapsule pScreenX, pScreenY, pLength, pThickness, pColor
    put b2kNumberOr(pScreenX, sOriginX) into pScreenX
    put b2kNumberOr(pScreenY, sOriginY) into pScreenY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    -- (locked until the control is sized and in its place: a new graphic
    -- shows at the card's middle at its default size until then)
    lock screen
@@ -5860,6 +5873,9 @@ command b2kSpriteNew pSheet, pFrame, pX, pY
    put b2kNumberOr(pX, (the width of this card) div 2) into pX
    put b2kNumberOr(pY, (the height of this card) div 2) into pY
    put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a button tName
+      put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create button tName
    else
@@ -5920,6 +5936,9 @@ command b2kSpriteFromGIF pPath, pX, pY
    put URL ("binfile:" & pPath) into tData   -- content-load, like the sheets
    if tData is empty then return empty
    put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is an image tName
+      put "b2kspr_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create image tName
    else
@@ -6752,6 +6771,9 @@ command b2kSheetEnsureIcon pSheet, pKey
       end if
    else
       put "b2kfr_" & the milliseconds & "_" & random(1000000) into tName
+      repeat while there is an image tName
+         put "b2kfr_" & the milliseconds & "_" & random(1000000) into tName
+      end repeat
    end if
    if sSheetData[pSheet] is empty then
       put the imageData of sSheetSrc[pSheet] into sSheetData[pSheet]
@@ -6831,6 +6853,9 @@ command b2kSheetEnsureFlip pSheet, pKey
       end if
    else
       put "b2kfl_" & the milliseconds & "_" & random(1000000) into tName
+      repeat while there is an image tName
+         put "b2kfl_" & the milliseconds & "_" & random(1000000) into tName
+      end repeat
    end if
    b2kSheetEnsureIcon pSheet, pKey
    if sSheetIcon[pSheet][pKey] is empty then exit b2kSheetEnsureFlip
@@ -7039,6 +7064,9 @@ command b2kPlayerMake pX, pY, pW, pH, pSheet
    put b2kNumberOr(pX, sOriginX) into pX
    put b2kNumberOr(pY, sOriginY) into pY
    put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   repeat while there is a graphic tName
+      put "b2kspawn_" & the milliseconds & "_" & random(1000000) into tName
+   end repeat
    if sCamGroup is empty then
       create graphic (tName)
    else
