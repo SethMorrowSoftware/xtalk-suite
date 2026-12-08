@@ -59,7 +59,9 @@ Each is one file that embeds a copy of the Kit: paste it into a stack script.
 - [**Contraption builder**](examples/box2dxt-contraption-builder.livecodescript) -
   the flagship physics sandbox: fans, magnets, lasers, bombs, motors, save/load.
 - [**Platformer**](examples/box2dxt-platformer.livecodescript) - the Game Kit
-  pushed hard: seven scrolling levels (Green Hills to the vertical Stone Keep),
+  pushed hard: ten scrolling levels (Green Hills to the vertical Stone Keep, each
+  ending in an act of puzzle rooms, then three puzzle levels on two and three
+  storeys),
   a full player controller (run, double-jump, wall-jump, dash, duck, climb,
   swim, drop-through, platform carry), a bestiary (bats, a mimic, piranhas, a
   ghost, a kickable snail shell, rising serpents, crushers, spinners), joints,

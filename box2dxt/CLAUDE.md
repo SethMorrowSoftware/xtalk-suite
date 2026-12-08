@@ -363,17 +363,61 @@ rule was earned by a measured regression:
 
 ## 8. The platformer (`examples/box2dxt-platformer.livecodescript`)
 
-- Seven levels: L1 Green Hills, L2 The Works, L3 Frozen Citadel, L4 Haunted
+- Ten levels: L1 Green Hills, L2 The Works, L3 Frozen Citadel, L4 Haunted
   Hollow, L5 Scorched Dunes, L6 Cavern Depths, L7 Stone Keep (a vertical
-  climb). **Feature development is FROZEN.** An 8th level, "Clocktown", was
-  attempted and rolled back with no commit (the once-cited `fbc93b2` never
-  existed): **composition needs a human eye, not a procedural fill**.
+  climb), and the puzzle levels L8 Whispering Woods, L9 Sunken Temple and
+  L10 Sky Citadel (the win). Feature development was FROZEN from the
+  rolled-back 8th level, "Clocktown" (no commit; the once-cited `fbc93b2`
+  never existed; its lesson stands: **composition needs a human eye, not a
+  procedural fill**), until the owner asked for the expansion on 2026-12-07.
+- **Second acts (2026-12-08; each walked through on the server engine with
+  keys alone, needs an OXT pass).** Levels 1 to 7 each end in a run of
+  puzzle ROOMS past where the flag used to stand (`pfActPlan` is the whole
+  design: start x, biome, room list; `pfRoomWidth`; `pfRmCrate`, `pfRmTorch`,
+  `pfRmTimer`, `pfRmBomb`, `pfRmKey`, `pfRmHall`, `pfRmLift`, `pfRmEnd`). A
+  first act's Scene and Cast are NOT edited for it: `pfActSetup` runs before
+  the Scene, `pfBounds`/`pfBoundsV` widen the level by `gActW`, `pfMakeGoal`
+  plants an arrow instead of the old flag, and `pfStartGame` calls
+  `pfAct "scene"` and `pfAct "cast"` after the level's own. A room is laid
+  out from its left edge the same way wherever it stands, so the probe's
+  `prAct` holds ONE solution per room kind; change a room and its solution
+  together. The tower's act is its ramparts (`pfActJoin` builds the shaft's
+  east wall, the walkway over it and the stone under the act; the camera
+  holds y 320 east of `gActX0`); its first room must have open floor where
+  the drop from the walkway lands. `pfTickPuzzle` runs when `gPf2D` or
+  `gActW > 0`.
+- **The puzzle levels (2026-12-07; each walked through on the server engine
+  with keys alone, needs an OXT pass).** L8 to L10 are STOREYS of 640 px
+  (`gPf2D`, `pfBounds2D`): storey s has its floor surface at 640*s+576, the
+  64 px slab under it is the ceiling of the storey below, and `b2kFrame`
+  eases the camera to the storey the hero is in. They are built from THE
+  PUZZLE KIT in the game file (`pfLand`, `pfCurtain`, `pfDeck`, `pfMakePlate`,
+  `pfMakePushCrate`, `pfMakeSigGate`, `pfMakeSigSpan`, `pfMakeHitBlock`,
+  `pfMakeHungBlock`, `pfMakeUnlitTorch`, `pfMakeElevator`, `pfMakeCrackWall`,
+  `pfMakeBomb`, `pfMakeKeyAt`, `pfMakeLock`, `pfMakeSign`), all game code: no
+  Kit handler changed for it. Parts talk through named SIGNALS (`gSig`;
+  `pfSigOn` reads `a`, `!a` and `a+b`), ticked once a frame by `pfTickPuzzle`
+  and cleared by `pfPuzzleReset` in `pfStartGame`; a respawn keeps every
+  solved puzzle solved. The layout rules the walkthroughs taught: a barrier
+  is a curtain to the storey's ceiling (any wall can be wall-jumped); a
+  deadly trench is 16 tiles wide (a double jump carries about 800 px); a
+  hole to the storey above is 5 tiles from a wall or a tall ledge; a "!"
+  block's top is a platform 192 px up, so keep ledges out of its reach or
+  hang it under a pillar; walkers stay away from checkpoints, "!" blocks
+  and timed runs; a crate or bomb pushed past its marks goes home, and
+  there is no stop on its home side to strand it; a bank is at most 16 px
+  above the water it is climbed out of; a blade over a road a crate or bomb
+  is pushed along sweeps at jump height, never on the floor; a fish has no
+  hurt box (a swimmer cannot dodge); a timer is generous (8 s for a 16-tile
+  bridge), because CI's runner and a slow thumb both ran out of the first
+  ones. A pushed crate that stops dead on a seam between two floor bodies
+  is lifted 4 px once per place (`pfTickCrates`, `gCrStuck`).
 - Health: a forgiving 5-heart buffer LAYERED on knockback + mercy (the emptying
   hit routes to a checkpoint respawn that refills). The flag gates on coin
   COUNT; bronze/silver/gold tiers (1/2/3) feed a separate bonus `gScore`.
 - Transition card (`pfCardShade`/`pfCardText`) and boot title: card-level
   chrome, never `b2kCamAdopt`-ed, raised to the top, built once in `buildPfUI`
-  (`kPfUIVersion` 12), faded by one send-driven `blendLevel` ramp, NOT named
+  (`kPfUIVersion` 13, which added the hint bar `pfHint`), faded by one send-driven `blendLevel` ramp, NOT named
   `pf_*` (`pfWipeStage` deletes those). Hero select (1-5) is on the title only.
   Per-level screenshots were rejected (levels are ~6,400px scrolling worlds).
 - **First-run import (2026-10-08; verified statically + headless, needs an OXT
@@ -455,7 +499,16 @@ rule was earned by a measured regression:
   timer (`pfPadIdle`). The dead zone is 0.24, Orb Island's.
   `check-platformer-levels.py` models gamepadxt as absent: a `gp*` call
   throws, and only `pfPadStart`'s catch is designed.
-- `audit-platformer.py` skips the vertical L7 and ignores `pfMakeSnake`/
+- `tests/engine-platformer-probe.livecodescript` plays L8 to L10 in its
+  keys mode as a WALKTHROUGH (`prSolve8` to `prSolve10`: every puzzle in
+  order, every coin, the flag), each step a named check that prints the hero
+  and the signals when it fails; `PF_SHOTS=<folder>` exports a picture per
+  step. A jump that comes up short is tried again from where it began,
+  up to three times (the probe's frames are not the game's, and a slow
+  runner drops a press). It stands with `prStands()`, not `b2kPlayerOnGround()`, which can
+  read true for a frame in mid-air over a coin sensor (a Kit quirk, not
+  fixed here).
+- `audit-platformer.py` skips the vertical L7 and the storeyed L8 to L10, and ignores `pfMakeSnake`/
   `pfMakeSerpent` (harmless); it reported 0 findings on 2026-09-10.
 - **Parked by D-19 (2026-08-27, "triggers stand"; nothing scheduled):** Wave 8
   builder cross-pollination (sprite parts, the player as a placeable kind);
@@ -641,7 +694,7 @@ pre-fold games on Win32 (June 2026); v31 has no per-member record. Harness v33
 and the saved-stack adoption it asserts, and the platformer's first-run
 import and its one quiet build per level: verified statically; need an OXT
 pass. The platformer itself is also verified HEADLESS since 2026-10-08:
-`tools/check-platformer-levels.py` plays all seven levels to the win with the
+`tools/check-platformer-levels.py` plays all ten levels to the win with the
 art, from the saved stack and with no art, on a model of the engine (section
 8); it upgrades no engine label. The five game
 stacks (demo, platformer, slingshot, contraption builder, spike-gamekit) have

@@ -4,11 +4,16 @@
 -- reached with keys alone, the whole run to the win screen with the art and
 -- with none, and the gamepad over gamepadxt's virtual pad. In an IDE window,
 -- by a person, with a real pad: verified statically; needs an OXT pass
--- (the June 2026 IDE rounds predate the levels as they now are).
+-- (the June 2026 IDE rounds predate the levels as they now are). The seven
+-- levels of that day were then played on Windows and in a browser by the
+-- owner, by his account the same day. LEVELS 8 TO 10 and the puzzle kit
+-- under them came after that: each is walked through on the same server
+-- engine with keys alone, every puzzle solved in order and every coin
+-- taken; no IDE window and no person has met them yet: needs an OXT pass.
 -- =====================================================================
 -- box2dxt-platformer.livecodescript  /  Game Kit Phases 1+2+3+4 showcase
 --
--- A SEVEN-LEVEL collect-them-all platformer (each level its own
+-- A TEN-LEVEL collect-them-all puzzle platformer (each level its own
 -- scrolling world in a 1024px viewport) that exercises everything
 -- built so far: the Kit's PLAYER CONTROLLER (b2kPlayerAttach drives
 -- movement, jumping, grounding, state and animations - this file holds
@@ -21,8 +26,10 @@
 -- barrel), and variety walkers (mouse, worm, ladybug, fire slime).
 -- Collect EVERY coin on a level (the goal
 -- flag turns GOLD), touch the flag, and the next level builds; level
--- 7's flag is the win. Anything without sheet art falls back to plain
--- graphics, so all seven levels run even with no asset folder (the coin
+-- 10's flag is the win. Levels 8 to 10 are PUZZLE levels on two and
+-- three storeys (see THE PUZZLE KIT in this file). Anything without sheet
+-- art falls back to plain
+-- graphics, so all ten levels run even with no asset folder (the coin
 -- totals count themselves as each level builds).
 --
 -- HOW TO RUN
@@ -31,7 +38,7 @@
 --   3. First run asks for the repo's Spritesheets folder (Cancel = placeholder
 --      shapes) and IMPORTS EVERYTHING into the stack, once, under the title
 --      card with a progress line: every atlas, every frame of the atlases
---      the seven levels draw from (sliced at its play scale, mirrored where a
+--      the ten levels draw from (sliced at its play scale, mirrored where a
 --      sprite turns; of the backgrounds, the scenes they use), every sound
 --      cue. Then it offers to SAVE the stack. A saved stack opens
 --      straight to the title on any machine - no folder, no prompt, nothing
@@ -58,7 +65,7 @@
 --           the level / at the title A or Start starts and the d-pad picks
 --           the hero / on the win screen A or Start plays again
 --
--- THE SEVEN LEVELS (every beat holds a coin; the flag advances):
+-- THE TEN LEVELS (every beat holds a coin; the flag advances):
 --   LEVEL 1  GREEN HILLS (8640px) - movement + the toys: the
 --            SPRINGBOARD mid-meadow (sky coin above; a 42px hop for
 --            non-bouncers), the BONK ROW (headbutt ?-boxes, SMASH bricks
@@ -136,6 +143,47 @@
 --            and windows. (Slice 3's multi-key/switch PUZZLES SHIPPED too,
 --            into L2 - switches and keys fit the factory, not the keep; see
 --            pfL2Scene and CHANGELOG 0.3.0.)
+--   A SECOND ACT in every one of levels 1 to 7 (2026-12-08): past where
+--            each level's flag used to stand, a run of PUZZLE ROOMS on the
+--            level's own ground, and the flag at their far end. It grows
+--            with the levels (pfActPlan): level 1 has two rooms and
+--            nothing in them that can kill (a crate for a switch, three
+--            torches); level 2 a timed bridge over lava, a key and its
+--            lock, a lift to the flag; by level 6 six rooms, the timers
+--            short, a spike hall between. The TOWER's act is its
+--            RAMPARTS: out over the keep's east wall at the top of the
+--            climb and along them, seven rooms to a lift and the flag.
+--            A room is one of: CRATE, TORCH, TIMER (and the short one
+--            with a re-arm block), BOMB, KEY, a SLIME or SPIKES hall,
+--            and the LIFT or flat finale.
+--   LEVELS 8 TO 10 (2026-12-07) are the PUZZLE levels: each is several
+--            STOREYS of 640px, one above the other, and the camera shows the
+--            storey the hero stands in. Nothing in them is a reflex test
+--            alone: a wooden SIGN at each puzzle says what it wants, in a
+--            hint bar under the HUD. Their parts: floor PLATES (held by the
+--            hero or a pushed CRATE, or latching), coloured GATES and
+--            BRIDGES that a signal opens, closes or swaps, "!" BLOCKS to
+--            headbutt (a flip, or a timer that blinks before it runs out),
+--            KEYS and LOCKS, TORCHES to light, ELEVATORS that need power,
+--            BOMBS to push against a CRACKED WALL, ladders, water to swim.
+--   LEVEL 8  WHISPERING WOODS (6400px, two storeys) - out along the forest
+--            floor and home through the caves under it: a crate held on a
+--            plate, a two-colour bridge that one block swaps, a key behind
+--            the blue steps, the hole down, a second crate for the cave
+--            gate, three torches, an eight-second bridge, an eight-second step
+--            to the switch that powers the lift back up to the garden flag.
+--   LEVEL 9  SUNKEN TEMPLE (6400px, two storeys) - a bomb for the cracked
+--            wall, a gate that wants two switches at once (one takes a
+--            crate off a ledge), a bridge lent by a timer block, the hole
+--            down into a FLOODED HALL (the blue key lies under the water,
+--            among the fish), a second bomb rolled under a spinner, and
+--            three torches that power the lift to the temple flag.
+--   LEVEL 10 SKY CITADEL (5120px, three storeys) - from the cellar to a
+--            cloud deck: a crate carried over a bridge it must not fall
+--            through, two doors that swap, a lift a lock powers, a bomb
+--            off a ledge, two switches for the second lift, a four-second
+--            bridge with a block to re-arm it half way, three torches, and
+--            a six-second step to the flag (the win).
 --
 -- WHAT TO VERIFY (the Phase 3 + level-rebuild OXT pass)
 --   1. Feel: a TAPPED jump is clearly shorter than a HELD one; jumping
@@ -384,7 +432,7 @@
 --      patrol without falling off; the spike-slime leap to L14 is fair; spinner
 --      timing reads (tune pPerX if frantic); a missing enemies.png leaves the
 --      spinner spots safe but KEEPS the native slimes/frog (still a climb). The
---      win screen says ALL SEVEN LEVELS CLEAR. (Multi-key/switch puzzles were
+--      win screen said ALL SEVEN LEVELS CLEAR (ALL TEN since levels 8 to 10). (Multi-key/switch puzzles were
 --      slice 3, and they SHIPPED - into L2, not here; see pfL2Scene and the L7
 --      banner. This line read as a still-to-come pointer; corrected 2026-08-23.)
 --  22. THE FIRST-RUN IMPORT (pfImportMedia; verified statically, needs an OXT
@@ -393,7 +441,7 @@
 --      then frames n / total) and the save offer follows. Note how long the
 --      import took. Save, QUIT OXT, move or rename the Spritesheets folder,
 --      reopen the saved stack: the title appears with the hero preview and NO
---      prompt; levels 1-7 (use the level picker) build with full art and no
+--      prompt; levels 1-10 (use the level picker) build with full art and no
 --      placeholder shapes, and every cue plays. Cancel at the prompt on a fresh
 --      stack: placeholder art, and no second prompt on later rebuilds that
 --      session. Shift+Reset: it asks for the folder again.
@@ -403,9 +451,27 @@
 --      for a flag advance, with the project browser open and closed. A flag
 --      now builds the next level ONCE (the picker's sync used to send menuPick
 --      and build it a second time), so the card stays up for one build, not
---      two; and after L7 the win screen's time, falls, gems, stars and coin
---      score cover the whole run, not just L7. Shift+Reset still asks for the
+--      two; and after the last level the win screen's time, falls, gems,
+--      stars and coin score cover the whole run, not just that level. Shift+Reset still asks for the
 --      folder; the level picker still jumps.
+--  24. THE PUZZLE LEVELS, 8 TO 10 (2026-12-07; walked through on the server
+--      engine with keys alone, needs an OXT pass). From the level picker:
+--      each sign's hint shows under the HUD as you pass it and clears; the
+--      camera steps to the storey you are in when you take a hole, a ladder
+--      or a lift, and never shows two storeys at once; a crate or a bomb
+--      pushed past its marks, or lost in a trench, comes home; a timer
+--      bridge blinks in its last two seconds; a death puts you at the last
+--      checkpoint with every solved puzzle still solved; the hint bar and
+--      the storey backdrops read well with the art and with none.
+--  25. THE SECOND ACTS, LEVELS 1 TO 7 (2026-12-08; each walked through on the
+--      server engine with keys alone, needs an OXT pass). Where a level's
+--      flag used to be an arrow points on, and the ground runs on into the
+--      act with no seam or step that stops the hero; each room's sign shows
+--      its hint; the gate of a room is shut until its puzzle is done; the
+--      flag at the act's end turns gold with every coin of BOTH acts. On the
+--      tower: the walkway from the keep top leads over the east wall, the
+--      drop lands on open floor, and the camera holds the ramparts' one
+--      screen (no black under the floor, no room top cut off).
 -- =====================================================================
 
 -- STATUS: verified statically; NEEDS AN OXT PASS. box2dxt's selftest runs
@@ -581,15 +647,41 @@ local gFrogAir
 local gBarnN, gBarnSpr, gBarnX, gBarnY, gBarnState, gBarnT
 local gSpiderN, gSpiderSpr, gSpiderX, gSpiderY, gSpiderHangY, gSpiderDropTo
 local gSpiderMinX, gSpiderMaxX, gSpiderDir, gSpiderState
+-- THE PUZZLE KIT (levels 8 to 10; see "THE PUZZLE KIT" above level 1's
+-- builder). gPf2D: this level is built of storeys, and the camera shows one
+-- at a time (gCamYNow, its eased centre; gStoreyNow, the storey on show).
+-- gRespawnOrd: the highest checkpoint ORDER touched (pfMakeCheckAt).
+-- gSig: the signals, by name; gSigEnd: when a timed one runs out.
+-- Then one table set a machine, indexed 1..N: signs (gSn), plates (gPl),
+-- push crates (gCr), signal gates (gSg), colour spans (gSb), "!" blocks
+-- (gHb), torches to light (gTc), elevators (gEv), cracked walls (gCw),
+-- bombs (gBm) and locks (gLk). pfPuzzleReset empties them all.
+local gPf2D, gCamYNow, gStoreyNow, gRespawnOrd, gSig, gSigEnd
+local gSnN, gSnX, gSnY, gSnText, gHintUntil, gHintText
+local gPlN, gPlId, gPlX, gPlY, gPlCol, gPlMode, gPlOn, gPlHold, gPlSpr
+local gCrN, gCr, gCrHX, gCrHY, gCrLose, gCrMin, gCrMax
+local gCrStuck, gCrFreedX   -- a crate caught on a seam of the floor (pfTickCrates)
+local gSgN, gSgRef, gSgExpr, gSgInv, gSgX, gSgShutY, gSgOpenY, gSgRest, gSgVel, gSgWas
+local gSbN, gSbRef, gSbLook, gSbExpr, gSbWant, gSbL, gSbT, gSbR, gSbB, gSbSolid, gSbBlink
+local gHbN, gHbSpr, gHbId, gHbX, gHbY, gHbKind, gHbSecs, gHbLook, gHbMS
+local gTcN, gTcSpr, gTcGroup, gTcX, gTcY, gTcLit
+local gEvN, gEv, gEvLook, gEvX, gEvW, gEvTopY, gEvBotY, gEvExpr, gEvVel, gEvStay, gEvLit
+local gCwN, gCwLook, gCwId, gCwX, gCwY, gCwGone
+local gBmN, gBm, gBmSpr, gBmHX, gBmHY, gBmState, gBmT, gBmWall, gBmMin, gBmMax, gBmLose
+local gLkN, gLkSpr, gLkId, gLkX, gLkY, gLkCol
+-- THE SECOND ACTS (see THE SECOND ACTS, above pfPuzzleReset)
+local gActX0, gActW, gActBiome, gActPlan, gActGoal, gActDebris
 
 constant kMoveSpeed = 280
+-- how many levels there are (the win, the cards, the warm-up of the scenes)
+constant kPfLevels = 10
 constant kJumpSpeed = 430
-constant kPfUIVersion = "12"   -- 2026-12-07: the gamepad in the pause overlay, the restyled buttons (11: transition card + boot title screen + recomposed win card)
+constant kPfUIVersion = "13"   -- 2026-12-07: the hint bar and ten levels in the picker (12: the gamepad in the pause overlay, the restyled buttons; 11: transition card + boot title screen + recomposed win card)
 -- The first-run IMPORT's version (pfImportMedia stamps it on the stack as
 -- uPfMediaV once everything is inside; pfMedia checks it). Bump it when the
 -- art set or a cue changes: a stack stamped with an older value re-imports
 -- from scratch on its next open instead of keeping stale pixels or tones.
-constant kPfMediaV = "1"
+constant kPfMediaV = "2"   -- 2: the three scenes of levels 8 to 10
 -- Phase F health: the forgiving five-heart buffer. A contact hit (pfOuch) costs
 -- ONE pip with a mercy window between hits; emptying the row routes to the
 -- respawn (pfHurt), which REFILLS it - so the hero never hard-fails on contact,
@@ -659,7 +751,7 @@ command buildPfUI
    -- kPfUIVersion bump never leaves a duplicate behind (the splash/win/pause
    -- overlays were previously omitted here, which would have duplicated them).
    set the itemDelimiter to comma
-   repeat for each item tC in "pfTitle,pfHelp,pfHud,pfSplash,pfWinText,pfPauseText,pfCardText"
+   repeat for each item tC in "pfTitle,pfHelp,pfHud,pfSplash,pfHint,pfWinText,pfPauseText,pfCardText"
       if there is a field tC then delete field tC
    end repeat
    repeat for each item tC in "pfWinShade,pfPauseShade,pfCardShade"
@@ -689,7 +781,7 @@ command buildPfUI
    set the menuMode of it to "option"
    set the rect of it to 846, 6, 1004, 32
    set the traversalOn of it to false
-   set the text of it to "1  Green Hills" & cr & "2  The Works" & cr & "3  Frozen Citadel" & cr & "4  Haunted Hollow" & cr & "5  Scorched Dunes" & cr & "6  Cavern Depths" & cr & "7  Stone Keep"
+   set the text of it to "1  Green Hills" & cr & "2  The Works" & cr & "3  Frozen Citadel" & cr & "4  Haunted Hollow" & cr & "5  Scorched Dunes" & cr & "6  Cavern Depths" & cr & "7  Stone Keep" & cr & "8  Whispering Woods" & cr & "9  Sunken Temple" & cr & "10  Sky Citadel"
    set the menuHistory of it to 1
    create field "pfHelp"
    set the rect of it to 20, 34, 1004, 92
@@ -723,6 +815,22 @@ command buildPfUI
    set the opaque of it to false
    set the showBorder of it to false
    set the text of it to "B O X 2 D X T" & cr & "a physics platformer demo  -  arrows/WASD run, SPACE jumps"
+   set the visible of it to false
+   -- the hint bar (the puzzle levels' signs speak through it: pfHintShow): a
+   -- dark pill with light words under the title row, clear of the play
+   create field "pfHint"
+   set the rect of it to 192, 44, 832, 70
+   set the lockText of it to true
+   set the traversalOn of it to false
+   set the textAlign of it to "center"
+   set the textSize of it to 13
+   set the textStyle of it to "bold"
+   set the opaque of it to true
+   set the showBorder of it to false
+   set the threeD of it to false
+   set the backgroundColor of it to "28,30,42"
+   set the textColor of it to "245,246,236"
+   set the margins of it to 5
    set the visible of it to false
    -- the win card (hidden until all coins + the flag): the final-run summary,
    -- composed in the level-card visual language - a centred panel, deeper and
@@ -845,7 +953,7 @@ end pfResetRun
 function pfLevelTitle pN
    local tNm
    set the itemDelimiter to comma
-   put item pN of "Green Hills,The Works,Frozen Citadel,Haunted Hollow,Scorched Dunes,Cavern Depths,Stone Keep" into tNm
+   put item pN of "Green Hills,The Works,Frozen Citadel,Haunted Hollow,Scorched Dunes,Cavern Depths,Stone Keep,Whispering Woods,Sunken Temple,Sky Citadel" into tNm
    if tNm is empty then put "Level" into tNm
    return tNm
 end pfLevelTitle
@@ -867,6 +975,12 @@ function pfLevelFlavour pN
          return "Deep dark in the cavern depths."
       case 7
          return "Climb the stone keep to the very top."
+      case 8
+         return "A puzzle in every glade - read the signs."
+      case 9
+         return "Bombs, keys and deep water under the sand."
+      case 10
+         return "Everything you have learned, above the clouds."
       default
          return ""
    end switch
@@ -890,6 +1004,12 @@ function pfLevelTint pN
          return "34,38,50"
       case 7
          return "48,52,66"
+      case 8
+         return "104,160,112"
+      case 9
+         return "222,188,128"
+      case 10
+         return "168,198,232"
       default
          return "120,186,104"
    end switch
@@ -911,7 +1031,7 @@ end pfHeroName
 -- builds behind it; the illustrated cast row sits below it - see pfCardArtBuildLevel).
 function pfLevelCardText
    local tMsg
-   put "LEVEL  " & gLevel & "   of   7" & cr & cr & pfLevelTitle(gLevel) & cr & cr & pfLevelFlavour(gLevel) & cr & cr & "Collect every coin, then reach the flag" into tMsg
+   put "LEVEL  " & gLevel & "   of   " & kPfLevels & cr & cr & pfLevelTitle(gLevel) & cr & cr & pfLevelFlavour(gLevel) & cr & cr & "Collect every coin, then reach the flag" into tMsg
    return tMsg
 end pfLevelCardText
 
@@ -929,6 +1049,12 @@ function pfLevelBgFrame pN
          return "background_color_mushrooms"
       case 5
          return "background_color_desert"
+      case 8
+         return "background_color_trees"
+      case 9
+         return "background_fade_desert"
+      case 10
+         return "background_fade_trees"
       default
          return ""
    end switch
@@ -1493,7 +1619,7 @@ end pfMedia
 
 -- THE FIRST-RUN IMPORT: everything the game draws or plays, made ONCE and kept in
 -- this stack. Every atlas is decoded, its regions stamped on its source image so a
--- later load needs no XML (b2kSheetLoadAtlas); every frame the seven levels draw
+-- later load needs no XML (b2kSheetLoadAtlas); every frame the ten levels draw
 -- is sliced at its play scale and mirrored where a sprite can turn (pfImportWarm);
 -- every cue is synthesized (pfMakeSounds). Then the stack is stamped (pfMedia) and
 -- the player is offered a save (pfImportSave): a SAVED stack opens straight to the
@@ -1602,7 +1728,7 @@ function pfWarmWanted pSheet, pFrame
    local tL
    switch pSheet
       case "bg"
-         repeat with tL = 1 to 7
+         repeat with tL = 1 to kPfLevels
             if pFrame is pfLevelBgFrame(tL) then return true
          end repeat
          return false
@@ -1706,6 +1832,12 @@ function pfSkyColours pFrame
          return "92,74,140|226,188,214"     -- the haunted hollow: a violet dusk
       case "background_color_desert"
          return "86,160,226|250,226,188"    -- the dunes: hot blue to a sandy haze
+      case "background_color_trees"
+         return "70,150,214|206,236,226"    -- the whispering woods: a deep blue over green haze
+      case "background_fade_desert"
+         return "232,150,96|252,226,170"    -- the sunken temple: a late, orange sky
+      case "background_fade_trees"
+         return "112,140,226|236,226,246"   -- the sky citadel: high, thin and violet
       default
          return "84,162,232|214,236,252"    -- green hills, the works
    end switch
@@ -1782,19 +1914,8 @@ command pfBuildBackdrop
       pfBuildStoneBackdrop   -- the stone keep, like the cavern, has no outdoor scene
       exit pfBuildBackdrop
    end if
-   switch gLevel
-      case 3
-         put "background_fade_hills" into tFrame      -- pale + cold for the frozen citadel
-         break
-      case 4
-         put "background_color_mushrooms" into tFrame  -- purple/spooky for the haunted hollow
-         break
-      case 5
-         put "background_color_desert" into tFrame    -- the scorched dunes
-         break
-      default
-         put "background_color_hills" into tFrame     -- green hills / the works
-   end switch
+   put pfLevelBgFrame(gLevel) into tFrame   -- one table for the level and its card
+   if tFrame is empty then put "background_color_hills" into tFrame
    if gAssetsOK is not true or not b2kSheetHasFrame("bg", tFrame) then exit pfBuildBackdrop
    pfSkyEnsure tFrame
    repeat with i = 1 to 3
@@ -2357,6 +2478,7 @@ command pfStartGame
    put empty into gSlimeSpeed
    put empty into gSlimeFlat
    put empty into gSlimeFlip
+   pfPuzzleReset   -- the puzzle kit's tables (levels 8 to 10)
    b2kSetup
    b2kSetScale 60
    -- the old level is gone: one repaint (still under the card), and messages back
@@ -2409,6 +2531,7 @@ command pfStartGame
    -- Built BEFORE the hero so every piece of it layers BEHIND him (he
    -- must walk in front of doors and levers, never vanish). Each level
    -- is a builder pair: ...Scene here, ...Cast after the hero exists.
+   pfActSetup
    switch gLevel
       case 2
          pfL2Scene
@@ -2428,10 +2551,20 @@ command pfStartGame
       case 7
          pfL7Scene
          break
+      case 8
+         pfL8Scene
+         break
+      case 9
+         pfL9Scene
+         break
+      case 10
+         pfL10Scene
+         break
       default
          put 1 into gLevel
          pfL1Scene
    end switch
+   pfAct "scene"
    -- (the camera goto is DEFERRED to after the cast - see the ORDER LAW above -
    -- so coins/flags/checkpoints are born at scroll 0, on their marks)
    -- ===== the hero ====
@@ -2527,18 +2660,37 @@ command pfStartGame
       case 7
          pfL7Cast
          break
+      case 8
+         pfL8Cast
+         break
+      case 9
+         pfL9Cast
+         break
+      case 10
+         pfL10Cast
+         break
       default
          pfL1Cast
    end switch
+   put false into gActDebris
+   pfAct "cast"
    -- NOW frame the spawn (clamped to the content box, no void at the left).
    -- Deferred to HERE so the whole world - scenery, hero AND cast - was built
    -- at scroll 0; no create-once pickup is scroll-shifted. Per-frame tracking
    -- takes over in b2kFrame once the intro beat ends.
-   b2kCamGoto gEdgeL + 512, gCamBotY   -- gCamBotY=320 (horizontal) or the tower's bottom (vertical)
+   if gPf2D is true then
+      -- a storey level: frame the spawn's own storey
+      put 0 into gStoreyNow
+      if gRespawnY > 0 then put gRespawnY div 640 into gStoreyNow
+      put 320 + 640 * gStoreyNow into gCamYNow
+      b2kCamGoto min(max(gRespawnX, gEdgeL + 512), gEdgeR - 512), gCamYNow
+   else
+      b2kCamGoto gEdgeL + 512, gCamBotY   -- gCamBotY=320 (horizontal) or the tower's bottom (vertical)
+   end if
    -- help + the level banner on the splash (visible through the intro
    -- beat); gCoinsTotal counted itself during the build above
    if gAssetsOK is true and gLoadNote is empty then
-      set the text of field "pfHelp" to "Arrows/A-D run, SPACE jumps - press it again in mid-air to DOUBLE JUMP, or off a wall to WALL-JUMP. SHIFT or X = DASH." & cr & "DOWN ducks to a stop (DOWN+JUMP drops through bridges/clouds); UP/DOWN climbs ladders. R restarts, ESC pauses, M mutes, MOUSE drags the crate." & cr & "LEVEL " & gLevel & " of 7: " & gLevelName & ". Collect ALL " & gCoinsTotal & " coins - the flag turns GOLD - then touch the flag. Seven levels to win."
+      set the text of field "pfHelp" to "Arrows/A-D run, SPACE jumps - press it again in mid-air to DOUBLE JUMP, or off a wall to WALL-JUMP. SHIFT or X = DASH." & cr & "DOWN ducks to a stop (DOWN+JUMP drops through bridges/clouds); UP/DOWN climbs ladders. R restarts, ESC pauses, M mutes, MOUSE drags the crate." & cr & "LEVEL " & gLevel & " of " & kPfLevels & ": " & gLevelName & ". Collect ALL " & gCoinsTotal & " coins - the flag turns GOLD - then touch the flag. Ten levels to win."
    else
       if gAssetsOK is true then
          set the text of field "pfHelp" to "KENNEY CHARACTERS LOADED, but: " & gLoadNote & cr & "Missing atlases fall back to plain shapes." & cr & "Shift+Reset re-asks for the Spritesheets folder."
@@ -3641,6 +3793,8 @@ end pfMakeKeyDoor
 -- flag), NOT the raw world width: the walls hug the level so there is no
 -- empty walk-off room before the start or after the goal.
 command pfBounds pLeft, pRight
+   -- a level with a second act is as wide as its first act and that
+   if gActW > 0 then put gActX0 + gActW into pRight
    put pLeft into gEdgeL
    put pRight into gEdgeR
    put pRight into gLevelW   -- kept in step for any legacy reader
@@ -3699,6 +3853,9 @@ end pfDressWall
 -- tall positive world collides the same way the horizontal walls do).
 command pfBoundsV pLeft, pRight, pTop, pBottom
    local tCx
+   -- the tower with its second act: the box runs on east to the act's end
+   -- (pfActJoin builds the shaft's east wall in the old one's place)
+   if gActW > 0 then put gActX0 + gActW into pRight
    put pLeft into gEdgeL
    put pRight into gEdgeR
    put pRight into gLevelW
@@ -3716,7 +3873,11 @@ command pfBoundsV pLeft, pRight, pTop, pBottom
    -- reads enclosed, edge to edge - no dead backdrop. The Y bounds stay the
    -- full world height (that is what the vertical scroll rides).
    put (pLeft + pRight) / 2 into tCx
-   b2kCamBounds tCx - 512, pTop, tCx + 512, pBottom
+   if gActW > 0 then
+      b2kCamBounds pLeft, pTop, pRight, pBottom
+   else
+      b2kCamBounds tCx - 512, pTop, tCx + 512, pBottom
+   end if
    pfDressWall "pf_wallL", tCx - 512, pLeft, pTop, pBottom      -- fill the LEFT margin
    pfDressWall "pf_wallR", pRight, tCx + 512, pTop, pBottom     -- fill the RIGHT margin
    put pTop + 320 into gCamTopY            -- a 640-tall viewport sliding inside the tall world
@@ -3857,6 +4018,12 @@ end pfMakeSpikes
 -- level four).
 command pfMakeGoal pX, pY
    local tRef
+   -- a level with a second act plants its flag at the act's end, not here:
+   -- where the old flag stood, an arrow points on
+   if gActW > 0 and gActGoal is not true then
+      if pfHasTile("sign_right") then pfTile "sign_right", pX - 32, pY - 32
+      exit pfMakeGoal
+   end if
    add kFlagPlantPx to pY   -- plant the flag base on its surface (see kFlagPlantPx); shifts both the sprite and the no-art fallback
    put empty into tRef
    if gAssetsOK is true and b2kSheetHasFrame("tiles", "flag_blue_a") then
@@ -4089,6 +4256,1588 @@ command pfLiftPlank pLift, pX, pY, pDX, pDY
    put the result into tSpr
    if tSpr is not empty then b2kSpriteBind tSpr, pLift, pDX, pDY
 end pfLiftPlank
+
+-- =====================================================================
+-- THE PUZZLE KIT (2026-12-07; levels 8 to 10). Everything a side-scrolling
+-- PUZZLE platformer needs, example-side, over Kit calls the game already
+-- made: no Kit change. A level wires its machines together by SIGNAL
+-- names (gSig): a pressure plate, a "!" block, a set of torches, a lock
+-- or a bombed wall each drive one; a gate, a span of colour blocks or an
+-- elevator each read an EXPRESSION of them ("a", "!a", "a+b" = a AND b).
+--
+-- THE HERO IS HARD TO FENCE IN, and every barrier here was sized for it
+-- (measured on the server engine, tests/engine-platformer.lc): a double
+-- jump rises about 290 px and carries about 800 px, and ANY wall can be
+-- climbed by wall-jumping off it and steering back. So:
+--   - a barrier is a CURTAIN, a wall that reaches the storey's ceiling,
+--     with its gate, door span or cracked bricks in the doorway under it;
+--   - a deadly trench that a bridge must span is 16 tiles (1024 px) wide,
+--     or runs under a low ceiling;
+--   - a hole up to the storey above is never within 5 tiles of a wall or
+--     of a ledge more than 4 tiles high, so only its elevator or ladder
+--     reaches it.
+-- STOREYS: a puzzle level is two or three 640 px storeys, one above the
+-- other (pfBounds2D). Storey s (0 = the top one) has its floor surface at
+-- 640 * s + 576, and its 64 px floor slab is the ceiling of the storey
+-- below. The camera shows one storey at a time and pans when the hero
+-- changes storey (b2kFrame). A gap in a floor is a way DOWN, never a
+-- death: deadly trenches keep a thin floor of their own under the lava.
+-- NOTHING HERE CAN STRAND A PLAYER, by construction: a crate pushed to
+-- where it could not be pushed back from goes home, as does a crate or a
+-- bomb lost in a trench, a block never turns solid on top of
+-- the hero or a crate, a gate never closes onto the hero, a colour
+-- barrier has a "!" block on both sides, and Restart rebuilds the level.
+-- Status: played through with keys, and killed at every step, on the
+-- server engine (the engine job of native-box2dxt.yml); needs an OXT
+-- pass on a desktop for its looks and feel.
+-- =====================================================================
+
+-- true when the tiles atlas is loaded and has pFrame
+function pfHasTile pFrame
+   return (gAssetsOK is true and b2kSheetHasFrame("tiles", pFrame))
+end pfHasTile
+
+-- a tiles sprite centred on pX,pY, or empty when the art is not there
+function pfSprAt pFrame, pX, pY
+   if not pfHasTile(pFrame) then return empty
+   b2kSpriteNew "tiles", pFrame, pX, pY
+   return the result
+end pfSprAt
+
+-- a plain visible box in the world (the no-art stand-in for a sprite)
+function pfBoxAt pName, pL, pT, pR, pB, pColour
+   create graphic pName
+   set the style of it to "rectangle"
+   set the rect of it to pL, pT, pR, pB
+   set the filled of it to true
+   set the backgroundColor of it to pColour
+   b2kCamAdopt the long id of graphic pName
+   return the long id of graphic pName
+end pfBoxAt
+
+-- the no-art colour of a biome's ground
+function pfBiomeColour pBiome
+   switch pBiome
+      case "grass"
+         return "96,160,80"
+      case "dirt"
+         return "120,90,60"
+      case "sand"
+         return "214,184,120"
+      case "stone"
+         return "112,116,130"
+      case "snow"
+         return "214,226,236"
+      case "purple"
+         return "132,104,168"
+      default
+         return "100,105,115"
+   end switch
+end pfBiomeColour
+
+-- The bounds of a level of pStoreys storeys, each 640 px tall: side walls,
+-- a lid, the camera's box and the kill plane under the lowest floor.
+command pfBounds2D pLeft, pRight, pStoreys
+   local tBot
+   put pStoreys * 640 into tBot
+   put pLeft into gEdgeL
+   put pRight into gEdgeR
+   put pRight into gLevelW
+   pfSlab "pf_wallL", 0, 0, pLeft, tBot
+   pfSlab "pf_wallR", pRight, 0, pRight + 256, tBot
+   b2kWall pLeft, 0, pLeft, tBot
+   b2kWall pRight, 0, pRight, tBot
+   b2kWall pLeft, 0, pRight, 0
+   b2kKillFloor tBot + 260
+   b2kCamBounds pLeft, 0, pRight, tBot
+   put 320 into gCamTopY
+   put tBot - 320 into gCamBotY
+   put tBot + 150 into gKillPlaneY
+   put true into gPf2D
+   put empty into gCamYNow
+end pfBounds2D
+
+-- The dark back wall of an underground storey. The card's parallax scene
+-- stays where it is behind the world, so a storey below the ground needs
+-- something between it and the sky: two flat bands, in the world, made
+-- FIRST by the scene so that everything else is drawn over them.
+command pfUnderBack pStorey, pDark, pLit
+   local tRef
+   put pfBoxAt("pf_under" & pStorey, gEdgeL - 64, pStorey * 640, gEdgeR + 64, pStorey * 640 + 640, pDark) into tRef
+   set the lineSize of tRef to 0
+   put pfBoxAt("pf_underlit" & pStorey, gEdgeL - 64, pStorey * 640 + 300, gEdgeR + 64, pStorey * 640 + 576, pLit) into tRef
+   set the lineSize of tRef to 0
+end pfUnderBack
+
+-- A block of solid ground, tiled from a biome's terrain set: its top row
+-- the surface tiles (corner tiles at an end that pCapL or pCapR names),
+-- every row under it the fill.
+command pfLand pBiome, pName, pL, pT, pR, pB, pCapL, pCapR
+   local tX, tY, tFrame, tPre
+   pfSlab pName, pL, pT, pR, pB
+   put "terrain_" & pBiome & "_block_" into tPre
+   if not pfHasTile(tPre & "top") then
+      set the backgroundColor of graphic pName to pfBiomeColour(pBiome)
+      set the visible of graphic pName to true
+      b2kCamAdopt the long id of graphic pName
+      exit pfLand
+   end if
+   put pT into tY
+   repeat while tY <= pB - 64
+      put pL into tX
+      repeat while tX <= pR - 64
+         put "center" into tFrame
+         if tY is pT then put "top" into tFrame
+         if tY is pT and tX is pL and pCapL is true then put "top_left" into tFrame
+         if tY is pT and tX is pR - 64 and pCapR is true then put "top_right" into tFrame
+         pfTile tPre & tFrame, tX, tY
+         add 64 to tX
+      end repeat
+      add 64 to tY
+   end repeat
+end pfLand
+
+-- A CURTAIN: a one-tile-wide wall from pT down to pB (pT is the storey's
+-- ceiling: see the note on barriers above). What stands in the doorway
+-- under it is made BEFORE it, so the curtain is drawn over a gate that
+-- has slid up.
+command pfCurtain pBiome, pName, pL, pT, pB
+   local tY, tPre
+   pfSlab pName, pL, pT, pL + 64, pB
+   put "terrain_" & pBiome & "_block_" into tPre
+   if not pfHasTile(tPre & "center") then
+      set the backgroundColor of graphic pName to pfBiomeColour(pBiome)
+      set the visible of graphic pName to true
+      b2kCamAdopt the long id of graphic pName
+      exit pfCurtain
+   end if
+   put pT into tY
+   repeat while tY <= pB - 64
+      if tY >= pB - 64 and pfHasTile(tPre & "bottom") then
+         pfTile tPre & "bottom", pL, tY
+      else
+         pfTile tPre & "center", pL, tY
+      end if
+      add 64 to tY
+   end repeat
+end pfCurtain
+
+-- A one-way DECK (jump up through it, DOWN+JUMP drops through it) from
+-- pL to pR at pY, drawn with the biome's cloud tiles or the plank bridge.
+command pfDeck pBiome, pL, pR, pY
+   local tX, tPre, tFrame
+   b2kSmoothGround (pR + 64) & "," & pY & cr & pR & "," & pY & cr & pL & "," & pY & cr & (pL - 64) & "," & pY
+   put "terrain_" & pBiome & "_cloud_" into tPre
+   if pBiome is "bridge" then
+      if pfHasTile("bridge") then
+         put pL into tX
+         repeat while tX <= pR - 64
+            pfTile "bridge", tX, pY
+            add 64 to tX
+         end repeat
+         exit pfDeck
+      end if
+   else if pfHasTile(tPre & "middle") then
+      put pL into tX
+      repeat while tX <= pR - 64
+         put "middle" into tFrame
+         if tX is pL then put "left" into tFrame
+         if tX is pR - 64 then put "right" into tFrame
+         pfTile tPre & tFrame, tX, pY
+         add 64 to tX
+      end repeat
+      exit pfDeck
+   end if
+   create graphic ("pf_deck" & pL & "_" & pY)
+   set the style of it to "line"
+   set the points of it to pL & "," & pY & cr & pR & "," & pY
+   set the lineSize of it to 4
+   set the foregroundColor of it to "150,120,90"
+   b2kCamAdopt the long id of it
+end pfDeck
+
+-- A DEADLY lava trench from pL to pR in a floor whose surface is pSurfY.
+-- The level leaves that stretch of floor out; this lays a thin floor low
+-- in the gap (so nothing falls through to the storey below), the lava
+-- over it, and a sensor that sends the hero back to the checkpoint.
+-- Lava here is not the one-heart lava of levels 2 and 4: it is the
+-- reason a bridge is worth building.
+command pfMakeLavaTrench pL, pR, pSurfY
+   local tX, tRef
+   pfSlab "pf_trenchfloor" & pL & "_" & pSurfY, pL, pSurfY + 44, pR, pSurfY + 64
+   if pfHasTile("lava_top") then
+      put pL into tX
+      repeat while tX <= pR - 64
+         pfTile "lava_top", tX, pSurfY
+         add 64 to tX
+      end repeat
+   else
+      put pfBoxAt("pf_trenchlava" & pL & "_" & pSurfY, pL, pSurfY + 10, pR, pSurfY + 64, "235,120,40") into tRef
+   end if
+   create graphic ("pf_trenchkill" & pL & "_" & pSurfY)
+   set the style of it to "rectangle"
+   set the rect of it to pL + 12, pSurfY + 18, pR - 12, pSurfY + 44
+   set the visible of it to false
+   put the long id of it into tRef
+   set the uPfKillFlag of tRef to true
+   b2kAddSensor tRef, "box"
+end pfMakeLavaTrench
+
+-- A row of spikes STANDING on a floor (pfMakeSpikes sits its row in a
+-- gap, at fixed heights): a one-heart hazard, polled like the others.
+command pfMakeSpikesAt pL, pR, pSurfY
+   local tX, tRef
+   if pfHasTile("spikes") then
+      put pL into tX
+      repeat while tX <= pR - 64
+         pfTile "spikes", tX, pSurfY - 64
+         add 64 to tX
+      end repeat
+   else
+      put pfBoxAt("pf_spk" & pL & "_" & pSurfY, pL, pSurfY - 24, pR, pSurfY, "200,60,60") into tRef
+   end if
+   create graphic ("pf_spksens" & pL & "_" & pSurfY)
+   set the style of it to "rectangle"
+   set the rect of it to pL + 8, pSurfY - 22, pR - 8, pSurfY
+   set the visible of it to false
+   put the long id of it into tRef
+   set the uPfHazardFlag of tRef to true
+   put tRef & cr after gHazardRefs
+   b2kAddSensor tRef, "box"
+end pfMakeSpikesAt
+
+-- A checkpoint on a floor at any height, with its place in the level's
+-- ORDER: a two-storey level doubles back, so "further right" no longer
+-- means "further on" (pfMakeCheckpoint's rule). The highest order touched
+-- is where the hero comes back.
+command pfMakeCheckAt pX, pSurfY, pOrder
+   local tRef
+   put pfSprAt("flag_off", pX, pSurfY - 32 + kFlagPlantPx) into tRef
+   if tRef is empty then exit pfMakeCheckAt
+   set the uPfCheckFlag of tRef to true
+   set the uPfCheckX of tRef to pX
+   set the uPfCheckY of tRef to pSurfY - 106
+   set the uPfCheckOrd of tRef to pOrder
+   set the uPfCheckDone of tRef to false
+   b2kAddSensor tRef, "ball"
+end pfMakeCheckAt
+
+-- A LADDER (or a rope: pKind "rope") from pTopY down to pBotY at pX. The
+-- climb zone starts above the top rung, as the Kit asks.
+command pfMakeClimb pX, pTopY, pBotY, pKind
+   local tY, tFrame, tRef
+   b2kPlayerAddLadder pX - 20, pTopY - 40, pX + 20, pBotY - 6
+   if pKind is "rope" then
+      if pfHasTile("rope") then
+         put pTopY into tY
+         repeat while tY <= pBotY - 64
+            put pfSprAt("rope", pX, tY + 32) into tRef
+            add 64 to tY
+         end repeat
+         exit pfMakeClimb
+      end if
+   else if pfHasTile("ladder_middle") then
+      put pTopY into tY
+      repeat while tY <= pBotY - 64
+         put "ladder_middle" into tFrame
+         if tY is pTopY then put "ladder_top" into tFrame
+         if tY > pBotY - 128 then put "ladder_bottom" into tFrame
+         put pfSprAt(tFrame, pX, tY + 32) into tRef
+         add 64 to tY
+      end repeat
+      exit pfMakeClimb
+   end if
+   put pfBoxAt("pf_climb" & pX & "_" & pTopY, pX - 5, pTopY, pX + 5, pBotY, "150,112,62") into tRef
+end pfMakeClimb
+
+-- A SIGN: stand by it and its hint shows in the hint bar (pfHintShow).
+command pfMakeSign pX, pSurfY, pText
+   local tRef
+   put pfSprAt("sign", pX, pSurfY - 32) into tRef
+   if tRef is empty then put pfBoxAt("pf_sign" & pX & "_" & pSurfY, pX - 16, pSurfY - 44, pX + 16, pSurfY, "170,130,80") into tRef
+   add 1 to gSnN
+   put pX into gSnX[gSnN]
+   put pSurfY - 40 into gSnY[gSnN]
+   put pText into gSnText[gSnN]
+end pfMakeSign
+
+-- the hint bar: a small dark pill under the title row, shown while the
+-- hero stands by a sign (or for pMS when a machine has something to say)
+command pfHintShow pText, pMS
+   if there is no field "pfHint" then exit pfHintShow
+   if pText is not gHintText then
+      put pText into gHintText
+      set the text of field "pfHint" to pText
+   end if
+   if the visible of field "pfHint" is not true then set the visible of field "pfHint" to true
+   put the milliseconds + pMS into gHintUntil
+end pfHintShow
+
+command pfTickSigns
+   local i
+   if gHintUntil > 0 and the milliseconds > gHintUntil then
+      put 0 into gHintUntil
+      if there is a field "pfHint" then set the visible of field "pfHint" to false
+   end if
+   if gSnN is 0 or gSnN is empty then exit pfTickSigns
+   repeat with i = 1 to gSnN
+      if abs(gHeroPX - gSnX[i]) < 76 and abs(gHeroPY - gSnY[i]) < 90 then
+         pfHintShow gSnText[i], 700
+         exit repeat
+      end if
+   end repeat
+end pfTickSigns
+
+-- ===== signals =====
+
+-- is the signal expression on? "a" a signal, "!a" its opposite, "a+b"
+-- both; empty is always on
+function pfSigOn pExpr
+   local tPart, tWant
+   if pExpr is empty then return true
+   set the itemDelimiter to "+"
+   repeat for each item tPart in pExpr
+      put true into tWant
+      if char 1 of tPart is "!" then
+         put false into tWant
+         delete char 1 of tPart
+      end if
+      if (gSig[tPart] is true) is not tWant then return false
+   end repeat
+   return true
+end pfSigOn
+
+-- ===== pressure plates =====
+
+-- A plate on a floor: signal pId is on while something stands on it (the
+-- hero, a crate, a slime), or for good once pressed when pMode is "latch".
+command pfMakePlate pId, pX, pSurfY, pColour, pMode
+   local tRef
+   add 1 to gPlN
+   put pId into gPlId[gPlN]
+   put pX into gPlX[gPlN]
+   put pSurfY into gPlY[gPlN]
+   put pColour into gPlCol[gPlN]
+   put pMode into gPlMode[gPlN]
+   put false into gPlOn[gPlN]
+   put 0 into gPlHold[gPlN]
+   put false into gSig[pId]
+   put pfSprAt("switch_" & pColour, pX, pSurfY - 32) into tRef
+   put tRef into gPlSpr[gPlN]
+   if tRef is empty then put pfBoxAt("pf_plate" & gPlN, pX - 28, pSurfY - 14, pX + 28, pSurfY, "220,180,60") into tRef
+end pfMakePlate
+
+command pfTickPlates
+   local i, tOn, tMS
+   if gPlN is 0 or gPlN is empty then exit pfTickPlates
+   put the milliseconds into tMS
+   repeat with i = 1 to gPlN
+      if gPlMode[i] is "latch" and gPlOn[i] is true then next repeat
+      -- a plate far from the hero keeps its state: what stands on it there
+      -- (a crate) is not going anywhere without him
+      if abs(gHeroPX - gPlX[i]) > 1600 then next repeat
+      put (b2kOverlapMoving(gPlX[i] - 26, gPlY[i] - 22, gPlX[i] + 26, gPlY[i] - 2) is not empty) into tOn
+      if tOn then
+         put tMS + 200 into gPlHold[i]
+      else
+         if tMS < gPlHold[i] then put true into tOn
+      end if
+      if tOn is gPlOn[i] then next repeat
+      put tOn into gPlOn[i]
+      put tOn into gSig[gPlId[i]]
+      b2kSound "gate"
+      if gPlSpr[i] is not empty then
+         if tOn then
+            b2kSpriteSetFrame gPlSpr[i], "switch_" & gPlCol[i] & "_pressed"
+         else
+            b2kSpriteSetFrame gPlSpr[i], "switch_" & gPlCol[i]
+         end if
+      else if there is a graphic ("pf_plate" & i) then
+         if tOn then
+            set the backgroundColor of graphic ("pf_plate" & i) to "140,110,30"
+         else
+            set the backgroundColor of graphic ("pf_plate" & i) to "220,180,60"
+         end if
+      end if
+   end repeat
+end pfTickPlates
+
+-- ===== push crates =====
+
+-- A crate to push: onto a plate, or down a hole. It goes home when it is
+-- lost: its centre below pLoseY (into a trench; give the depth of the
+-- storey below to let it be dropped through a hole on purpose), or pushed
+-- past pMinX or pMaxX, the marks short of a wall it could not be pushed
+-- back from (the hero cannot get behind a crate that stands against one).
+command pfMakePushCrate pX, pSurfY, pLoseY, pMinX, pMaxX
+   local tRef, tSpr
+   if pLoseY is empty then put pSurfY + 6 into pLoseY
+   b2kSpawnBox pX, pSurfY - 28, 56, 56, "150,112,62"
+   put the result into tRef
+   if tRef is empty then exit pfMakePushCrate
+   b2kSetFriction tRef, 0.6
+   b2kSetFixedRotation tRef, true
+   put pfSprAt("block_planks", pX, pSurfY - 28) into tSpr
+   if tSpr is not empty then
+      set the visible of tRef to false
+      b2kSpriteBind tSpr, tRef
+   end if
+   add 1 to gCrN
+   put tRef into gCr[gCrN]
+   put pX into gCrHX[gCrN]
+   put pSurfY - 28 into gCrHY[gCrN]
+   put pLoseY into gCrLose[gCrN]
+   put pMinX into gCrMin[gCrN]
+   put pMaxX into gCrMax[gCrN]
+end pfMakePushCrate
+
+command pfTickCrates
+   local i, tPos, tLost
+   if gCrN is 0 or gCrN is empty then exit pfTickCrates
+   set the itemDelimiter to comma
+   repeat with i = 1 to gCrN
+      if gCr[i] is empty then next repeat
+      put b2kPosition(gCr[i]) into tPos
+      if tPos is empty then next repeat
+      put (item 2 of tPos > gCrLose[i]) into tLost
+      if gCrMin[i] is not empty and item 1 of tPos < gCrMin[i] then put true into tLost
+      if gCrMax[i] is not empty and item 1 of tPos > gCrMax[i] then put true into tLost
+      if tLost then
+         b2kMoveTo gCr[i], gCrHX[i], gCrHY[i]
+         b2kSetVelocity gCr[i], 0, 0
+         b2kSound "deny"
+         put 0 into gCrStuck[i]
+         put empty into gCrFreedX[i]
+         next repeat
+      end if
+      -- A SEAM OF THE FLOOR. A box shoved along a floor made of several
+      -- bodies can catch its leading corner where two of them meet, flush as
+      -- they are (seen on the engine: the cellar crate of level 10 stopped
+      -- dead at the end of its bridge, about one run in five). So a crate
+      -- the hero is running into that has not moved for eight frames is
+      -- lifted a hair, once for each place it stops: enough to ride over a
+      -- seam, and nothing to a crate that is against a real wall.
+      if gHeroState is "run" and abs(gHeroPY - item 2 of tPos) < 40 \
+            and abs(gHeroPX - item 1 of tPos) < b2kPlayerHalfW() + 40 \
+            and abs(item 1 of b2kVelocity(gCr[i])) < 4 then
+         add 1 to gCrStuck[i]
+         if gCrStuck[i] >= 8 then
+            put 0 into gCrStuck[i]
+            if gCrFreedX[i] is empty or abs(gCrFreedX[i] - item 1 of tPos) > 6 then
+               put item 1 of tPos into gCrFreedX[i]
+               b2kMoveTo gCr[i], item 1 of tPos, item 2 of tPos - 4
+            end if
+         end if
+      else
+         put 0 into gCrStuck[i]
+      end if
+   end repeat
+end pfTickCrates
+
+-- ===== signal gates =====
+
+-- A two-tile gate in a doorway on the floor pSurfY, its left edge at pL:
+-- up (open) while pExpr is on, or while it is OFF when pInvert is true.
+-- Make the curtain over it afterwards.
+command pfMakeSigGate pExpr, pL, pSurfY, pColour, pInvert
+   local tName, tRef, tSpr
+   add 1 to gSgN
+   put "pf_sgate" & gSgN into tName
+   create graphic tName
+   set the style of it to "rectangle"
+   set the rect of it to pL, pSurfY - 128, pL + 64, pSurfY
+   set the filled of it to true
+   set the backgroundColor of it to "190,70,70"
+   put the long id of graphic tName into tRef
+   b2kAddBox tRef
+   b2kSetKinematic tRef
+   if pfHasTile("block_" & pColour) then
+      set the visible of graphic tName to false
+      put pfSprAt("block_" & pColour, pL + 32, pSurfY - 96) into tSpr
+      if tSpr is not empty then b2kSpriteBind tSpr, tRef, 0, -32
+      put pfSprAt("block_" & pColour, pL + 32, pSurfY - 32) into tSpr
+      if tSpr is not empty then
+         b2kSpriteBind tSpr, tRef, 0, 32
+      end if
+   else
+      b2kCamAdopt tRef
+   end if
+   put tRef into gSgRef[gSgN]
+   put pExpr into gSgExpr[gSgN]
+   put (pInvert is true) into gSgInv[gSgN]
+   put pL + 32 into gSgX[gSgN]
+   put pSurfY - 64 into gSgShutY[gSgN]
+   put pSurfY - 64 - 134 into gSgOpenY[gSgN]
+   put pSurfY - 64 into gSgRest[gSgN]
+   put 0 into gSgVel[gSgN]
+   put empty into gSgWas[gSgN]
+end pfMakeSigGate
+
+command pfTickSigGates
+   local i, tOpen, tGoY, tY, tVel
+   if gSgN is 0 or gSgN is empty then exit pfTickSigGates
+   set the itemDelimiter to comma
+   repeat with i = 1 to gSgN
+      put pfSigOn(gSgExpr[i]) into tOpen
+      if gSgInv[i] is true then put (not tOpen) into tOpen
+      if tOpen then
+         put gSgOpenY[i] into tGoY
+      else
+         put gSgShutY[i] into tGoY
+      end if
+      if tOpen is not gSgWas[i] then
+         if gSgWas[i] is not empty and abs(gHeroPX - gSgX[i]) < 1400 then b2kSound "gate"
+         put tOpen into gSgWas[i]
+      end if
+      if gSgRest[i] is tGoY then next repeat   -- settled: one compare a frame
+      put item 2 of b2kPosition(gSgRef[i]) into tY
+      if abs(tY - tGoY) <= 9 then
+         b2kSetVelocity gSgRef[i], 0, 0
+         b2kMoveTo gSgRef[i], gSgX[i], tGoY
+         put 0 into gSgVel[i]
+         put tGoY into gSgRest[i]
+         next repeat
+      end if
+      put empty into gSgRest[i]
+      if tGoY < tY then
+         put -260 into tVel
+      else
+         put 260 into tVel
+         -- never close onto the hero: wait while he stands in the doorway
+         if abs(gHeroPX - gSgX[i]) < 62 and gHeroPY > gSgOpenY[i] - 60 and gHeroPY < gSgShutY[i] + 80 then put 0 into tVel
+      end if
+      if tVel is not gSgVel[i] then
+         put tVel into gSgVel[i]
+         b2kSetVelocity gSgRef[i], 0, tVel
+      end if
+   end repeat
+end pfTickSigGates
+
+-- ===== colour spans (bridges, steps, doors that are there or not) =====
+
+-- A row of pTiles blocks from pL,pT (a column when pColumn is true):
+-- SOLID while pExpr is on (or while it is off, when pWant is false), and
+-- otherwise a faint outline that anything passes through. One body for
+-- the whole span.
+command pfMakeSigSpan pExpr, pWant, pL, pT, pTiles, pColour, pColumn
+   local tName, tRef, tN, tSpr, tX, tY, tR, tB
+   add 1 to gSbN
+   put "pf_span" & gSbN into tName
+   if pColumn is true then
+      put pL + 64 into tR
+      put pT + 64 * pTiles into tB
+   else
+      put pL + 64 * pTiles into tR
+      put pT + 64 into tB
+   end if
+   pfSlab tName, pL, pT, tR, tB
+   put the long id of graphic tName into tRef
+   put tRef into gSbRef[gSbN]
+   put empty into gSbLook[gSbN]
+   if pfHasTile("block_" & pColour) then
+      repeat with tN = 1 to pTiles
+         if pColumn is true then
+            put pL + 32 into tX
+            put pT + 64 * tN - 32 into tY
+         else
+            put pL + 64 * tN - 32 into tX
+            put pT + 32 into tY
+         end if
+         put pfSprAt("block_" & pColour, tX, tY) into tSpr
+         if tSpr is not empty then put tSpr & cr after gSbLook[gSbN]
+      end repeat
+   else
+      switch pColour
+         case "blue"
+            set the backgroundColor of graphic tName to "70,120,220"
+            break
+         case "red"
+            set the backgroundColor of graphic tName to "210,70,70"
+            break
+         case "green"
+            set the backgroundColor of graphic tName to "80,180,90"
+            break
+         default
+            set the backgroundColor of graphic tName to "230,200,70"
+      end switch
+      set the visible of graphic tName to true
+      b2kCamAdopt tRef
+      put tRef & cr into gSbLook[gSbN]
+   end if
+   put pExpr into gSbExpr[gSbN]
+   put (pWant is not false) into gSbWant[gSbN]
+   put pL into gSbL[gSbN]
+   put pT into gSbT[gSbN]
+   put tR into gSbR[gSbN]
+   put tB into gSbB[gSbN]
+   put true into gSbSolid[gSbN]
+   put 0 into gSbBlink[gSbN]
+   -- a span whose signal starts off starts as an outline
+   if (pfSigOn(pExpr) is gSbWant[gSbN]) is false then pfSpanSet gSbN, false
+end pfMakeSigSpan
+
+-- make span pWhich solid or an outline
+command pfSpanSet pWhich, pSolid
+   local tRef, tBlend
+   put pSolid into gSbSolid[pWhich]
+   put 0 into gSbBlink[pWhich]
+   if pSolid then
+      b2kEnable gSbRef[pWhich]
+      put 0 into tBlend
+   else
+      b2kDisable gSbRef[pWhich]
+      put 74 into tBlend
+   end if
+   repeat for each line tRef in gSbLook[pWhich]
+      if tRef is not empty then set the blendLevel of tRef to tBlend
+   end repeat
+end pfSpanSet
+
+command pfTickSpans
+   local i, tWant, tHW, tHH, tMS, tLeft, tPhase, tRef, tId
+   if gSbN is 0 or gSbN is empty then exit pfTickSpans
+   put the milliseconds into tMS
+   repeat with i = 1 to gSbN
+      put (pfSigOn(gSbExpr[i]) is gSbWant[i]) into tWant
+      if tWant is gSbSolid[i] then
+         -- a span on a TIMER blinks through its last two seconds
+         put gSbExpr[i] into tId
+         if tWant and gSigEnd[tId] is not empty and gSigEnd[tId] > 0 then
+            put gSigEnd[tId] - tMS into tLeft
+            put 0 into tPhase
+            if tLeft < 2000 then put 1 + ((tLeft div 160) mod 2) into tPhase
+            if tPhase is not gSbBlink[i] then
+               put tPhase into gSbBlink[i]
+               repeat for each line tRef in gSbLook[i]
+                  if tRef is empty then next repeat
+                  if tPhase is 2 then
+                     set the blendLevel of tRef to 50
+                  else
+                     set the blendLevel of tRef to 0
+                  end if
+               end repeat
+            end if
+         end if
+         next repeat
+      end if
+      if tWant then
+         -- never turn solid around the hero, a crate or a slime: wait
+         put b2kPlayerHalfW() into tHW
+         put b2kPlayerHalfH() into tHH
+         if gHeroPX > gSbL[i] - tHW - 2 and gHeroPX < gSbR[i] + tHW + 2 and gHeroPY > gSbT[i] - tHH - 2 and gHeroPY < gSbB[i] + tHH + 2 then next repeat
+         if abs(gHeroPX - gSbL[i]) < 1600 then
+            if b2kOverlapMoving(gSbL[i] + 3, gSbT[i] + 3, gSbR[i] - 3, gSbB[i] - 3) is not empty then next repeat
+         end if
+      end if
+      pfSpanSet i, tWant
+   end repeat
+end pfTickSpans
+
+-- ===== "!" blocks =====
+
+-- A "!" block to jump into from below, over the floor pSurfY at pCX.
+-- pKind "flip": each hit turns signal pId over. pKind "timer": a hit
+-- turns it on for pSecs seconds (hit it again to start the count again).
+command pfMakeHitBlock pId, pCX, pSurfY, pKind, pSecs
+   local tName, tRef
+   add 1 to gHbN
+   put "pf_hit" & gHbN into tName
+   pfSlab tName, pCX - 32, pSurfY - 192, pCX + 32, pSurfY - 128
+   put pfSprAt("block_exclamation", pCX, pSurfY - 160) into tRef
+   put tRef into gHbSpr[gHbN]
+   if tRef is empty then
+      set the backgroundColor of graphic tName to "235,200,80"
+      set the visible of graphic tName to true
+      b2kCamAdopt the long id of graphic tName
+   end if
+   put pId into gHbId[gHbN]
+   put pCX into gHbX[gHbN]
+   put pSurfY - 128 into gHbY[gHbN]
+   put pKind into gHbKind[gHbN]
+   put pSecs into gHbSecs[gHbN]
+   put empty into gHbLook[gHbN]
+   if gSig[pId] is empty then put false into gSig[pId]
+end pfMakeHitBlock
+
+-- A "!" block hung under a pillar that reaches the ceiling pCeilY, so
+-- that nobody stands on it: a "!" block is a step 3 tiles up, and where a
+-- ledge is a jump from one, the block would be the way to it.
+command pfMakeHungBlock pBiome, pId, pCX, pSurfY, pKind, pSecs, pCeilY
+   pfMakeHitBlock pId, pCX, pSurfY, pKind, pSecs
+   pfCurtain pBiome, "pf_hung" & gHbN, pCX - 32, pCeilY, pSurfY - 192
+end pfMakeHungBlock
+
+command pfTickHitBlocks
+   local i, tHead, tMS, tHit, tId, tLook
+   if gHbN is 0 or gHbN is empty then exit pfTickHitBlocks
+   put the milliseconds into tMS
+   put gHeroPY - gHeroHalfH into tHead
+   put 0 into tHit
+   if gHurtLock is not true and tMS >= gHbMS then
+      if gHeroState is "jump" or (gJumpMS > 0 and tMS - gJumpMS <= 160) then
+         repeat with i = 1 to gHbN
+            if abs(gHeroPX - gHbX[i]) < 40 and tHead >= gHbY[i] - 8 and tHead <= gHbY[i] + 20 then
+               put i into tHit
+               exit repeat
+            end if
+         end repeat
+      end if
+   end if
+   if tHit > 0 then
+      put tMS + 380 into gHbMS
+      put gHbId[tHit] into tId
+      if gHbKind[tHit] is "timer" then
+         put true into gSig[tId]
+         put tMS + gHbSecs[tHit] * 1000 into gSigEnd[tId]
+      else
+         put (gSig[tId] is not true) into gSig[tId]
+      end if
+      b2kSound "lever"
+      b2kCamShake 2, 90
+   end if
+   repeat with i = 1 to gHbN
+      put gHbId[i] into tId
+      if gHbKind[i] is "timer" and gSig[tId] is true and tMS >= gSigEnd[tId] then
+         put false into gSig[tId]
+         put 0 into gSigEnd[tId]
+         if abs(gHeroPX - gHbX[i]) < 1600 then b2kSound "deny"
+      end if
+      -- every block of one signal shows that signal's state
+      put (gSig[tId] is true) into tLook
+      if tLook is not gHbLook[i] then
+         put tLook into gHbLook[i]
+         if gHbSpr[i] is not empty then
+            if tLook then
+               b2kSpriteSetFrame gHbSpr[i], "block_exclamation_active"
+            else
+               b2kSpriteSetFrame gHbSpr[i], "block_exclamation"
+            end if
+         end if
+      end if
+   end repeat
+end pfTickHitBlocks
+
+-- ===== torches to light =====
+
+-- An unlit torch of group pGroup: walk up to it to light it. When every
+-- torch of the group burns, signal pGroup is on for good.
+command pfMakeUnlitTorch pGroup, pX, pY
+   local tRef
+   put pfSprAt("torch_off", pX, pY) into tRef
+   add 1 to gTcN
+   put tRef into gTcSpr[gTcN]
+   if tRef is empty then put pfBoxAt("pf_utorch" & gTcN, pX - 8, pY - 14, pX + 8, pY + 14, "90,80,70") into tRef
+   put pGroup into gTcGroup[gTcN]
+   put pX into gTcX[gTcN]
+   put pY into gTcY[gTcN]
+   put false into gTcLit[gTcN]
+   put false into gSig[pGroup]
+end pfMakeUnlitTorch
+
+command pfTickTorches
+   local i, j, tAll, tLeft
+   if gTcN is 0 or gTcN is empty then exit pfTickTorches
+   repeat with i = 1 to gTcN
+      if gTcLit[i] is true then next repeat
+      if abs(gHeroPX - gTcX[i]) > 46 or abs(gHeroPY - gTcY[i]) > 76 then next repeat
+      put true into gTcLit[i]
+      if gTcSpr[i] is not empty then
+         b2kSpriteSetFrame gTcSpr[i], "torch_on_a"
+         b2kSpritePlay gTcSpr[i], "torch"
+      else if there is a graphic ("pf_utorch" & i) then
+         set the backgroundColor of graphic ("pf_utorch" & i) to "255,170,70"
+      end if
+      put true into tAll
+      put 0 into tLeft
+      repeat with j = 1 to gTcN
+         if gTcGroup[j] is gTcGroup[i] and gTcLit[j] is not true then
+            put false into tAll
+            add 1 to tLeft
+         end if
+      end repeat
+      if tAll then
+         put true into gSig[gTcGroup[i]]
+         b2kSound "unlock"
+         b2kCamShake 3, 160
+         pfHintShow "Every torch burns - something opens", 2600
+      else
+         b2kSound "key"
+         pfHintShow "A torch lit - " & tLeft & " more to find", 2200
+      end if
+   end repeat
+end pfTickTorches
+
+-- ===== elevators =====
+
+-- A platform that carries the hero UP: it rests with its top at pBotY,
+-- climbs to pTopY while he stands on it, waits a moment and goes back
+-- down. With pExpr it runs only while that signal is on (and shows dim
+-- until then). It rises through a hole in the floor above.
+command pfMakeElevator pX, pTopY, pBotY, pW, pExpr
+   local tRef, tLook, tSpr
+   b2kSpawnBox pX, pBotY + 12, pW, 24, "120,128,140"
+   put the result into tRef
+   if tRef is empty then exit pfMakeElevator
+   add 1 to gEvN
+   b2kSetKinematic tRef
+   b2kSetSleepEnabled tRef, false
+   put tRef into gEv[gEvN]
+   put tRef & cr into tLook
+   if pfHasTile("bridge_logs") then
+      set the visible of tRef to false
+      put empty into tLook
+      put pfSprAt("bridge_logs", pX - (pW div 4), pBotY + 32) into tSpr
+      if tSpr is not empty then
+         put tSpr & cr after tLook
+         b2kSpriteBind tSpr, tRef, 0 - (pW div 4), 20
+      end if
+      put pfSprAt("bridge_logs", pX + (pW div 4), pBotY + 32) into tSpr
+      if tSpr is not empty then
+         put tSpr & cr after tLook
+         b2kSpriteBind tSpr, tRef, pW div 4, 20
+      end if
+   end if
+   put tLook into gEvLook[gEvN]
+   put pX into gEvX[gEvN]
+   put pW into gEvW[gEvN]
+   put pTopY + 12 into gEvTopY[gEvN]
+   put pBotY + 12 into gEvBotY[gEvN]
+   put pExpr into gEvExpr[gEvN]
+   put 0 into gEvVel[gEvN]
+   put 0 into gEvStay[gEvN]
+   put empty into gEvLit[gEvN]
+end pfMakeElevator
+
+command pfTickElevators
+   local i, tY, tOn, tRide, tGoY, tVel, tMS, tRef, tFeet
+   if gEvN is 0 or gEvN is empty then exit pfTickElevators
+   set the itemDelimiter to comma
+   put the milliseconds into tMS
+   put gHeroPY + gHeroHalfH into tFeet
+   repeat with i = 1 to gEvN
+      put pfSigOn(gEvExpr[i]) into tOn
+      if tOn is not gEvLit[i] then
+         put tOn into gEvLit[i]
+         repeat for each line tRef in gEvLook[i]
+            if tRef is empty then next repeat
+            if tOn then
+               set the blendLevel of tRef to 0
+            else
+               set the blendLevel of tRef to 55
+            end if
+         end repeat
+      end if
+      if abs(gHeroPX - gEvX[i]) > 1400 and gEvVel[i] is 0 then next repeat
+      put item 2 of b2kPosition(gEv[i]) into tY
+      put (abs(gHeroPX - gEvX[i]) < gEvW[i] / 2 + 4 and tFeet > tY - 26 and tFeet < tY + 6) into tRide
+      if tOn and tRide then put tMS + 1300 into gEvStay[i]
+      if tOn and tMS < gEvStay[i] then
+         put gEvTopY[i] into tGoY
+      else
+         put gEvBotY[i] into tGoY
+      end if
+      if abs(tY - tGoY) <= 4 then
+         put 0 into tVel
+      else if tGoY < tY then
+         put -120 into tVel
+      else
+         put 120 into tVel
+         -- never come down onto the hero
+         if abs(gHeroPX - gEvX[i]) < gEvW[i] / 2 + 30 and gHeroPY > tY + 12 and gHeroPY < gEvBotY[i] + 90 then put 0 into tVel
+      end if
+      if tVel is not gEvVel[i] then
+         put tVel into gEvVel[i]
+         b2kSetVelocity gEv[i], 0, tVel
+         if tVel is 0 and abs(tY - tGoY) <= 4 then b2kMoveTo gEv[i], gEvX[i], tGoY
+      end if
+   end repeat
+end pfTickElevators
+
+-- ===== bombs and cracked walls =====
+
+-- A cracked wall of pTiles grey bricks in a doorway on the floor pSurfY.
+-- A bomb pushed against it brings it down, and signal pId goes on.
+command pfMakeCrackWall pId, pL, pSurfY, pTiles
+   local tName, tN, tSpr
+   add 1 to gCwN
+   put "pf_crack" & gCwN into tName
+   pfSlab tName, pL, pSurfY - 64 * pTiles, pL + 64, pSurfY
+   put empty into gCwLook[gCwN]
+   if pfHasTile("bricks_grey") then
+      repeat with tN = 1 to pTiles
+         put pfSprAt("bricks_grey", pL + 32, pSurfY - 64 * tN + 32) into tSpr
+         if tSpr is not empty then put tSpr & cr after gCwLook[gCwN]
+      end repeat
+   else
+      set the backgroundColor of graphic tName to "150,150,160"
+      set the visible of graphic tName to true
+      b2kCamAdopt the long id of graphic tName
+   end if
+   put pId into gCwId[gCwN]
+   put pL + 32 into gCwX[gCwN]
+   put pSurfY - 32 * pTiles into gCwY[gCwN]
+   put false into gCwGone[gCwN]
+   put false into gSig[pId]
+end pfMakeCrackWall
+
+command pfBreakWall pWhich
+   local tRef, tName, i, tSlot
+   if gCwGone[pWhich] is true then exit pfBreakWall
+   put true into gCwGone[pWhich]
+   put "pf_crack" & pWhich into tName
+   repeat for each line tRef in gCwLook[pWhich]
+      if tRef is not empty then b2kSpriteRemove tRef
+   end repeat
+   put empty into gCwLook[pWhich]
+   if there is a graphic tName then
+      b2kRemove the long id of graphic tName
+      delete graphic tName
+   end if
+   put true into gSig[gCwId[pWhich]]
+   -- rubble, from the brick pool when the level made one
+   set the itemDelimiter to comma
+   repeat with i = 1 to 4
+      add 1 to gDebrisNext
+      if gDebrisNext > 6 then put 1 into gDebrisNext
+      put gDebrisNext into tSlot
+      if gDebrisB[tSlot] is empty then next repeat
+      b2kSetDynamic gDebrisB[tSlot]
+      b2kMoveTo gDebrisB[tSlot], gCwX[pWhich] + item i of "-14,14,-6,8", gCwY[pWhich] - 40 + i * 18
+      b2kSetVelocity gDebrisB[tSlot], item i of "-190,200,-90,120", -260 - i * 20
+      put the milliseconds + 1300 into gDebrisUntil[tSlot]
+   end repeat
+end pfBreakWall
+
+-- A bomb to push along the floor pSurfY. Its fuse lights when it comes
+-- up against a cracked wall. Lost in a trench, or pushed past pMinX or
+-- pMaxX (the marks short of a wall it could not be pushed back from), it
+-- goes home. pLoseY is how low its centre may go: give the floor below a
+-- ledge it starts on, to let it be pushed off.
+command pfMakeBomb pX, pSurfY, pMinX, pMaxX, pLoseY
+   local tRef, tSpr
+   b2kSpawnBox pX, pSurfY - 24, 46, 46, "70,55,48"
+   put the result into tRef
+   if tRef is empty then exit pfMakeBomb
+   b2kSetFriction tRef, 0.5
+   b2kSetFixedRotation tRef, true
+   put pfSprAt("bomb", pX, pSurfY - 24) into tSpr
+   if tSpr is not empty then
+      set the visible of tRef to false
+      b2kSpriteBind tSpr, tRef, 0, -6
+   end if
+   add 1 to gBmN
+   put tRef into gBm[gBmN]
+   put tSpr into gBmSpr[gBmN]
+   put pX into gBmHX[gBmN]
+   put pSurfY - 24 into gBmHY[gBmN]
+   put "idle" into gBmState[gBmN]
+   put 0 into gBmT[gBmN]
+   put 0 into gBmWall[gBmN]
+   put pMinX into gBmMin[gBmN]
+   put pMaxX into gBmMax[gBmN]
+   if pLoseY is empty then put pSurfY + 6 into pLoseY
+   put pLoseY into gBmLose[gBmN]
+end pfMakeBomb
+
+-- A fish for a pool: a bodiless mover that hurts on touch, swimming
+-- pAmpX either side of pX every pPerMS (pColour blue or yellow).
+command pfMakeFish pX, pY, pAmpX, pPerMS, pColour
+   local tRef
+   if gAssetsOK is not true or not b2kSheetHasFrame("foes", "fish_" & pColour & "_swim_a") then exit pfMakeFish
+   b2kSpriteNew "foes", "fish_" & pColour & "_swim_a", pX, pY
+   put the result into tRef
+   if tRef is empty then exit pfMakeFish
+   b2kSpritePlay tRef, "fish" & pColour
+   -- no hurt box: a fish is company, not a foe. With one (30 x 26, as the
+   -- flyers have) the swimmer of the flooded hall, who cannot jump or dash
+   -- out of the way, was hit two and three times on some crossings.
+   pfAddMover tRef, pX, pY, pAmpX, pPerMS, 12, 900, 0, 0, true
+end pfMakeFish
+
+command pfTickBombs
+   local i, j, tPos, tX, tY, tMS, tLost
+   if gBmN is 0 or gBmN is empty then exit pfTickBombs
+   set the itemDelimiter to comma
+   put the milliseconds into tMS
+   repeat with i = 1 to gBmN
+      if gBmState[i] is "gone" then next repeat
+      if gBmState[i] is "boom" then
+         if tMS >= gBmT[i] then
+            put "gone" into gBmState[i]
+            if gBmSpr[i] is not empty then b2kSpriteRemove gBmSpr[i]
+            put empty into gBmSpr[i]
+         end if
+         next repeat
+      end if
+      put b2kPosition(gBm[i]) into tPos
+      if tPos is empty then next repeat
+      put item 1 of tPos into tX
+      put item 2 of tPos into tY
+      if gBmState[i] is "idle" then
+         put (tY > gBmLose[i]) into tLost
+         if gBmMin[i] is not empty and tX < gBmMin[i] then put true into tLost
+         if gBmMax[i] is not empty and tX > gBmMax[i] then put true into tLost
+         if tLost then
+            b2kMoveTo gBm[i], gBmHX[i], gBmHY[i]
+            b2kSetVelocity gBm[i], 0, 0
+            b2kSound "deny"
+            next repeat
+         end if
+         repeat with j = 1 to gCwN
+            if gCwGone[j] is true then next repeat
+            if abs(tX - gCwX[j]) < 62 and abs(tY - gCwY[j]) < 140 then
+               put "fuse" into gBmState[i]
+               put j into gBmWall[i]
+               put tMS + 1100 into gBmT[i]
+               if gBmSpr[i] is not empty then b2kSpriteSetFrame gBmSpr[i], "bomb_active"
+               b2kSound "creak"
+               pfHintShow "The fuse is lit - stand back!", 1400
+               exit repeat
+            end if
+         end repeat
+         next repeat
+      end if
+      -- the fuse burns
+      if tMS < gBmT[i] then next repeat
+      put "boom" into gBmState[i]
+      put tMS + 260 into gBmT[i]
+      b2kSound "boom"
+      b2kCamShake 8, 320
+      pfPadRumble 0.8, 0.8, 260
+      pfBreakWall gBmWall[i]
+      b2kExplode tX, tY, 150, 1200
+      if gHurtLock is not true and abs(gHeroPX - tX) < 104 and abs(gHeroPY - tY) < 120 then pfOuch tX
+      if gBmSpr[i] is not empty then
+         b2kSpriteUnbind gBmSpr[i]
+         b2kSpriteSetFrame gBmSpr[i], "fireball"
+      end if
+      b2kMoveTo gBm[i], tX, -2400
+      try
+         b2kDisable gBm[i]
+      catch tErr
+      end try
+   end repeat
+end pfTickBombs
+
+-- ===== keys and locks at any height =====
+
+command pfMakeKeyAt pX, pY, pColour
+   local tRef
+   put pfSprAt("key_" & pColour, pX, pY) into tRef
+   if tRef is empty then
+      put pfBoxAt("pf_keyat" & pX & "_" & pY, pX - 14, pY - 9, pX + 14, pY + 9, "235,200,70") into tRef
+      set the uPfKeyFlag of tRef to true
+      set the uPfKeyWord of tRef to pColour
+      b2kAddSensor tRef, "box"
+      exit pfMakeKeyAt
+   end if
+   set the uPfKeyFlag of tRef to true
+   set the uPfKeyWord of tRef to pColour
+   b2kAddSensor tRef, "ball"
+end pfMakeKeyAt
+
+-- A LOCK on the curtain over a doorway (centre pX, floor pSurfY): come to
+-- it with the pColour key and signal pId goes on for good.
+command pfMakeLock pId, pX, pSurfY, pColour
+   local tRef
+   add 1 to gLkN
+   put pfSprAt("lock_" & pColour, pX, pSurfY - 160) into tRef
+   put tRef into gLkSpr[gLkN]
+   if tRef is empty then put pfBoxAt("pf_lock" & gLkN, pX - 14, pSurfY - 174, pX + 14, pSurfY - 146, "235,200,70") into tRef
+   put pId into gLkId[gLkN]
+   put pX into gLkX[gLkN]
+   put pSurfY - 60 into gLkY[gLkN]
+   put pColour into gLkCol[gLkN]
+   put false into gSig[pId]
+end pfMakeLock
+
+command pfTickLocks
+   local i, tWord, tKey, tNew
+   if gLkN is 0 or gLkN is empty then exit pfTickLocks
+   set the itemDelimiter to comma
+   repeat with i = 1 to gLkN
+      if gSig[gLkId[i]] is true then next repeat
+      if abs(gHeroPX - gLkX[i]) > 104 or abs(gHeroPY - gLkY[i]) > 100 then next repeat
+      put gLkCol[i] into tWord
+      if tWord is not among the items of gKeysHeld then
+         pfHintShow "Locked - this door wants the " & tWord & " key", 900
+         next repeat
+      end if
+      put empty into tNew
+      repeat for each item tKey in gKeysHeld
+         if tKey is tWord then next repeat
+         if tNew is empty then
+            put tKey into tNew
+         else
+            put tNew & "," & tKey into tNew
+         end if
+      end repeat
+      put tNew into gKeysHeld
+      put true into gSig[gLkId[i]]
+      b2kSound "unlock"
+      b2kCamShake 3, 150
+      if gLkSpr[i] is not empty then b2kSpriteRemove gLkSpr[i]
+      put empty into gLkSpr[i]
+      if there is a graphic ("pf_lock" & i) then delete graphic ("pf_lock" & i)
+   end repeat
+end pfTickLocks
+
+-- every puzzle machine, once a frame (b2kFrame)
+command pfTickPuzzle
+   pfTickSigns
+   if gPf2D is not true and gActW is 0 then exit pfTickPuzzle   -- a storeyed level, or one with a second act
+   pfTickPlates
+   pfTickHitBlocks
+   pfTickTorches
+   pfTickLocks
+   pfTickSigGates
+   pfTickSpans
+   pfTickElevators
+   pfTickCrates
+   pfTickBombs
+end pfTickPuzzle
+
+-- the puzzle tables start a build empty (pfStartGame)
+-- =====================================================================
+-- THE SECOND ACTS (2026-12-07). Levels 1 to 6 each end in a second act:
+-- a run of PUZZLE ROOMS built from the puzzle kit above, laid on the
+-- level's own ground past where its flag used to stand, and the flag
+-- moves to the act's far end. A level's first act is not touched: the
+-- act hooks pfBounds (the level grows by the act's width) and pfMakeGoal
+-- (the old flag is not planted), and pfStartGame calls pfAct after the
+-- level's own Scene and again after its Cast.
+--
+-- pfActPlan is the whole design. It grows harder level by level, the way
+-- the first acts do: level 1 teaches two rooms with nothing that can
+-- kill; level 6 strings six, timers short and a spike hall between.
+--   crate   a crate pushed onto a switch holds a gate open
+--   torch   three cold torches, two up on decks, open a gate
+--   timer   a ! block lends a bridge over lava for some seconds
+--   timer2  the same, shorter, with a ! block half way to hit on the run
+--   bomb    a bomb pushed to a cracked wall
+--   key     ! block steps up to a key; its lock holds the gate
+--   slime, spikes   a hall between rooms, with its hazard
+--   lift    the finale: a switch wakes a lift up to the flag's summit
+--   end     the finale on the flat
+-- Every room is laid out from its left edge pX, the same way each time,
+-- so tests/engine-platformer-probe.livecodescript can walk one room's
+-- solution wherever the room stands (prAct reads gActPlan and gActX0).
+-- =====================================================================
+function pfActPlan pLevel
+   switch pLevel
+      case 1
+         return "8640|grass|crate,slime,torch,end"
+      case 2
+         return "6384|stone|timer,spikes,key,lift"
+      case 3
+         return "6592|snow|bomb,slime,timer,torch,end"
+      case 4
+         return "6656|purple|torch,spikes,crate,bomb,lift"
+      case 5
+         return "6400|sand|crate,timer2,slime,key,bomb,end"
+      case 6
+         return "6400|dirt|bomb,key,spikes,timer2,torch,crate,lift"
+      case 7
+         -- the tower's act is its RAMPARTS: out over the keep's east wall at
+         -- the top of the climb (pfActJoin), and along them
+         -- (a torch room first: its open floor is where the drop from the
+         -- walkway lands; a timer room there put lava under it)
+         return "1024|stone|torch,timer2,key,spikes,bomb,timer2,lift"
+   end switch
+   return empty
+end pfActPlan
+
+function pfRoomWidth pRoom
+   switch pRoom
+      case "crate"
+         return 1408
+      case "torch"
+         return 1344
+      case "timer"
+      case "timer2"
+         return 1536
+      case "bomb"
+         return 1024
+      case "key"
+         return 1344
+      case "slime"
+      case "spikes"
+         return 640
+      case "lift"
+         return 832
+      case "end"
+         return 384
+   end switch
+   return 0
+end pfRoomWidth
+
+-- read the level's plan into gAct*: called before the level's Scene
+command pfActSetup
+   local tPlan, tRoom
+   put 0 into gActW
+   put empty into gActPlan
+   put false into gActGoal
+   put pfActPlan(gLevel) into tPlan
+   if tPlan is empty then exit pfActSetup
+   set the itemDelimiter to "|"
+   put item 1 of tPlan into gActX0
+   put item 2 of tPlan into gActBiome
+   put item 3 of tPlan into gActPlan
+   set the itemDelimiter to comma
+   repeat for each item tRoom in gActPlan
+      add pfRoomWidth(tRoom) to gActW
+   end repeat
+end pfActSetup
+
+-- pPhase "scene" (before the hero exists) or "cast" (after)
+command pfAct pPhase
+   local tRoom, tX, tN, tOrd
+   if gActPlan is empty then exit pfAct
+   if pPhase is "scene" then pfActJoin
+   put gActX0 into tX
+   put 0 into tN
+   put 0 into tOrd
+   set the itemDelimiter to comma
+   repeat for each item tRoom in gActPlan
+      add 1 to tN
+      if tRoom is not among the items of "lift,end" then add 1 to tOrd
+      switch tRoom
+         case "crate"
+            pfRmCrate pPhase, tX, tN, tOrd
+            break
+         case "torch"
+            pfRmTorch pPhase, tX, tN, tOrd
+            break
+         case "timer"
+            pfRmTimer pPhase, tX, tN, tOrd, 8, false
+            break
+         case "timer2"
+            pfRmTimer pPhase, tX, tN, tOrd, 4, true
+            break
+         case "bomb"
+            pfRmBomb pPhase, tX, tN, tOrd
+            break
+         case "key"
+            pfRmKey pPhase, tX, tN, tOrd
+            break
+         case "slime"
+         case "spikes"
+            pfRmHall pPhase, tX, tN, tOrd, tRoom
+            break
+         case "lift"
+            pfRmLift pPhase, tX, tN
+            break
+         case "end"
+            pfRmEnd pPhase, tX, tN
+            break
+      end switch
+      set the itemDelimiter to comma
+      add pfRoomWidth(tRoom) to tX
+   end repeat
+end pfAct
+
+-- What joins a first act to its second, where the ground does not already
+-- run on. Only the TOWER needs it: its act is out of the top of the shaft
+-- and along the ramparts, so the shaft gets the east wall its bounds used
+-- to be (from under the way out, down), a walkway leads from the keep top
+-- over that wall, and the ramparts are solid stone to the tower's foot.
+command pfActJoin
+   local tRef
+   if gLevel is not 7 then exit pfActJoin
+   put pfBoxAt("pf_ramparts", gActX0, 640, gActX0 + gActW, 2304, "74,78,92") into tRef
+   pfCurtain "stone", "pf_shaftE", 960, 256, 2304
+   pfMakeLedge 768, 1088, 192
+   if pfHasTile("sign_right") then pfTile "sign_right", 800, 128
+end pfActJoin
+
+-- a room's floor, and the dressing every room gets: the biome's own
+-- plants and stones at offsets no room puts a part on
+command pfRmFloor pName, pL, pR, pCapL, pCapR
+   pfLand gActBiome, pName, pL, 576, pR, 640, pCapL, pCapR
+end pfRmFloor
+
+command pfRmDress pX, pOffsets
+   local tOff, tI, tSet, tFrame
+   switch gActBiome
+      case "grass"
+         put "bush,mushroom_red,fence,mushroom_brown,grass,hill_top_smile" into tSet
+         break
+      case "stone"
+         put "rock,fence_broken,window,chain,sign_right,weight" into tSet
+         break
+      case "snow"
+         put "snow,rock,fence,sign_right,snow,bush" into tSet
+         break
+      case "purple"
+         put "grass_purple,mushroom_brown,fence_broken,rock,grass_purple,mushroom_red" into tSet
+         break
+      case "sand"
+         put "cactus,rock,cactus,sign_right,fence_broken,cactus" into tSet
+         break
+      default
+         put "rock,mushroom_brown,fence_broken,rock,mushroom_red,chain" into tSet
+   end switch
+   put 0 into tI
+   set the itemDelimiter to comma
+   repeat for each item tOff in pOffsets
+      add 1 to tI
+      put item (((pX div 64 + tI) mod 6) + 1) of tSet into tFrame
+      if pfHasTile(tFrame) then pfTile tFrame, pX + tOff, 512
+   end repeat
+end pfRmDress
+
+-- CRATE: the crate (pX+320) is pushed to the switch (pX+588) against the
+-- rise (pX+640..960), and the gate (pX+1216) stays open while it sits there
+command pfRmCrate pPhase, pX, pN, pOrd
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1408, false, false
+      pfLand gActBiome, "pf_rm" & pN & "r", pX + 640, 512, pX + 960, 576, true, true
+      pfMakeSign pX + 128, 576, "Push the crate onto the yellow switch - its weight holds the gate open"
+      pfMakePlate "p" & pN, pX + 588, 576, "yellow", "hold"
+      pfMakeSigGate "p" & pN, pX + 1216, 576, "yellow"
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 1216, 0, 448
+      pfRmDress pX, "32,1040,1120"
+   else
+      pfMakePushCrate pX + 320, 576, 582, pX + 100, empty
+      pfMakeCoin pX + 450, 500
+      pfMakeCoin pX + 800, 436
+      pfMakeCoin pX + 1248, 500
+      pfMakeCheckAt pX + 1344, 576, pOrd
+   end if
+end pfRmCrate
+
+-- TORCH: one torch by the floor, one on the low deck, one on the high
+-- deck that is reached from the low one; all three open the gate
+command pfRmTorch pPhase, pX, pN, pOrd
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1344, false, false
+      pfMakeSign pX + 32, 576, "Three cold torches. Light every one and the gate opens."
+      pfDeck gActBiome, pX + 320, pX + 512, 384
+      pfDeck gActBiome, pX + 704, pX + 832, 192
+      pfMakeUnlitTorch "t" & pN, pX + 100, 490
+      pfMakeUnlitTorch "t" & pN, pX + 416, 328
+      pfMakeUnlitTorch "t" & pN, pX + 768, 136
+      pfMakeSigGate "t" & pN, pX + 1152, 576, "green"
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 1152, 0, 448
+      pfRmDress pX, "200,600,920,1040"
+   else
+      pfMakeCoin pX + 416, 264
+      pfMakeCoin pX + 768, 72
+      pfMakeCoin pX + 1184, 500
+      pfMakeCheckAt pX + 1260, 576, pOrd
+   end if
+end pfRmTorch
+
+-- TIMER: sixteen tiles of lava (pX+256..1280: too far for any jump) and a
+-- bridge lent for pSecs by the ! blocks at either bank, and with pRearm by
+-- one over the middle, hit on the run
+command pfRmTimer pPhase, pX, pN, pOrd, pSecs, pRearm
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN & "a", pX, pX + 256, false, true
+      pfRmFloor "pf_rm" & pN & "b", pX + 1280, pX + 1536, true, false
+      if pRearm is true then
+         pfMakeSign pX + 60, 576, "Four seconds of bridge. The ! block half way across lends four more - hit it on the run."
+      else
+         pfMakeSign pX + 60, 576, "This ! block lends a bridge - for eight seconds. Run!"
+      end if
+      pfMakeLavaTrench pX + 256, pX + 1280, 576
+      pfMakeSigSpan "y" & pN, true, pX + 256, 576, 16, "yellow"
+      pfMakeHitBlock "y" & pN, pX + 160, 576, "timer", pSecs
+      if pRearm is true then pfMakeHitBlock "y" & pN, pX + 768, 576, "timer", pSecs
+      pfMakeHitBlock "y" & pN, pX + 1376, 576, "timer", pSecs
+   else
+      pfMakeCoin pX + 512, 500
+      pfMakeCoin pX + 1024, 500
+      pfMakeCheckAt pX + 1472, 576, pOrd
+   end if
+end pfRmTimer
+
+-- BOMB: push the bomb (pX+240) against the cracked wall (pX+768), stand back
+command pfRmBomb pPhase, pX, pN, pOrd
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1024, false, false
+      pfMakeSign pX + 64, 576, "The wall is cracked. Push the bomb against it - and stand well back."
+      pfMakeCrackWall "w" & pN, pX + 768, 576, 2
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 768, 0, 448
+      pfRmDress pX, "380,600,940"
+   else
+      if gLevel is not among the items of "1,3" and gActDebris is not true then
+         pfMakeDebrisPool   -- levels 1 and 3 make their own
+         put true into gActDebris
+      end if
+      pfMakeBomb pX + 240, 576, pX + 60, empty
+      pfMakeCoin pX + 500, 500
+      pfMakeCoin pX + 800, 520
+      pfMakeCheckAt pX + 940, 576, pOrd
+   end if
+end pfRmBomb
+
+-- KEY: a ! block turns the blue step solid (pX+448, up at 384); from it the
+-- key's ledge (pX+640..896, up at 128); the key's lock holds the gate
+command pfRmKey pPhase, pX, pN, pOrd
+   local tCol
+   put "blue" into tCol
+   if gLevel is 2 then put "green" into tCol   -- level 2 has yellow and red keys of its own
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1344, false, false
+      pfMakeSign pX + 160, 576, "The ! block makes the blue step solid. The key is on the ledge above it."
+      pfMakeHitBlock "b" & pN, pX + 64, 576, "flip"
+      pfMakeSigSpan "b" & pN, true, pX + 448, 384, 2, "blue"
+      pfLand gActBiome, "pf_rm" & pN & "l", pX + 640, 128, pX + 896, 192, true, true
+      pfMakeSigGate "k" & pN, pX + 1088, 576, tCol
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 1088, 0, 448
+      pfMakeLock "k" & pN, pX + 1120, 576, tCol
+      pfRmDress pX, "300,960,1260"
+   else
+      pfMakeKeyAt pX + 768, 84, tCol
+      pfMakeCoin pX + 850, 52
+      pfMakeCoin pX + 1000, 500
+      pfMakeCheckAt pX + 1260, 576, pOrd
+   end if
+end pfRmKey
+
+-- a HALL between rooms: a slime to hop, or a bed of spikes to clear
+command pfRmHall pPhase, pX, pN, pOrd, pKind
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 640, false, false
+      if pKind is "spikes" then pfMakeSpikesAt pX + 256, pX + 384, 576
+      pfRmDress pX, "64,520"
+   else
+      if pKind is "slime" then pfMakeSlime 20 + pN, "normal", pX + 320, pX + 160, pX + 480, 576
+      pfMakeCoin pX + 320, 380
+      pfMakeCheckAt pX + 580, 576, pOrd
+   end if
+end pfRmHall
+
+-- the LIFT finale: the green switch wakes the lift, the lift climbs to the
+-- summit, the flag stands on it
+command pfRmLift pPhase, pX, pN
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 832, false, false
+      pfLand gActBiome, "pf_rm" & pN & "s", pX + 480, 192, pX + 800, 576, true, false
+      pfMakeSign pX + 40, 576, "The lift sleeps until the green switch is pressed. The flag is up top."
+      pfMakePlate "pw" & pN, pX + 200, 576, "green", "latch"
+      pfMakeElevator pX + 416, 192, 552, 112, "pw" & pN
+   else
+      pfMakeCoin pX + 560, 116
+      put true into gActGoal
+      pfMakeGoal pX + 700, 160
+   end if
+end pfRmLift
+
+command pfRmEnd pPhase, pX, pN
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 384, false, false
+      pfRmDress pX, "40,300"
+   else
+      pfMakeCoin pX + 120, 500
+      put true into gActGoal
+      pfMakeGoal pX + 220, 544
+   end if
+end pfRmEnd
+
+command pfPuzzleReset
+   put false into gPf2D
+   put empty into gCamYNow
+   put 0 into gRespawnOrd
+   put empty into gSig
+   put empty into gSigEnd
+   put 0 into gSnN
+   put empty into gSnX
+   put empty into gSnY
+   put empty into gSnText
+   put 0 into gHintUntil
+   put empty into gHintText
+   if there is a field "pfHint" then set the visible of field "pfHint" to false
+   put 0 into gPlN
+   put empty into gPlId
+   put empty into gPlX
+   put empty into gPlY
+   put empty into gPlCol
+   put empty into gPlMode
+   put empty into gPlOn
+   put empty into gPlHold
+   put empty into gPlSpr
+   put 0 into gCrN
+   put empty into gCr
+   put empty into gCrHX
+   put empty into gCrHY
+   put empty into gCrLose
+   put empty into gCrMin
+   put empty into gCrMax
+   put empty into gCrStuck
+   put empty into gCrFreedX
+   put 0 into gSgN
+   put empty into gSgRef
+   put empty into gSgExpr
+   put empty into gSgInv
+   put empty into gSgX
+   put empty into gSgShutY
+   put empty into gSgOpenY
+   put empty into gSgRest
+   put empty into gSgVel
+   put empty into gSgWas
+   put 0 into gSbN
+   put empty into gSbRef
+   put empty into gSbLook
+   put empty into gSbExpr
+   put empty into gSbWant
+   put empty into gSbL
+   put empty into gSbT
+   put empty into gSbR
+   put empty into gSbB
+   put empty into gSbSolid
+   put empty into gSbBlink
+   put 0 into gHbN
+   put empty into gHbSpr
+   put empty into gHbId
+   put empty into gHbX
+   put empty into gHbY
+   put empty into gHbKind
+   put empty into gHbSecs
+   put empty into gHbLook
+   put 0 into gHbMS
+   put 0 into gTcN
+   put empty into gTcSpr
+   put empty into gTcGroup
+   put empty into gTcX
+   put empty into gTcY
+   put empty into gTcLit
+   put 0 into gEvN
+   put empty into gEv
+   put empty into gEvLook
+   put empty into gEvX
+   put empty into gEvW
+   put empty into gEvTopY
+   put empty into gEvBotY
+   put empty into gEvExpr
+   put empty into gEvVel
+   put empty into gEvStay
+   put empty into gEvLit
+   put 0 into gCwN
+   put empty into gCwLook
+   put empty into gCwId
+   put empty into gCwX
+   put empty into gCwY
+   put empty into gCwGone
+   put 0 into gBmN
+   put empty into gBm
+   put empty into gBmSpr
+   put empty into gBmHX
+   put empty into gBmHY
+   put empty into gBmState
+   put empty into gBmT
+   put empty into gBmWall
+   put empty into gBmMin
+   put empty into gBmLose
+   put empty into gBmMax
+   put 0 into gLkN
+   put empty into gLkSpr
+   put empty into gLkId
+   put empty into gLkX
+   put empty into gLkY
+   put empty into gLkCol
+end pfPuzzleReset
 
 -- =====================================================================
 -- LEVEL 1 - "GREEN HILLS" (8640px). Movement and the Wave 1 toys:
@@ -5960,7 +7709,7 @@ command pfChromeFront
       if gHudStar is not empty then set the layer of gHudStar to tN
       if gHudPortrait is not empty then set the layer of gHudPortrait to tN
    end if
-   repeat for each item tC in "pfTitle,pfHelp,pfHud,pfSplash,pfWinText"
+   repeat for each item tC in "pfTitle,pfHelp,pfHud,pfSplash,pfHint,pfWinText"
       if there is a field tC then set the layer of field tC to tN
    end repeat
    if there is a graphic "pfWinShade" then set the layer of graphic "pfWinShade" to tN - 1
@@ -5990,10 +7739,554 @@ command pfWipeStage
 end pfWipeStage
 
 -- =====================================================================
+-- LEVEL 8 - "WHISPERING WOODS" (two storeys, 6400px each way). The first
+-- PUZZLE level, and the puzzle kit's primer: one new machine a beat, each
+-- with a sign. The flag stands in a walled garden right behind the start;
+-- the way to it is the whole level - east through the woods, down the
+-- ladder, back west through the root cave, and up the elevator.
+--   WOODS (storey 0, floor 576), eastward from the start at x 880:
+--     1. a crate onto a switch holds gate 1 (2176) open;
+--     2. the lava trench (2624-3648): a "!" block turns its blue half
+--        solid, a second one over the middle swaps to the red half - hit
+--        it and land on the other colour;
+--     3. blue steps up to the red key, but the blue DOOR (4928) is shut
+--        while they stand: climb, then turn blue off again; the key opens
+--        gate 2 (5248);
+--     4. the hole (5632-5824) with its ladder, and beyond it a second
+--        crate - for the cave.
+--   ROOT CAVE (storey 1, floor 1216), westward:
+--     5. the cave's switch (5146) wants a weight and the cave has none:
+--        push the woods' second crate down the hole and along to it;
+--        gate 3 (4416);
+--     6. three cold torches, two of them up on ledges: all lit, gate 4
+--        (3136) opens;
+--     7. a "!" block lends a bridge over the lava (1856-2880) for six
+--        seconds;
+--     8. the same trick lends a step for five: up to the green switch
+--        that powers the elevator (512) into the garden.
+-- =====================================================================
+command pfL8Scene
+   put "WHISPERING WOODS (think!)" into gLevelName
+   put 880 into gRespawnX
+   put 480 into gRespawnY
+   pfBounds2D kPfEdgeL, 6400, 2
+   pfUnderBack 1, "36,28,21", "50,39,29"
+   -- ===== the woods' floor: gaps for the elevator, the trench, the hole =====
+   pfLand "grass", "pf_gU1", 0, 576, 448, 640, false, true
+   pfLand "grass", "pf_gU2", 576, 576, 2624, 640, true, true
+   pfLand "grass", "pf_gU3", 3648, 576, 5632, 640, true, true
+   pfLand "grass", "pf_gU4", 5824, 576, 6464, 640, true, false
+   pfLand "grass", "pf_gU5", 1568, 512, 1888, 576, true, true   -- the rise that stops the crate on its switch
+   -- ===== the cave's floor =====
+   pfLand "dirt", "pf_gC1", 0, 1216, 1856, 1280, false, true
+   pfLand "dirt", "pf_gC2", 2880, 1216, 6464, 1280, true, false
+   pfLand "dirt", "pf_gC3", 4736, 1152, 5120, 1216, true, true  -- ...and the cave's twin of it
+   -- ===== 1: crate, switch, gate =====
+   pfMakeSign 1000, 576, "Push the crate onto the yellow switch - its weight holds the gate open"
+   pfMakePlate "p1", 1516, 576, "yellow", "hold"
+   pfMakeSigGate "p1", 2176, 576, "yellow"
+   pfCurtain "grass", "pf_cu1", 2176, 0, 448
+   -- the garden wall behind the start
+   pfCurtain "grass", "pf_cu0", 704, 0, 576
+   -- ===== 2: the two-colour bridge =====
+   pfMakeSign 2400, 576, "Jump up into a ! block: BLUE blocks turn solid and RED ones fade - and back"
+   pfMakeLavaTrench 2624, 3648, 576
+   pfMakeSigSpan "b", true, 2624, 576, 8, "blue"
+   pfMakeSigSpan "b", false, 3136, 576, 8, "red"
+   pfMakeHitBlock "b", 2496, 576, "flip"
+   pfMakeHitBlock "b", 3136, 576, "flip"
+   pfMakeHitBlock "b", 3776, 576, "flip"
+   -- ===== 3: blue steps, the red key, the blue door =====
+   pfMakeSign 4000, 576, "Blue steps climb to the key. The blue door stays shut while blue is solid."
+   pfMakeHitBlock "b", 3904, 576, "flip"
+   pfMakeSigSpan "b", true, 4288, 384, 2, "blue"
+   pfLand "grass", "pf_gU6", 4480, 128, 4736, 192, true, true
+   pfMakeKeyAt 4608, 84, "red"
+   pfMakeSigSpan "b", true, 4928, 448, 2, "blue", true
+   pfCurtain "grass", "pf_cu2", 4928, 0, 448
+   pfMakeHitBlock "b", 5088, 576, "flip"
+   pfMakeSigGate "k1", 5248, 576, "red"
+   pfCurtain "grass", "pf_cu3", 5248, 0, 448
+   pfMakeLock "k1", 5280, 576, "red"   -- after its curtain: the lock shows on it
+   -- ===== 4: the hole, its ladder, the second crate =====
+   pfMakeSign 5500, 576, "The ladder goes down to the root cave. Things can be pushed down the hole, too."
+   pfMakeClimb 5664, 576, 1216, "ladder"
+   -- ===== 5: the cave's switch and gate =====
+   pfMakeSign 5400, 1216, "This switch wants a weight, and the cave has none. The woods upstairs do."
+   pfMakePlate "p2", 5146, 1216, "yellow", "hold"
+   pfMakeSigGate "p2", 4416, 1216, "yellow"
+   pfCurtain "dirt", "pf_cu4", 4416, 640, 1088
+   -- ===== 6: three torches =====
+   pfMakeSign 4180, 1216, "Three cold torches in this hall. Light every one."
+   pfDeck "dirt", 3712, 3904, 1024
+   pfDeck "dirt", 3392, 3520, 832
+   pfMakeUnlitTorch "t", 4060, 1130
+   pfMakeUnlitTorch "t", 3808, 968
+   pfMakeUnlitTorch "t", 3456, 776
+   pfMakeSigGate "t", 3136, 1216, "green"
+   pfCurtain "dirt", "pf_cu5", 3136, 640, 1088
+   -- ===== 7: the eight-second bridge (six, then five for its step, were too
+   -- tight: a slow machine, or a slow thumb, ran out of bridge) =====
+   pfMakeSign 3040, 1216, "This ! block lends a bridge - for eight seconds. Run!"
+   pfMakeLavaTrench 1856, 2880, 1216
+   pfMakeSigSpan "y", true, 1856, 1216, 16, "yellow"
+   pfMakeHitBlock "y", 2976, 1216, "timer", 8
+   pfMakeHitBlock "y", 1792, 1216, "timer", 8
+   -- ===== 8: the eight-second step, the power switch, the elevator =====
+   pfMakeSign 1500, 1216, "The elevator sleeps until the green switch is pressed - up on that ledge"
+   pfMakeHitBlock "z", 1664, 1216, "timer", 8
+   pfMakeSigSpan "z", true, 960, 1024, 2, "yellow"
+   pfLand "dirt", "pf_gC4", 640, 832, 896, 896, true, true
+   pfMakePlate "pw", 736, 832, "green", "latch"
+   pfMakeElevator 512, 576, 1192, 112, "pw"
+   -- ===== dressing =====
+   pfMakeTorch 5980, 1120
+   pfMakeTorch 4600, 1060
+   pfMakeTorch 2700, 1090
+   pfMakeTorch 2040, 1090
+   pfMakeTorch 1250, 1090
+   pfMakeTorch 200, 1120
+   if pfHasTile("bush") then
+      pfTile "bush", 800, 512
+      pfTile "mushroom_red", 1280, 512
+      pfTile "bush", 1960, 512
+      pfTile "fence", 2260, 512
+      pfTile "fence", 2324, 512
+      pfTile "mushroom_brown", 3700, 512
+      pfTile "bush", 4160, 512
+      pfTile "bush", 5330, 512
+      pfTile "mushroom_red", 6200, 512
+      pfTile "bush", 96, 512
+      pfTile "fence", 280, 512
+      pfTile "fence", 344, 512
+      pfTile "sign_right", 928, 512
+      pfTile "sign_left", 620, 1152
+      pfTile "rock", 6240, 1152
+      pfTile "mushroom_brown", 5900, 1152
+      pfTile "rock", 3300, 1152
+      pfTile "mushroom_brown", 1200, 1152
+      pfTile "rock", 130, 1152
+   end if
+   if pfHasTile("terrain_dirt_vertical_bottom") then
+      pfTile "terrain_dirt_vertical_bottom", 6040, 640
+      pfTile "terrain_dirt_vertical_bottom", 4900, 640
+      pfTile "terrain_dirt_vertical_bottom", 4040, 640
+      pfTile "terrain_dirt_vertical_bottom", 2560, 640
+      pfTile "terrain_dirt_vertical_bottom", 2200, 640
+      pfTile "terrain_dirt_vertical_bottom", 1500, 640
+      pfTile "terrain_dirt_vertical_bottom", 860, 640
+      pfTile "chain", 5300, 640
+      pfTile "chain", 3600, 640
+      pfTile "chain", 1180, 640
+   end if
+end pfL8Scene
+
+command pfL8Cast
+   -- the two crates: the first lives between the garden wall and its switch,
+   -- the second may go down the hole (lost only below the cave's floor)
+   pfMakePushCrate 1180, 576, 582, 900, empty
+   pfMakePushCrate 6080, 576, 1222, empty, 6330
+   pfMakeCoin 1100, 500
+   pfMakeCoin 1380, 500
+   pfMakeCoin 1664, 436
+   pfMakeCoin 1792, 436
+   pfMakeCoin 2040, 500
+   pfMakeCoin 2208, 520      -- in gate 1's doorway
+   pfMakeCoin 2880, 500      -- on the blue half
+   pfMakeCoin 3392, 500      -- on the red half
+   pfMakeCoin 4352, 340      -- on the blue steps
+   pfMakeCoin 4530, 84       -- on the key ledge
+   pfMakeCoin 4690, 84
+   pfMakeCoin 4960, 520      -- in the blue doorway
+   pfMakeCoin 5280, 520      -- in gate 2's doorway
+   pfMakeCoin 5420, 500
+   pfMakeCoin 5980, 500      -- over by the second crate
+   pfMakeCoin 5500, 1140     -- the cave: by the ladder's foot
+   pfMakeCoin 4928, 1076     -- on the cave's rise
+   pfMakeCoin 4448, 1160     -- in gate 3's doorway
+   pfMakeCoin 3808, 900      -- over the first torch ledge
+   pfMakeCoin 3456, 712      -- over the high torch ledge
+   pfMakeCoin 3168, 1160     -- in gate 4's doorway
+   pfMakeCoin 2624, 1140     -- on the eight-second bridge
+   pfMakeCoin 2112, 1140
+   pfMakeCoin 1024, 980      -- on the eight-second step
+   pfMakeCoin 840, 780       -- by the power switch
+   pfMakeCoin 512, 900       -- up the elevator shaft
+   pfMakeCoin 330, 500       -- the garden
+   pfMakeGem 6300, 1140, "green"   -- the cave's dead end, east of the ladder
+   pfMakeGem 160, 1140, "red"      -- ...and its west end, past the elevator
+   pfMakeStar 4608, 20       -- above the key ledge: a second double jump from it
+   pfMakeSlime 1, "normal", 1700, 1600, 1860, 512
+   pfMakeSlime 2, "normal", 4120, 4070, 4200, 576
+   pfMakeSlime 3, "normal", 5520, 5450, 5600, 576
+   pfMakeBlockSlime 4, 3500, 3280, 3660, 1216
+   pfMakeBat 5, 4160, 700, 4000, 4320
+   pfMakeSlime 6, "normal", 300, 200, 400, 1216
+   pfMakeBat 7, 6100, 700, 5900, 6300
+   pfMakeCheckAt 2330, 576, 1
+   pfMakeCheckAt 3840, 576, 2
+   pfMakeCheckAt 5370, 576, 3
+   pfMakeCheckAt 4300, 1216, 4
+   pfMakeCheckAt 1580, 1216, 5
+   pfMakeGoal 200, 544
+end pfL8Cast
+
+-- =====================================================================
+-- LEVEL 9 - "SUNKEN TEMPLE" (two storeys, 6400px each way): sand above,
+-- a flooded stone temple below. The flag is in the temple's treasure
+-- room, under the start.
+--   DUNES (storey 0, floor 576), eastward from x 160:
+--     1. a bomb pushed against the cracked wall (1344) brings it down;
+--     2. two switches for one gate (3264): one crate stands by, the
+--        other is up on a ledge and has to be pushed off it;
+--     3. the lava trench (3712-4736): the "!" by it lends the bridge for
+--        a few seconds, but its far half is BLUE, and the blue door
+--        (4992) past it is shut while blue is solid;
+--     4. the hole (5184-5376) and its ladder.
+--   TEMPLE (storey 1, floor 1216), westward:
+--     5. the flooded hall (2496-4672) between two high rims: swim it,
+--        past the fish, and find the blue key on its floor;
+--     6. the blue lock (1984), then a second bomb to push to the second
+--        cracked wall (1024) under a sweeping blade;
+--     7. the treasure room and the flag.
+--   THE STAR: three torches (east of the ladder, on the east rim, on the
+--   island in the hall) power the east elevator (5952), up into a sealed
+--   corner of the dunes.
+-- =====================================================================
+command pfL9Scene
+   put "SUNKEN TEMPLE (dive!)" into gLevelName
+   put 160 into gRespawnX
+   put 480 into gRespawnY
+   pfBounds2D kPfEdgeL, 6400, 2
+   pfUnderBack 1, "34,36,46", "48,51,64"
+   -- the hall's water first: everything in it is drawn over it
+   pfMakeWater 2496, 832, 4672, 1216
+   -- ===== the dunes' floor: gaps for the trench, the hole, the elevator =====
+   pfLand "sand", "pf_gU1", 0, 576, 3712, 640, false, true
+   pfLand "sand", "pf_gU2", 4736, 576, 5184, 640, true, true
+   pfLand "sand", "pf_gU3", 5376, 576, 5888, 640, true, true
+   pfLand "sand", "pf_gU4", 6016, 576, 6464, 640, true, false
+   pfLand "sand", "pf_gU5", 2016, 512, 2144, 576, true, true    -- stops the first crate on its switch
+   pfLand "sand", "pf_gU6", 2816, 512, 2944, 576, true, true    -- ...and the second
+   pfLand "sand", "pf_gU7", 2272, 384, 2464, 448, true, true    -- the second crate's ledge
+   -- ===== the temple's floor, the hall's rims and the steps up to one =====
+   pfLand "stone", "pf_gC1", 0, 1216, 6464, 1280, false, false
+   pfLand "stone", "pf_gC2", 4672, 832, 4800, 1216, true, true
+   pfLand "stone", "pf_gC3", 4800, 1024, 4928, 1216, false, true
+   pfLand "stone", "pf_gC4", 2368, 832, 2496, 1216, true, true
+   -- ===== 1: the bomb and the cracked wall =====
+   pfMakeSign 380, 576, "Push the bomb up against the cracked wall - then stand well back"
+   pfMakeCrackWall "w1", 1344, 576, 2
+   pfCurtain "sand", "pf_cu1", 1344, 0, 448
+   -- ===== 2: two switches, one gate =====
+   pfMakeSign 1600, 576, "Two switches, one gate: both must be held down. The second crate is up on that ledge."
+   pfMakePlate "a1", 1964, 576, "yellow", "hold"
+   pfMakePlate "a2", 2764, 576, "yellow", "hold"
+   pfMakeSigGate "a1+a2", 3264, 576, "yellow"
+   pfCurtain "sand", "pf_cu2", 3264, 0, 448
+   -- ===== 3: the lent bridge with a blue half, and the blue door =====
+   pfMakeSign 3460, 576, "The far half of the bridge is BLUE. So is the door after it - and that one must NOT be solid."
+   pfMakeLavaTrench 3712, 4736, 576
+   pfMakeSigSpan "y", true, 3712, 576, 8, "yellow"
+   pfMakeSigSpan "y+b", true, 4224, 576, 8, "blue"
+   pfMakeHitBlock "b", 3552, 576, "flip"
+   pfMakeHitBlock "y", 3648, 576, "timer", 8
+   pfMakeHitBlock "b", 4832, 576, "flip"
+   pfMakeHitBlock "y", 4928, 576, "timer", 8
+   pfMakeSigSpan "b", true, 4992, 448, 2, "blue", true
+   pfCurtain "sand", "pf_cu3", 4992, 0, 448
+   -- ===== 4: the hole and its ladder; the sealed corner beyond =====
+   pfMakeClimb 5216, 576, 1216, "ladder"
+   pfCurtain "sand", "pf_cu4", 5504, 0, 576
+   -- ===== 5: the flooded hall =====
+   pfMakeSign 5400, 1216, "The hall ahead is flooded. Somewhere on its floor lies a key."
+   pfDeck "stone", 3392, 3584, 832
+   pfMakeUnlitTorch "t", 5700, 1130
+   pfMakeUnlitTorch "t", 4736, 776
+   pfMakeUnlitTorch "t", 3488, 776
+   pfMakeElevator 5952, 576, 1192, 112, "t"
+   -- ===== 6: the blue lock, the second bomb, the second cracked wall =====
+   pfMakeSign 2140, 1216, "A blue lock. Its key is under the water."
+   pfMakeSigGate "kb", 1984, 1216, "blue"
+   pfCurtain "stone", "pf_cu5", 1984, 640, 1088
+   pfMakeLock "kb", 2016, 1216, "blue"
+   pfMakeCrackWall "w2", 1024, 1216, 2
+   pfCurtain "stone", "pf_cu6", 1024, 640, 1088
+   -- ===== dressing =====
+   pfMakeTorch 6200, 1100
+   pfMakeTorch 5080, 1100
+   pfMakeTorch 2200, 1090
+   pfMakeTorch 1500, 1090
+   pfMakeTorch 760, 1090
+   pfMakeTorch 330, 1090
+   if pfHasTile("cactus") then
+      pfTile "cactus", 260, 512
+      pfTile "rock", 900, 512
+      pfTile "cactus", 1180, 512
+      pfTile "cactus", 1500, 512
+      pfTile "fence_broken", 2560, 512
+      pfTile "cactus", 3080, 512
+      pfTile "rock", 3360, 512
+      pfTile "cactus", 5420, 512
+      pfTile "cactus", 6120, 512
+      pfTile "sign_right", 60, 512
+      pfTile "window", 5560, 900
+      pfTile "window", 1560, 900
+      pfTile "window", 520, 900
+      pfTile "chain", 6040, 640
+      pfTile "chain", 5320, 640
+      pfTile "chain", 1300, 640
+      pfTile "chain", 620, 640
+      pfTile "rock", 5800, 1152
+   end if
+end pfL9Scene
+
+command pfL9Cast
+   if gToysOK is true then pfMakeDebrisPool   -- rubble for the two bombed walls
+   pfMakeBomb 620, 576, 330, empty
+   pfMakeBomb 1700, 1216, empty, 1900
+   pfMakePushCrate 1760, 576, 582, 1560, empty
+   pfMakePushCrate 2368, 384, 582, 2180, empty
+   pfMakeCoin 440, 500
+   pfMakeCoin 860, 500
+   pfMakeCoin 1140, 500
+   pfMakeCoin 1376, 520      -- in the bombed doorway
+   pfMakeCoin 1860, 500
+   pfMakeCoin 2080, 436      -- on the first rise
+   pfMakeCoin 2304, 330      -- on the crate's ledge
+   pfMakeCoin 2600, 500
+   pfMakeCoin 2880, 436      -- on the second rise
+   pfMakeCoin 3296, 520      -- in the gate's doorway
+   pfMakeCoin 3968, 500      -- on the lent bridge
+   pfMakeCoin 4480, 500      -- ...on its blue half
+   pfMakeCoin 5024, 520      -- in the blue doorway
+   pfMakeCoin 5500, 1140     -- the temple: by the ladder's foot
+   pfMakeCoin 4864, 960      -- on the step up to the rim
+   pfMakeCoin 4300, 1000     -- under the water
+   pfMakeCoin 3900, 1120
+   pfMakeCoin 3100, 1120
+   pfMakeCoin 2700, 1000
+   pfMakeCoin 3420, 772      -- on the island
+   pfMakeCoin 1800, 1140     -- past the blue lock
+   pfMakeCoin 1400, 1140     -- under the blade
+   pfMakeCoin 1056, 1160     -- in the second bombed doorway
+   pfMakeCoin 700, 1140      -- the treasure room
+   pfMakeCoin 420, 1140
+   pfMakeKeyAt 3488, 1170, "blue"
+   pfMakeGem 560, 1140, "yellow"   -- the treasure
+   pfMakeGem 6300, 500, "red"      -- the sealed corner of the dunes
+   pfMakeStar 6200, 500
+   pfMakeFish 4050, 1010, 300, 3200, "blue"
+   pfMakeFish 3050, 1090, 300, 3800, "yellow"
+   pfMakeFish 3760, 930, 220, 2600, "yellow"
+   -- the blade over the bomb's road sweeps at jump height: walk the bomb
+   -- under it and it never touches you, jump there and it does (a blade on
+   -- the floor here hit a hero who could not leave his bomb to dodge it)
+   pfMakeSpinner 1380, 1066, 190, 2800, true
+   pfMakeCritter 1, "normal", 3076, 3000, 3200, 576, 120, "mouse_walk_a", "mousewalk", empty, 20, 30, "150,140,150", -4
+   pfMakeSlime 3, "normal", 5700, 5560, 5840, 576
+   pfMakeBat 4, 5850, 700, 5600, 6200
+   pfMakeSlime 5, "normal", 500, 300, 640, 1216
+   pfMakeCheckAt 1500, 576, 1
+   pfMakeCheckAt 3400, 576, 2
+   pfMakeCheckAt 5110, 576, 3
+   pfMakeCheckAt 2250, 1216, 4
+   pfMakeCheckAt 900, 1216, 5
+   pfMakeGoal 200, 1184
+end pfL9Cast
+
+-- =====================================================================
+-- LEVEL 10 - "SKY CITADEL" (three storeys, 5120px each way): the finale,
+-- climbed from the cellar to the battlements. A fall through a hole is
+-- not a death here, it is a storey lost.
+--   CELLAR (storey 2, floor 1856), eastward from x 160:
+--     1. the crate cannot jump the lava (896-1152): turn the blue blocks
+--        solid to carry it over to its switch; gate 1 (1984);
+--     2. two doors that swap: the blue one (2496) shuts while blue is
+--        solid, the red one (3264) while it is not - and the red key is
+--        up a blue step between them;
+--     3. the red lock wakes the first elevator (4672).
+--   HALLS (storey 1, floor 1216), westward:
+--     4. the bomb is up on a ledge: push it off, and along under the
+--        blade to the cracked wall (3456);
+--     5. two green switches wake the second elevator (704): one up a
+--        blue step, one up a red.
+--   BATTLEMENTS (storey 0, floor 576), eastward:
+--     6. four seconds of bridge over 16 tiles of lava (1152-2176): the
+--        "!" block half way lends four more, hit on the run;
+--     7. three torches for the last gate (3712);
+--     8. a lent step up to the flag's cloud.
+-- The "!" blocks of storeys 1 and 2 hang under pillars (pfMakeHungBlock):
+-- nobody stands on one to skip a step.
+-- =====================================================================
+command pfL10Scene
+   put "SKY CITADEL (everything!)" into gLevelName
+   put 160 into gRespawnX
+   put 1760 into gRespawnY
+   pfBounds2D kPfEdgeL, 5120, 3
+   pfUnderBack 1, "34,36,46", "48,51,64"
+   pfUnderBack 2, "30,24,40", "44,34,58"
+   -- ===== floors: the cellar's (a trench), the halls' (the first elevator's
+   -- hole), the battlements' (the second elevator's hole, the long trench) =====
+   pfLand "purple", "pf_gA1", 0, 1856, 896, 1920, false, true
+   pfLand "purple", "pf_gA2", 1152, 1856, 5184, 1920, true, false
+   pfLand "purple", "pf_gA3", 1344, 1792, 1472, 1856, true, true   -- stops the crate on its switch
+   pfLand "stone", "pf_gB1", 0, 1216, 4608, 1280, false, true
+   pfLand "stone", "pf_gB2", 4736, 1216, 5184, 1280, true, false
+   pfLand "snow", "pf_gC1", 0, 576, 640, 640, false, true
+   pfLand "snow", "pf_gC2", 768, 576, 1152, 640, true, true
+   pfLand "snow", "pf_gC3", 2176, 576, 5184, 640, true, false
+   -- ===== 1: the crate, the blue bridge, gate 1 =====
+   pfMakeSign 330, 1856, "The crate cannot jump the lava. Solid blue blocks would carry it across."
+   pfMakeLavaTrench 896, 1152, 1856
+   pfMakeSigSpan "b", true, 896, 1856, 4, "blue"
+   pfMakeHungBlock "purple", "b", 480, 1856, "flip", empty, 1280
+   pfMakePlate "c1", 1292, 1856, "yellow", "hold"
+   pfMakeSigGate "c1", 1984, 1856, "yellow"
+   pfCurtain "purple", "pf_cu1", 1984, 1280, 1728
+   -- ===== 2: the two doors that swap, and the red key =====
+   pfMakeSign 2200, 1856, "Blue solid shuts the blue door. Blue gone shuts the red one."
+   pfMakeHungBlock "purple", "b", 2336, 1856, "flip", empty, 1280
+   pfMakeSigSpan "b", true, 2496, 1728, 2, "blue", true
+   pfCurtain "purple", "pf_cu2", 2496, 1280, 1728
+   pfMakeHungBlock "purple", "b", 2624, 1856, "flip", empty, 1280
+   pfMakeSigSpan "b", true, 2752, 1664, 2, "blue"
+   pfLand "purple", "pf_gA4", 2944, 1408, 3136, 1472, true, true
+   pfMakeKeyAt 3040, 1364, "red"
+   pfMakeSigSpan "b", false, 3264, 1728, 2, "red", true
+   pfCurtain "purple", "pf_cu3", 3264, 1280, 1728
+   -- ===== 3: the red lock on its pillar, the first elevator =====
+   pfMakeSign 4180, 1856, "The elevator sleeps. The red lock on the pillar wakes it."
+   pfCurtain "purple", "pf_cu4", 4320, 1280, 1728
+   pfMakeLock "kr", 4352, 1856, "red"
+   pfMakeElevator 4672, 1216, 1832, 112, "kr"
+   -- ===== 4: the bomb on its ledge, the cracked wall =====
+   pfMakeSign 4480, 1216, "The bomb is up on the ledge. The wall it wants is to the west."
+   pfLand "stone", "pf_gB3", 4096, 1024, 4288, 1088, true, true
+   pfMakeCrackWall "w", 3456, 1216, 2
+   pfCurtain "stone", "pf_cu5", 3456, 640, 1088
+   -- ===== 5: two green switches, the second elevator =====
+   pfMakeSign 3250, 1216, "Two green switches wake the elevator: one is up the blue step, one up the red."
+   pfMakeHungBlock "stone", "b", 2880, 1216, "flip", empty, 640
+   pfMakeSigSpan "b", true, 2560, 1024, 2, "blue"
+   pfLand "stone", "pf_gB4", 2240, 832, 2432, 896, true, true
+   pfMakePlate "g1", 2336, 832, "green", "latch"
+   pfMakeHungBlock "stone", "b", 1920, 1216, "flip", empty, 640
+   pfMakeSigSpan "b", false, 1600, 1024, 2, "red"
+   pfLand "stone", "pf_gB5", 1280, 832, 1472, 896, true, true
+   pfMakePlate "g2", 1376, 832, "green", "latch"
+   pfMakeElevator 704, 576, 1192, 112, "g1+g2"
+   -- ===== 6: four seconds of bridge, and four more half way =====
+   pfMakeSign 900, 576, "Four seconds of bridge. The ! block half way across lends four more - hit it on the run."
+   pfMakeLavaTrench 1152, 2176, 576
+   pfMakeSigSpan "y", true, 1152, 576, 16, "yellow"
+   pfMakeHitBlock "y", 1056, 576, "timer", 4
+   pfMakeHitBlock "y", 1664, 576, "timer", 4
+   pfMakeHitBlock "y", 2272, 576, "timer", 4
+   -- ===== 7: three torches, the last gate =====
+   pfMakeSign 2520, 576, "Three cold torches on the battlements. The last gate wants them all."
+   pfDeck "snow", 2880, 3072, 384
+   pfDeck "snow", 3264, 3392, 192
+   pfMakeUnlitTorch "t", 2660, 490
+   pfMakeUnlitTorch "t", 2976, 328
+   pfMakeUnlitTorch "t", 3328, 136
+   pfMakeSigGate "t", 3712, 576, "green"
+   pfCurtain "snow", "pf_cu6", 3712, 0, 448
+   -- ===== 8: the lent step up to the flag's cloud =====
+   pfMakeSign 3860, 576, "One last ! block: it lends a step up to the flag, for six seconds"
+   pfMakeHitBlock "z", 3968, 576, "timer", 6
+   pfMakeSigSpan "z", true, 4352, 384, 2, "yellow"
+   pfDeck "snow", 4608, 4992, 192
+   -- ===== dressing =====
+   pfMakeTorch 260, 1760
+   pfMakeTorch 1700, 1730
+   pfMakeTorch 3560, 1730
+   pfMakeTorch 4960, 1730
+   pfMakeTorch 4900, 1090
+   pfMakeTorch 3700, 1090
+   pfMakeTorch 3060, 1090
+   pfMakeTorch 1040, 1090
+   pfMakeTorch 300, 1090
+   if pfHasTile("window") then
+      pfTile "window", 760, 1540
+      pfTile "window", 1700, 1540
+      pfTile "window", 3600, 1540
+      pfTile "window", 4960, 900
+      pfTile "window", 3800, 900
+      pfTile "window", 900, 900
+      pfTile "window", 200, 900
+      pfTile "chain", 1180, 1280
+      pfTile "chain", 3900, 1280
+      pfTile "chain", 3000, 640
+      pfTile "chain", 500, 640
+      pfTile "rock", 200, 512
+      pfTile "fence", 2420, 512
+      pfTile "fence", 3500, 512
+      pfTile "fence", 3564, 512
+      pfTile "rock", 4200, 512
+      pfTile "sign_right", 60, 1792
+   end if
+end pfL10Scene
+
+command pfL10Cast
+   if gToysOK is true then pfMakeDebrisPool   -- rubble for the bombed wall
+   pfMakePushCrate 640, 1856, 1862, 570, empty
+   pfMakeBomb 4192, 1024, 3520, 4420, 1250
+   pfMakeCoin 420, 1780
+   pfMakeCoin 1024, 1780     -- over the blue bridge
+   pfMakeCoin 1408, 1716     -- on the rise
+   pfMakeCoin 1700, 1780
+   pfMakeCoin 2016, 1800     -- in gate 1's doorway
+   pfMakeCoin 2528, 1800     -- in the blue doorway
+   pfMakeCoin 2816, 1620     -- on the blue step
+   pfMakeCoin 2980, 1364     -- on the key ledge
+   pfMakeCoin 3100, 1364
+   pfMakeCoin 3296, 1800     -- in the red doorway
+   pfMakeCoin 3800, 1780
+   pfMakeCoin 4672, 1500     -- up the first elevator's shaft
+   pfMakeCoin 4140, 980      -- the halls: on the bomb's ledge
+   pfMakeCoin 3800, 1140
+   pfMakeCoin 3488, 1160     -- in the bombed doorway
+   pfMakeCoin 2624, 980      -- on the blue step
+   pfMakeCoin 2290, 780      -- by the first green switch
+   pfMakeCoin 1664, 980      -- on the red step
+   pfMakeCoin 1420, 780      -- by the second green switch
+   pfMakeCoin 704, 880       -- up the second elevator's shaft
+   pfMakeCoin 1408, 500      -- the battlements: on the lent bridge
+   pfMakeCoin 1920, 500
+   pfMakeCoin 2976, 264      -- over the first torch deck
+   pfMakeCoin 3328, 72       -- over the high torch deck
+   pfMakeCoin 3744, 520      -- in the last gate's doorway
+   pfMakeCoin 4416, 340      -- on the lent step
+   pfMakeCoin 4700, 148      -- on the flag's cloud
+   pfMakeGem 5000, 1780, "blue"    -- the cellar's east end
+   pfMakeGem 200, 1140, "green"    -- the halls' west end
+   pfMakeGem 4860, 500, "yellow"   -- under the flag's cloud
+   pfMakeStar 200, 500             -- the battlements' west end, behind the elevator
+   pfMakeSlime 1, "normal", 3800, 3640, 4060, 1856
+   pfMakeBat 2, 3700, 1340, 3500, 4100
+   -- over the bomb's road, at jump height, as in the temple: never on the floor
+   pfMakeSpinner 3780, 1066, 140, 2600, true
+   pfMakeSlime 3, "normal", 1080, 960, 1200, 1216
+   pfMakeBat 4, 500, 700, 200, 620
+   -- east of both torch decks: under them it stood where their jumps begin
+   pfMakeSlime 5, "normal", 3550, 3440, 3660, 576
+   pfMakeCheckAt 2130, 1856, 1
+   pfMakeCheckAt 3440, 1856, 2
+   pfMakeCheckAt 4880, 1216, 3
+   pfMakeCheckAt 3340, 1216, 4
+   pfMakeCheckAt 860, 1216, 5
+   pfMakeCheckAt 860, 576, 6
+   pfMakeCheckAt 2400, 576, 7
+   pfMakeCheckAt 3820, 576, 8
+   pfMakeGoal 4860, 160
+end pfL10Cast
+
+-- =====================================================================
 -- The game tick
 -- =====================================================================
 on b2kFrame
-   local tHud, tPos, tHS, tCamX, tCamY
+   local tHud, tPos, tHS, tCamX, tCamY, tStorey
    if gHero is empty then exit b2kFrame
    if gPadOn is true then pfPadTick
    if gBuildFirstMS is empty then put the milliseconds - gBuildT0 into gBuildFirstMS   -- the build clock: this level's first frame
@@ -6040,6 +8333,31 @@ on b2kFrame
          if tCamX > gEdgeR - 512 then put gEdgeR - 512 into tCamX
       end if
       put gHeroPY into tCamY    -- follow vertically too; gCamTopY=gCamBotY=320 pins it on horizontal levels
+      -- the tower's ramparts are one screen tall, like any act: hold the top
+      if gActW > 0 and gLevel is 7 and gHeroPX > gActX0 - 64 then put gCamTopY into tCamY
+      if gPf2D is true then
+         -- a storey level shows ONE storey: the one the hero's middle is in,
+         -- panned to (40 px a frame) when he changes storey. The banners turn
+         -- light under the ground and dark under the sky.
+         put 0 into tStorey
+         if gHeroPY > 0 then put gHeroPY div 640 into tStorey
+         put 320 + 640 * tStorey into tCamY
+         if tCamY > gCamBotY then put gCamBotY into tCamY
+         if tStorey is not gStoreyNow then
+            put tStorey into gStoreyNow
+            if there is a field "pfSplash" then
+               if tStorey > 0 then
+                  set the textColor of field "pfSplash" to "245,246,236"
+               else
+                  set the textColor of field "pfSplash" to "28,30,42"
+               end if
+            end if
+         end if
+         if gCamYNow is empty then put tCamY into gCamYNow
+         if gCamYNow < tCamY then put min(tCamY, gCamYNow + 40) into gCamYNow
+         if gCamYNow > tCamY then put max(tCamY, gCamYNow - 40) into gCamYNow
+         put gCamYNow into tCamY
+      end if
       if tCamY < gCamTopY then put gCamTopY into tCamY
       if tCamY > gCamBotY then put gCamBotY into tCamY
       b2kCamGoto tCamX, tCamY
@@ -6085,6 +8403,7 @@ on b2kFrame
    pfTickConveyor    -- Phase B: belts carry the grounded hero
    pfTickSerpent     -- Phase E: the L4 lava / L6 goo serpent's rise-cross-sink arc
    pfTickBarrel
+   pfTickPuzzle     -- the puzzle kit's machines (levels 8 to 10)
    pfTickParallax   -- Wave 8: drift the biome backdrop for depth
    -- HUD at 4 Hz, not 60: the ms readout changes every frame, so an
    -- unthrottled HUD re-sets the field text (= engine relayout+redraw)
@@ -7244,6 +9563,10 @@ on b2kSensorEnter pSensorCtrl, pVisitorCtrl
          end if
          b2kSound "key"
          b2kSpriteRemove pSensorCtrl
+         try
+            delete pSensorCtrl   -- the no-art key (pfMakeKeyAt) is a plain graphic
+         catch tErr
+         end try
          -- the carried key now shows as a hud_key_* icon in the art HUD
          -- (pfUpdateHud reads gKeysHeld), which retired the ride-along sprite.
       end if
@@ -7312,7 +9635,14 @@ on b2kSensorEnter pSensorCtrl, pVisitorCtrl
       if the uPfCheckDone of pSensorCtrl is not true then
          set the uPfCheckDone of pSensorCtrl to true
          put true into gCheckpointOn
-         if the uPfCheckX of pSensorCtrl > gRespawnX then
+         if the uPfCheckOrd of pSensorCtrl is not empty then
+            -- a storey level's checkpoint: the furthest ALONG wins, by order
+            if the uPfCheckOrd of pSensorCtrl > gRespawnOrd then
+               put the uPfCheckOrd of pSensorCtrl into gRespawnOrd
+               put the uPfCheckX of pSensorCtrl into gRespawnX
+               put the uPfCheckY of pSensorCtrl into gRespawnY
+            end if
+         else if the uPfCheckX of pSensorCtrl > gRespawnX then
             put the uPfCheckX of pSensorCtrl into gRespawnX
             put 470 into gRespawnY
          end if
@@ -7336,7 +9666,7 @@ on b2kSensorEnter pSensorCtrl, pVisitorCtrl
       -- camera-dead fallback clamps play to one screen, so most coins are
       -- out of reach there: the near flag advances unconditionally instead
       if gCoins >= gCoinsTotal or gCamOK is not true then
-         if gLevel >= 7 then
+         if gLevel >= kPfLevels then
             pfWin
          else
             pfLevelClear
@@ -7673,7 +10003,7 @@ command pfWin
    end repeat
    -- the final-run payoff, composed like a level card: a title header, the chosen
    -- hero, then every banked stat, the flawless callout, and the replay prompt
-   put "Y O U   W I N" & cr & "all seven levels clear" & cr & cr into tMsg
+   put "Y O U   W I N" & cr & "all ten levels clear" & cr & cr into tMsg
    put "Hero   -   " & pfHeroName(gHeroSkin) & cr & cr after tMsg
    put "Time  " & format("%d:%02d", tSecs div 60, tSecs mod 60) & "          Falls  " & gTotalFalls & cr & cr after tMsg
    if gGemsAllTotal > 0 then put "Gems   " & gGemsBank & " / " & gGemsAllTotal & cr after tMsg

@@ -79,7 +79,7 @@ Design facts that decide how you use them (each member's own docs have the rest)
   proven path; launching one from the library is not yet.
 - **nostrxt** is a stateless pure-compute core plus a stateful socket layer in a second file, so it
   can be embedded beside onionxt in one script.
-- **box2dxt**'s examples are complete games: a seven-level platformer, a contraption builder, a
+- **box2dxt**'s examples are complete games: a ten-level puzzle platformer, a contraption builder, a
   slingshot tower-knockdown and a physics demo.
 - **box3dxt** simulates, and draws the world into a picture a stack shows in an image (a small
   software renderer in the shim; anything finer is the stack's). Box3D is young (no tagged

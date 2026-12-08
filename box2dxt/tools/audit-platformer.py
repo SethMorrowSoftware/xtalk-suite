@@ -17,7 +17,7 @@ text = SRC.read_text().splitlines()
 # ---- carve the per-level builder regions (Scene start .. next Scene/the harvest) ----
 marks = {}
 for i, ln in enumerate(text):
-    m = re.match(r"\s*command (pfL(\d)(Scene|Cast))\b", ln)
+    m = re.match(r"\s*command (pfL(\d+)(Scene|Cast))\b", ln)
     if m:
         marks.setdefault(int(m.group(2)), [None, None])
         marks[int(m.group(2))][0 if m.group(3) == "Scene" else 1] = i
@@ -29,6 +29,10 @@ def region(level):
     s = marks[level][0]
     # region runs to the next level's Scene, or to pfGainCoin for L5
     nxt = marks.get(level + 1, [end_all])[0] or end_all
+    if nxt <= s:
+        # the last level (the levels after L7 sit below pfGainCoin): to the
+        # end of its own Cast
+        nxt = next(i for i, ln in enumerate(text) if re.match(r"\s*end pfL%dCast\b" % level, ln))
     return text[s:nxt]
 
 NUM = r"(-?\d+(?:\.\d+)?)"
@@ -74,7 +78,10 @@ def parse():
             mk = re.match(r"(pf\w+|b2kSmoothGround|b2kPlayerAddLadder)\b", s)
             if not s or not (mk or "pfBounds" in s):
                 continue
-            if s.startswith("pfBoundsV"):   # MUST precede the pfBounds test (startswith overlap)
+            # MUST precede the pfBounds test (startswith overlap). pfBounds2D is
+            # a level of STOREYS (L8 to L10): the y=576 ground model is one
+            # storey of several there, so it is skipped as the tower is.
+            if s.startswith("pfBoundsV") or s.startswith("pfBounds2D"):
                 L.vertical = True
                 continue
             if s.startswith("pfBounds"):
@@ -202,7 +209,7 @@ def audit(L):
     # walkers-on-ground, pit widths) does not apply, so skip the geometry checks
     # here and lean on the OXT pass + check-livecodescript for it.
     if L.vertical:
-        flag("INFO", "vertical climbing level - geometry audit skipped (the y=576 ground model does not apply; verify in OXT)")
+        flag("INFO", "vertical or storeyed level - geometry audit skipped (the y=576 ground model does not apply; verify in OXT)")
         return out
 
     # bounds
@@ -421,7 +428,7 @@ def main():
         L = levels[n]
         res = audit(L)
         if L.vertical:
-            head = f"===== LEVEL {n}  (VERTICAL climb, {len(L.coins)} coins) ====="
+            head = f"===== LEVEL {n}  (VERTICAL climb or storeys, {len(L.coins)} coins) ====="
         else:
             head = f"===== LEVEL {n}  (bounds {L.edgeL:.0f}..{L.edgeR:.0f}, {len(L.coins)} coins, {len(L.enemies)} walkers) ====="
         print(head)

@@ -8,6 +8,37 @@ The native shim's ABI is tracked separately by `b2Version()` (currently `4`).
 
 ## [Unreleased]
 
+- **The platformer: a second act in every level from 1 to 7** (2026-12-08).
+  Past where each level's flag used to stand there is now a run of puzzle
+  rooms on the level's own ground, and the flag at their far end: a crate
+  for a switch, three torches to light, a bridge lent by a timer block over
+  lava, a bomb for a cracked wall, a key up a step that a ! block makes
+  solid, slime and spike halls between, and a lift to the flag. The acts
+  grow with the levels, from two gentle rooms in Green Hills to six in the
+  Cavern; the Stone Keep's act is its ramparts, out over the east wall at
+  the top of the climb. The first acts are not changed. The engine test
+  walks every act through with keys alone, and still dies on purpose after
+  every pickup of every level. Played on the headless server engine only;
+  needs an OXT pass in an IDE window.
+
+- **The platformer grows into a puzzle platformer: three new levels, ten in
+  all** (2026-12-07). Levels 8 to 10 are built on two and three storeys,
+  with the camera on the storey the hero stands in, and are made of
+  puzzles: floor plates held by the hero or a pushed crate, coloured gates
+  and bridges that a switch opens or swaps, "!" blocks to headbutt (a flip,
+  or a timer that blinks before it runs out), keys and locks, torches to
+  light, lifts that need power, bombs to push against cracked walls,
+  ladders and a flooded hall to swim. A sign at each puzzle says what it
+  wants, in a new hint bar. WHISPERING WOODS runs out along the forest
+  floor and home through its caves; SUNKEN TEMPLE hides a key under water;
+  SKY CITADEL climbs from a cellar to a cloud deck, and its flag is now the
+  win. The puzzle parts are game code (THE PUZZLE KIT in the game file); no
+  Kit handler changed. The engine test walks each new level through with
+  keys alone, every puzzle in order and every coin, and the headless model
+  plays all ten. A stack saved by an earlier build imports its art again
+  once (`kPfMediaV` 2). Played on the headless server engine only; needs an
+  OXT pass in an IDE window.
+
 - **The platformer, played through on a real engine and polished**
   (2026-12-07). A new engine test (`tests/engine-platformer.lc`, run by
   `native-box2dxt.yml`'s `engine` job) plays every level on OXT-Beyond's

@@ -176,7 +176,7 @@ jobs:
           printf '%s\n' "$@" > "$logs/args"
           # one line per run: its name, ART, LEVELS, DEATHS
           {
-            for n in 1 2 3 4 5 6 7; do
+            for n in 1 2 3 4 5 6 7 8 9 10; do
               echo "deaths-$n $PWD/Spritesheets $n deaths"
               echo "keys-$n $PWD/Spritesheets $n keys"
             done
