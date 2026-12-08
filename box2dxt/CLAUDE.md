@@ -370,6 +370,22 @@ rule was earned by a measured regression:
   rolled-back 8th level, "Clocktown" (no commit; the once-cited `fbc93b2`
   never existed; its lesson stands: **composition needs a human eye, not a
   procedural fill**), until the owner asked for the expansion on 2026-12-07.
+- **Second acts (2026-12-08; each walked through on the server engine with
+  keys alone, needs an OXT pass).** Levels 1 to 7 each end in a run of
+  puzzle ROOMS past where the flag used to stand (`pfActPlan` is the whole
+  design: start x, biome, room list; `pfRoomWidth`; `pfRmCrate`, `pfRmTorch`,
+  `pfRmTimer`, `pfRmBomb`, `pfRmKey`, `pfRmHall`, `pfRmLift`, `pfRmEnd`). A
+  first act's Scene and Cast are NOT edited for it: `pfActSetup` runs before
+  the Scene, `pfBounds`/`pfBoundsV` widen the level by `gActW`, `pfMakeGoal`
+  plants an arrow instead of the old flag, and `pfStartGame` calls
+  `pfAct "scene"` and `pfAct "cast"` after the level's own. A room is laid
+  out from its left edge the same way wherever it stands, so the probe's
+  `prAct` holds ONE solution per room kind; change a room and its solution
+  together. The tower's act is its ramparts (`pfActJoin` builds the shaft's
+  east wall, the walkway over it and the stone under the act; the camera
+  holds y 320 east of `gActX0`); its first room must have open floor where
+  the drop from the walkway lands. `pfTickPuzzle` runs when `gPf2D` or
+  `gActW > 0`.
 - **The puzzle levels (2026-12-07; each walked through on the server engine
   with keys alone, needs an OXT pass).** L8 to L10 are STOREYS of 640 px
   (`gPf2D`, `pfBounds2D`): storey s has its floor surface at 640*s+576, the

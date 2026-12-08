@@ -143,6 +143,19 @@
 --            and windows. (Slice 3's multi-key/switch PUZZLES SHIPPED too,
 --            into L2 - switches and keys fit the factory, not the keep; see
 --            pfL2Scene and CHANGELOG 0.3.0.)
+--   A SECOND ACT in every one of levels 1 to 7 (2026-12-08): past where
+--            each level's flag used to stand, a run of PUZZLE ROOMS on the
+--            level's own ground, and the flag at their far end. It grows
+--            with the levels (pfActPlan): level 1 has two rooms and
+--            nothing in them that can kill (a crate for a switch, three
+--            torches); level 2 a timed bridge over lava, a key and its
+--            lock, a lift to the flag; by level 6 six rooms, the timers
+--            short, a spike hall between. The TOWER's act is its
+--            RAMPARTS: out over the keep's east wall at the top of the
+--            climb and along them, seven rooms to a lift and the flag.
+--            A room is one of: CRATE, TORCH, TIMER (and the short one
+--            with a re-arm block), BOMB, KEY, a SLIME or SPIKES hall,
+--            and the LIFT or flat finale.
 --   LEVELS 8 TO 10 (2026-12-07) are the PUZZLE levels: each is several
 --            STOREYS of 640px, one above the other, and the camera shows the
 --            storey the hero stands in. Nothing in them is a reflex test
@@ -450,6 +463,15 @@
 --      bridge blinks in its last two seconds; a death puts you at the last
 --      checkpoint with every solved puzzle still solved; the hint bar and
 --      the storey backdrops read well with the art and with none.
+--  25. THE SECOND ACTS, LEVELS 1 TO 7 (2026-12-08; each walked through on the
+--      server engine with keys alone, needs an OXT pass). Where a level's
+--      flag used to be an arrow points on, and the ground runs on into the
+--      act with no seam or step that stops the hero; each room's sign shows
+--      its hint; the gate of a room is shut until its puzzle is done; the
+--      flag at the act's end turns gold with every coin of BOTH acts. On the
+--      tower: the walkway from the keep top leads over the east wall, the
+--      drop lands on open floor, and the camera holds the ramparts' one
+--      screen (no black under the floor, no room top cut off).
 -- =====================================================================
 
 -- STATUS: verified statically; NEEDS AN OXT PASS. box2dxt's selftest runs
@@ -647,6 +669,8 @@ local gEvN, gEv, gEvLook, gEvX, gEvW, gEvTopY, gEvBotY, gEvExpr, gEvVel, gEvStay
 local gCwN, gCwLook, gCwId, gCwX, gCwY, gCwGone
 local gBmN, gBm, gBmSpr, gBmHX, gBmHY, gBmState, gBmT, gBmWall, gBmMin, gBmMax, gBmLose
 local gLkN, gLkSpr, gLkId, gLkX, gLkY, gLkCol
+-- THE SECOND ACTS (see THE SECOND ACTS, above pfPuzzleReset)
+local gActX0, gActW, gActBiome, gActPlan, gActGoal, gActDebris
 
 constant kMoveSpeed = 280
 -- how many levels there are (the win, the cards, the warm-up of the scenes)
@@ -2507,6 +2531,7 @@ command pfStartGame
    -- Built BEFORE the hero so every piece of it layers BEHIND him (he
    -- must walk in front of doors and levers, never vanish). Each level
    -- is a builder pair: ...Scene here, ...Cast after the hero exists.
+   pfActSetup
    switch gLevel
       case 2
          pfL2Scene
@@ -2539,6 +2564,7 @@ command pfStartGame
          put 1 into gLevel
          pfL1Scene
    end switch
+   pfAct "scene"
    -- (the camera goto is DEFERRED to after the cast - see the ORDER LAW above -
    -- so coins/flags/checkpoints are born at scroll 0, on their marks)
    -- ===== the hero ====
@@ -2646,6 +2672,8 @@ command pfStartGame
       default
          pfL1Cast
    end switch
+   put false into gActDebris
+   pfAct "cast"
    -- NOW frame the spawn (clamped to the content box, no void at the left).
    -- Deferred to HERE so the whole world - scenery, hero AND cast - was built
    -- at scroll 0; no create-once pickup is scroll-shifted. Per-frame tracking
@@ -3765,6 +3793,8 @@ end pfMakeKeyDoor
 -- flag), NOT the raw world width: the walls hug the level so there is no
 -- empty walk-off room before the start or after the goal.
 command pfBounds pLeft, pRight
+   -- a level with a second act is as wide as its first act and that
+   if gActW > 0 then put gActX0 + gActW into pRight
    put pLeft into gEdgeL
    put pRight into gEdgeR
    put pRight into gLevelW   -- kept in step for any legacy reader
@@ -3823,6 +3853,9 @@ end pfDressWall
 -- tall positive world collides the same way the horizontal walls do).
 command pfBoundsV pLeft, pRight, pTop, pBottom
    local tCx
+   -- the tower with its second act: the box runs on east to the act's end
+   -- (pfActJoin builds the shaft's east wall in the old one's place)
+   if gActW > 0 then put gActX0 + gActW into pRight
    put pLeft into gEdgeL
    put pRight into gEdgeR
    put pRight into gLevelW
@@ -3840,7 +3873,11 @@ command pfBoundsV pLeft, pRight, pTop, pBottom
    -- reads enclosed, edge to edge - no dead backdrop. The Y bounds stay the
    -- full world height (that is what the vertical scroll rides).
    put (pLeft + pRight) / 2 into tCx
-   b2kCamBounds tCx - 512, pTop, tCx + 512, pBottom
+   if gActW > 0 then
+      b2kCamBounds pLeft, pTop, pRight, pBottom
+   else
+      b2kCamBounds tCx - 512, pTop, tCx + 512, pBottom
+   end if
    pfDressWall "pf_wallL", tCx - 512, pLeft, pTop, pBottom      -- fill the LEFT margin
    pfDressWall "pf_wallR", pRight, tCx + 512, pTop, pBottom     -- fill the RIGHT margin
    put pTop + 320 into gCamTopY            -- a 640-tall viewport sliding inside the tall world
@@ -3981,6 +4018,12 @@ end pfMakeSpikes
 -- level four).
 command pfMakeGoal pX, pY
    local tRef
+   -- a level with a second act plants its flag at the act's end, not here:
+   -- where the old flag stood, an arrow points on
+   if gActW > 0 and gActGoal is not true then
+      if pfHasTile("sign_right") then pfTile "sign_right", pX - 32, pY - 32
+      exit pfMakeGoal
+   end if
    add kFlagPlantPx to pY   -- plant the flag base on its surface (see kFlagPlantPx); shifts both the sprite and the no-art fallback
    put empty into tRef
    if gAssetsOK is true and b2kSheetHasFrame("tiles", "flag_blue_a") then
@@ -5342,7 +5385,7 @@ end pfTickLocks
 -- every puzzle machine, once a frame (b2kFrame)
 command pfTickPuzzle
    pfTickSigns
-   if gPf2D is not true then exit pfTickPuzzle
+   if gPf2D is not true and gActW is 0 then exit pfTickPuzzle   -- a storeyed level, or one with a second act
    pfTickPlates
    pfTickHitBlocks
    pfTickTorches
@@ -5355,6 +5398,344 @@ command pfTickPuzzle
 end pfTickPuzzle
 
 -- the puzzle tables start a build empty (pfStartGame)
+-- =====================================================================
+-- THE SECOND ACTS (2026-12-07). Levels 1 to 6 each end in a second act:
+-- a run of PUZZLE ROOMS built from the puzzle kit above, laid on the
+-- level's own ground past where its flag used to stand, and the flag
+-- moves to the act's far end. A level's first act is not touched: the
+-- act hooks pfBounds (the level grows by the act's width) and pfMakeGoal
+-- (the old flag is not planted), and pfStartGame calls pfAct after the
+-- level's own Scene and again after its Cast.
+--
+-- pfActPlan is the whole design. It grows harder level by level, the way
+-- the first acts do: level 1 teaches two rooms with nothing that can
+-- kill; level 6 strings six, timers short and a spike hall between.
+--   crate   a crate pushed onto a switch holds a gate open
+--   torch   three cold torches, two up on decks, open a gate
+--   timer   a ! block lends a bridge over lava for some seconds
+--   timer2  the same, shorter, with a ! block half way to hit on the run
+--   bomb    a bomb pushed to a cracked wall
+--   key     ! block steps up to a key; its lock holds the gate
+--   slime, spikes   a hall between rooms, with its hazard
+--   lift    the finale: a switch wakes a lift up to the flag's summit
+--   end     the finale on the flat
+-- Every room is laid out from its left edge pX, the same way each time,
+-- so tests/engine-platformer-probe.livecodescript can walk one room's
+-- solution wherever the room stands (prAct reads gActPlan and gActX0).
+-- =====================================================================
+function pfActPlan pLevel
+   switch pLevel
+      case 1
+         return "8640|grass|crate,slime,torch,end"
+      case 2
+         return "6384|stone|timer,spikes,key,lift"
+      case 3
+         return "6592|snow|bomb,slime,timer,torch,end"
+      case 4
+         return "6656|purple|torch,spikes,crate,bomb,lift"
+      case 5
+         return "6400|sand|crate,timer2,slime,key,bomb,end"
+      case 6
+         return "6400|dirt|bomb,key,spikes,timer2,torch,crate,lift"
+      case 7
+         -- the tower's act is its RAMPARTS: out over the keep's east wall at
+         -- the top of the climb (pfActJoin), and along them
+         -- (a torch room first: its open floor is where the drop from the
+         -- walkway lands; a timer room there put lava under it)
+         return "1024|stone|torch,timer2,key,spikes,bomb,timer2,lift"
+   end switch
+   return empty
+end pfActPlan
+
+function pfRoomWidth pRoom
+   switch pRoom
+      case "crate"
+         return 1408
+      case "torch"
+         return 1344
+      case "timer"
+      case "timer2"
+         return 1536
+      case "bomb"
+         return 1024
+      case "key"
+         return 1344
+      case "slime"
+      case "spikes"
+         return 640
+      case "lift"
+         return 832
+      case "end"
+         return 384
+   end switch
+   return 0
+end pfRoomWidth
+
+-- read the level's plan into gAct*: called before the level's Scene
+command pfActSetup
+   local tPlan, tRoom
+   put 0 into gActW
+   put empty into gActPlan
+   put false into gActGoal
+   put pfActPlan(gLevel) into tPlan
+   if tPlan is empty then exit pfActSetup
+   set the itemDelimiter to "|"
+   put item 1 of tPlan into gActX0
+   put item 2 of tPlan into gActBiome
+   put item 3 of tPlan into gActPlan
+   set the itemDelimiter to comma
+   repeat for each item tRoom in gActPlan
+      add pfRoomWidth(tRoom) to gActW
+   end repeat
+end pfActSetup
+
+-- pPhase "scene" (before the hero exists) or "cast" (after)
+command pfAct pPhase
+   local tRoom, tX, tN, tOrd
+   if gActPlan is empty then exit pfAct
+   if pPhase is "scene" then pfActJoin
+   put gActX0 into tX
+   put 0 into tN
+   put 0 into tOrd
+   set the itemDelimiter to comma
+   repeat for each item tRoom in gActPlan
+      add 1 to tN
+      if tRoom is not among the items of "lift,end" then add 1 to tOrd
+      switch tRoom
+         case "crate"
+            pfRmCrate pPhase, tX, tN, tOrd
+            break
+         case "torch"
+            pfRmTorch pPhase, tX, tN, tOrd
+            break
+         case "timer"
+            pfRmTimer pPhase, tX, tN, tOrd, 8, false
+            break
+         case "timer2"
+            pfRmTimer pPhase, tX, tN, tOrd, 4, true
+            break
+         case "bomb"
+            pfRmBomb pPhase, tX, tN, tOrd
+            break
+         case "key"
+            pfRmKey pPhase, tX, tN, tOrd
+            break
+         case "slime"
+         case "spikes"
+            pfRmHall pPhase, tX, tN, tOrd, tRoom
+            break
+         case "lift"
+            pfRmLift pPhase, tX, tN
+            break
+         case "end"
+            pfRmEnd pPhase, tX, tN
+            break
+      end switch
+      set the itemDelimiter to comma
+      add pfRoomWidth(tRoom) to tX
+   end repeat
+end pfAct
+
+-- What joins a first act to its second, where the ground does not already
+-- run on. Only the TOWER needs it: its act is out of the top of the shaft
+-- and along the ramparts, so the shaft gets the east wall its bounds used
+-- to be (from under the way out, down), a walkway leads from the keep top
+-- over that wall, and the ramparts are solid stone to the tower's foot.
+command pfActJoin
+   local tRef
+   if gLevel is not 7 then exit pfActJoin
+   put pfBoxAt("pf_ramparts", gActX0, 640, gActX0 + gActW, 2304, "74,78,92") into tRef
+   pfCurtain "stone", "pf_shaftE", 960, 256, 2304
+   pfMakeLedge 768, 1088, 192
+   if pfHasTile("sign_right") then pfTile "sign_right", 800, 128
+end pfActJoin
+
+-- a room's floor, and the dressing every room gets: the biome's own
+-- plants and stones at offsets no room puts a part on
+command pfRmFloor pName, pL, pR, pCapL, pCapR
+   pfLand gActBiome, pName, pL, 576, pR, 640, pCapL, pCapR
+end pfRmFloor
+
+command pfRmDress pX, pOffsets
+   local tOff, tI, tSet, tFrame
+   switch gActBiome
+      case "grass"
+         put "bush,mushroom_red,fence,mushroom_brown,grass,hill_top_smile" into tSet
+         break
+      case "stone"
+         put "rock,fence_broken,window,chain,sign_right,weight" into tSet
+         break
+      case "snow"
+         put "snow,rock,fence,sign_right,snow,bush" into tSet
+         break
+      case "purple"
+         put "grass_purple,mushroom_brown,fence_broken,rock,grass_purple,mushroom_red" into tSet
+         break
+      case "sand"
+         put "cactus,rock,cactus,sign_right,fence_broken,cactus" into tSet
+         break
+      default
+         put "rock,mushroom_brown,fence_broken,rock,mushroom_red,chain" into tSet
+   end switch
+   put 0 into tI
+   set the itemDelimiter to comma
+   repeat for each item tOff in pOffsets
+      add 1 to tI
+      put item (((pX div 64 + tI) mod 6) + 1) of tSet into tFrame
+      if pfHasTile(tFrame) then pfTile tFrame, pX + tOff, 512
+   end repeat
+end pfRmDress
+
+-- CRATE: the crate (pX+320) is pushed to the switch (pX+588) against the
+-- rise (pX+640..960), and the gate (pX+1216) stays open while it sits there
+command pfRmCrate pPhase, pX, pN, pOrd
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1408, false, false
+      pfLand gActBiome, "pf_rm" & pN & "r", pX + 640, 512, pX + 960, 576, true, true
+      pfMakeSign pX + 128, 576, "Push the crate onto the yellow switch - its weight holds the gate open"
+      pfMakePlate "p" & pN, pX + 588, 576, "yellow", "hold"
+      pfMakeSigGate "p" & pN, pX + 1216, 576, "yellow"
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 1216, 0, 448
+      pfRmDress pX, "32,1040,1120"
+   else
+      pfMakePushCrate pX + 320, 576, 582, pX + 100, empty
+      pfMakeCoin pX + 450, 500
+      pfMakeCoin pX + 800, 436
+      pfMakeCoin pX + 1248, 500
+      pfMakeCheckAt pX + 1344, 576, pOrd
+   end if
+end pfRmCrate
+
+-- TORCH: one torch by the floor, one on the low deck, one on the high
+-- deck that is reached from the low one; all three open the gate
+command pfRmTorch pPhase, pX, pN, pOrd
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1344, false, false
+      pfMakeSign pX + 32, 576, "Three cold torches. Light every one and the gate opens."
+      pfDeck gActBiome, pX + 320, pX + 512, 384
+      pfDeck gActBiome, pX + 704, pX + 832, 192
+      pfMakeUnlitTorch "t" & pN, pX + 100, 490
+      pfMakeUnlitTorch "t" & pN, pX + 416, 328
+      pfMakeUnlitTorch "t" & pN, pX + 768, 136
+      pfMakeSigGate "t" & pN, pX + 1152, 576, "green"
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 1152, 0, 448
+      pfRmDress pX, "200,600,920,1040"
+   else
+      pfMakeCoin pX + 416, 264
+      pfMakeCoin pX + 768, 72
+      pfMakeCoin pX + 1184, 500
+      pfMakeCheckAt pX + 1260, 576, pOrd
+   end if
+end pfRmTorch
+
+-- TIMER: sixteen tiles of lava (pX+256..1280: too far for any jump) and a
+-- bridge lent for pSecs by the ! blocks at either bank, and with pRearm by
+-- one over the middle, hit on the run
+command pfRmTimer pPhase, pX, pN, pOrd, pSecs, pRearm
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN & "a", pX, pX + 256, false, true
+      pfRmFloor "pf_rm" & pN & "b", pX + 1280, pX + 1536, true, false
+      if pRearm is true then
+         pfMakeSign pX + 60, 576, "Four seconds of bridge. The ! block half way across lends four more - hit it on the run."
+      else
+         pfMakeSign pX + 60, 576, "This ! block lends a bridge - for eight seconds. Run!"
+      end if
+      pfMakeLavaTrench pX + 256, pX + 1280, 576
+      pfMakeSigSpan "y" & pN, true, pX + 256, 576, 16, "yellow"
+      pfMakeHitBlock "y" & pN, pX + 160, 576, "timer", pSecs
+      if pRearm is true then pfMakeHitBlock "y" & pN, pX + 768, 576, "timer", pSecs
+      pfMakeHitBlock "y" & pN, pX + 1376, 576, "timer", pSecs
+   else
+      pfMakeCoin pX + 512, 500
+      pfMakeCoin pX + 1024, 500
+      pfMakeCheckAt pX + 1472, 576, pOrd
+   end if
+end pfRmTimer
+
+-- BOMB: push the bomb (pX+240) against the cracked wall (pX+768), stand back
+command pfRmBomb pPhase, pX, pN, pOrd
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1024, false, false
+      pfMakeSign pX + 64, 576, "The wall is cracked. Push the bomb against it - and stand well back."
+      pfMakeCrackWall "w" & pN, pX + 768, 576, 2
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 768, 0, 448
+      pfRmDress pX, "380,600,940"
+   else
+      if gLevel is not among the items of "1,3" and gActDebris is not true then
+         pfMakeDebrisPool   -- levels 1 and 3 make their own
+         put true into gActDebris
+      end if
+      pfMakeBomb pX + 240, 576, pX + 60, empty
+      pfMakeCoin pX + 500, 500
+      pfMakeCoin pX + 800, 520
+      pfMakeCheckAt pX + 940, 576, pOrd
+   end if
+end pfRmBomb
+
+-- KEY: a ! block turns the blue step solid (pX+448, up at 384); from it the
+-- key's ledge (pX+640..896, up at 128); the key's lock holds the gate
+command pfRmKey pPhase, pX, pN, pOrd
+   local tCol
+   put "blue" into tCol
+   if gLevel is 2 then put "green" into tCol   -- level 2 has yellow and red keys of its own
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 1344, false, false
+      pfMakeSign pX + 160, 576, "The ! block makes the blue step solid. The key is on the ledge above it."
+      pfMakeHitBlock "b" & pN, pX + 64, 576, "flip"
+      pfMakeSigSpan "b" & pN, true, pX + 448, 384, 2, "blue"
+      pfLand gActBiome, "pf_rm" & pN & "l", pX + 640, 128, pX + 896, 192, true, true
+      pfMakeSigGate "k" & pN, pX + 1088, 576, tCol
+      pfCurtain gActBiome, "pf_rm" & pN & "c", pX + 1088, 0, 448
+      pfMakeLock "k" & pN, pX + 1120, 576, tCol
+      pfRmDress pX, "300,960,1260"
+   else
+      pfMakeKeyAt pX + 768, 84, tCol
+      pfMakeCoin pX + 850, 52
+      pfMakeCoin pX + 1000, 500
+      pfMakeCheckAt pX + 1260, 576, pOrd
+   end if
+end pfRmKey
+
+-- a HALL between rooms: a slime to hop, or a bed of spikes to clear
+command pfRmHall pPhase, pX, pN, pOrd, pKind
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 640, false, false
+      if pKind is "spikes" then pfMakeSpikesAt pX + 256, pX + 384, 576
+      pfRmDress pX, "64,520"
+   else
+      if pKind is "slime" then pfMakeSlime 20 + pN, "normal", pX + 320, pX + 160, pX + 480, 576
+      pfMakeCoin pX + 320, 380
+      pfMakeCheckAt pX + 580, 576, pOrd
+   end if
+end pfRmHall
+
+-- the LIFT finale: the green switch wakes the lift, the lift climbs to the
+-- summit, the flag stands on it
+command pfRmLift pPhase, pX, pN
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 832, false, false
+      pfLand gActBiome, "pf_rm" & pN & "s", pX + 480, 192, pX + 800, 576, true, false
+      pfMakeSign pX + 40, 576, "The lift sleeps until the green switch is pressed. The flag is up top."
+      pfMakePlate "pw" & pN, pX + 200, 576, "green", "latch"
+      pfMakeElevator pX + 416, 192, 552, 112, "pw" & pN
+   else
+      pfMakeCoin pX + 560, 116
+      put true into gActGoal
+      pfMakeGoal pX + 700, 160
+   end if
+end pfRmLift
+
+command pfRmEnd pPhase, pX, pN
+   if pPhase is "scene" then
+      pfRmFloor "pf_rm" & pN, pX, pX + 384, false, false
+      pfRmDress pX, "40,300"
+   else
+      pfMakeCoin pX + 120, 500
+      put true into gActGoal
+      pfMakeGoal pX + 220, 544
+   end if
+end pfRmEnd
+
 command pfPuzzleReset
    put false into gPf2D
    put empty into gCamYNow
@@ -7952,6 +8333,8 @@ on b2kFrame
          if tCamX > gEdgeR - 512 then put gEdgeR - 512 into tCamX
       end if
       put gHeroPY into tCamY    -- follow vertically too; gCamTopY=gCamBotY=320 pins it on horizontal levels
+      -- the tower's ramparts are one screen tall, like any act: hold the top
+      if gActW > 0 and gLevel is 7 and gHeroPX > gActX0 - 64 then put gCamTopY into tCamY
       if gPf2D is true then
          -- a storey level shows ONE storey: the one the hero's middle is in,
          -- panned to (40 px a frame) when he changes storey. The banners turn
