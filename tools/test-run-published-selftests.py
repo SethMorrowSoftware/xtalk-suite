@@ -135,6 +135,19 @@ def main():
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         expect("--wrap goes before the engine", wrapped.returncode == 0,
                wrapped.stdout.decode())
+        # --pty (the default on macOS, whose engine needs it): the same
+        # verdicts through a pseudo-terminal, and its line ends are undone
+        ptyrun = subprocess.run(
+            [sys.executable, TOOL, engine, lce, "--suite", suite, "--pty",
+             "--platform", "x86_64-linux", "--logs", os.path.join(root, "ptylogs")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        ptyout = ptyrun.stdout.decode()
+        ptywords = {l.split()[0]: l.split()[1] for l in ptyout.splitlines()
+                    if l and not l.startswith((" ", "platform", "RESULT"))}
+        expect("--pty gives every member the same verdict", ptywords == words, ptyout)
+        ptylog = open(os.path.join(root, "ptylogs", "goodxt.log"), newline="").read()
+        expect("--pty: the whole output arrives, with plain line ends",
+               ptylog.endswith("SUMMARY 3 0\n") and "\r" not in ptylog, repr(ptylog))
         unknown = subprocess.run(
             [sys.executable, TOOL, engine, lce, "--suite", suite, "--only", "nonext"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

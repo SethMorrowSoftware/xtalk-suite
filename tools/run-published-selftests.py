@@ -93,6 +93,38 @@ def verdict(status, text):
     return status == 0 and passed > 0 and failed == 0, (passed, failed)
 
 
+def run_on_pty(cmd, cwd, timeout):
+    """(output bytes, exit status or "timeout") with the engine's output on
+    a pseudo-terminal. macOS only (see where it is called)."""
+    import pty
+    import select
+    master, slave = pty.openpty()
+    proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL,
+                            stdout=slave, stderr=slave)
+    os.close(slave)
+    out, end, timed_out = b"", time.time() + timeout, False
+    while True:
+        left = end - time.time()
+        if left <= 0:
+            proc.kill()
+            timed_out = True
+            break
+        ready = select.select([master], [], [], min(left, 0.5))[0]
+        if ready:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+        elif proc.poll() is not None:
+            break
+    proc.wait()
+    os.close(master)
+    return out.replace(b"\r\n", b"\n"), "timeout" if timed_out else proc.returncode
+
+
 def package_of(lce_dir, member):
     pattern = re.compile(re.escape(member) + r"-\d[0-9.]*\.lce$")
     return sorted(p for p in glob.glob(os.path.join(lce_dir, "*.lce"))
@@ -121,6 +153,8 @@ def run_member(args, member, work):
             return member, "FAILED", "its driver cannot run under --wrap", []
         cmd = [sys.executable, os.path.join(mdir, DRIVERS[member]),
                args.engine, module, os.path.join(code, member + ext)]
+        if args.pty:
+            cmd.append("--pty")
     else:
         extra = [x.format(m=mdir, tmp=tmp) for x in EXTRA.get(member, [])]
         cmd = shlex.split(args.wrap) + [
@@ -132,23 +166,28 @@ def run_member(args, member, work):
     cmd = cmd[:1] + [c.replace(os.sep, "/") if os.path.isabs(c) else c
                      for c in cmd[1:]]
     began = time.time()
-    # The engine writes to a FILE, not a pipe: on macOS the server engine's
-    # last words before `quit` never arrived through a pipe (2026-12-09:
-    # every PASS line and an exit of 0, and no SUMMARY, on both slices).
-    captured = os.path.join(tmp, "engine-output.txt")
+    # On macOS the engine's output goes to a pseudo-terminal, not a pipe.
+    # Its server engine there writes through a buffered stdio stream that
+    # `quit` does not flush, so into a pipe or a file the last lines never
+    # arrive (2026-12-09: every PASS line, an exit of 0 and no SUMMARY, on
+    # both slices). A terminal makes the stream line-buffered, so each line
+    # is written as it is put. The engine's own fix is OXT-Beyond's.
     note = ""
     try:
-        with open(captured, "wb") as sink:
-            done = subprocess.run(cmd, cwd=mdir, stdout=sink,
-                                  stdin=subprocess.DEVNULL,
+        if args.pty:
+            raw, status = run_on_pty(cmd, mdir, args.timeout)
+        else:
+            done = subprocess.run(cmd, cwd=mdir, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, timeout=args.timeout)
-        status = done.returncode
-    except subprocess.TimeoutExpired:
-        note, status = "\nTIMEOUT after %d s\n" % args.timeout, "timeout"
+            raw, status = done.stdout, done.returncode
+    except subprocess.TimeoutExpired as e:
+        raw, status = e.stdout or b"", "timeout"
     except OSError as e:
-        note, status = "could not start: %s\n" % e, "not started"
-    with open(captured, "rb") as f:
-        text = f.read().decode("utf-8", "replace") + note
+        raw, note, status = b"", "could not start: %s\n" % e, "not started"
+    if status == "timeout":
+        note = "\nTIMEOUT after %d s\n" % args.timeout
+    text = raw.decode("utf-8", "replace") + note
     if args.logs:
         with open(os.path.join(args.logs, member + ".log"), "w",
                   encoding="utf-8") as f:
@@ -176,6 +215,10 @@ def main(argv):
     ap.add_argument("--wrap", default="",
                     help='a command put before the engine ("arch -x86_64")')
     ap.add_argument("--logs", default="")
+    ap.add_argument("--pty", action="store_true",
+                    default=platform.system() == "Darwin",
+                    help="give the engine a pseudo-terminal to write to "
+                         "(the default on macOS, whose engine needs it)")
     ap.add_argument("--timeout", type=int, default=900)
     args = ap.parse_args(argv[1:])
     args.engine = os.path.abspath(args.engine)

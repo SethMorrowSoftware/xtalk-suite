@@ -169,9 +169,46 @@ def load_servers():
     return mod
 
 
+def run_on_pty(cmd, cwd, timeout):
+    """(output bytes, exit status or "timeout") with the engine's output on
+    a pseudo-terminal. macOS only (see where it is called)."""
+    import pty
+    import select
+    import time
+    master, slave = pty.openpty()
+    proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL,
+                            stdout=slave, stderr=slave)
+    os.close(slave)
+    out, end, timed_out = b"", time.time() + timeout, False
+    while True:
+        left = end - time.time()
+        if left <= 0:
+            proc.kill()
+            timed_out = True
+            break
+        ready = select.select([master], [], [], min(left, 0.5))[0]
+        if ready:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+        elif proc.poll() is not None:
+            break
+    proc.wait()
+    os.close(master)
+    return out.replace(b"\r\n", b"\n"), "timeout" if timed_out else proc.returncode
+
+
 def main(argv):
     if argv[1:] == ["--check-sweep"]:
         return check_sweep()
+    use_pty = sys.platform == "darwin"
+    if "--pty" in argv:
+        argv = [a for a in argv if a != "--pty"]
+        use_pty = True
     if len(argv) != 4:
         print(__doc__.split("\n\n")[1])
         return 2
@@ -219,20 +256,24 @@ def main(argv):
                made[0], LIBURLHTTP]
         # every path the engine is given, with forward slashes (see main)
         cmd = cmd[:1] + [c.replace(os.sep, "/") for c in cmd[1:]]
-        # The engine writes to a FILE, not a pipe: on macOS its last words
-        # before `quit` never arrived through one (2026-12-09: every check
-        # passed, an exit of 0, and no SUMMARY line).
-        captured = os.path.join(tmp, "engine-output.txt")
+        # On macOS (and with --pty) the engine writes to a pseudo-terminal:
+        # its server engine there does not flush its buffered output at
+        # `quit`, so into a pipe the last lines, the SUMMARY among them,
+        # never arrived (2026-12-09). A terminal is line-buffered.
         try:
-            with open(captured, "wb") as sink:
-                run = subprocess.run(cmd, stdout=sink, stdin=subprocess.DEVNULL,
-                                     stderr=subprocess.STDOUT,
-                                     timeout=TIMEOUT, cwd=MEMBER)
-            with open(captured, "rb") as fh:
-                out = fh.read().decode("utf-8", "replace")
-        except subprocess.TimeoutExpired:
-            with open(captured, "rb") as fh:
-                print(fh.read().decode("utf-8", "replace"))
+            if use_pty:
+                raw, status = run_on_pty(cmd, MEMBER, TIMEOUT)
+            else:
+                done = subprocess.run(cmd, stdout=subprocess.PIPE,
+                                      stdin=subprocess.DEVNULL,
+                                      stderr=subprocess.STDOUT,
+                                      timeout=TIMEOUT, cwd=MEMBER)
+                raw, status = done.stdout, done.returncode
+        except subprocess.TimeoutExpired as exc:
+            raw, status = exc.stdout or b"", "timeout"
+        out = raw.decode("utf-8", "replace")
+        if status == "timeout":
+            print(out)
             print("run-engine-selftest: FAIL - the engine did not finish in %d s" % TIMEOUT)
             return 1
     finally:
@@ -243,12 +284,12 @@ def main(argv):
     sys.stdout.write(out)
     summary = re.findall(r"(?m)^SUMMARY (\d+) (\d+)\s*$", out)
     if not summary:
-        print("run-engine-selftest: FAIL - the engine printed no SUMMARY line (exit %d)" % run.returncode)
+        print("run-engine-selftest: FAIL - the engine printed no SUMMARY line (exit %d)" % status)
         return 1
     passed, failed = (int(x) for x in summary[-1])
-    if run.returncode != 0 or failed != 0:
+    if status != 0 or failed != 0:
         print("run-engine-selftest: FAIL - %d of %d checks failed (engine exit %d)"
-              % (failed, passed + failed, run.returncode))
+              % (failed, passed + failed, status))
         return 1
     if passed < FLOOR:
         print("run-engine-selftest: FAIL - only %d checks ran (floor %d)" % (passed, FLOOR))
