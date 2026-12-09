@@ -126,6 +126,11 @@ def run_member(args, member, work):
         cmd = shlex.split(args.wrap) + [
             args.engine, "tests/engine-selftest.lc", module,
             os.path.join(code, member)] + extra
+    # The engine takes paths with forward slashes on every platform: given
+    # Windows' own it refuses the library ("No valid native path
+    # representation"), as every member did on this tool's first Windows run.
+    cmd = cmd[:1] + [c.replace(os.sep, "/") if os.path.isabs(c) else c
+                     for c in cmd[1:]]
     began = time.time()
     try:
         done = subprocess.run(cmd, cwd=mdir, stdout=subprocess.PIPE,
