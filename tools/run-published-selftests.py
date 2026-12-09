@@ -132,16 +132,23 @@ def run_member(args, member, work):
     cmd = cmd[:1] + [c.replace(os.sep, "/") if os.path.isabs(c) else c
                      for c in cmd[1:]]
     began = time.time()
+    # The engine writes to a FILE, not a pipe: on macOS the server engine's
+    # last words before `quit` never arrived through a pipe (2026-12-09:
+    # every PASS line and an exit of 0, and no SUMMARY, on both slices).
+    captured = os.path.join(tmp, "engine-output.txt")
+    note = ""
     try:
-        done = subprocess.run(cmd, cwd=mdir, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, timeout=args.timeout)
-        text, status = done.stdout.decode("utf-8", "replace"), done.returncode
-    except subprocess.TimeoutExpired as e:
-        text = (e.stdout or b"").decode("utf-8", "replace")
-        text += "\nTIMEOUT after %d s\n" % args.timeout
-        status = "timeout"
+        with open(captured, "wb") as sink:
+            done = subprocess.run(cmd, cwd=mdir, stdout=sink,
+                                  stdin=subprocess.DEVNULL,
+                                  stderr=subprocess.STDOUT, timeout=args.timeout)
+        status = done.returncode
+    except subprocess.TimeoutExpired:
+        note, status = "\nTIMEOUT after %d s\n" % args.timeout, "timeout"
     except OSError as e:
-        text, status = "could not start: %s\n" % e, "not started"
+        note, status = "could not start: %s\n" % e, "not started"
+    with open(captured, "rb") as f:
+        text = f.read().decode("utf-8", "replace") + note
     if args.logs:
         with open(os.path.join(args.logs, member + ".log"), "w",
                   encoding="utf-8") as f:
@@ -152,7 +159,7 @@ def run_member(args, member, work):
     if not ok:
         show += [l for l in lines if l.startswith("FAIL ")][:12]
         if summary is None:
-            show += ["(no SUMMARY line; the last lines were)"] + lines[-5:]
+            show += ["(no SUMMARY line; the last lines were)"] + lines[-12:]
     detail = "exit %s, %s, %.0f s" % (
         status, "no summary" if summary is None else
         "%d passed, %d failed" % summary, time.time() - began)

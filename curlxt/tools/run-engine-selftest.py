@@ -219,12 +219,20 @@ def main(argv):
                made[0], LIBURLHTTP]
         # every path the engine is given, with forward slashes (see main)
         cmd = cmd[:1] + [c.replace(os.sep, "/") for c in cmd[1:]]
+        # The engine writes to a FILE, not a pipe: on macOS its last words
+        # before `quit` never arrived through one (2026-12-09: every check
+        # passed, an exit of 0, and no SUMMARY line).
+        captured = os.path.join(tmp, "engine-output.txt")
         try:
-            run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 timeout=TIMEOUT, cwd=MEMBER)
-        except subprocess.TimeoutExpired as exc:
-            out = (exc.stdout or b"").decode("utf-8", "replace")
-            print(out)
+            with open(captured, "wb") as sink:
+                run = subprocess.run(cmd, stdout=sink, stdin=subprocess.DEVNULL,
+                                     stderr=subprocess.STDOUT,
+                                     timeout=TIMEOUT, cwd=MEMBER)
+            with open(captured, "rb") as fh:
+                out = fh.read().decode("utf-8", "replace")
+        except subprocess.TimeoutExpired:
+            with open(captured, "rb") as fh:
+                print(fh.read().decode("utf-8", "replace"))
             print("run-engine-selftest: FAIL - the engine did not finish in %d s" % TIMEOUT)
             return 1
     finally:
@@ -232,7 +240,6 @@ def main(argv):
             srv.shutdown()
         shutil.rmtree(tmp, ignore_errors=True)
 
-    out = run.stdout.decode("utf-8", "replace")
     sys.stdout.write(out)
     summary = re.findall(r"(?m)^SUMMARY (\d+) (\d+)\s*$", out)
     if not summary:
