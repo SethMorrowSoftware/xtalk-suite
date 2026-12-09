@@ -1,6 +1,6 @@
 script "Art-Net Light Board"
 
--- artnet-light-board.livecodescript - artnetxt's showcase, by Seth Morrow.
+-- artnet-light-board.livecodescript - artnetxt's showcase.
 --
 -- A lighting BOARD and a lighting RIG in one window, talking Art-Net (DMX
 -- lighting levels over a network) the way a desk and a node do. The board
@@ -1396,7 +1396,7 @@ command albBuild
    albLabel "albBrand", "OXT-BEYOND", 11, kAlbAccent, "bold", 20, 6, 400, 27
    albLabel "albTitle", "Art-Net Light Board", 22, kAlbInk, "bold", 20, 22, 560, 59
    albLabel "albSub", "DMX lighting from xTalk with artnetxt: a board and a virtual rig talking real Art-Net over UDP, every packet read back.", 12, kAlbSoft, "plain", 20, 56, 900, 78
-   albLabel "albByline", "by Seth Morrow", 12, kAlbSoft, "plain", 880, 30, kAlbSideR, 52
+   albLabel "albByline", "an xTalk Suite demo", 12, kAlbSoft, "plain", 880, 30, kAlbSideR, 52
    set the textAlign of field "albByline" to "right"
 
    -- the stage: the rig above, the board below

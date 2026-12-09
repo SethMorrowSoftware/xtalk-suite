@@ -81,7 +81,7 @@ end closeCard
 
 ## The showcase: MIDI Stage
 
-`examples/midi-stage.livecodescript` (by Seth Morrow) is a player and a stage in one
+`examples/midi-stage.livecodescript` is a player and a stage in one
 window. It opens straight into motion and plays five scenes by itself: an arpeggio, chords
 struck soft and hard, eight knobs, a pitch bend and drums with program changes. The stage
 draws ONLY what arrives: a piano roll, a keyboard, the knobs, the wheels, the program and a

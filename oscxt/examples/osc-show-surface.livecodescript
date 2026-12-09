@@ -1,6 +1,6 @@
 script "OSC Show Surface"
 
--- osc-show-surface.livecodescript - oscxt's showcase, by Seth Morrow.
+-- osc-show-surface.livecodescript - oscxt's showcase.
 --
 -- Two programs talking Open Sound Control in one window: a SURFACE (six
 -- faders, an XY pad) that sends real OSC, and a show RIG (twelve lamps with
@@ -1341,7 +1341,7 @@ command osdBuild
    osdLabel "osdBrand", "OXT-BEYOND", 11, kOsdAccent, "bold", 20, 6, 400, 27
    osdLabel "osdTitle", "OSC Show Surface", 22, kOsdInk, "bold", 20, 22, 560, 59
    osdLabel "osdSub", "Open Sound Control from xTalk with oscxt: a surface and a show rig talking real OSC over UDP, every message read back.", 12, kOsdSoft, "plain", 20, 56, 900, 78
-   osdLabel "osdByline", "by Seth Morrow", 12, kOsdSoft, "plain", 880, 30, kOsdSideR, 52
+   osdLabel "osdByline", "an xTalk Suite demo", 12, kOsdSoft, "plain", 880, 30, kOsdSideR, 52
    set the textAlign of field "osdByline" to "right"
 
    -- the stage: the rig above, the surface below

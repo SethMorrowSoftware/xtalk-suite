@@ -1,6 +1,6 @@
 script "MIDI Stage"
 
--- midi-stage.livecodescript - midixt's showcase, by Seth Morrow.
+-- midi-stage.livecodescript - midixt's showcase.
 --
 -- A PLAYER and a STAGE in one window, talking realtime MIDI. The player
 -- plays: notes, chords, eight knobs, a pitch bend, drums and program changes,
@@ -2121,7 +2121,7 @@ command mdsBuild
    mdsLabel "mdsBrand", "OXT-BEYOND", 11, kMdsAccent, "bold", 20, 6, 400, 27
    mdsLabel "mdsTitle", "MIDI Stage", 22, kMdsInk, "bold", 20, 22, 560, 59
    mdsLabel "mdsSub", "Realtime MIDI from xTalk with midixt: a player and a stage, every note, knob and bend drawn as it arrives.", 12, kMdsSoft, "plain", 20, 56, 900, 78
-   mdsLabel "mdsByline", "by Seth Morrow", 12, kMdsSoft, "plain", 880, 30, kMdsSideR, 52
+   mdsLabel "mdsByline", "an xTalk Suite demo", 12, kMdsSoft, "plain", 880, 30, kMdsSideR, 52
    set the textAlign of field "mdsByline" to "right"
 
    -- the stage: the roll and the keyboard

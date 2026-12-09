@@ -3790,7 +3790,7 @@ end oiCheckpoint
 -- life out of sight costs the frame next to nothing.
 --
 -- The creatures are made here, from a few points each, by oiFlatObj: an
--- original low-poly gull, songbird, butterfly and fish (Seth Morrow's,
+-- original low-poly gull, songbird, butterfly and fish (this suite's own,
 -- like the rest of the game; not Kenney's), flat-shaded, a face its own
 -- colour.
 -- =====================================================================
