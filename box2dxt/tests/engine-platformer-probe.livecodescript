@@ -288,7 +288,7 @@ function prPadUntil pCond, pN
 end prPadUntil
 
 command prPad
-   local tPad, tX0, tAt, tY0, tMinY
+   local tPad, tPad2, tX0, tAt, tY0, tMinY
    set the itemDelimiter to comma
    prCheck "the pad: gamepadxt started", gPadOn is true, gPadOn
    put gpVirtualAttach("Probe Pad") into tPad
@@ -343,6 +343,16 @@ command prPad
    get prUntil("gIntroPan is 0 and not the visible of graphic " & quote & "pfCardShade" & quote, 400)
    get gpVirtualSetAxis(tPad, "leftx", 1)
    prFrames 10
+   -- a second pad beside the first (two controllers, or a controller and
+   -- Gamepad Lab's touch pad): gpPads() names both on ONE line, with a
+   -- comma between, and the game read "line 1" of it as its pad, which
+   -- with two is no handle at all (the audit of 2026-12-01, finding 4)
+   put gpVirtualAttach("Second Pad") into tPad2
+   prFrames 10
+   prCheck "the pad: a second pad plugged in, the first is still the one in use", gPadNow is tPad, gPadNow && "of" && gpPads()
+   gpVirtualDetach tPad2
+   prFrames 10
+   prCheck "the pad: the second unplugged, the first is still the one in use", gPadNow is tPad, gPadNow && "of" && gpPads()
    gpVirtualDetach tPad
    prFrames 10
    put item 1 of b2kPosition(gHero) into tX0

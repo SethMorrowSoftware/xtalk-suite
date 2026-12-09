@@ -176,6 +176,7 @@ command prRunAll pR3, pB3, pGp, pAu
    b3kPause
    prLand
    prMotion
+   prGateNoShield
    prTiming pR3
    prCheck "no frame of the game threw", b3kFrameError() is empty, prLine(b3kFrameError())
    prClose
@@ -4032,7 +4033,7 @@ end prSoundKept
 
 -- the gamepad: a virtual pad of gamepadxt's, when it is loaded
 command prGamepad pGp
-   local tPad, tZ, tY, tYaw
+   local tPad, tPad2, tZ, tY, tYaw
    if pGp is not true then
       prCheck "without gamepadxt there is no pad", oiPadOn() is false and oiPadWords() is "not loaded", oiPadWords()
       exit prGamepad
@@ -4112,6 +4113,17 @@ command prGamepad pGp
    prCheck "until the stick moves", b3kSpeed(b3kPlayer()) > 2, b3kSpeed(b3kPlayer())
    get gpVirtualSetAxis(tPad, "lefty", 0)
    prSteps 30
+   -- a second pad beside the first (two controllers, or a controller and
+   -- Gamepad Lab's touch pad): gpPads() names both on ONE line, with a
+   -- comma between, and oiPadPick read "line 1" of it as its pad, which
+   -- with two is no handle at all: no pad moved the player and the HUD
+   -- said "none connected" (the audit of 2026-12-01, finding 4)
+   put gpVirtualAttach("Second pad") into tPad2
+   prSteps 2
+   prCheck "a second pad beside it: the first is still the one in use", oiPadWords() is "Orb test pad", oiPadWords() && "of" && gpPads()
+   gpVirtualDetach tPad2
+   prSteps 2
+   prCheck "and still is when the second leaves", oiPadWords() is "Orb test pad", oiPadWords() && "of" && gpPads()
    -- a pad that leaves while its stick is pushed lets go of the player:
    -- before 2026-11-26 the last push stayed and the player ran on
    b3kPlayerRespawn 0, 1, 22
@@ -4126,6 +4138,28 @@ command prGamepad pGp
    b3kPlayerRespawn 0, 1, 22
    prSteps 30
 end prGamepad
+
+-- a closed gate home is no shield. oiGoalTouch kept its "The gate home
+-- needs N orbs" line to one in 1.5 seconds by writing the clock oiHurt
+-- reads, so standing at a closed gate no hit ever landed (the audit of
+-- 2026-12-01, finding 2: a boss's gate is inside its arena). The same hit
+-- is tried away from the gate first, so that a hit which lands nowhere
+-- cannot read as a pass.
+command prGateNoShield
+   local tHearts
+   prCheck "the gate home is closed for this check", oiGoalOpen() is false, oiState("found")
+   if oiGoalOpen() is not false then exit prGateNoShield
+   prSteps 120
+   put oiState("hearts") into tHearts
+   oiHurt 0, 0
+   prCheck "away from the gate home, a hit costs a heart", oiState("hearts") is not tHearts, tHearts && oiState("hearts")
+   prSteps 120
+   put oiState("hearts") into tHearts
+   oiGoalTouch
+   oiHurt 0, 0
+   prCheck "at a closed gate home, a hit costs a heart too", oiState("hearts") is not tHearts, tHearts && oiState("hearts")
+   prSteps 120
+end prGateNoShield
 
 command prTiming pR3
    local tStart, tMs

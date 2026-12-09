@@ -290,6 +290,14 @@ if [ -f tools/check-dictionary-docs.py ]; then
   echo "== suite: tools/check-dictionary-docs.py =="
   python3 tools/check-dictionary-docs.py
 fi
+# The published packages' self-tests on every desktop engine
+# (published-selftests.yml) are read by tools/run-published-selftests.py: its
+# fixture holds "green" to an exit of 0 AND a clean SUMMARY, and a missing
+# package or platform to a failure, with a stand-in engine.
+if [ -f tools/test-run-published-selftests.py ]; then
+  echo "== suite: tools/test-run-published-selftests.py =="
+  python3 tools/test-run-published-selftests.py
+fi
 # The .lce packages lce-packages.yml builds are made from a TABLE of files
 # (tools/build-lce-packages.py PACKAGES), and a renamed helper, a moved licence
 # or a Windows library that starts importing a runtime DLL nobody bundles
