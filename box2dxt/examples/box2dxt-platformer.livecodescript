@@ -10104,7 +10104,10 @@ command pfPadPick
    local tPad
    put 0 into gPadNow
    if gPadOn is not true then exit pfPadPick
-   put line 1 of gpPads() into tPad
+   -- gpPads() names every pad on ONE line, with commas between: "line 1"
+   -- of it was no handle once two were connected, and none was used
+   -- (found by the audit of 2026-12-01, fixed 2026-12-09)
+   put item 1 of line 1 of gpPads() into tPad
    if tPad is not an integer or tPad <= 0 then exit pfPadPick
    put tPad into gPadNow
 end pfPadPick

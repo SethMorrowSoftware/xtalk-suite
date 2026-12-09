@@ -1,0 +1,196 @@
+# published-selftests.yml - every member's engine self-test over the
+# PUBLISHED .lce packages, on each 64-bit desktop platform.
+#
+# WHY: each native lane runs its member's tests/engine-selftest.lc on the
+# Linux x86-64 engine over the library it has just built, and
+# lce-packages.yml loads and probes each package there. Until the audit of
+# 2026-12-09 no self-test had run on a Windows, macOS or Linux arm64 engine,
+# and none over the files a user installs. This runs them there: the
+# newest published release's packages (module.lcm as packed, the committed
+# library of the platform and what sits beside it), on the server engine of
+# a pinned OXT-Beyond release, through tools/run-published-selftests.py.
+#
+# WHEN: after lce-packages.yml finishes on main (it may just have published
+# a release), by hand (optionally naming a release), and on a pull request
+# that changes this file or its tool. It reads release assets and holds no
+# right beyond contents: read; nothing here publishes or commits.
+#
+# WHAT A GREEN ROW MEANS: on that platform every self-test loaded its
+# module, bound every foreign handler in the packaged library and passed.
+# The server engine has no window, sound card, camera or GPU to offer:
+# what a self-test could not reach it says in its INFO lines, which the
+# job summary carries. macOS x86-64 runs under Rosetta on an arm64 runner
+# (curlxt's driver excepted: it starts the engine itself).
+name: published self-tests
+
+on:
+  workflow_run:
+    workflows: ['lce packages']
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/published-selftests.yml'
+      - 'tools/run-published-selftests.py'
+      - 'tools/test-run-published-selftests.py'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Test the packages of this release; empty = the newest published release'
+        required: false
+        default: ''
+
+concurrency:
+  group: published-selftests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The OXT-Beyond release whose server engines run the tests: the current
+  # stable one. Each -server archive is checked against its pin below.
+  OXT_BEYOND_REPO: SethMorrowSoftware/OpenXTalk-Beyond
+  OXT_BEYOND_TAG: v0.2.8
+  OXT_BEYOND_VERSION: 0.2.8
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  selftests:
+    name: ${{ matrix.name }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            server: linux-x86_64
+            sha256: 2e9775a2a6c25d5dd6f7ccbf0e289d296dd52173600066aa9003a6d21ba452db
+            engine: livecode-community-server
+            wrap: ''
+            only: ''
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            server: linux-arm64
+            sha256: 76e6400a4ed4ad9587b6c8bdcade35552f3ca99f0a980b9238bf7c58cc0d58b5
+            engine: livecode-community-server
+            wrap: ''
+            only: ''
+          - name: windows-x86_64
+            os: windows-2025
+            server: win-x86_64
+            sha256: 11bee80caf3bab6c3b86cc89bdf637e04621733317237c20ed13208afa00d94a
+            engine: livecode-community-server.exe
+            wrap: ''
+            only: ''
+          - name: macos-arm64
+            os: macos-15
+            server: mac-universal
+            sha256: b3ecc6d2e1798a65458d0e5c5ba3f4d621e512b79b98be0009ccc36faa7e3488
+            engine: livecode-community-server
+            wrap: ''
+            only: ''
+          # the x86-64 slice of the same universal engine and libraries
+          - name: macos-x86_64 (Rosetta)
+            os: macos-15
+            server: mac-universal
+            sha256: b3ecc6d2e1798a65458d0e5c5ba3f4d621e512b79b98be0009ccc36faa7e3488
+            engine: livecode-community-server
+            wrap: 'arch -x86_64'
+            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,webpxt,xlsxt'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: The runner's fixture
+        if: runner.os == 'Linux'
+        run: python tools/test-run-published-selftests.py
+
+      - name: Fetch OXT-Beyond's server engine
+        env:
+          SERVER: ${{ matrix.server }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          zip="OXT-Beyond-$OXT_BEYOND_VERSION-$SERVER-server.zip"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/server.zip" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/$zip"
+          python - "$RUNNER_TEMP/server.zip" "$SHA256" <<'PY'
+          import hashlib, sys
+          got = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
+          if got != sys.argv[2]:
+              sys.exit("the server archive is %s, not the pinned %s" % (got, sys.argv[2]))
+          PY
+          mkdir -p "$RUNNER_TEMP/oxt"
+          unzip -q "$RUNNER_TEMP/server.zip" -d "$RUNNER_TEMP/oxt"
+          chmod +x "$RUNNER_TEMP/oxt/${{ matrix.engine }}" || true
+
+      # The newest PUBLISHED release that holds .lce packages (a draft and a
+      # release without them are passed over), or the one a dispatch names.
+      # Every file is checked against the release's own SHA256SUMS.
+      - name: Fetch the published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+              --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | endswith(".lce")))][0].tag_name')
+          fi
+          if ! [[ "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::no published release with .lce packages (found '$TAG')"; exit 1
+          fi
+          echo "PACKAGES_TAG=$TAG" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/lce"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/lce" \
+            --pattern '*.lce' --pattern SHA256SUMS
+          python - "$RUNNER_TEMP/lce" <<'PY'
+          import hashlib, os, sys
+          folder, bad, seen = sys.argv[1], 0, 0
+          for line in open(os.path.join(folder, "SHA256SUMS")):
+              want, name = line.split()
+              name = name.lstrip("*")
+              got = hashlib.sha256(open(os.path.join(folder, name), "rb").read()).hexdigest()
+              seen += 1
+              if got != want:
+                  bad += 1
+                  print("::error::%s is not the file SHA256SUMS names" % name)
+          print("%d packages checked" % seen)
+          sys.exit(1 if bad or not seen else 0)
+          PY
+
+      - name: Run every self-test over the packages
+        env:
+          WRAP: ${{ matrix.wrap }}
+          ONLY: ${{ matrix.only }}
+        run: |
+          set -o pipefail
+          set -- "$RUNNER_TEMP/oxt/${{ matrix.engine }}" "$RUNNER_TEMP/lce" --logs "$RUNNER_TEMP/logs"
+          if [ -n "$WRAP" ]; then set -- "$@" --wrap "$WRAP"; fi
+          if [ -n "$ONLY" ]; then set -- "$@" --only "$ONLY"; fi
+          status=0
+          python tools/run-published-selftests.py "$@" | tee "$RUNNER_TEMP/run.txt" || status=$?
+          {
+            echo "### Self-tests over the $PACKAGES_TAG packages on OXT-Beyond $OXT_BEYOND_TAG (${{ matrix.name }})"
+            echo; echo '```'; cat "$RUNNER_TEMP/run.txt"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-selftests-${{ matrix.server }}${{ matrix.wrap != '' && '-rosetta' || '' }}
+          path: ${{ runner.temp }}/logs
+          if-no-files-found: ignore
+          retention-days: 14

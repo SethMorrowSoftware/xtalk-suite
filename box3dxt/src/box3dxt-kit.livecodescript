@@ -2834,7 +2834,8 @@ if it is not empty then b3kPush it, 0, 5, 0
 Description:
 A ray is cast through the world, so it needs no picture and works with
 either renderer. Where it struck is <b3kHitPoint>; the ground counts as
-a thing. Sensors are not seen.
+a thing. A sensor is met like any thing, so one in front of a thing is
+what comes back: <b3kKind> of it is "sensor".
 
 References: b3kPointAt (handler), b3kRayHit (handler), b3kHitPoint (handler)
 */

@@ -63,7 +63,14 @@ end allBytes
 command testLibrary
    check "ABI", gpioABIVersion() is 1, gpioABIVersion()
    check "version text", gpioLibraryVersion() begins with "gpioxt ABI 1; ", gpioLibraryVersion()
-   check "this Linux build has hardware support compiled in", gpioHasHardware() and gpioLibraryVersion() ends with "lg 0.2.2", gpioLibraryVersion()
+   -- real pins are Linux's alone: every other desktop's library is the
+   -- simulator and says so. (Until 2026-12-09 this asked for Linux's answer
+   -- everywhere, and failed on the first Windows engine it met.)
+   if the platform is "linux" then
+      check "this Linux build has hardware support compiled in", gpioHasHardware() and gpioLibraryVersion() ends with "lg 0.2.2", gpioLibraryVersion()
+   else
+      check "off Linux, this build says it has no hardware support", gpioHasHardware() is false, gpioHasHardware() && gpioLibraryVersion()
+   end if
    check "nothing open", gpioOpenCount() is 0, gpioOpenCount()
 end testLibrary
 
@@ -217,9 +224,16 @@ end testBuses
 -- Real hardware, where the machine has some. Not a failure when it has not.
 command testHardware
    local tChip, tInfo
-   check "a chip that is not there is refused with Linux's reason", gpioOpen(250) is 0 and gpioLastError() contains "gpiochip250", gpioLastError()
-   check "an I2C bus that is not there", gpioI2COpen(250, 72) is 0 and gpioLastError() contains "I2C bus 250", gpioLastError()
-   check "an SPI device that is not there", gpioSPIOpen(250, 0, 1000000, 0) is 0 and gpioLastError() contains "SPI device 250.0", gpioLastError()
+   if the platform is "linux" then
+      check "a chip that is not there is refused with Linux's reason", gpioOpen(250) is 0 and gpioLastError() contains "gpiochip250", gpioLastError()
+      check "an I2C bus that is not there", gpioI2COpen(250, 72) is 0 and gpioLastError() contains "I2C bus 250", gpioLastError()
+      check "an SPI device that is not there", gpioSPIOpen(250, 0, 1000000, 0) is 0 and gpioLastError() contains "SPI device 250.0", gpioLastError()
+   else
+      -- no hardware off Linux: each open is refused, and says where to go
+      check "off Linux, a chip is refused and the simulator named", gpioOpen(250) is 0 and gpioLastError() contains "only on Linux", gpioLastError()
+      check "off Linux, an I2C bus is refused and the simulator named", gpioI2COpen(250, 72) is 0 and gpioLastError() contains "only on Linux", gpioLastError()
+      check "off Linux, an SPI device is refused and the simulator named", gpioSPIOpen(250, 0, 1000000, 0) is 0 and gpioLastError() contains "only on Linux", gpioLastError()
+   end if
    check "an SPI mode out of range", gpioSPIOpen(0, 0, 1000000, 7) is 0 and gpioLastError() contains "mode", gpioLastError()
    put gpioOpen(0) into tChip
    if tChip is 0 then

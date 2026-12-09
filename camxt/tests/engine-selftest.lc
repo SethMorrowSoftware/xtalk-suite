@@ -94,7 +94,15 @@ command testLibrary
    check "version text", camLibraryVersion() begins with "camxt ABI 1; ", camLibraryVersion()
    check "this build reaches real cameras through openpnp-capture", camHasCameras() and camLibraryVersion() ends with "openpnp-capture 0.0.30", camLibraryVersion()
    check "nothing open", camOpenCount() is 0, camOpenCount()
-   check "permission is granted where there is no question", camPermission() is "granted", camPermission()
+   -- macOS asks, and answers for the APPLICATION: the server engine has no
+   -- Info.plist, so there it is "no usage text" (and camxt then finds no
+   -- camera, because macOS would close the process). Until 2026-12-09 this
+   -- asked for "granted" everywhere and failed on the first Mac it met.
+   if the platform is "MacOS" then
+      check "on macOS, permission is one of the five answers", camPermission() is among the items of "granted,ask,denied,restricted,no usage text", camPermission()
+   else
+      check "permission is granted where there is no question", camPermission() is "granted", camPermission()
+   end if
    check "log level 0 is taken", camSetLogLevel(0) is true and camLastError() is empty, camLastError()
    check "log level 9 is refused with a sentence", camSetLogLevel(9) is false and camLastError() is not empty, camLastError()
    check "the setting names", camSettingNames() is "exposure,focus,zoom,whitebalance,gain,brightness,contrast,saturation,gamma,hue,sharpness,backlight,powerline", camSettingNames()

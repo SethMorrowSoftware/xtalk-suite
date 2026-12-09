@@ -290,6 +290,14 @@ if [ -f tools/check-dictionary-docs.py ]; then
   echo "== suite: tools/check-dictionary-docs.py =="
   python3 tools/check-dictionary-docs.py
 fi
+# The published packages' self-tests on every desktop engine
+# (published-selftests.yml) are read by tools/run-published-selftests.py: its
+# fixture holds "green" to an exit of 0 AND a clean SUMMARY, and a missing
+# package or platform to a failure, with a stand-in engine.
+if [ -f tools/test-run-published-selftests.py ]; then
+  echo "== suite: tools/test-run-published-selftests.py =="
+  python3 tools/test-run-published-selftests.py
+fi
 # The .lce packages lce-packages.yml builds are made from a TABLE of files
 # (tools/build-lce-packages.py PACKAGES), and a renamed helper, a moved licence
 # or a Windows library that starts importing a runtime DLL nobody bundles
@@ -797,6 +805,13 @@ fi
 if [ -f tools/test-release-plan.py ]; then
   echo "== suite: tools/test-release-plan.py =="
   python3 tools/test-release-plan.py
+fi
+# release-binaries.yml's "Open a pull request instead" step, run with a
+# stand-in git and gh: where Actions may not open a pull request the step
+# ends green with the link, and any other failure is still a failure.
+if [ -f tools/test-release-pr-step.py ]; then
+  echo "== suite: tools/test-release-pr-step.py =="
+  python3 tools/test-release-pr-step.py
 fi
 
 if [ "$GATES_ONLY" = 1 ]; then

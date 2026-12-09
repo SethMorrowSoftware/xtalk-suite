@@ -1371,7 +1371,7 @@ The thing under a point of the card.
 
 Returns: The thing, or empty when the ray from the camera through that point meets nothing within 500 metres.
 
-A ray is cast through the world, so it needs no picture and works with either renderer. Where it struck is [`b3kHitPoint`](#b3khitpoint); the ground counts as a thing. Sensors are not seen.
+A ray is cast through the world, so it needs no picture and works with either renderer. Where it struck is [`b3kHitPoint`](#b3khitpoint); the ground counts as a thing. A sensor is met like any thing, so one in front of a thing is what comes back: [`b3kKind`](#b3kkind) of it is "sensor".
 
 ```
 -- in the view's mouseUp handler:

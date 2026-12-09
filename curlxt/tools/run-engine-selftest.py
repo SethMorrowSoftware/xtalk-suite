@@ -175,7 +175,11 @@ def main(argv):
     if len(argv) != 4:
         print(__doc__.split("\n\n")[1])
         return 2
-    engine, module, library = (os.path.abspath(a) for a in argv[1:])
+    # Forward slashes: the engine takes no other path, and on Windows
+    # abspath gives backslashes ("No valid native path representation",
+    # the first Windows run of this driver, 2026-12-09).
+    engine, module, library = (os.path.abspath(a).replace(os.sep, "/")
+                               for a in argv[1:])
     for what, path in (("engine", engine), ("module", module), ("library", library)):
         if not os.path.isfile(path):
             print("run-engine-selftest: FAIL - no %s at %s" % (what, path))
@@ -213,6 +217,8 @@ def main(argv):
                "ws://127.0.0.1:%d" % wsd.server_address[1],
                "wss://127.0.0.1:%d" % wssd.server_address[1],
                made[0], LIBURLHTTP]
+        # every path the engine is given, with forward slashes (see main)
+        cmd = cmd[:1] + [c.replace(os.sep, "/") for c in cmd[1:]]
         try:
             run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  timeout=TIMEOUT, cwd=MEMBER)
@@ -227,6 +233,9 @@ def main(argv):
         shutil.rmtree(tmp, ignore_errors=True)
 
     out = run.stdout.decode("utf-8", "replace")
+    # The macOS engine ends a line with CR: read as LF-only text, the
+    # SUMMARY was no line of its own (the first macOS run, 2026-12-09).
+    out = out.replace("\r\n", "\n").replace("\r", "\n")
     sys.stdout.write(out)
     summary = re.findall(r"(?m)^SUMMARY (\d+) (\d+)\s*$", out)
     if not summary:

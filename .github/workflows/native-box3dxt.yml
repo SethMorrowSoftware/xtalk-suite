@@ -145,6 +145,14 @@ jobs:
             --modulepath "$RUNNER_TEMP/oxt/engine/modules/lci" \
             --modulepath "$RUNNER_TEMP/lcb" \
             --output "$RUNNER_TEMP/lcb/box3dxt.lcm" src/box3dxt.lcb
+          # gamepadxt's, where it sits beside this member (the suite's own
+          # tree): the game's gamepad code then runs against a virtual pad
+          if [ -f ../gamepadxt/src/gamepadxt.lcb ] && [ -f ../gamepadxt/src/code/x86_64-linux/gamepadxt.so ]; then
+            "$RUNNER_TEMP/oxt/engine/lc-compile" -Werror \
+              --modulepath "$RUNNER_TEMP/oxt/engine/modules/lci" \
+              --modulepath "$RUNNER_TEMP/lcb" \
+              --output "$RUNNER_TEMP/lcb/gamepadxt.lcm" ../gamepadxt/src/gamepadxt.lcb
+          fi
       # The engine loads the module, binds every foreign handler against the
       # library built above and runs the test. Green needs BOTH an exit of 0
       # and a SUMMARY line with no failure: an engine that printed nothing
@@ -175,8 +183,20 @@ jobs:
           "$engine" tests/engine-kit.lc "$RUNNER_TEMP/lcb/box3dxt.lcm" "$PWD/build/box3dxt" \
             "$PWD/src/box3dxt-kit.livecodescript" | tee "$RUNNER_TEMP/kit.log"
           grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/kit.log"
+          # with gamepadxt's committed library where it is beside this member:
+          # until 2026-12-09 the probe's gamepad checks ran only by hand, and
+          # two pads at once left the game with none (the 2026-12-01 audit,
+          # findings 3 and 4). The run below, with no extension, still holds
+          # "without gamepadxt there is no pad".
+          pad=()
+          if [ -f "$RUNNER_TEMP/lcb/gamepadxt.lcm" ]; then
+            pad=(- - "$RUNNER_TEMP/lcb/gamepadxt.lcm" "$PWD/../gamepadxt/src/code/x86_64-linux/gamepadxt")
+          fi
           "$engine" tests/engine-demo.lc "$RUNNER_TEMP/lcb/box3dxt.lcm" "$PWD/build/box3dxt" \
-            "$game" "$probe" | tee "$RUNNER_TEMP/demo.log"
+            "$game" "$probe" "${pad[@]}" | tee "$RUNNER_TEMP/demo.log"
+          if [ "${#pad[@]}" -gt 0 ]; then
+            grep -q '^PASS a second pad beside it' "$RUNNER_TEMP/demo.log" || { echo "::error::the gamepad checks did not run"; exit 1; }
+          fi
           grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/demo.log"
           "$engine" tests/engine-demo.lc - - "$game" "$probe" | tee "$RUNNER_TEMP/demo-bare.log"
           grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/demo-bare.log"

@@ -96,7 +96,11 @@ end fixtureImageData
 -- ---------------------------------------------------------------------
 command testLibrary
    check "ABI", ocrABIVersion() is 1, ocrABIVersion()
-   check "the Tesseract and Leptonica inside", ocrLibraryVersion() is "ocrxt ABI 1; tesseract 5.5.5; leptonica 1.87.0", ocrLibraryVersion()
+   -- "begins with": Leptonica built by MSVC adds its build's date and
+   -- compiler after its version ("leptonica 1.87.0 (Dec  4 2026, 04:57:15)
+   -- [MSC v.1952 LIB Release x64]"), which the first Windows engine to run
+   -- this showed (2026-12-09). The versions are what is pinned here.
+   check "the Tesseract and Leptonica inside", ocrLibraryVersion() begins with "ocrxt ABI 1; tesseract 5.5.5; leptonica 1.87.0", ocrLibraryVersion()
    check "no engine open", ocrOpenCount() is 0, ocrOpenCount()
    check "a fast language's address, pinned", ocrLanguageURL("eng", 0) is "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata", ocrLanguageURL("eng", 0)
    check "a best language's address, pinned", ocrLanguageURL("chi_sim", 1) is "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/chi_sim.traineddata", ocrLanguageURL("chi_sim", 1)

@@ -501,7 +501,8 @@ into the world:
 | `b3kProject(x, y, z)` | where a point of the world appears on the card, `"h,v"` |
 
 `b3kThingAt` casts a ray through the world, so it needs no picture and works
-with either renderer; the ground counts as a thing, and sensors are not seen.
+with either renderer; the ground counts as a thing, and so does a sensor: one
+in front of a thing is what comes back (`b3kKind` of it is `"sensor"`).
 After it, `b3kHitPoint()`, `b3kHitNormal()` and `b3kHitDistance()` say where
 it struck.
 

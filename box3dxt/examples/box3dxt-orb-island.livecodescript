@@ -1251,6 +1251,10 @@ local sOiEnemy        -- [enemy] -> "x,y,z;x,y,z;seconds": its two ends
 local sOiEnemyWait    -- [enemy] -> the clock time it sets off again
 local sOiEnemyAt      -- [enemy] -> 1 or 2, the end it last set off for
 local sOiHitAt        -- the clock time an enemy may knock the player again
+-- the clock time the closed gate home may say what it needs again. Its own
+-- clock since 2026-12-09: until then oiGoalTouch wrote sOiHitAt, and the
+-- player standing at a closed gate could not be hit
+local sOiGoalSaidAt
 -- the music (audioxt): a tune composed at the start, played round
 local sOiMusic        -- the tune's sound, 0 for none
 local sOiMusicOff     -- true when N has turned the music off
@@ -1725,6 +1729,7 @@ command oiNewGame
    put empty into sOiEnemyWait
    put empty into sOiEnemyAt
    put 0 into sOiHitAt
+   put 0 into sOiGoalSaidAt
    oiCardShow false
    b3kSetup
    -- each frame's time spent in equal steps: at a frame rate that is not a
@@ -11995,8 +12000,8 @@ end oiGoalMake
 command oiGoalTouch
    if sOiWon is true then exit oiGoalTouch
    if not oiGoalOpen() then
-      if sOiClockMS > sOiHitAt then
-         put sOiClockMS + 1500 into sOiHitAt
+      if sOiClockMS > b3kNum(sOiGoalSaidAt, 0) then
+         put sOiClockMS + 1500 into sOiGoalSaidAt
          if sOiFound < sOiNeed then
             uiStatus "The gate home needs " & sOiNeed & " orbs; you have " & sOiFound & ".", "warn"
          else
@@ -13981,7 +13986,10 @@ command oiPadPick
    local tPad
    put 0 into sOiPadNow
    if sOiPadOn is not true then exit oiPadPick
-   put line 1 of gpPads() into tPad
+   -- gpPads() names every pad on ONE line, with commas between: "line 1"
+   -- of it was no handle once two were connected, and none was used
+   -- (found by the audit of 2026-12-01, fixed 2026-12-09)
+   put item 1 of line 1 of gpPads() into tPad
    if tPad is not an integer or tPad <= 0 then exit oiPadPick
    put tPad into sOiPadNow
    get gpPadSetLED(sOiPadNow, 240, 190, 40)
@@ -27590,7 +27598,8 @@ if it is not empty then b3kPush it, 0, 5, 0
 Description:
 A ray is cast through the world, so it needs no picture and works with
 either renderer. Where it struck is <b3kHitPoint>; the ground counts as
-a thing. Sensors are not seen.
+a thing. A sensor is met like any thing, so one in front of a thing is
+what comes back: <b3kKind> of it is "sensor".
 
 References: b3kPointAt (handler), b3kRayHit (handler), b3kHitPoint (handler)
 */
