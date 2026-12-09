@@ -50,7 +50,7 @@ local sCuWsOpened       -- array: socket handle -> "true" once "open" was sent
 
 /**
 Title: curlxt Helpers
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The everyday calls for curlxt. Put the curlHelpers stack in use (start
 using stack "curlHelpers"), then make a request with <cuRequestSync>,

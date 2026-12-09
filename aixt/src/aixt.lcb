@@ -65,7 +65,7 @@ use com.livecode.foreign
 foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
 
 metadata title is "Local AI for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.1.0"
 metadata summary is "Language models and speech recognition on this computer, via llama.cpp and whisper.cpp."
 

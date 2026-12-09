@@ -80,7 +80,7 @@ foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pCount as CUInt, 
 foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
 
 metadata title is "PDFium for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.2.1"
 metadata summary is "Read and write PDF files: draw and search pages, make new ones, fill in forms, merge and attach, via PDFium."
 

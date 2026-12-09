@@ -24982,7 +24982,7 @@ local sPlayT, sPlayOn, sPlayCut, sPlayAirLeft, sPlaySteer, sPlayOld, sPlayRode
 
 /**
 Title: Box3Dxt Kit
-Author: Seth Morrow
+Author: xTalk Suite contributors
 Description:
 A pure-script 3D game toolkit over the box3dxt extension (Box3D physics).
 You work in metres and degrees with y pointing up; the Kit runs the world on

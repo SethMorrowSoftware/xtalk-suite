@@ -134,7 +134,7 @@ local sCuWsOpened       -- array: socket handle -> "true" once "open" was sent
 
 /**
 Title: curlxt Helpers
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The everyday calls for curlxt. Put the curlHelpers stack in use (start
 using stack "curlHelpers"), then make a request with <cuRequestSync>,
@@ -883,7 +883,7 @@ local sTsnxStatusArmed   -- "true" while the status timer runs
 
 /**
 Title: tsNet compatibility
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The tsNet calls (tsNetGet, tsNetPostSync, tsNetSmtpSync and the rest),
 for stacks written for LiveCode's tsNet external, built on curlxt.

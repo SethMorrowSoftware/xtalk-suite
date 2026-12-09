@@ -411,8 +411,8 @@ worse than no gate, because it answers the question nobody asks twice.
   for HyperXTalk and LiveCode Community 9 as well as OXT-Beyond. `lce-packages.yml` builds one
   `.lce` per extension (`tools/build-lce-packages.py`) and loads and probes each on OXT-Beyond's
   Linux server engine; on a push to main that changes any package (the build is deterministic,
-  so only a real change does), its `publish` job publishes a dated pre-release (crediting Seth
-  Morrow) and starts `pages.yml`, which writes the site from it. `build-lce-packages.py table`
+  so only a real change does), its `publish` job publishes a dated pre-release (its notes name
+  no author: a community effort, the owner's rule of 2026-11-28) and starts `pages.yml`, which writes the site from it. `build-lce-packages.py table`
   (a gate) refuses an extension member of the registry with no package and no `NOT_PACKAGED`
   reason, and package files the workflow's `paths:` would not notice; a member with no committed
   library yet WAITs, and a pure LCB module (`native=False`) needs none. A new extension member

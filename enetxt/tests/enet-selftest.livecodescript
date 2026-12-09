@@ -105,7 +105,7 @@ local sEnPolling          -- "true" while the timer loop is armed
 
 /**
 Title: enetxt Helpers
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The poll pump and small helpers for enetxt. Put the enetHelpers stack in
 use (start using stack "enetHelpers") and register each host with

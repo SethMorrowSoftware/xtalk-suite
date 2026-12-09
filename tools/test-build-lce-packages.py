@@ -105,6 +105,17 @@ def test_check(tmp):
 
 
 def test_table():
+    # a community effort (the owner's rule, 2026-11-28): no row's author, and
+    # no .lcb's own, is a person's name. The .lcb's goes into its manifest.
+    named = [r['id'] for r in lce.PACKAGES if 'seth' in (r.get('author') or '').lower()]
+    expect('no package row names a person as its author', named == [], repr(named))
+    lcbs = []
+    for r in lce.PACKAGES:
+        if r['kind'] == 'lcb':
+            path = os.path.join(lce.ROOT, r['member'], r['main'])
+            if os.path.exists(path) and re.search(r'(?mi)^\s*metadata author\s+is\s+"[^"]*seth', open(path).read()):
+                lcbs.append(r['id'])
+    expect('no packaged .lcb names a person as its author', lcbs == [], repr(lcbs))
     saved = copy.deepcopy(lce.PACKAGES)
     try:
         problems = lce.check_table()
@@ -577,8 +588,11 @@ def test_plan(tmp):
     code, log, notes, out = run_plan(tmp, NEW, [rel], OLD)
     expect('plan: publishes when the site differs', code == 0 and out == 'release=true\nbaseline=v9\n',
            repr((code, out)))
-    expect('plan: the notes credit the author and say what is new since the release',
-           notes.startswith('The xTalk Suite extensions by Seth Morrow') and 'New since v9:' in notes
+    # a community effort (the owner's rule, 2026-11-28): the notes name no
+    # author, and neither does any package's manifest row
+    expect('plan: the notes carry no byline and say what is new since the release',
+           notes.startswith('The xTalk Suite extensions, as .lce packages') and 'Seth Morrow' not in notes
+           and 'New since v9:' in notes
            and '`newxt-0.1.0.lce`: NewXT 0.1.0' in notes and '`gammaxt-1.0.0.lce` is no longer offered' in notes
            and 'Changed at the same version (rebuilt from this commit): `epsxt-1.0.0.lce`' in notes, notes)
     # a rebuild alone publishes too: a fix without a version bump must reach

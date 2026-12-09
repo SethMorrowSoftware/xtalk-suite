@@ -190,7 +190,7 @@ local sNxJsonDepth
 
 /**
 Title: NostrXT
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 NostrXT is the client side of the Nostr protocol for OpenXTalk, written in
 pure script: NIP-01 events (build, canonical serialization, id, BIP-340 sign
@@ -5502,7 +5502,7 @@ local sNxrWebPolling         -- true while a browser-transport drain is pending
 
 /**
 Title: NostrXT Relay Client
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The NostrXT Relay Client is a websocket (RFC 6455) client over engine
 sockets that speaks the NIP-01 relay protocol: it sends REQ, CLOSE,

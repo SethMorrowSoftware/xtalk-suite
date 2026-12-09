@@ -317,7 +317,7 @@ jobs:
           fi
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             {
-              echo "The xTalk Suite extensions by Seth Morrow, as .lce packages built from $GITHUB_SHA by run $GITHUB_RUN_ID."
+              echo "The xTalk Suite extensions, as .lce packages built from $GITHUB_SHA by run $GITHUB_RUN_ID."
               echo
               echo "Install one in any IDE built on LiveCode Community 9 (LiveCode Community 9.6.3, OpenXTalk,"
               echo "HyperXTalk, OXT-Beyond): Tools > Extension Manager > + , then choose the .lce file."
