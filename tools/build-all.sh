@@ -806,6 +806,13 @@ if [ -f tools/test-release-plan.py ]; then
   echo "== suite: tools/test-release-plan.py =="
   python3 tools/test-release-plan.py
 fi
+# release-binaries.yml's "Open a pull request instead" step, run with a
+# stand-in git and gh: where Actions may not open a pull request the step
+# ends green with the link, and any other failure is still a failure.
+if [ -f tools/test-release-pr-step.py ]; then
+  echo "== suite: tools/test-release-pr-step.py =="
+  python3 tools/test-release-pr-step.py
+fi
 
 if [ "$GATES_ONLY" = 1 ]; then
   echo "All static gates passed."
