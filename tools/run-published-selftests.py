@@ -122,7 +122,11 @@ def run_on_pty(cmd, cwd, timeout):
             break
     proc.wait()
     os.close(master)
-    return out.replace(b"\r\n", b"\n"), "timeout" if timed_out else proc.returncode
+    # A terminal's line ends are CR LF, and macOS's writes "^D" and two
+    # backspaces when the engine closes it: neither is the engine's output.
+    out = out.replace(b"^D\x08\x08", b"").replace(b"\r\n", b"\n")
+    out = out.replace(b"\r", b"\n").replace(b"\x04", b"").replace(b"\x08", b"")
+    return out, "timeout" if timed_out else proc.returncode
 
 
 def package_of(lce_dir, member):
@@ -199,6 +203,7 @@ def run_member(args, member, work):
         show += [l for l in lines if l.startswith("FAIL ")][:12]
         if summary is None:
             show += ["(no SUMMARY line; the last lines were)"] + lines[-12:]
+            show += ["(its last bytes: %r)" % text[-60:]]
     detail = "exit %s, %s, %.0f s" % (
         status, "no summary" if summary is None else
         "%d passed, %d failed" % summary, time.time() - began)
