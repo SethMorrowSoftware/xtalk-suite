@@ -20,9 +20,7 @@
 # The server engine has no window, sound card, camera or GPU to offer:
 # what a self-test could not reach it says in its INFO lines, which the
 # job summary carries. macOS x86-64 runs under Rosetta on an arm64 runner
-# (curlxt's driver excepted: it starts the engine itself). On macOS the
-# engine writes to a pseudo-terminal: its server engine there does not flush
-# its output at `quit`, and into a pipe the SUMMARY line never arrived.
+# (curlxt's driver excepted: it starts the engine itself).
 name: published self-tests
 
 on:

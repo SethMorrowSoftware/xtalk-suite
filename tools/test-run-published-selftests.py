@@ -27,12 +27,11 @@ import os, sys
 status = 0
 print("ARGS " + " ".join(os.path.basename(a) for a in sys.argv[2:]))
 print("LIB " + str(any(os.path.isfile(sys.argv[3] + e) for e in (".so", ".dll", ".dylib"))))
-for line in open(sys.argv[1]):
-    line = line.rstrip("\\n")
+for line in open(sys.argv[1], newline="").read().split("\\n"):
     if line.startswith("EXIT "):
         status = int(line[5:])
-    else:
-        print(line)
+    elif line:
+        sys.stdout.write(line if line.endswith("\\r") else line + "\\n")
 sys.exit(status)
 """
 
@@ -50,6 +49,10 @@ CASES = {
     # an earlier SUMMARY must not hide the last one
     "twicext": ("SUMMARY 5 0\nSUMMARY 5 2", ["x86_64-linux"], True, "FAILED"),
     "otherxt": ("SUMMARY 3 0", ["x86_64-win32"], True, "FAILED"),
+    # the macOS engine's line ends (CR), and Windows' (CR LF)
+    "macxt": ("INFO fine\rPASS a\rSUMMARY 3 0\r", ["x86_64-linux"], True, "ok"),
+    "macfailxt": ("FAIL a - why\rSUMMARY 2 1\rEXIT 1", ["x86_64-linux"], True, "FAILED"),
+    "winxt": ("PASS a\r\nSUMMARY 3 0\r", ["x86_64-linux"], True, "ok"),
     "nopkgxt": ("SUMMARY 3 0", ["x86_64-linux"], False, "FAILED"),
 }
 
@@ -59,7 +62,7 @@ def build(root):
     os.makedirs(lce)
     for name, (text, platforms, packaged, _) in CASES.items():
         os.makedirs(os.path.join(suite, name, "tests"))
-        with open(os.path.join(suite, name, "tests", "engine-selftest.lc"), "w") as f:
+        with open(os.path.join(suite, name, "tests", "engine-selftest.lc"), "w", newline="") as f:
             f.write(text + "\n")
         if not packaged:
             continue
@@ -117,7 +120,7 @@ def main():
             expect("%s reads as %s" % (name, want), words.get(name) == want, out)
         expect("the run fails when any member does", run.returncode == 1)
         expect("the count is of green members",
-               "RESULT 1 of %d members green" % len(CASES) in out, out)
+               "RESULT 3 of %d members green" % len(CASES) in out, out)
         expect("an INFO line is shown", "INFO fine" in out)
         expect("a FAIL line is shown", "FAIL a - why" in out)
         log = open(os.path.join(root, "logs", "goodxt.log")).read()
@@ -135,19 +138,6 @@ def main():
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         expect("--wrap goes before the engine", wrapped.returncode == 0,
                wrapped.stdout.decode())
-        # --pty (the default on macOS, whose engine needs it): the same
-        # verdicts through a pseudo-terminal, and its line ends are undone
-        ptyrun = subprocess.run(
-            [sys.executable, TOOL, engine, lce, "--suite", suite, "--pty",
-             "--platform", "x86_64-linux", "--logs", os.path.join(root, "ptylogs")],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        ptyout = ptyrun.stdout.decode()
-        ptywords = {l.split()[0]: l.split()[1] for l in ptyout.splitlines()
-                    if l and not l.startswith((" ", "platform", "RESULT"))}
-        expect("--pty gives every member the same verdict", ptywords == words, ptyout)
-        ptylog = open(os.path.join(root, "ptylogs", "goodxt.log"), newline="").read()
-        expect("--pty: the whole output arrives, with plain line ends",
-               ptylog.endswith("SUMMARY 3 0\n") and "\r" not in ptylog, repr(ptylog))
         unknown = subprocess.run(
             [sys.executable, TOOL, engine, lce, "--suite", suite, "--only", "nonext"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
