@@ -23,7 +23,7 @@ library org.openxtalk.showcontrol.tests.midimock
 use com.livecode.foreign
 
 metadata version is "1.0.0"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 
 private foreign handler _reset() returns nothing binds to "c:midixt>midimock_reset!cdecl"
 private foreign handler _is_mock() returns CInt binds to "c:midixt>midimock_is_mock!cdecl"

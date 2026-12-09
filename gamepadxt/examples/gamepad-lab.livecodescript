@@ -43,7 +43,7 @@ script "GamepadLab"
 -- every field and button says its own colours, so a dark system theme
 -- leaves nothing white on white.
 --
--- By Seth Morrow. MIT, as the rest of gamepadxt.
+-- MIT, as the rest of gamepadxt.
 
 -- Bumped whenever the window changes, so a saved stack rebuilds it.
 constant kGlUiVersion = "gamepad-lab-3"
@@ -2395,7 +2395,7 @@ command glBuild
    glField "brand", "18,6,560,22", "OXT-Beyond  |  xTalk Suite  |  gamepadxt", 11, kAccent, "bold"
    glField "title", "14,20,230,56", "Gamepad Lab", 24, "255,255,255", "bold"
    glField "tagline", "226,32,900,50", "Game controllers through gamepadxt (SDL 3): buttons, sticks, triggers, rumble, light and mappings.", 12, kDim
-   glField "byline", "900,6,1166,24", "by Seth Morrow", 12, kText
+   glField "byline", "900,6,1166,24", "an xTalk Suite demo", 12, kText
    set the textAlign of field "byline" to "right"
    glField "status", "700,30,1166,50", empty, 11, kDim
    set the textAlign of field "status" to "right"

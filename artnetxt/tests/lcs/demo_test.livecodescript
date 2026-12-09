@@ -186,7 +186,7 @@ on TestTheWindowFitsAndKeepsItsColours
    TestAssert "which fits the suite's 1200 x 640", the width of stack sDemo <= 1200 and the height of stack sDemo <= 640
    TestAssertEqual "the header names OXT-Beyond", the text of field "albBrand" of stack sDemo, "OXT-BEYOND"
    TestAssertEqual "and the demo", the text of field "albTitle" of stack sDemo, "Art-Net Light Board"
-   TestAssertEqual "and who made it", the text of field "albByline" of stack sDemo, "by Seth Morrow"
+   TestAssertEqual "and who made it", the text of field "albByline" of stack sDemo, "an xTalk Suite demo"
    TestAssert "and says what it does in one line", the number of lines of the text of field "albSub" of stack sDemo is 1
    put the number of controls of card 1 of stack sDemo into tCount
    TestAssert "it built its controls, a square for each of 512 channels among them (" & tCount & ")", tCount >= 600 and there is a graphic "albCell512" of stack sDemo

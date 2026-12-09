@@ -125,7 +125,7 @@ on startup
             "it opens on the Showcase", the visible of field "show:grid"
       drCheck field "show:h" contains "A sheet fills itself" and "xdShowFrame" is in the pendingMessages, \
             "and its tour is already playing", field "show:h"
-      drCheck field "hd:by" is "by Seth Morrow" and field "hd:brand" is "OXT-BEYOND" and field "uiTitle" is "Spreadsheet Studio", \
+      drCheck field "hd:by" is "an xTalk Suite demo" and field "hd:brand" is "OXT-BEYOND" and field "uiTitle" is "Spreadsheet Studio", \
             "the header names OXT-Beyond, the demo and who made it", field "uiTitle"
 
       -- Every field and tick box names its own text colour. One left to

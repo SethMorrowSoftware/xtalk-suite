@@ -253,7 +253,7 @@ on TestTheWindowFitsAndKeepsItsColours
    TestAssert "which fits the suite's 1200 x 640", the width of stack sDemo <= 1200 and the height of stack sDemo <= 640
    TestAssertEqual "the header names OXT-Beyond", demoText("mdsBrand"), "OXT-BEYOND"
    TestAssertEqual "and the demo", demoText("mdsTitle"), "MIDI Stage"
-   TestAssertEqual "and who made it", demoText("mdsByline"), "by Seth Morrow"
+   TestAssertEqual "and who made it", demoText("mdsByline"), "an xTalk Suite demo"
    TestAssert "and says what it does in one line", the number of lines of demoText("mdsSub") is 1
    put the number of controls of card 1 of stack sDemo into tCount
    TestAssert "it built its controls, a key for each of 37 notes among them (" & tCount & ")", tCount >= 240 and there is a graphic "mdsKey84" of stack sDemo and there is a graphic "mdsKey48" of stack sDemo

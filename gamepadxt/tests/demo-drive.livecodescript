@@ -333,8 +333,8 @@ command drOpen
    drCheck tTook < 1000, "it is built and playing within a second of opening", tTook && "ms"
    drCheck the width of stack kStack is 1180 and the height of stack kStack is 640, "the window is 1180 x 640, inside 720p's 1200 x 640", the width of stack kStack && the height of stack kStack
    drCheck drText("brand") is "OXT-Beyond  |  xTalk Suite  |  gamepadxt" and drText("title") is "Gamepad Lab" \
-         and drText("byline") is "by Seth Morrow" and drText("tagline") is not empty, \
-         "the header: OXT-Beyond, the demo's name, what it does, by Seth Morrow", drText("brand") & "/" & drText("title") & "/" & drText("byline")
+         and drText("byline") is "an xTalk Suite demo" and drText("tagline") is not empty, \
+         "the header: OXT-Beyond, the demo's name, what it does, whose it is", drText("brand") & "/" & drText("title") & "/" & drText("byline")
 end drOpen
 
 -- The first second, watched: the drawing lights each button the showcase

@@ -709,7 +709,7 @@ private command xdHeader
    set the rect of field "uiTitle" to "10,14,610,56"
    xdHeaderLabel "hd:what", "Real Excel workbooks, written and read back by the xlsxt extension.", \
          "380,5,950,45", 12, kXdSoft, "plain", "right"
-   xdHeaderLabel "hd:by", "by Seth Morrow", "380,24,950,60", 11, kXdSoft, "italic", "right"
+   xdHeaderLabel "hd:by", "an xTalk Suite demo", "380,24,950,60", 11, kXdSoft, "italic", "right"
    uiGfx "hd:rule", "0," & kXdBandH & "," & kXdWidth & "," & (kXdBandH + 2)
    set the style of graphic "hd:rule" to "rectangle"
    set the filled of graphic "hd:rule" to true

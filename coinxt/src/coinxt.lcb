@@ -188,7 +188,7 @@ use com.livecode.string
 use com.livecode.arithmetic
 
 metadata version is "0.1.0"
-metadata author  is "Seth Morrow Software"
+metadata author  is "OpenXTalk"
 metadata title   is "CoinXT"
 metadata summary is "Bitcoin and Ethereum cryptography for xTalk via trezor-crypto (hashes, HMAC, PBKDF2; curve, HD wallet and address layers to follow)."
 
