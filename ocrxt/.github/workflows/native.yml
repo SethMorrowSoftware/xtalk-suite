@@ -62,6 +62,21 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc g++ cmake ninja-build python3
+      # A decimal-comma locale, so the smoke test's locale check RUNS here
+      # rather than prints SKIP (a confidence is written with a "."). It is
+      # compiled into the runner's temporary folder and found through
+      # LOCPATH, so it needs no sudo (the PC runner's allows no locale-gen).
+      # Where glibc's locale sources are not installed the check skips,
+      # and says so.
+      - name: A decimal-comma locale for the tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/locale"
+          if localedef -i de_DE -f UTF-8 "$RUNNER_TEMP/locale/de_DE.UTF-8"; then
+            echo "LOCPATH=$RUNNER_TEMP/locale" >> "$GITHUB_ENV"
+            echo "OCRXT_REQUIRE_COMMA_LOCALE=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no de_DE locale could be made here: the decimal-comma check will SKIP"
+          fi
       # The language data the tests read (env above), into the runner's
       # temporary folder, with OCRXT_TEST_TESSDATA naming it for every later
       # step, in the platform's own spelling of the path.

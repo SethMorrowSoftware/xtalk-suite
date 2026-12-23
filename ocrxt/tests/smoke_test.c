@@ -29,6 +29,7 @@
  * failed"; exits with the number of failures. Runs in its working
  * directory (the build folder under ctest), where it writes its files.
  */
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -337,6 +338,31 @@ static void test_files(int e)
     check("bytes that are no picture", ocx_set_image_bytes(e, (const unsigned char *)"hello there", 11) == 0 &&
           has(ocx_last_error(), "could not read"), ocx_last_error());
     check("no bytes", ocx_set_image_bytes(e, NULL, 0) == 0, "");
+    {
+        /* 66 bytes of PNG whose header claims 20000 x 20000 pixels: refused
+         * by what the header says, before anything is decoded (decoding is
+         * what allocates, and it would end in "could not read") */
+        static const unsigned char claim[66] = {
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x4e, 0x20, 0x00, 0x00, 0x4e, 0x20, 0x01, 0x00, 0x00, 0x00, 0x00, 0xcb, 0x0b, 0x7b,
+            0x94, 0x00, 0x00, 0x00, 0x09, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x00, 0x00, 0x01,
+            0x00, 0x01, 0x5e, 0xff, 0x7d, 0xf9, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
+            0x60, 0x82 };
+        FILE *f;
+        check("bytes that claim 400 million pixels are refused by their header",
+              ocx_set_image_bytes(e, claim, (int)sizeof claim) == 0 &&
+              has(ocx_last_error(), "larger than 200 million pixels"), ocx_last_error());
+        f = fopen("ocrxt-smoke-claim.png", "wb");
+        if (f) {
+            fwrite(claim, 1, sizeof claim, f);
+            fclose(f);
+            check("and so is a file that does",
+                  ocx_set_image_file(e, "ocrxt-smoke-claim.png") == 0 &&
+                  has(ocx_last_error(), "larger than 200 million pixels"), ocx_last_error());
+            remove("ocrxt-smoke-claim.png");
+        }
+        check("the picture set before is still the engine's", ocx_image_width(e) == 640, "");
+    }
     check("a missing file", ocx_set_image_file(e, "no-such-file.png") == 0 &&
           has(ocx_last_error(), "could not read the file"), ocx_last_error());
     check("no file named", ocx_set_image_file(e, "") == 0, "");
@@ -370,6 +396,38 @@ static void test_pixels(int e)
     check("page mode back to 3", ocx_set_page_mode(e, 3) == 1, "");
 }
 
+/* A confidence is written with a "." whatever the locale says: an engine
+ * that leaves the user's locale in place has a decimal comma in half of
+ * Europe, where printf writes 87,50. The picture is already set. */
+static void test_comma_locale(int e)
+{
+    static const char *const names[] = { "de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8",
+                                         "fr_FR.utf8", "German_Germany.1252", "French_France.1252", NULL };
+    const char *set = NULL;
+    const char *require = getenv("OCRXT_REQUIRE_COMMA_LOCALE");
+    char *plain, *t;
+    int i;
+    for (i = 0; names[i] && !set; i++)
+        if (setlocale(LC_NUMERIC, names[i]) && localeconv()->decimal_point[0] == ',')
+            set = names[i];
+    setlocale(LC_NUMERIC, "C");
+    if (!set) {
+        if (require && strcmp(require, "1") == 0)
+            check("a decimal-comma locale is installed", 0, "none of de_DE, fr_FR");
+        else
+            printf("SKIP  the decimal-comma locale check: no such locale is installed\n");
+        return;
+    }
+    plain = dup(ocx_items(e, 4));
+    setlocale(LC_NUMERIC, set);
+    t = dup(ocx_items(e, 4));
+    setlocale(LC_NUMERIC, "C");
+    check("words under a decimal comma have no comma in them", strchr(t, ',') == NULL || strchr(plain, ',') != NULL, t);
+    check("  ...and are the words of the C locale, byte for byte", strcmp(t, plain) == 0, t);
+    free(plain);
+    free(t);
+}
+
 static void test_results(int e)
 {
     char path[1024], *t, *line;
@@ -393,6 +451,7 @@ static void test_results(int e)
               line);
     }
     free(t);
+    test_comma_locale(e);
     for (level = 1; level <= 5; level++) {
         char name[64];
         snprintf(name, sizeof name, "items at level %d", level);

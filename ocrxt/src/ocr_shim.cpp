@@ -463,6 +463,10 @@ std::string join_lines(const std::vector<std::string> &v)
     return s;
 }
 
+const char *const k_too_large = "the picture is empty or larger than 200 million pixels";
+
+bool too_large(l_int32 w, l_int32 h) { return (double)w * (double)h > OCX_MAX_PIXELS; }
+
 /* A picture handed to Tesseract: it copies the pixels, so the Pix is
  * destroyed here either way. */
 int take_pix(Engine *e, Pix *pix, const char *what)
@@ -474,9 +478,9 @@ int take_pix(Engine *e, Pix *pix, const char *what)
         return 0;
     }
     l_int32 w = pixGetWidth(pix), h = pixGetHeight(pix);
-    if (w <= 0 || h <= 0 || (double)w * (double)h > OCX_MAX_PIXELS) {
+    if (w <= 0 || h <= 0 || too_large(w, h)) {
         pixDestroy(&pix);
-        set_error("the picture is empty or larger than 200 million pixels");
+        set_error(k_too_large);
         return 0;
     }
     /* A file's own resolution is kept (Tesseract reads it from the Pix);
@@ -848,6 +852,16 @@ LC_API int ocx_set_image_file(int engine, const char *path)
             return 0;
         }
         lept_take();
+        /* The size a file claims is read from its header first: decoding
+         * is what allocates, and a few bytes can claim a picture of
+         * gigabytes. A header that cannot be read is left to pixRead,
+         * whose refusal says why. */
+        l_int32 w = 0, h = 0;
+        if (pixReadHeader(path, nullptr, &w, &h, nullptr, nullptr, nullptr) == 0 && too_large(w, h)) {
+            set_error(k_too_large);
+            return 0;
+        }
+        lept_take();
         return take_pix(e, pixRead(path), std::string("file " + std::string(path)).c_str());
     });
 }
@@ -863,6 +877,13 @@ LC_API int ocx_set_image_bytes(int engine, const unsigned char *bytes, int lengt
             return 0;
         if (!bytes || length <= 0 || length > OCX_MAX_FILE) {
             set_error("no picture bytes, or more than 512 MB");
+            return 0;
+        }
+        lept_take();
+        l_int32 w = 0, h = 0;   /* as ocx_set_image_file: the header before the pixels */
+        if (pixReadHeaderMem(bytes, (size_t)length, nullptr, &w, &h, nullptr, nullptr, nullptr) == 0 &&
+            too_large(w, h)) {
+            set_error(k_too_large);
             return 0;
         }
         lept_take();
@@ -1160,9 +1181,16 @@ LC_API const char *ocx_items(int engine, int level)
                 delete[] t;
                 int l = 0, tp = 0, r = 0, b = 0;
                 it->BoundingBox(lv, &l, &tp, &r, &b);
-                char nums[96];
-                std::snprintf(nums, sizeof nums, "\t%.2f\t%d\t%d\t%d\t%d",
-                              (double)it->Confidence(lv), l, tp, r, b);
+                /* The confidence with a "." in every locale: printf's %f
+                 * follows LC_NUMERIC, and an engine built on GTK may leave
+                 * the user's in place, where "87,50" is no number to script. */
+                char conf[48];
+                std::snprintf(conf, sizeof conf, "%.2f", (double)it->Confidence(lv));
+                for (char *c = conf; *c; c++)
+                    if (*c == ',')
+                        *c = '.';
+                char nums[112];
+                std::snprintf(nums, sizeof nums, "\t%s\t%d\t%d\t%d\t%d", conf, l, tp, r, b);
                 if (!out.empty())
                     out += '\n';
                 out += text;
