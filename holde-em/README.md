@@ -69,11 +69,19 @@ and no file beside it.
   audits (the settlement, and the deal for Level 0), online chains included; **Copy
   transcript** exports the raw record.
 - **Play online** (TorrentXT + SodiumXT): Create or Join; your own seat is always at the
-  bottom of your screen ([a two-player table](docs/online.png)); signed admission; sealed
+  bottom of your screen ([a three-player table](docs/online.png)); signed admission; sealed
   hole delivery; verified settles and co-signed receipts; street checkpoints;
   show/muck; host election when the host goes silent.
-- **Liveness:** act timer with a per-hand time-bank, sit-out/return, late-join seating,
-  and a parked table that waits for players instead of ending.
+- **A turn clock (v0.27.0).** The host picks 15, 30 or 60 seconds a turn, and each player
+  has 30 seconds of extra time once a hand. The countdown is on the plate of whoever is to
+  act, and large beside your own buttons. Time up checks when that is free and folds when it
+  is not; two misses in a row sit a player out until they press **Sit back in**.
+- **Players who drop out do not stop the table (v0.27.0).** After 20 seconds of silence a
+  seat reads "No connection". When the hand needs something from a computer that is gone, it
+  waits 30 seconds, says whom for, and goes on: a hand everybody else folded is paid, any
+  other is called off and every bet goes back. The next hand is dealt without them, and they
+  can sit back in when they return. New players can join between hands, and a table with too
+  few players waits instead of ending.
 - **Onion tables** with a deterministic address (the invite survives a host restart)
   and bounded auto-redial on stream loss.
 - **"Host only deals"** (Level 1): the same stack deals as a non-playing oracle.
@@ -88,6 +96,15 @@ conservation, no negative stacks, termination) over ~90k fuzzed configs, includi
 dead-button rule.
 
 ## Status
+
+**v0.27.0 (harness 51), 2026-12-23.** The turn clock is shown, the host chooses its length,
+and a table goes on without a player who has gone. The wire changed (table protocol 3), so
+everybody at a table needs this version; an older one is refused by name at the invite. Run
+that day on OXT-Beyond 0.2.9 on Linux (a virtual display): the self-test read **1174/0/5**,
+sections 27 and 28 (the clocks, and players who lose the connection) included; and online
+tables among three copies on ONE machine, with a player left idle and with a player, a
+dealer and the host each cut off in the middle of a hand, played on as described above. Not
+run: Windows and macOS, two machines, and Tor: verified statically; needs an OXT pass.
 
 **v0.26.0 (harness 50), 2026-12-23.** The table, the menus and the card art are new; the
 rules, the wire (table protocol 2) and the transcript are v0.25.7's. Run that day on
@@ -127,7 +144,7 @@ indices (a position, seat, count or hand number is checked as text and counted b
 its range, and a per-hand wire must name the open hand) first ran through their pins; and
 721/0 at v0.25.3 (harness 45) on 2026-09-24, Windows. In the standalone stack, in played
 hands and between machines these fixes are verified statically; needs an OXT pass. Invites
-now read `p2:<code>`; an older build refuses them, and this one refuses an older build's.
+name their protocol since then (`p3:<code>` today), and a build refuses another protocol's.
 The first two-machine 2d contact was 2026-08-27, at v0.25.2.
 [CLAUDE.md](CLAUDE.md) carries the full evidence ledger.
 Anything visual, timed or multi-machine is "verified statically; needs an OXT pass"
@@ -138,7 +155,7 @@ human work.
 | Phase (milestone) | Built | Engine evidence | Exit still owed |
 |---|---|---|---|
 | 1 hotseat (M0) | evaluator, betting and side pots, deal, table UI, harness; 1d card and chip movement v0.26.0 | harness green folded; six-seat hotseat session of four hands, 2026-09-26 (the table before v0.26.0); v0.26.0's table on Linux, 2026-12-23 | a person's eye on v0.26.0's table on Windows and macOS |
-| 2 online (M1) | 2a identity (BEP44 profiles not built); 2b-2d v0.17.0; 2e v0.18.0, v0.21.0, v0.23.0 (corrected v0.24.0); 2f onion v0.20.0 | headless slices green folded; first two-machine 2d contact 2026-08-27 dealt under the lobby overlay; three whole games between two copies on one machine 2026-12-23 | multi-machine rp1 session, timed liveness session, two-machine tor session with a redial |
+| 2 online (M1) | 2a identity (BEP44 profiles not built); 2b-2d v0.17.0; 2e v0.18.0, v0.21.0, v0.23.0 (corrected v0.24.0); 2f onion v0.20.0 | headless slices green folded; first two-machine 2d contact 2026-08-27 dealt under the lobby overlay; three whole games between two copies on one machine 2026-12-23; the turn clock and players cut off mid-hand among three copies there the same day (v0.27.0) | multi-machine rp1 session, timed liveness session, two-machine tor session with a redial |
 | 3 oracle (M2) | v0.21.0 | oracle section green folded | three-machine round, oracle killed mid-hand |
 | Workstream U | SodiumXT ABI 8 and 9 (2026-08-15) | ran 2026-08-17 (Windows) and 2026-08-18 (Linux) | none |
 | 4 mental poker (M3) | 4a-4c v0.19.0, 4d/4e v0.22.0, batch step v0.25.0 | sections 16 and 19 green folded 2026-08-17; batch path 2026-08-24 | played-hand wiring, 4f, 6-max Level 2 sessions |

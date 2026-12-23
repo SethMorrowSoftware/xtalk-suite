@@ -193,7 +193,7 @@ SECTIONS = [
     ("heTestLegalRun", 19, 0),
     ("heTestScheduleRun", 3, 0),
     ("heTestShuffleRun", 9, 0),
-    ("heTestFoldRun", 24, 0),
+    ("heTestFoldRun", 26, 0),
     ("heTestCryptoRun", 33, 0),
     ("heTestReceiptRun", 17, 0),
     ("heTestDealRun", 20, 0),
@@ -211,7 +211,9 @@ SECTIONS = [
     ("heTestLeafRun2", 83, 0),
     ("heTestLeafRun3", 50, 0),          # every leg pure or gGame-only: nothing skips
     ("heTestBotRun", 32, 0),            # v0.25.7 computer opponents: pure, nothing skips
-    ("heTestTableRun", 106, 0),         # v0.26.0 the table on screen: values in, values out
+    ("heTestTableRun", 111, 0),         # v0.26.0 the table on screen: values in, values out
+    ("heTestClockRun", 40, 0),          # v0.27.0 what the clocks show, what a hand waits for
+    ("heTestGoneRun", 59, 0),           # v0.27.0 three contexts, players cut off: about 2 minutes
 ]
 TOTAL_FLOOR = 600
 

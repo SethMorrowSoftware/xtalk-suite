@@ -143,16 +143,19 @@ every signature check and forks the receiver's chain unrecoverably. A bare trail
 must also be refused (the engine ignores one trailing delimiter when counting, suite
 engine note 2.2); a legal wire ends in a 128-hex host signature.
 
-**The table protocol** (normative since 2026-09-26, v0.25.6; `kHeEnvV`, now **2**). `v`
+**The table protocol** (normative since 2026-09-26, v0.25.6; `kHeEnvV`, now **3**). `v`
 is the table protocol, and a peer of another protocol is refused **openly, early and
 exactly** wherever it first meets this build. v0.25.6's turn keys and sit-out marks
 changed what a peer can fold: a v0.25.6 client drops a v0.25.5 peer's acts ("carries no
 turn key") and its unmarked stands, an older client ignores the new keys, and both spoke
-protocol 1, so a table of the two split without a word. Protocol 2:
+protocol 1, so a table of the two split without a word. Protocol 3 (v0.27.0) adds the
+`void`, `away` and short `settle` wires below, which an older client would ignore while the
+table moved on. The rules are protocol 2's, and every tag and number in them moves with
+`kHeEnvV`:
 
 - **Exact.** A version is compared as TEXT (`heEnvVersionOk`: a canonical number, then a
-  letter-prefixed compare); `"2.0"`, `"02"`, `" 2"` and `"2e0"` are not 2, though `is`
-  reads them as 2 on the number path (suite engine notes 2.10, 2.11).
+  letter-prefixed compare); `"3.0"`, `"03"`, `" 3"` and `"3e0"` are not 3, though `is`
+  reads them as 3 on the number path (suite engine notes 2.10, 2.11).
 - **Named.** A mismatch names itself to the person, on the status line and in the
   lobby's net feed, in full once per table and in a short feed line after that: which
   protocol the other side speaks, which this build speaks, and that both sides need the
@@ -162,10 +165,10 @@ protocol 1, so a table of the two split without a word. Protocol 2:
   connects players to each other too, so an older table's player can handshake before
   its host), and the host's own refusal is named in full once even after another's,
   because "Cannot join" is the message a joiner needs.
-- **Early.** The invite carries its protocol, `p2:<64hex>` (or `p2:<64hex>@<address>.onion`),
+- **Early.** The invite carries its protocol, `p3:<64hex>` (or `p3:<64hex>@<address>.onion`),
   and an untagged or other-tagged invite is refused at the paste, before any network. The
-  admission token (spec 5) is `pub TAB role TAB sig TAB 2`, the signature over
-  `"HOLDEM-SESS-v2|<table>|<pub>|<role>"` (`heAdmitDomain`; protocol 1 signed
+  admission token (spec 5) is `pub TAB role TAB sig TAB 3`, the signature over
+  `"HOLDEM-SESS-v3|<table>|<pub>|<role>"` (`heAdmitDomain`; protocol 1 signed
   `"HOLDEM-SESS-v1|..."` over three items, so a v1 token is *recognised* -- it verifies
   under the v1 domain and no other -- where a stranger's verifies as nothing). The rp1
   handshake and the onion `h` hello refuse another protocol's token before admission: no
@@ -181,7 +184,7 @@ protocol 1, so a table of the two split without a word. Protocol 2:
   invite reaches it across versions, and the handshake then refuses by name. The host's
   replay and the `s?` frame serve admitted peers only; the oracle is the host role and
   meets joiners through the same handshake.
-- **What a v0.25.5 client sees** (it cannot be changed): a `p2:` invite is refused by
+- **What a v0.25.5 client sees** (it cannot be changed): a tagged invite is refused by
   format at the paste ("Invite code must be 64 hex characters (or 64hex@<address>.onion
   for an onion table)." or, for an onion invite, "Onion invite: the part before the @ must
   be the 64-hex table code."). With the tag stripped by hand, on rp1 it cannot verify the
@@ -363,7 +366,27 @@ Body schemas (all byte-pinned in `tools/protocol-kat.py`):
   wire with `amount=,seat=,timeout=1,bank=` for a pending forced post), folded as seat
   N's action once every client has verified it (section 9). The timeout act is
   turn-bound like any act: one rule for every act, and a timeout that lost the race to
-  the seat's own act for the same turn is refused by its key.
+  the seat's own act for the same turn is refused by its key. It is also refused while the
+  street it is for has not been dealt (`heBoardDueOf`, v0.27.0).
+- `void` (host, v0.27.0): `step=<commit|seal|holes|board|reveal>,seats=<a|b|..>`. The open
+  hand ends with no winner and no chip moved, and the named seats are dealt out until they
+  sit back in. Every client folds it only when its own transcript waits for exactly that
+  step of exactly those seats (`heNetStallTxt`) and its own deal clock has run out
+  (`heNetStallOk`, section 9): a host cannot call off a hand it is losing. A step only the
+  oracle owes names no seat and cannot be voided so; that is host loss.
+- `settle` with `short=1` (host, v0.27.0): the same wait, at the reveal of a hand everybody
+  but one had folded. The bets alone decide it, every client recomputes them, and the
+  shuffle of that hand is recorded as unchecked. With two players still in, it is refused:
+  that hand is void.
+- `away` (host, v0.27.0): `seat=N`, between hands only (dropped while a hand is open). The
+  host has lost touch with the player; the seat is dealt out until its own `sit` return.
+- `seedReveal` may come from the DEALER for any position (v0.27.0): at Level 0 the dealer
+  holds every seed (7.1), and a seed that opens its commitment is the same proof whoever
+  says it. So a hand still settles, fully checked, when a player who folded has gone.
+- Three frames are not wires, carry no signature and never enter the transcript: `r!` and
+  `s?` (section 9), and `k`, the keepalive. A player's `k` tells the host it is there; the
+  host's `k TAB <seats>` tells every player the table is alive and which seats it has lost,
+  for display only.
 
 ## 7. The deal protocol ladder
 
@@ -580,9 +603,21 @@ Deterministic no-limit hold'em over the transcript. The rules the implementation
   void-and-audit in dealing. The host-countersigned turn-opening wire starts every
   clock; expiry is the host's signed timeout wire (section 6). The bank AUTO-ARMS on a
   seat's first would-be timeout each hand and its spend rides the wire (`bank=1`), so
-  bank state is consensus. Forced posts time out the same way once the deal completes;
-  an L0 deal stall deliberately has NO timeout prescription. Bank spend and miss count
-  move only when the engine APPLIED the timeout; a refused timeout re-arms.
+  bank state is consensus. Forced posts time out the same way once the deal completes.
+  Bank spend and miss count move only when the engine APPLIED the timeout; a refused
+  timeout re-arms. The host chooses the turn time for its table, 15, 30 or 60 seconds
+  (`act=`); the bank, shown to players as extra time, is 30 (`bank=`; 60 before v0.27.0).
+- **The clock is shown** (v0.27.0): the seat to act has its seconds and a bar, first the
+  turn's own time and then the extra time marked "+", with the last ten seconds red. The
+  same few numbers paint every plate and the large clock beside the acting player's buttons
+  (`heClockOf`, pure). Hands against the computer and at one shared screen have no clock.
+- **The deal clock** (v0.27.0). A hand also waits for steps no person decides: a commit, a
+  seal, the sealed cards, a street, a reveal. Until v0.27.0 an L0 stall there had no
+  prescription, and one dropped connection stopped the table for good. Now each such step
+  has 30 seconds (`kHeDealSecs`), started on every client by the wire that opened it, and
+  section 9 says how it ends. The clock is aimed at the hand's first missing step
+  (`heDealStallOf`, `heHandStallOf`) before it is aimed at any player, so nobody is timed for
+  a street that is not on the table.
 - **Turns and sit-out marks** (v0.25.6, 2026-09-25; wire changes). The engine counts
   the acts it applies in a hand; the turn it waits for is that count plus one, and
   every act names it (section 6). A seat's `stand` and its `sit` return name the
@@ -660,10 +695,30 @@ value layer must consume receipts and nothing but receipts** (section 13).
   joiner takes the lowest empty seat with the cfg opening stack, or observes when full --
   the one seat assignment the open-hand seat rule (section 6) admits once a hand is open,
   and History seats the joiner on that same stack (since 2026-09-26).
+- **A player who is gone** (v0.27.0). Presence is a `k` frame every 5 seconds each way; a
+  seat silent for 20 (`kHeSeatLiveSecs`), or whose onion stream died, is LOST to the host,
+  which says so to everybody (display only). It gates nothing in an open hand: a lost
+  player's turns run on the act timer like anybody's, so a host cannot fold a player by
+  calling them lost. When the hand waits for one of their steps, the deal clock (8.1) runs,
+  everybody is told whom the hand waits for, and at its end the host sends `void`, or a
+  short `settle` when only one player had not folded; between hands it sends `away` first.
+  Each deals the seat out, by a signed wire every client folds alike, and each is undone by
+  the player's own `sit` return. A player who is there but whose wire was lost says it
+  again every 8 seconds while the hand waits (`heNetSayAgain`): the first copy wins.
+  History replays all of it but the clocks: a void, a short settle or an away it would not
+  have accepted from the same record is not folded (`heNetXlatStall`).
+  What this accepts: at Level 0 a dealer who drops out at a showdown voids the hand, and a
+  player can do so on purpose by pulling the plug on a losing hand. They are dealt out and
+  named, and win nothing by it; keeping their bet in the pot needs the forfeit rule
+  section 6 specifies and nobody has built.
 - **Timeout in dealing** (L2): void-and-audit (7.3); an aborter never sees the flop
   and is the named party (a config forfeit rule is specified, not built; section 6).
-- **Host loss**: a wire-silence watchdog (no host-countersigned wire for 60 s during
-  play; the onion transport also routes positive stream death here). No calling round:
+- **Host loss**: a silence watchdog (nothing from the host for 60 s during play, neither a
+  countersigned wire nor its keepalive; the onion transport also routes positive stream
+  death here). Until v0.27.0 only a wire counted, so one player thinking for a minute made
+  every other client declare the host lost. A client says after 15 s that the table has
+  gone quiet, and stops its clocks. What host loss clears is kept aside: a host heard again
+  is taken up where it was (`heNetHostBack`), with an `s?` for what was missed. No calling round:
   the successor is the lowest pubkey among live SEATED players holding chips, not the
   lost host and **not sitting out**, so every client names it independently
   (`heNetElectablePubs` decides the candidates, `heElectHostOf` only sorts; pinned as
@@ -688,11 +743,11 @@ value layer must consume receipts and nothing but receipts** (section 13).
   info-hash + announce; join = the same from the code; leave = part + remove torrent.
   The DHT carries **zero game data**, rendezvous only.
 - **Onion tables** (identical envelopes over OnionXT streams):
-  - The invite is `p2:<64hex-table>@<56base32>.onion` (the table-protocol tag since
+  - The invite is `p3:<64hex-table>@<56base32>.onion` (the table-protocol tag since
     v0.25.6, section 6): one word, deliberately non-hex, so a client without onion
     support refuses it readably (downgrade refusal by format). An onion invite without
     working OnionXT is refused outright; there is no fallback transport either way. A
-    DHT table's invite is `p2:<64hex-table>`.
+    DHT table's invite is `p3:<64hex-table>`.
   - Service seed = `sxHash("HOLDEM-ONION-v1|" || idSeed || "|" || tableId)`,
     secret-keyed and re-derivable, so a restarted host republishes the same address,
     computed offline at create (`sxSignKeypairFromSeed` -> `oxAddressFromPublicKey`;

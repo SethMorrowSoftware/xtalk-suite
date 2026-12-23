@@ -135,9 +135,10 @@ def transcript_timeouts():
     bank flag its folded state does not allow (heTimeoutRuleOk), and History
     must skip exactly those. A seat's accepted stand and sit-return ride as
     "stand" / "sit" lines; misses sit a seat out at the cfg's miss=; a
-    voluntary act resets them. Each hand turns on one rule (see the
-    harness's comment); the honest fold ends 394/406, five settles
-    verified."""
+    voluntary act resets them. Since v0.27.0 a street is dealt before
+    anybody is timed on it, so the flops are here, and one timeout sent ahead
+    of its flop is refused. Each hand turns on one rule (see the harness's
+    comment); the honest fold ends 394/406, five settles verified."""
     L = []
     def log(hand, frm, typ, body):
         L.append((hand, frm, typ, body))
@@ -155,6 +156,8 @@ def transcript_timeouts():
     log(2, "seat1", "bidBB", "amount=2")
     log(2, "seat2", "act", "verb=call,amount=1,turn=1")
     log(2, "seat1", "act", "verb=check,amount=0,turn=2")
+    log(2, "seat1", "act", "verb=check,amount=0,seat=1,%s,bank=1,turn=3" % t)
+    log(2, "table", "board", "street=flop,cards=3h|2h|5c")
     log(2, "seat1", "act", "verb=bet,amount=2,turn=3")
     log(2, "seat2", "act", "verb=raise,amount=6,turn=4")
     log(2, "seat1", "act", "verb=fold,amount=0,seat=1,%s,bank=1,turn=5" % t)
@@ -178,10 +181,53 @@ def transcript_timeouts():
     log(5, "seat1", "act", "verb=fold,amount=0,seat=1,%s,bank=0,turn=1" % t)
     log(5, "seat1", "act", "verb=call,amount=1,turn=1")
     log(5, "seat2", "act", "verb=check,amount=0,seat=2,%s,bank=0,turn=2" % t)
+    log(5, "table", "board", "street=flop,cards=9d|3h|Kc")
     log(5, "seat2", "act", "verb=check,amount=0,seat=2,%s,bank=0,turn=3" % t)
     log(5, "seat1", "act", "verb=bet,amount=2,turn=4")
     log(5, "seat2", "act", "verb=fold,amount=0,seat=2,%s,bank=0,turn=5" % t)
     log(5, "table", "settle", "deltas=1:2|2:-2")
+    return L
+
+
+def transcript_void(kept=False):
+    """A canned ONLINE-shaped session of PLAYERS WHO LOSE THE CONNECTION
+    (v0.27.0; mirror of the harness's heTKatVoidLog), as heNetLogToHotseat
+    translates one. Hand 1: everybody but seat 3 folds, seat 1's seed never
+    comes, and the host settles it short (short=1): the bets decide it, so it
+    verifies like any other, and seat 1 is dealt out (a "stand" line). Hand 2:
+    seat 1 is back; seat 2 deals and is gone when the flop is due, with six
+    chips bet, so the hand is void: its line names the step and the seat, and
+    no chip moves. Hand 3: seats 1 and 3 play on. 401/399/400, two settles
+    verified. kept writes hand 2 as a settle that keeps the bets instead,
+    which nothing in the record supports."""
+    L = []
+    def log(hand, frm, typ, body):
+        L.append((hand, frm, typ, body))
+    log(0, "table", "cfg", "sb=1,bb=2,ante=0,seats=1|2|3,stacks=400|400|400,button=1,miss=2")
+    log(1, "table", "handStart", "seats=1|2|3,button=1")
+    log(1, "seat2", "bidSB", "amount=1")
+    log(1, "seat3", "bidBB", "amount=2")
+    log(1, "seat1", "act", "verb=fold,amount=0,turn=1")
+    log(1, "seat2", "act", "verb=fold,amount=0,turn=2")
+    log(1, "table", "settle", "deltas=1:0|2:-1|3:1,short=1")
+    log(1, "seat1", "stand", "seat=1")
+    log(1, "seat1", "sit", "seat=1")
+    log(2, "table", "handStart", "seats=1|2|3,button=2")
+    log(2, "seat3", "bidSB", "amount=1")
+    log(2, "seat1", "bidBB", "amount=2")
+    log(2, "seat2", "act", "verb=call,amount=2,turn=1")
+    log(2, "seat3", "act", "verb=call,amount=1,turn=2")
+    log(2, "seat1", "act", "verb=check,amount=0,turn=3")
+    if kept:
+        log(2, "table", "settle", "deltas=1:4|2:-2|3:-2")
+    else:
+        log(2, "table", "void", "step=board,seats=2")
+    log(2, "seat2", "stand", "seat=2")
+    log(3, "table", "handStart", "seats=1|3,button=3")
+    log(3, "seat3", "bidSB", "amount=1")
+    log(3, "seat1", "bidBB", "amount=2")
+    log(3, "seat3", "act", "verb=fold,amount=0,turn=1")
+    log(3, "table", "settle", "deltas=1:1|3:-1")
     return L
 
 
@@ -234,9 +280,23 @@ def timeout_post_of(st):
     return "bidBB,%d,%d" % (st["bbSeat"], min(st["bb"], st["stackBy"][st["bbSeat"]]))
 
 
-def timeout_rule_ok(st, d, seat, kind, amt, bank_used, sit_out):
+def board_due_of(phase, street, board_n):
+    """heBoardDueOf (v0.27.0): the street the dealer owes the table, or "".
+    Written from the rule, not from the xTalk's switch: the streets the board
+    should show against the ones it does."""
+    if phase not in ("acting", "runout"):
+        return ""
+    want = 5 if phase == "runout" else {"preflop": 0, "flop": 3, "turn": 4, "river": 5}[street]
+    if board_n not in (0, 3, 4) or board_n >= want:
+        return ""
+    return {0: "flop", 3: "turn", 4: "river"}[board_n]
+
+
+def timeout_rule_ok(st, d, seat, kind, amt, bank_used, sit_out, board_n):
     """heTimeoutRuleOk: "" when the timeout's prescription and bank flag are
     the ones the folded state allows, else the reason."""
+    if kind == "act" and board_due_of(st["phase"], st["street"], board_n):
+        return "the street is not dealt yet"
     if kind == "act":
         if d.get("verb") != timeout_verb_of(st, seat) or str(amt) != "0":
             return "wrong prescription (%s)" % d.get("verb")
@@ -410,7 +470,7 @@ def independent_fold(tx):
             timed_out = d.get("timeout") == "1"
             if timed_out:
                 amt = "0" if typ == "act" else d["amount"]
-                if timeout_rule_ok(st, d, seat, typ, amt, seat in bank_used, seat in sit_out):
+                if timeout_rule_ok(st, d, seat, typ, amt, seat in bank_used, seat in sit_out, len(board)):
                     continue
             if typ == "act":
                 st = bk.apply_msg(st, "act", seat,
@@ -431,6 +491,11 @@ def independent_fold(tx):
                     sit_out.add(seat)
             elif typ == "act":
                 misses[seat] = 0     # a voluntary act is presence
+        elif typ == "void":
+            # v0.27.0: the table gave the hand up because a player was gone
+            # (mirror of heFoldTranscript): no chip moves, nothing to verify
+            history.append("hand %s: void %s; gone %s"
+                           % (hand, d["step"], d["seats"].replace("|", ",")))
         elif typ in ("show", "muck"):
             # 2e display choice: recorded ahead of the settle; annotates the
             # audited showdown, never changes it (mirror of heFoldTranscript)
@@ -909,6 +974,41 @@ def main():
     check("timeouts: without the rule the same transcript does NOT replay clean",
           naive["errors"] != [] or sum(1 for h in naive["history"]
                                        if h.endswith("; settle-verified")) < 5, True)
+
+    # ...and one refused rule alone is enough to break it (v0.27.0): the
+    # timeout sent before its flop, folded, spends seat 1's turn, and the bet
+    # it really made is then refused
+    early = independent_fold([(h, f, t, b.replace("seat=1,timeout=1,bank=1,turn=3", "turn=3"))
+                              for (h, f, t, b) in tx])
+    check("timeouts: ...nor with the timeout ahead of its street folded",
+          early["errors"] != [], True)
+
+    # v0.27.0: the street a dealer owes, over every phase and street the
+    # engine can be in (the harness's section 20 pins the same answers)
+    check("board due: every street before it is dealt, and nothing after",
+          "|".join("%s%s%d=%s" % (p[0], s[0], n, board_due_of(p, s, n))
+                   for p, s, n in (("acting", "preflop", 0), ("acting", "flop", 0),
+                                   ("acting", "flop", 3), ("acting", "turn", 3),
+                                   ("acting", "turn", 4), ("acting", "river", 4),
+                                   ("acting", "river", 5), ("runout", "preflop", 0),
+                                   ("runout", "flop", 3), ("runout", "turn", 4),
+                                   ("runout", "river", 5), ("showdown", "river", 0))),
+          "ap0=|af0=flop|af3=|at3=turn|at4=|ar4=river|ar5=|"
+          "rp0=flop|rf3=turn|rt4=river|rr5=|sr0=")
+
+    # v0.27.0: players who lose the connection -- a hand settled without a
+    # folded player's seed, and one given up with chips in the middle
+    vd = independent_fold(transcript_void())
+    check("void: a hand given up moves no chip, and play goes on (401/399/400, no errors)",
+          ("%d/%d/%d" % tuple(vd["stacks"][s] for s in (1, 2, 3)), vd["errors"]),
+          ("401/399/400", []))
+    check("void: its line names the step and the seat; the hands around it verify",
+          [vd["history"][1] if len(vd["history"]) > 1 else ""]
+          + [h.endswith("; settle-verified") for h in vd["history"][0::2]],
+          ["hand 2: void board; gone 2", True, True])
+    vk = independent_fold(transcript_void(kept=True))
+    check("void: a settle that kept the bets instead does not verify",
+          sum(1 for h in vk["history"] if h.endswith("; settle-verified")) < 3, True)
 
     # v0.25.6 fix pass, round 2 (2026-09-26): a LATE JOINER's own cfg line
     # (its seat and the stack its sit gave it) seats it in the fold, and a

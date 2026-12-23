@@ -137,6 +137,10 @@ SKIPS = [
      "never widened."),
     ("heAnimEnd", "every card and pile",
      "a move that ends in a hidden control puts it back on its uHeHome."),
+    ("heClockBar", "every clock's bar",
+     "a bar running down keeps its uHeHome's left, top and bottom and only "
+     "ever gets narrower than it, so it stays inside the rect it was built "
+     "with, which IS derived below."),
     ("heChipsShow", "every pile of chips",
      "puts a pile back on its uHeHome, the rect heMakeChips built it with "
      "(a picture's own size is not the rect's)."),
@@ -230,6 +234,26 @@ EXEMPTIONS = [
      "edge: the label is over the plate, never over a card's face."),
     ("heSeatName<N>", "heHole<N>b",
      "same, for the seat's second card."),
+    # -- the clock, online (v0.27.0) ---------------------------------------
+    ("heSeatState<N>", "heSeatClock<N>",
+     "the seat whose turn it is has its clock where its last word was: "
+     "heSeatWord leaves the pill empty while the clock is there."),
+    ("heSeatState<N>", "heSeatClockTxt<N>", "one or the other, as above."),
+    ("heSeatState<N>", "heSeatClockBar<N>", "one or the other, as above."),
+    ("heSeatClock<N>", "heSeatClockTxt<N>",
+     "the seconds, on the clock's own ground."),
+    ("heSeatClock<N>", "heSeatClockBar<N>",
+     "the bar, on the clock's own ground."),
+    ("heTurnTrack", "heTurnBar",
+     "the bar that runs down, over the track it leaves."),
+    ("heHint", "heTurnTxt",
+     "the line of news is written in pass and play and against the computer, "
+     "the player's own clock only online."),
+    ("heHint", "heTurnTrack", "one or the other, as above."),
+    ("heHint", "heTurnBar", "one or the other, as above."),
+    ("heBtnPeek", "heTurnTrack",
+     "Show cards is pass and play's button, the clock is online's."),
+    ("heBtnPeek", "heTurnBar", "one or the other, as above."),
     # -- the board --------------------------------------------------------
     ("heBoardMark<N>", "heBoard<N>",
      "the printed place a board card is dealt onto: the same rect."),

@@ -617,7 +617,12 @@ HOLDEM_WORKLIST = {
          "heBotSchedule", "heBotTick", "heBotsStart", "heHotseatStart",
          # timers: each acts on what is on screen, and no harness may arm one
          "heAnimTick", "heHudSoon", "heNetOverTick", "heNetSettleTick",
-         "heSliderDrag"],
+         "heSliderDrag",
+         # v0.27.0's turn clock on screen (what it shows is heClockOf, pinned in
+         # section 27), its lobby button, and the word at a parked table, which
+         # only a timer says (the words are heNetParkWords, pinned in 28)
+         "heActSecsCycle", "heClockBar", "heClockHide", "heClockOwn",
+         "heClockPaint", "heClockShow", "heNetParkTick"],
     ),
     # THE REAL DEBT, and the only category with no excuse attached to it: 129
     # handlers whose bodies are arithmetic, list work, string work or state
@@ -647,7 +652,7 @@ HOLDEM_WORKLIST = {
         "and none does. This is the debt, not an exemption",
         ["heActionDo", "heApplyCfg", "heApplyLevel", "heAuditDealLog",
          "heBetAfterAction", "heBetCloseStreet", "heBetFirstInHandAfter",
-         "heCancelPacedSteps", "heCfgBody", "heCfgDefaults", "heCfgEnsure",
+         "heCancelPacedSteps", "heCfgBody", "heCfgDefaults",
          "heDealBoard", "heEngineDo", "heFreshPrngState", "heHandSettle",
          "heHistShow",
          "heHudMark", "heHudTick", "heIdentitySeedHex",
@@ -675,7 +680,14 @@ HOLDEM_WORKLIST = {
          "heAnimTurn", "heBetStep", "heCfgFill", "heHoleViewRefresh",
          "heNetSettleShow", "hePlayerActs", "heSeatWord",
          "heSettingsApplyNow", "heSettingsLabels", "heSitOutToggle",
-         "heSlotsRepaint", "heUIDealHoles", "heUISeatActed"],
+         "heSlotsRepaint", "heUIDealHoles", "heUISeatActed",
+         # v0.27.0, players who lose the connection: section 28 runs every one
+         # of these through the clock tick, the fold or the router that calls
+         # it, and pins what came of it, but by those names, not by these
+         "heNetAwayLost", "heNetHostBack", "heNetHostHeard", "heNetLostSet",
+         "heNetNextHandArm", "heNetRevealForOthers", "heNetSayAgain",
+         "heNetSeatsGone", "heNetVoidHand", "heNetWaitTick",
+         "heNetXlatStall", "heNetXlatVerified"],
     ),
 }
 

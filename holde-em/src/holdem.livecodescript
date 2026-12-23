@@ -8,6 +8,59 @@ message box (interactive -- report panel, clipboard, msg) and heSelfTest()
 (quiet -- returns the report as a value and touches nothing). No second
 stack, no required extensions to be playable.
 
+v0.27.0 -- A TURN CLOCK EVERYBODY SEES, AND A TABLE THAT GOES ON WITHOUT A
+PLAYER (2026-12-23). THE WIRE CHANGED: kHeEnvV 2 -> 3, so every player at a
+table needs this version (an older one is refused in words, at the invite).
+kHeVersion 0.26.0 -> 0.27.0; kHeHarnessV 50 -> 51 (sections 27 and 28, the
+clocks and the players who lose the connection); kUIVersion 17 -> 18.
+  * THE CLOCK IS SHOWN. Online, the seat to act has its seconds and a bar that
+    runs down on its plate, and the player whose turn it is has a large one
+    beside the buttons: the turn's own time, then the extra time ("+28s"),
+    red and with a sound for the last ten seconds (heClockOf, heClockPaint).
+    The host picks 15, 30 or 60 seconds a turn in the lobby (heActSecsCycle);
+    it rides the signed cfg's act=, as it always could. The extra time is 30
+    seconds (it was 60), once a hand. A turn that runs out checks or folds, and
+    two in a row sit the seat out, as before; Sit back in is now the table's
+    main button for a player who is out. No clock runs against the computer
+    or at a shared screen.
+  * A PLAYER WHO DROPS NO LONGER STOPS THE TABLE. Every step a hand can wait
+    for that no person decides -- a commit, a seal, the cards, a street, a
+    seed at the end -- has a DEAL CLOCK of 30 seconds (heNetStallTxt,
+    heNetWaitTick), which says whom the hand waits for. Then the host ends the
+    wait with one of three new wires, and every client checks it against its
+    own transcript and its own clock (heNetStallOk) before it folds:
+      void   step=<step>,seats=<a|b>: nobody wins the hand, no chip moves, and
+             the seats that owed the step are dealt out
+      settle ...,short=1: everybody but one had folded and a seed never came;
+             the bets alone say who is paid, and that shuffle stays unchecked
+      away   seat=<n>, between hands only: the host deals out a player it has
+             lost touch with, so the next hand does not wait for them
+    A dealer holds every seed of a Level 0 hand, so it reveals the ones whose
+    players have gone (heNetRevealForOthers): a hand somebody left after
+    folding still settles with nothing unchecked.
+  * STILL THERE? Every player and the host say "k" every 5 seconds, an unsigned
+    frame that never enters the transcript (heNetKeepTick). A seat silent for
+    20 seconds is marked "No connection". A client that has not heard the host
+    for 15 seconds says so, and after 60 gives the table up as before -- but
+    keeps it, and takes it up again if the host comes back (heNetHostBack).
+    Before, one player thinking for a minute was enough for everybody else to
+    declare the host lost: only wires counted as a sign of life.
+  * NOBODY IS TIMED FOR A STREET THAT IS NOT DEALT (heBoardDueOf), and what a
+    dropped connection swallowed is said again (heNetSayAgain).
+  * FIXED: a second player behind the same internet address (two people in one
+    home, or two copies on one computer beside a third) could never join the
+    swarm: libtorrent keeps one connection per address unless told otherwise
+    (heNetStart). And a connection that dropped was dialled again only after a
+    minute, three times at most; it is every 5 seconds now.
+  * HISTORY keeps a hand that was given up ("Not finished: no answer from
+    ..."), and says when a shuffle could not be checked.
+  Run on an engine 2026-12-23 (OXT-Beyond 0.2.9, Linux, a virtual display):
+  online games between two and three copies on ONE machine, with a player left
+  idle, and with a player, a dealer and the host each cut off mid-hand (the
+  process stopped, then let go on); the self-test there read 1174 passed, 0
+  failed, 5 skipped. Not run: Windows, macOS, two machines, and Tor; those need
+  an OXT pass.
+
 v0.26.0 -- THE TABLE REDRAWN (2026-12-23). NO WIRE CHANGED -- not a byte;
 kHeEnvV stays 2, and a v0.25.7 table and this one can play each other.
 kHeVersion 0.25.7 -> 0.26.0; kHeHarnessV 49 -> 50 (section 26, the table on
@@ -275,7 +328,7 @@ that round's review 2 more.
       lobby's net feed, once per table in full, in words -- which protocol
       the other side speaks, which this build speaks, that both need the
       same holde-em; never a netLog line alone):
-        . the INVITE carries its protocol, "p2:" (heInviteTag, heInviteTxt);
+        . the INVITE carries its protocol, "p2:" then (heInviteTag, heInviteTxt);
           an untagged (v0.25.5) invite, or another tag, is refused at the
           paste (heInviteParse), before anything touches the network;
         . the ADMISSION TOKEN names its protocol in item 4 under its
@@ -4883,9 +4936,9 @@ end oxProcessId
 -- declaration silently evaluates to nothing at runtime)
 --------------------------------------------------------------------------
 
-constant kHeVersion = "0.26.0"
-constant kHeHarnessV = "50"
-constant kUIVersion = "17"
+constant kHeVersion = "0.27.0"
+constant kHeHarnessV = "51"
+constant kUIVersion = "18"
 
 -- card contract (mirrored in tools/evaluator-kat.py): index 1..52,
 -- index = (rank - 2) * 4 + suit, rank 2..14, suit 1..4 = c,d,h,s
@@ -4916,7 +4969,11 @@ constant kHeRngMax = 2147483646
 -- dropped or ignored the other's wires); so every place a peer of another
 -- version reaches first refuses it by this number, as TEXT
 -- (heEnvVersionOk), and says so in words (heNetNameVersion). Spec 6.
-constant kHeEnvV = "2"
+-- v0.27.0: "2" -> "3". The void, away and short-settle wires, and the
+-- dealer's reveal for a silent seat (kHeDealSecs, below), are rules a
+-- protocol-2 peer refuses: it would keep other stacks than the table's after
+-- the first dropped player, so it is refused by number like any other.
+constant kHeEnvV = "3"
 constant kHeDomainSeedC = "HOLDEM-SEEDC-v1|"
 constant kHeDomainShuf = "HOLDEM-SHUF-v1|"
 constant kHeDomainChain = "HOLDEM-CHAIN-v1|"
@@ -4988,13 +5045,24 @@ constant kHeCkptStreets = "deal,flop,turn,river,showdown"
 -- are seat state that outlives a hand, and handStart is checked on its own;
 -- since v0.25.6 a stand or sit-return is bound instead by the seat's
 -- sit-out mark (heSitMarkOk), and an act by its turn too (heActTurnOk).
-constant kHeHandBoundTypes = "dealLevel,seedCommit,seedSeal,holeDeliver,seedReveal,bidAnte,bidSB,bidBB,act,board,settle,receipt,audit,ckpt,show,muck"
+-- A void (v0.27.0) ends the hand it names, so it is bound the same way; an
+-- away is seat state between hands, checked on its own (heNetFoldGameWire).
+constant kHeHandBoundTypes = "dealLevel,seedCommit,seedSeal,holeDeliver,seedReveal,bidAnte,bidSB,bidBB,act,board,settle,receipt,audit,ckpt,show,muck,void"
 -- spec 9 host-loss watchdog: poll ticks (250 ms) of host wire-silence
 -- during PLAY before a client declares the host (or oracle -- same role)
 -- lost and runs the deterministic election. 240 ticks = 60 s: generous
 -- against rp1's lossy ~1 s cadence, tiny against a genuinely gone host.
 -- Armed only while gameOn is true -- an idle lobby is legitimately silent.
+-- "Silence" has to mean a host that is gone (v0.27.0). Until then only a WIRE
+-- counted, and a table waiting for one player to act has none to send: a turn
+-- of 30 + 60 s outlasted the 60, so one idle player ended the game on every
+-- other screen ("HOST LOST", 65 s into the turn, seen on two copies on
+-- 2026-12-23) before the clock could fold them. Both sides now say they are
+-- there every kHeKeepTicks (heNetKeepTick), and that counts too.
 constant kHeHostLossTicks = 240
+constant kHeKeepTicks = 20
+-- how long the host may be quiet before the player is told (15 s)
+constant kHeHostQuietTicks = 60
 -- 2e act timers (spec 8.1/9). The LENGTHS ride the SIGNED cfg (spec 6:
 -- "timer lengths" are message-zero material) as act=/bank=/miss= keys, with
 -- these as both the host's shipped values and every reader's defaults
@@ -5002,9 +5070,33 @@ constant kHeHostLossTicks = 240
 -- per seat (spec 8.1), consumed ONLY by a timeout (bank=1 on the wire, so
 -- bank spend is transcript-derived consensus, never a local clock's guess);
 -- kHeDefaultMisses consecutive timeouts sit the seat out (spec 9).
+-- The host picks the act time in the lobby (v0.27.0, kHeActChoices); the bank
+-- went from 60 to 30, so the longest a table waits for one turn is 60 s at
+-- the usual setting, once a hand, and 30 after that.
 constant kHeDefaultActSecs = 30
-constant kHeDefaultBankSecs = 60
+constant kHeDefaultBankSecs = 30
 constant kHeDefaultMisses = 2
+constant kHeActChoices = "15,30,60"
+-- the clock turns red, and the player hears it, with this many seconds left
+constant kHeClockLowSecs = 10
+-- THE DEAL CLOCK (v0.27.0): what a table waits, in seconds, for a step that a
+-- player's COMPUTER owes and no person decides: a commitment, a seal, the
+-- dealer's cards, a street, a reveal (heDealStallOf, heHandStallOf). Each is a
+-- second or two's work, so a seat that lets this pass is gone. Then the hand
+-- is void and dealt again without it (the void wire), or, when everybody else
+-- had folded, paid without the reveal (settle, short=1). A rule of the table
+-- protocol, not of the cfg: every client times the same steps.
+constant kHeDealSecs = 30
+-- a wait shorter than this is not worth telling the players about
+constant kHeDealQuietSecs = 6
+-- when a seat owes a reveal this long after the hand, the dealer, who opened
+-- every seed to deal, reveals it for them (milliseconds)
+constant kHeRevealHelpMs = 3000
+-- a player whose own computer owes a step says it again this often: the first
+-- one may have been lost with the connection (milliseconds)
+constant kHeAgainMs = 8000
+-- how much longer the pause after a void hand is: there is a sentence to read
+constant kHeVoidReadMs = 3000
 -- how recently an admitted key must have been HEARD FROM (an applied wire or
 -- a verified handshake) for the host to seat it at a hand boundary
 -- (heNetPubIsLive, v0.24.0). Only the rp1 transport needs it -- the onion
@@ -5014,10 +5106,12 @@ constant kHeDefaultMisses = 2
 -- session. 600 s is deliberately generous against the honest case (a joined
 -- but unseated observer emits nothing on its own, so its stamp is usually
 -- just its join wire) and still bounds the ghost. A JUDGEMENT CALL, not a
--- measured number -- ACCEPTED BY THE OWNER FOR THE TEST PASS (2026-08-16),
--- which settles it for now without making it measured: the live pass should
--- still report whether a real table's join-to-boundary gap fits inside it.
-constant kHeSeatLiveSecs = 600
+-- measured number -- ACCEPTED BY THE OWNER FOR THE TEST PASS (2026-08-16).
+-- v0.27.0: 600 -> 20. An observer no longer emits nothing: every player's
+-- computer says it is there every 5 s (kHeKeepTicks), so four in a row missed
+-- is a player who is not, and the same number tells the host which SEATED
+-- players have lost the connection (heNetPubLost).
+constant kHeSeatLiveSecs = 20
 -- the clock-skew tolerance on a host timeout wire, in seconds. NOT the
 -- +-600 s wall-clock freshness window (riptide's rp1-inbox precedent):
 -- no wall-clock timestamp crosses this wire at all -- both sides measure
@@ -5170,7 +5264,9 @@ constant kHeLogoDim = 60               -- logo blendLevel (0 opaque..100 gone): 
 -- six seat-portrait fallback fill colours (initials disc), one per seat, ";"-separated
 -- the settings that are one person's taste, each with the values it can have.
 -- They are kept in the stack (uHeLook), so a saved copy opens as it was left
-constant kHeLookKeys = "speed:normal,fast,slow;sounds:on,off;autoDeal:on,off;motion:on,off;cards:plain,four,classic;openCards:off,on"
+-- (and the last, v0.27.0, the turn time of the tables this player hosts:
+-- kHeActChoices, the one definition, written out because a constant is a literal)
+constant kHeLookKeys = "speed:normal,fast,slow;sounds:on,off;autoDeal:on,off;motion:on,off;cards:plain,four,classic;openCards:off,on;actSecs:15,30,60"
 constant kHeAvatarFills = "190,62,62;58,112,186;62,150,92;190,136,44;142,92,186;48,150,162"
 
 -- animation beats in milliseconds at normal speed (heMotionMs scales them by
@@ -5240,6 +5336,7 @@ local gBetMin, gBetMax, gBetNow, gDragOn
 local gPanel, gPanelBack, gDlgDo, gDlgDoNo, gDlgOver
 local gSetMode         -- Settings: the kind of blind rise being chosen
 local gHintTxt         -- a line of news under the status, for this hand
+local gClockShown      -- whose clock is on the table: "place|own,low" (heClockPaint)
 -- the art: gArt["f1".."f52"] and gArt["back"] are PNGs, gArtKey the deck they
 -- are, gChipArt[pile] the piles drawn so far, gArtErr why a drawing failed;
 -- gBuildIn is the group the makers build in (a panel), or empty
@@ -5277,6 +5374,7 @@ local gRpt, gPassN, gFailN, gSkipN
 -- emptied when each section ends so nothing big lingers. gTNetPlay2G stays
 -- empty (not an array) outside the oracle section -- the pump keys on that.
 local gTNetHostG, gTNetPlayG, gTNetPlay2G
+local gTNetAsideG   -- a third context whose connection is cut (heTNetCutOff)
 
 constant kKatSeed1Deck = "8h,4d,6s,Qd,2c,2d,6d,7d,Ad,Jd,8d,5c,5d,Ts,Tc,7c,8c,Ac,3c,Js,6c,Ah,9d,Jh,2h,As,9s,Kc,8s,4c,Qc,5h,Th,7s,2s,Kh,5s,Qh,9c,4s,Jc,3d,Kd,9h,3s,Qs,3h,Td,Ks,7h,6h,4h"
 
@@ -5310,31 +5408,31 @@ constant kKatIdSeed2 = "fa645b9f3778a3b162514e3a00436568aef46b726e10ef563c94e73b
 constant kKatIdSeed3 = "7833fb1675dbb196e2222ad6f93ff30aacd313faf7a7818078e30a47f6890083"
 constant kKatIdPub1 = "b6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566"
 constant kKatCfgBody = "v=1,level=0,sb=1,bb=2,seats=3,button=1"
-constant kKatEnv0ContentHex = "32096535323637353635306437616434386337313239313835656664616563316532623839636334313064386534633865303835626364363532313837623237643309300962366566316131396437383963323762656133663663313237646236333539323935343166333439303737353065653132643062373135633031306337353636096366670937363364333132633663363537363635366333643330326337333632336433313263363236323364333232633733363536313734373333643333326336323735373437343666366533643331"
-constant kKatEnv0SenderSig = "a34e4dc460d9d60f30a4a9e2306297a20a9c88e59249297c8f52ad68a3962cd791f290c9ad1b704274397346037abc716bb9e87ef4dd72ce27013c8af227450d"
-constant kKatChainHead6 = "a4b93b207e9b04429ff1067c997719b8eaccb3d79fd149e52b50f0437e4a1b7a"
-constant kKatSettleHash = "f12114fd4229876fe54432a20d69395b9fcda8a65f75715cd9c24b6c9d27aba9"
-constant kKatAdmitSig = "e9eb87d7b9c05fd7f139c0fdc40a2a35509a96c312860e95578afbcfee611d5734bf4cf0fa9b37d2d280d311bb755fb4eb53d9d0889cd701e51ed096d7e97405"
+constant kKatEnv0ContentHex = "33096535323637353635306437616434386337313239313835656664616563316532623839636334313064386534633865303835626364363532313837623237643309300962366566316131396437383963323762656133663663313237646236333539323935343166333439303737353065653132643062373135633031306337353636096366670937363364333132633663363537363635366333643330326337333632336433313263363236323364333232633733363536313734373333643333326336323735373437343666366533643331"
+constant kKatEnv0SenderSig = "461984083b67bb06d3c9acc3e192d70fba8f57b3419b71aaf3f4d59ff9deba5b019bad4bf339eca3d0e1af9ed90435cec3727b7f62ec92ad94286a0d132ad204"
+constant kKatChainHead6 = "19b1cfbb10f7a0e318b297a0a700ab6aa8a16e525ab68a875226625ebc74d51c"
+constant kKatSettleHash = "c19a0bcdca0d1e35334cd37edfdad49a859bf80591596712261ec7a36e3d89f5"
+constant kKatAdmitSig = "7ed47160640733cb5336aa300b2dc81cf57190861440239087382214ea9a0fe71aced9c1104b622d7b53410e373648b3f8420f500b1004efd3603c06ccd6dc03"
 constant kKatAdmitSigV1 = "17cf45eeecf27a3e9b63e1e0ff47ae1ea337430cb135fb499944a60681fcd1e949a7a88f532b2f888c0ea32364e93e9aa2f569419f27e8034b695a4ee94d5e0b"
-constant kKatInviteTag = "p2:"
+constant kKatInviteTag = "p3:"
 constant kKatIdPub2 = "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10"
-constant kKatLobbyCfgBody = "v=1,level=0,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=60,miss=2"
+constant kKatLobbyCfgBody = "v=1,level=0,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=30,miss=2"
 constant kKatRosterBody = "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10:player,b6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566:host"
-constant kKatLobbyHead2 = "bde6814ab6b254ea5f8d525195abd0d416f6f9df73eaefc9899bfe838dd54080"
-constant kKatCkptSig = "3703e93fdc7353f4edb5e29880496d1d8a0bd64ea023fc9265ace0069331ea1a907024f408cf7ca139b303068ce4c635ca4b2e01bc6bc6efdd85cd3d845e9e03"
+constant kKatLobbyHead2 = "a330031214d260d6c8d57960f53b11526113113c41a1a08de170e185fe15be22"
+constant kKatCkptSig = "3de74ed9f4ade1e74583509051f45001414b39ecd2cee5fe6fdfb10341310be6a6c0bd0727922d24361d397c3c8fc1e99d02be3d86751a39cf022208e373a70a"
 constant kKatSettleHash2 = "5e716ce9022f4c47d99e081b52be3a8bb5f9f1f56d3def18577c2f7ac9de8df5"
-constant kKatRcptHead1 = "7e2d450ff3847f945f11e5b2d6cbc5b0914636036ac69b9a536f8a76ce172a8b"
-constant kKatRcptHead2 = "a25ab8169bc14ce961a2c9e3a642374bf2c8524bfe44f7edeb7a4fc1691bd792"
-constant kKatRcptSig1 = "5479c0d5cc1fe94a167f1da6fac629f81910b7bdbe1d8b455513922a5b693718e172d8cdde54d6e60fffd42331a02ba6641da64f85db94fb38df688f328c2b03"
-constant kKatRcptSig2 = "f83353b2e0d27f8164751bd2fad3450d1ef8714e0b211242cf5d15ae9ffea4ecb40fec8485b449b438df716db910e8e056b86b0a3ac1f2762dbde8aa435ad200"
-constant kKatRcptSig3 = "e76118539b47872dcfd9c71ccf99b9ae964b642a2ae3d02716e54bade2bbf3ba0e7a6875e729874fb608b36e7e0296eadd51886c06413ce5e8e546fe035e3c08"
+constant kKatRcptHead1 = "197f4850348fa1031a009e200ad23f3e36a721926d010b6cc9ed4cd9ed9c54c4"
+constant kKatRcptHead2 = "fd649cdb42103a1d31be279a1048dcf3996f331cf2ec92bcbf72ee5dd48109de"
+constant kKatRcptSig1 = "9fdd5baf43839013d55cff591fefdf43fde4fdf8106c37d6e9b387cd6ef23748a81642c550fd7682173a751cfada59e57d08804fe731bbe2d3a0fef29ec0d503"
+constant kKatRcptSig2 = "ae5a7c8d552be4701c6060b4e7a4f7ae9cd91be46a4014a898e10ddcef5280aa49a01b03a3bfab7ab9af145db992af19fd9af1b10491e14a852b30b763e0b800"
+constant kKatRcptSig3 = "b199c7b7caa30bc7834efec290e8a943273efa1e3b464dcc385b9604430188356f5de9bac6c6b4e87e68f6a6e245ab190e12087a91bfcd0600062584c1c02809"
 -- 2e street ckpt + show/muck wires (spec 6 as-built) + spec 9 election +
 -- Phase 3 oracle seeds/cfg (generated by tools/protocol-kat.py --gen-xtalk;
 -- keep the block complete -- a dropped constant evaluates to its own name)
-constant kKatCkptBody = "street=flop,head=a4b93b207e9b04429ff1067c997719b8eaccb3d79fd149e52b50f0437e4a1b7a,sig=3703e93fdc7353f4edb5e29880496d1d8a0bd64ea023fc9265ace0069331ea1a907024f408cf7ca139b303068ce4c635ca4b2e01bc6bc6efdd85cd3d845e9e03"
-constant kKatCkptHead7 = "f2b8365acfac83ff8ba41a5e7ab4d8c7bda648dc04b6fc864f1ebec7ad1c1eed"
-constant kKatShowHead8 = "af5dec0a160e639654643d93c74fb716a054ecad1dba2a0fa4a751cfcf9f9d60"
-constant kKatMuckHead9 = "ffb4bc6383777776121354e1587ede1d9977b2b5c40f0141b02eddf45329eb16"
+constant kKatCkptBody = "street=flop,head=19b1cfbb10f7a0e318b297a0a700ab6aa8a16e525ab68a875226625ebc74d51c,sig=3de74ed9f4ade1e74583509051f45001414b39ecd2cee5fe6fdfb10341310be6a6c0bd0727922d24361d397c3c8fc1e99d02be3d86751a39cf022208e373a70a"
+constant kKatCkptHead7 = "c2972a8a19391ece24677d179366dae42c64034f2c5e0f777d552b57fe78efe0"
+constant kKatShowHead8 = "6a7db6d1747465d09feaa8fc25e421a6ad6659cd3639626bb588dffefb5faf93"
+constant kKatMuckHead9 = "4f41eaff8f7c7bd731b755fa7d0ddebec7227f123cf071c018dac15606eed2cd"
 -- 2e liveness wires (v0.23.0): the seq 10..13 transcript extension --
 -- host-authored timeout act/bid (timeout=1/bank= marks on the EXISTING
 -- wires), a seat's own stand (sit-out) and pub-less sit (return) -- plus
@@ -5344,15 +5442,24 @@ constant kKatMuckHead9 = "ffb4bc6383777776121354e1587ede1d9977b2b5c40f0141b02edd
 -- binding and the sit-out mark), so heads 10..13 moved; kKatActBody is a
 -- player's own act as heNetBoundBody builds it
 constant kKatTimeoutBody = "verb=fold,amount=0,seat=3,timeout=1,bank=1,turn=1"
-constant kKatTimeoutHead10 = "e425447b123c948d9a34d5965445ff0376eab35b24884f0418eef6c13b20b79d"
+constant kKatTimeoutHead10 = "601def3a735269d8dcb9b8c0032c8a5787f3f1c3b0bc7b828421f454545ed140"
 constant kKatStandBody = "seat=2,n=1"
-constant kKatStandHead11 = "d79040f87c573d1e53cb6961669c2b345e27feb5c9088700311d470c3c24d2ec"
+constant kKatStandHead11 = "f8f1508c2707124c9edb8e09393a0b3b607448affe1ff3c5dc3eb18cf2523d87"
 constant kKatSitBackBody = "seat=2,n=2"
-constant kKatSitBackHead12 = "5c9c0bd7f7d98ecdfe19e530c986c0776c45c3b26c7131ee59f0e4f4bf69a521"
+constant kKatSitBackHead12 = "5aa84d76c8e74283f66631c9d39a7b36b27ed88c28538cb8a4638ef752b56046"
 constant kKatTimeoutBidBody = "amount=2,seat=3,timeout=1,bank=1"
-constant kKatTimeoutBidHead13 = "2465c1732f91ed124a8345f6fba55d47c6f8cf268eb620477ca12d4b4a8ed30e"
+constant kKatTimeoutBidHead13 = "c239cdb5cb3e249abe0ee00f55490515d8511672f33ea865b540f67263ac3103"
 constant kKatActBody = "verb=check,amount=0,turn=2"
-constant kKatHelloTrimHex = "68093833336665643865653330613838326264383737353535613964663236306434333232323234666130393535313364383439373261363630653761643662313009706c617965720936663330323134383161326666623366303636386630626331656230646534316637376465653264643134383730663135306435353135376135373631343432326461663338366564626363356162363831373166633861313131616231613930383231363030646363366165306263303333326636323464396137323130390932093432"
+-- v0.27.0, protocol 3: the seq 25..28 extension, the last three of them the
+-- wires for a player who has lost the connection
+constant kKatActHead25 = "8747bf9f7e862de7a081017171a0dfd5a1ece0e9f0ec1e59ef53b4fa0cccf62e"
+constant kKatVoidBody = "step=commit,seats=2|3"
+constant kKatVoidHead26 = "936263d1183ebfdb3b9d065a415c8530b26afbe06f149aa3fcf3a93797c414ed"
+constant kKatAwayBody = "seat=3"
+constant kKatAwayHead27 = "41b9c4613fbb6f936c87a4eada9d94554077bbee4f4a3ff1ad727dbb0dc5ab0b"
+constant kKatShortSettleBody = "deltas=1:2|2:-2|3:0,short=1"
+constant kKatShortSettleHead28 = "00d5e0d39ba013baf05e8f17a77a400520f443765dd64d6b7cd24c81077ad228"
+constant kKatHelloTrimHex = "68093833336665643865653330613838326264383737353535613964663236306434333232323234666130393535313364383439373261363630653761643662313009706c617965720938333363363764343338666432633635363936393330346339633037646539343861323838333035353739643536383039323237343065623939373533633034313533333438613238643462666165643437656133643462653038343132633633663563366234373266343638343837383839643065383535393362656230310933093432"
 constant kKatIdPub3 = "ad1d6dbbd062cdacf356daf0834471b6246105b17e3b988dd5e7f0db45fb66a6"
 constant kKatElectedHost = "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10"
 -- the same election with the LOWEST key's seat SITTING OUT: spec 9 elects
@@ -5368,7 +5475,7 @@ constant kKatTableInfohash = "891e5f5c70b88414190980f34a02cb06784cd6da"
 constant kKatIdFingerprint1 = "77d2c2dc"
 constant kKatOnionSeed = "77061b1432063cb55aff898386cfe8948a1655627114891d10e6a5cb5af729e2"
 constant kKatOracleSeed = "6e027a075cd69ea09e20004167c54c12491c5538f105c138a0bafe49d956e5d0"
-constant kKatLobbyCfgBodyOracle = "v=1,level=1,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=60,miss=2"
+constant kKatLobbyCfgBodyOracle = "v=1,level=1,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=30,miss=2"
 -- Phase 2f invite vector: a STRUCTURALLY valid v3 onion address (56 chars of
 -- the base32 alphabet + ".onion") for the pure invite-parse pins. Its
 -- checksum is fake by design -- the parse is structural, and the checksum
@@ -6293,13 +6400,14 @@ function heAuditDealsFromLog pLogTxt
    local tLine, tType, tBodyTxt, tBodyA, tOut, tVerified, tTotal
    local tHandNum, tOccList, tButton, tTableHex, tCount, tSeedsA, tCommitsA
    local tHolesA, tBoardList, tPos, tSeatNum, tLevel0, tCardTxt, tOneCard
-   local tDeckList, tCheckA, tVerdict, tBoardN
+   local tDeckList, tCheckA, tVerdict, tBoardN, tOpenN
    if not heHasSodium() then
       return "deal audit needs SodiumXT (it recomputes the committed shuffle)."
    end if
    set the itemDelimiter to comma
    put 0 into tVerified
    put 0 into tTotal
+   put 0 into tOpenN
    put empty into tOut
    put "false" into tLevel0
    repeat for each line tLine in pLogTxt
@@ -6375,7 +6483,15 @@ function heAuditDealsFromLog pLogTxt
             end repeat
             break
          case "settle"
-            if tLevel0 is "true" then
+            put tBodyTxt into tBodyA
+            split tBodyA by comma and "="
+            if tLevel0 is "true" and tBodyA["short"] is "1" then
+               -- v0.27.0: everybody but one folded and a player who was gone
+               -- never revealed a seed, so there is no deck to re-derive. Not
+               -- a failure and not a pass: it is counted apart and named
+               add 1 to tOpenN
+               put "hand " & tHandNum & ": deal-unchecked (a seed was never revealed)" & return after tOut
+            else if tLevel0 is "true" then
                add 1 to tTotal
                put heAuditDealLog(tTableHex, tHandNum, tSeedsA, tCommitsA, tCount, tOccList, tButton, tHolesA, tBoardList) into tVerdict
                if tVerdict is "pass" then
@@ -6388,7 +6504,7 @@ function heAuditDealsFromLog pLogTxt
             break
       end switch
    end repeat
-   if tTotal is 0 then
+   if tTotal is 0 and tOpenN is 0 then
       return "no Level 0 deals in this transcript (practice PRNG deal)."
    end if
    return tVerified & "/" & tTotal & " deals verified" & return & tOut
@@ -7717,15 +7833,22 @@ function heLobbyCfgBody
    -- (heNetCfgVal is name-keyed), so the extension is wire-compatible; the
    -- protocol-kat pins (lobby_cfg_body/lobby_head2) were regenerated for
    -- the new bytes, a documented consensus change (kHeHarnessV bumped).
-   local tLevelTxt
+   -- v0.27.0: act= is the host's own choice (gCfg["actSecs"], heActSecsCycle),
+   -- which every client then reads from the signed cfg.
+   local tLevelTxt, tActSecs
    put "0" into tLevelTxt
    if gGame["oracleHost"] is "true" then
       put "1" into tLevelTxt
    end if
+   put gCfg["actSecs"] into tActSecs
+   set the itemDelimiter to comma
+   if tActSecs is not among the items of kHeActChoices then
+      put kHeDefaultActSecs into tActSecs
+   end if
    return "v=1,level=" & tLevelTxt & ",sb=" & gGame["sb"] & ",bb=" & gGame["bb"] \
          & ",ante=" & gGame["ante"] & ",stack=" & gGame["startStack"] \
          & ",seats=" & kHeDefaultSeats & ",button=1" \
-         & ",act=" & kHeDefaultActSecs & ",bank=" & kHeDefaultBankSecs \
+         & ",act=" & tActSecs & ",bank=" & kHeDefaultBankSecs \
          & ",miss=" & kHeDefaultMisses
 end heLobbyCfgBody
 
@@ -7798,7 +7921,7 @@ function heInviteTxt
    -- derived onion address, so one pasteable string carries the transport,
    -- the rendezvous, and -- because a v3 address IS the service's ed25519
    -- public key -- the host endpoint's identity.
-   -- v0.25.6 (2026-09-26): prefixed with the TABLE PROTOCOL, "p2:" (heInviteTag),
+   -- v0.25.6 (2026-09-26): prefixed with the TABLE PROTOCOL, "p<N>:" (heInviteTag),
    -- so the first thing a person pastes already says which holde-em can
    -- join. A v0.25.5 stack refuses the tagged invite by format before it
    -- touches the network ("Invite code must be 64 hex characters..." or,
@@ -7969,6 +8092,16 @@ command heNetStart
    -- session back down and report it clearly rather than crash the join (H4/H1).
    try
       btSetBool tSession, "enable_dht", true
+      -- two players behind one router reach the host from one address, and
+      -- libtorrent keeps one connection an address unless told otherwise: the
+      -- second of them could never join (v0.27.0, seen with three copies of
+      -- the game on one machine)
+      btSetBool tSession, "allow_multiple_connections_per_ip", true
+      -- a dropped connection is dialled again after 5 seconds, not after a
+      -- minute, and is not given up after three tries: a table is waiting
+      -- (v0.27.0, seen with a host cut off for 68 seconds)
+      btSetInt tSession, "min_reconnect_time", "5"
+      btSetInt tSession, "max_failcount", "100"
       btRp1Enable tSession
       btRp1SetToken tSession, heAdmitTokenData(gGame["tableIdHex"], gGame["idPubHex"], gGame["idSecData"], tRole)
    catch tRp1Err
@@ -8294,10 +8427,11 @@ command heTableJoin pCodeTxt
    end if
    heNetJoinSwarm false
    if tInvA["transport"] is "onion" then
-      heUISetStatus "Joining onion table " & char 1 to 12 of tCode & "... connecting through tor (watch the Tor line)."
+      heUISetStatus "Looking for the table over Tor. This can take a minute or two."
    else
-      heUISetStatus "Joining table " & char 1 to 12 of tCode & "... waiting for the host."
+      heUISetStatus "Looking for the table. This can take a minute."
    end if
+   heLobbyRefresh
 end heTableJoin
 
 on heNetPollTick
@@ -8318,8 +8452,10 @@ on heNetPollTick
       subtract 1 from gGame["syncCooldown"]
    end if
    -- spec 9 host-loss watchdog (2e/Phase 3): one compare per tick when idle;
-   -- guarded so a first-contact fault can never kill the poll loop (H4)
+   -- guarded so a first-contact fault can never kill the poll loop (H4). The
+   -- keepalive that feeds it goes first (v0.27.0)
    try
+      heNetKeepTick
       heNetHostLossCheck
    catch tPollErr
       put "poll   host-loss check threw: " & tPollErr & return after gGame["netLog"]
@@ -8381,6 +8517,167 @@ command heNetOnRp1 pEvA
          break
    end switch
 end heNetOnRp1
+
+command heNetKeepTick
+   -- "I am here", both ways, every kHeKeepTicks (v0.27.0): an unsigned "k"
+   -- frame, like "r!" and "s?" never a wire, so the transcript carries none of
+   -- it and nothing folds from it. A player's tells the host the seat is still
+   -- connected (seenMsByPub). The host's tells every player the table is
+   -- alive while it waits for somebody to act (heNetHostLossCheck), and names
+   -- the seats the host has lost, for the plates to show.
+   local tLost
+   if gGame["keepTicks"] is not a number then
+      put 0 into gGame["keepTicks"]
+   end if
+   add 1 to gGame["keepTicks"]
+   if gGame["keepTicks"] < kHeKeepTicks then
+      exit heNetKeepTick
+   end if
+   put 0 into gGame["keepTicks"]
+   if gGame["isHost"] is not "true" then
+      heNetSendToHost "k"
+      exit heNetKeepTick
+   end if
+   put heNetLostList() into tLost
+   heNetLostSet tLost
+   heNetBroadcast "k" & tab & tLost
+end heNetKeepTick
+
+function heNetPubLost pPubHex
+   -- HOST: has this key gone quiet? Only what was seen counts (v0.27.0): a key
+   -- is lost when a stream of its own died (onion, heNetOnionDead) or when
+   -- nothing at all has come from it for kHeSeatLiveSecs, where a connected
+   -- one says "k" every 5 s. A key never heard from is not called lost here;
+   -- it holds no seat either.
+   local tSeenMs
+   if heHexEq(pPubHex, gGame["idPubHex"]) then
+      return false
+   end if
+   put gGame["seenMsByPub"][pPubHex] into tSeenMs
+   if tSeenMs is not a number then
+      return false
+   end if
+   if gGame["transport"] is "onion" and gGame["peerByPub"][pPubHex] is empty then
+      return true
+   end if
+   return ((the milliseconds - tSeenMs) > (kHeSeatLiveSecs * 1000))
+end heNetPubLost
+
+function heNetLostList
+   -- HOST: the seats whose players have lost the connection, ascending
+   local tSeatNum, tOut
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in gGame["seatedList"]
+      if heNetPubLost(gGame["pubBySeat"][tSeatNum]) then
+         put tSeatNum & comma after tOut
+      end if
+   end repeat
+   if tOut is not empty then
+      delete char -1 of tOut
+   end if
+   return tOut
+end heNetLostList
+
+command heNetLostSet pList
+   -- which seats the plates call disconnected, and a word about it to a player
+   -- who is not busy with a turn of their own. DISPLAY ONLY: the host's word,
+   -- unsigned, and nothing in the game reads it back.
+   local tWas, tSeatNum, tGone, tBack, tSay, tMine
+   put gGame["lostSeats"] into tWas
+   if ("n" & pList) is ("n" & tWas) then
+      exit heNetLostSet
+   end if
+   put pList into gGame["lostSeats"]
+   heHudMark
+   set the itemDelimiter to comma
+   put heNetMySeat() into tMine
+   repeat for each item tSeatNum in pList
+      if tSeatNum is not among the items of tWas and tSeatNum is not tMine then
+         put tSeatNum & comma after tGone
+      end if
+   end repeat
+   repeat for each item tSeatNum in tWas
+      if tSeatNum is not among the items of pList and tSeatNum is not tMine then
+         put tSeatNum & comma after tBack
+      end if
+   end repeat
+   delete char -1 of tGone
+   delete char -1 of tBack
+   if tGone is not empty then
+      put heLostWords(heNamesList(tGone, heSeatNames()), heCountItems(tGone), true) into tSay
+   else if tBack is not empty then
+      put heLostWords(heNamesList(tBack, heSeatNames()), heCountItems(tBack), false) into tSay
+   end if
+   if tSay is empty or gGame["gameOn"] is not "true" \
+         or (gGame["state"]["phase"] is "acting" and gGame["state"]["toAct"] is tMine) then
+      exit heNetLostSet
+   end if
+   heUISetStatus tSay
+end heNetLostSet
+
+function heLostWords pNames, pCount, pGone
+   -- PURE (H5)
+   local tHave
+   put " has" into tHave
+   if pCount > 1 then
+      put " have" into tHave
+   end if
+   if pGone then
+      return pNames & tHave & " lost the connection."
+   end if
+   return pNames & tHave & " a connection again."
+end heLostWords
+
+function heSeatListClean pList
+   -- a seat list off an unsigned frame: canonical seats only. PURE (H5)
+   local tItem, tOut
+   set the itemDelimiter to comma
+   repeat for each item tItem in pList
+      if heCanonIdx(tItem, kHeMaxSeats) is not empty then
+         put tItem & comma after tOut
+      end if
+   end repeat
+   if tOut is not empty then
+      delete char -1 of tOut
+   end if
+   return tOut
+end heSeatListClean
+
+command heNetHostHeard
+   -- something came from the host: the table is there. Back from a silence the
+   -- player was told about, or from one so long the table was given up
+   -- (heNetHostLost), it says so and takes the game up again.
+   local tWasQuiet
+   put (gGame["hostQuietTicks"] >= kHeHostQuietTicks) into tWasQuiet
+   put 0 into gGame["hostQuietTicks"]
+   if gGame["hostLost"] is "true" then
+      heNetHostBack
+      exit heNetHostHeard
+   end if
+   if tWasQuiet and gGame["gameOn"] is "true" then
+      heUISetStatus "The table is back."
+      heNetSayAgain
+      heNetGameReact
+   end if
+end heNetHostHeard
+
+command heNetSayAgain
+   -- send whatever this seat still owes the open hand once more (v0.27.0). A
+   -- wire of ours that was lost with the connection never folded, and its
+   -- sent-flag kept us from repeating it, so the table waited for a player who
+   -- was there. Harmless when it was not lost after all: the react pass sends
+   -- only what the transcript lacks, and the first copy wins everywhere.
+   local tFlag
+   set the itemDelimiter to comma
+   repeat for each item tFlag in "commitSent,sealSent,anteSent,sbSent,bbSent,revealSent,receiptSent,auditSent,showSent"
+      put "false" into gGame["oDeal"][tFlag]
+   end repeat
+   put empty into gGame["oDeal"]["ckptSentBy"]
+   if heStallStep(heNetStallTxt()) is "holes" then
+      -- the dealer deals the same deck again and sends only what is missing
+      put empty into gGame["oDeal"]["dealerDealA"]
+   end if
+end heNetSayAgain
 
 command heNetNameVersion pTheirV, pWhoTxt, pKeyHex
    -- a TABLE-PROTOCOL mismatch, NAMED to the person (v0.25.6, 2026-09-26):
@@ -8512,6 +8809,13 @@ command heNetOnHandshake pPeer, pTokenData, pFromSeq
    if tIsNew then
       put "+peer  " & char 1 to 12 of tPubHex & "  (" & tRoleTxt & ")" & return after gGame["netLog"]
    end if
+   -- a player whose connection to the host came back (v0.27.0): ask for what
+   -- was missed, and say again what may have been lost on the way out
+   if gGame["isHost"] is not "true" and tReconnect and heHexEq(tPubHex, gGame["hostPubHex"]) then
+      heNetHostHeard
+      heNetRequestSync
+      heNetSayAgain
+   end if
    -- host: catch a peer up on the transcript (spec 9 replay) on first join
    -- OR reconnect, then re-sign and broadcast the roster so presence agrees.
    -- 2e: a reconnecting peer that named its applied seq (the onion hello's
@@ -8540,13 +8844,36 @@ command heNetOnMessage pPeer, pPayloadData
    put item 1 of tPayload into tKind
    put item 2 to -1 of tPayload into tRest
    set the itemDelimiter to tSaved
+   -- anything at all from an admitted player's own connection says that player
+   -- is there (v0.27.0): the only liveness rp1 offers, and heNetPubLost reads it
+   put gGame["peerPubA"][pPeer] into tPeerPub
+   if tPeerPub is not empty then
+      put the milliseconds into gGame["seenMsByPub"][tPeerPub]
+   end if
    switch tKind
+      case "k"
+         -- the keepalive (heNetKeepTick). Honored only from the HOST's live
+         -- handle, like "r!": it is unsigned, and it says the table is alive
+         put gGame["hostPubHex"] into tPeerPub
+         if gGame["isHost"] is not "true" and tPeerPub is not empty \
+               and pPeer is gGame["peerByPub"][tPeerPub] then
+            heNetLostSet heSeatListClean(tRest)
+            heNetHostHeard
+         end if
+         break
       case "c"
          if gGame["isHost"] is "true" then
             heHostRelay pPeer, tRest
          end if
          break
       case "w"
+         -- a wire from a host that was given up for lost is a host that is
+         -- back (v0.27.0), as its keepalive would be
+         put gGame["hostPubHex"] into tPeerPub
+         if gGame["hostLost"] is "true" and tPeerPub is not empty \
+               and pPeer is gGame["peerByPub"][tPeerPub] then
+            heNetHostBack
+         end if
          heNetIngestWire tRest
          break
       case "h"
@@ -8858,7 +9185,8 @@ command heNetApplyWire pWire, pA
          or tTypeTxt is "bidSB" or tTypeTxt is "bidBB" or tTypeTxt is "act" \
          or tTypeTxt is "seedReveal" or tTypeTxt is "settle" or tTypeTxt is "receipt" \
          or tTypeTxt is "audit" or tTypeTxt is "ckpt" or tTypeTxt is "show" \
-         or tTypeTxt is "muck" or tTypeTxt is "stand" then
+         or tTypeTxt is "muck" or tTypeTxt is "stand" \
+         or tTypeTxt is "void" or tTypeTxt is "away" then
       heNetFoldGameWire tTypeTxt, tFromHex, heEnvBodyText(tBodyHex), pA["hand"]
    end if
 end heNetApplyWire
@@ -9208,8 +9536,12 @@ command heNetHostLossCheck
       put 0 into gGame["hostQuietTicks"]
    end if
    add 1 to gGame["hostQuietTicks"]
+   if gGame["hostQuietTicks"] is kHeHostQuietTicks then
+      heDisableActions
+      heUISetStatus "The connection to the table has gone quiet. Waiting for it to come back."
+   end if
    if gGame["hostQuietTicks"] > kHeHostLossTicks then
-      heNetHostLost "no host wire for " & (kHeHostLossTicks div 4) & " s"
+      heNetHostLost "nothing from the host for " & (kHeHostLossTicks div 4) & " s"
    end if
 end heNetHostLossCheck
 
@@ -9220,10 +9552,20 @@ command heNetHostLost pWhyTxt
    -- "resumes from the last receipt" costs nothing here. Then name the
    -- deterministic successor and fail closed: the live handover is the
    -- Phase 3 exit gate, not something to fake with a guess.
-   local tElected, tMsgTxt
+   -- v0.27.0: the silence may be OURS -- it is this player's own connection
+   -- that dropped, and the table plays on without them. So what is cleared
+   -- here is kept aside, and a host that is heard from again puts it back
+   -- (heNetHostBack) instead of leaving the player locked out of a live game.
+   -- The words on the status line are for the player; the feed keeps the
+   -- protocol's own.
+   local tElected, tMsgTxt, tKeepA, tSayTxt
    if gGame["hostLost"] is "true" then
       exit heNetHostLost
    end if
+   put gGame["phase"] into tKeepA["phase"]
+   put gGame["oDeal"] into tKeepA["oDeal"]
+   put gGame["gameOn"] into tKeepA["gameOn"]
+   put tKeepA into gGame["lostKeepA"]
    put "true" into gGame["hostLost"]
    put heElectHostOf(heNetElectablePubs()) into tElected
    put tElected into gGame["electedHostPubHex"]
@@ -9231,18 +9573,49 @@ command heNetHostLost pWhyTxt
    put empty into gGame["oDeal"]
    put "false" into gGame["gameOn"]
    heDisableActions
+   put "The connection to the host is lost, so this hand stops here. The game goes on if the host comes back." into tSayTxt
    if tElected is empty then
       put "HOST LOST (" & pWhyTxt & ") -- no live seated player to elect. The table is over; stacks stand at the last receipt." into tMsgTxt
    else if heHexEq(tElected, gGame["idPubHex"]) then
       put "HOST LOST (" & pWhyTxt & ") -- the in-flight hand is void; stacks stand at the last receipt. YOU are the elected host (lowest live key): Create a table and share the new invite." into tMsgTxt
+      put " If not, you are the elected host: create a new table and send its invite." after tSayTxt
    else
       put "HOST LOST (" & pWhyTxt & ") -- the in-flight hand is void; stacks stand at the last receipt. Elected host: " & char 1 to 12 of tElected & " -- join its new invite when it re-hosts." into tMsgTxt
+      put " If not, " & heSeatNameOf(gGame["seatByPub"][tElected]) & " is the elected host, and sends a new invite." after tSayTxt
    end if
    put "elect  " & tMsgTxt & return after gGame["netLog"]
-   heUISetStatus tMsgTxt
+   heUISetStatus tSayTxt
    heHudMark
    heLobbyRefresh
 end heNetHostLost
+
+command heNetHostBack
+   -- the host is heard from after it was given up for lost: put the table back
+   -- as it stood (heNetHostLost kept it), ask for the wires that were missed,
+   -- and play on (v0.27.0)
+   local tKeepA
+   if gGame["hostLost"] is not "true" then
+      exit heNetHostBack
+   end if
+   put gGame["lostKeepA"] into tKeepA
+   put empty into gGame["lostKeepA"]
+   put "false" into gGame["hostLost"]
+   put empty into gGame["electedHostPubHex"]
+   put 0 into gGame["hostQuietTicks"]
+   if tKeepA is an array then
+      put tKeepA["phase"] into gGame["phase"]
+      put tKeepA["oDeal"] into gGame["oDeal"]
+      put tKeepA["gameOn"] into gGame["gameOn"]
+   end if
+   put "elect  the host is back; the table resumes" & return after gGame["netLog"]
+   heUISetStatus "The table is back."
+   put 0 into gGame["syncCooldown"]
+   heNetRequestSync
+   heNetSayAgain
+   heNetGameReact
+   heHudMark
+   heLobbyRefresh
+end heNetHostBack
 
 --------------------------------------------------------------------------
 -- Phase 2f: the ONION transport (spec 10). The same envelopes, the same
@@ -10103,6 +10476,13 @@ command heNetGameInit
    put "false" into gGame["foldApplied"]
    put "false" into gGame["handWait"]
    put empty into gGame["seenMsByPub"]
+   -- v0.27.0: the keepalive's beat, the seats without a connection (display),
+   -- what a lost table is put back from, and the deal clock's own
+   put 0 into gGame["keepTicks"]
+   put empty into gGame["lostSeats"]
+   put empty into gGame["lostKeepA"]
+   put empty into gGame["waitTxt"]
+   put 0 into gGame["againMs"]
    -- v0.25.6: a table-protocol mismatch is named in full once per table,
    -- and the host's own once more if another came first (heNetNameVersion)
    put empty into gGame["verNamed"]
@@ -10125,6 +10505,7 @@ command heNetHandReset
    put "false" into gGame["oDeal"]["auditSent"]
    put "false" into gGame["oDeal"]["settleDone"]
    put "false" into gGame["oDeal"]["nextArmed"]
+   put "false" into gGame["oDeal"]["voided"]
    put 0 into gGame["oDeal"]["commitN"]
    put 0 into gGame["oDeal"]["sealN"]
    put 0 into gGame["oDeal"]["holeN"]
@@ -10143,6 +10524,7 @@ command heNetHandReset
    put "false" into gGame["timeoutSent"]
    put "false" into gGame["turnStale"]
    put empty into gGame["turnClockTxt"]
+   put empty into gGame["waitTxt"]
 end heNetHandReset
 
 function heNetMySeat
@@ -10301,6 +10683,8 @@ function heWireSenderOk pTypeTxt, pBodyTxt, pFromHex, pFromSeat, pCtxA
       case "handStart"
       case "dealLevel"
       case "settle"
+      case "void"
+      case "away"
          if not tHost then
             return "non-host " & pTypeTxt & " ignored"
          end if
@@ -10351,6 +10735,17 @@ function heWireSenderOk pTypeTxt, pBodyTxt, pFromHex, pFromSeat, pCtxA
             if ("n" & tPos) is ("n" & pCtxA["contribN"]) then
                return empty
             end if
+         end if
+         -- v0.27.0: the hand's DEALER may reveal any position. It opened every
+         -- seed to deal the hand, so it can say what a player who has lost the
+         -- connection cannot, and nobody has to take its word: a reveal folds
+         -- only if it opens the commitment that player signed before the deal.
+         -- Without it one player gone after folding held the hand's pot, and
+         -- the table, for good. (heHexEq calls an empty key equal to nothing
+         -- a sender can be, so a hand without a dealer yet lets nobody in.)
+         if pTypeTxt is "seedReveal" and pCtxA["dealer"] is not empty \
+               and heHexEq(pFromHex, pCtxA["dealer"]) then
+            return empty
          end if
          return pTypeTxt & ": position " & tPos & " is not the sender's"
       case "holeDeliver"
@@ -10582,6 +10977,155 @@ end heNetOccOfSeats
 -- hand boundary; a signed "sit" (seat only, no pub) re-enters next hand.
 --------------------------------------------------------------------------
 
+function heBoardDueOf pPhaseTxt, pStreetTxt, pBoardN
+   -- the street the dealer owes the table now, or empty. PURE (H5). The engine
+   -- moves to the next street with the act that closes the last one, before its
+   -- cards are on the table, so "whose turn is it" and "is there a board to
+   -- play it on" are two questions. One place for the second (v0.27.0): the
+   -- dealer deals from it (heNetGameReact), nobody is asked to act and no
+   -- clock runs against a player while it answers.
+   if pPhaseTxt is not "acting" and pPhaseTxt is not "runout" then
+      return empty
+   end if
+   switch pBoardN
+      case 0
+         if pStreetTxt is not "preflop" or pPhaseTxt is "runout" then
+            return "flop"
+         end if
+         return empty
+      case 3
+         if pStreetTxt is "turn" or pStreetTxt is "river" or pPhaseTxt is "runout" then
+            return "turn"
+         end if
+         return empty
+      case 4
+         if pStreetTxt is "river" or pPhaseTxt is "runout" then
+            return "river"
+         end if
+         return empty
+   end switch
+   return empty
+end heBoardDueOf
+
+function heDealStallOf pOccList, pDealerSeat, pContribN, pCommitsA, pSealsA, pHolesA
+   -- the step an open hand's DEAL is waiting for, "commit:", "seal:" or
+   -- "holes:" and the seats that owe it ("commit:2,3"), or empty once every
+   -- seat has its cards. PURE (H5), and the one definition for the table and
+   -- for History (v0.27.0): a void wire must name exactly this, so a host can
+   -- end a hand only for a step its own transcript shows missing. The oracle's
+   -- position has no seat, so a step only it owes names none, which no void
+   -- may do.
+   local tPos, tOwe, tSeatNum
+   set the itemDelimiter to comma
+   if pContribN is not a number or pContribN < 1 then
+      return empty
+   end if
+   put heOweSeatsOf(pOccList, pContribN, pCommitsA) into tOwe
+   if tOwe is not empty then
+      return "commit:" & word 2 of tOwe
+   end if
+   put heOweSeatsOf(pOccList, pContribN, pSealsA) into tOwe
+   if tOwe is not empty then
+      return "seal:" & word 2 of tOwe
+   end if
+   repeat for each item tSeatNum in pOccList
+      if pHolesA[tSeatNum] is empty then
+         if pDealerSeat > 0 then
+            return "holes:" & pDealerSeat
+         end if
+         return "holes:"
+      end if
+   end repeat
+   return empty
+end heDealStallOf
+
+function heOweSeatsOf pOccList, pContribN, pFilledA
+   -- which contributors are missing from a position-keyed store: empty when
+   -- none is, else "owe" and the seats behind the missing positions, one word
+   -- each ("owe 2,3"; the oracle's position has no seat). PURE (H5)
+   local tPos, tSeats, tAny
+   set the itemDelimiter to comma
+   put false into tAny
+   repeat with tPos = 1 to pContribN
+      if pFilledA[tPos] is empty then
+         put true into tAny
+         if item tPos of pOccList is not empty then
+            put item tPos of pOccList & comma after tSeats
+         end if
+      end if
+   end repeat
+   if not tAny then
+      return empty
+   end if
+   if tSeats is not empty then
+      delete char -1 of tSeats
+   end if
+   return "owe" && tSeats
+end heOweSeatsOf
+
+function heHandStallOf pPhaseTxt, pStreetTxt, pBoardN, pDealerSeat, pOweTxt
+   -- the same question once the cards are out: a street the dealer owes
+   -- ("board:3"), or, with the betting over, the seeds not yet revealed
+   -- ("reveal:2,3"; pOweTxt is heOweSeatsOf the reveals). Empty while the hand
+   -- waits for a person, whose clock is the act timer. PURE (H5)
+   if heBoardDueOf(pPhaseTxt, pStreetTxt, pBoardN) is not empty then
+      if pDealerSeat > 0 then
+         return "board:" & pDealerSeat
+      end if
+      return "board:"
+   end if
+   if (pPhaseTxt is "showdown" or pPhaseTxt is "handdone") and pOweTxt is not empty then
+      return "reveal:" & word 2 of pOweTxt
+   end if
+   return empty
+end heHandStallOf
+
+function heNetHandOpen
+   -- a hand is open from its handStart until it is settled or void
+   return (gGame["handFolded"] > 0 and gGame["oDeal"]["settleDone"] is not "true" \
+         and gGame["oDeal"]["voided"] is not "true")
+end heNetHandOpen
+
+function heNetStallTxt
+   -- what the OPEN hand is waiting for that no person decides, off the folded
+   -- transcript: "step:seats" (heDealStallOf, heHandStallOf), or empty
+   local tOccList, tDealer, tContribN, tTxt, tBoardTxt, tCommitsA, tSealsA, tHolesA, tRevealsA
+   if not heNetHandOpen() then
+      return empty
+   end if
+   set the itemDelimiter to comma
+   put gGame["state"]["occ"] into tOccList
+   put gGame["oDeal"]["dealerSeat"] into tDealer
+   put heNetContribCount() into tContribN
+   put gGame["oDeal"]["commitsBy"] into tCommitsA
+   put gGame["oDeal"]["sealsBy"] into tSealsA
+   put gGame["oDeal"]["holeSealedBy"] into tHolesA
+   put heDealStallOf(tOccList, tDealer, tContribN, tCommitsA, tSealsA, tHolesA) into tTxt
+   if tTxt is not empty or tContribN < 1 then
+      return tTxt
+   end if
+   put gGame["oDeal"]["boardList"] into tBoardTxt
+   put gGame["oDeal"]["revealsBy"] into tRevealsA
+   return heHandStallOf(gGame["state"]["phase"], gGame["state"]["street"], \
+         the number of items of tBoardTxt, tDealer, heOweSeatsOf(tOccList, tContribN, tRevealsA))
+end heNetStallTxt
+
+function heStallStep pStallTxt
+   -- "reveal" of "reveal:2,3". PURE (H5)
+   if pStallTxt is empty then
+      return empty
+   end if
+   return char 1 to (offset(":", pStallTxt) - 1) of pStallTxt
+end heStallStep
+
+function heStallSeats pStallTxt
+   -- "2,3" of "reveal:2,3". PURE (H5)
+   if pStallTxt is empty or offset(":", pStallTxt) is the number of chars of pStallTxt then
+      return empty
+   end if
+   return char (offset(":", pStallTxt) + 1) to -1 of pStallTxt
+end heStallSeats
+
 function heTimeoutVerbOf pStateA, pSeatNum
    -- the spec 9 expiry prescription, PURE (H5): check when the seat owes
    -- nothing this street, fold otherwise. Every client re-derives this and
@@ -10625,7 +11169,7 @@ function heTimeoutPostOf pStateA
          & min(pStateA["bb"], pStateA["stackBy"][pStateA["bbSeat"]])
 end heTimeoutPostOf
 
-function heTimeoutRuleOk pStateA, pBodyA, pSeatNum, pKindTxt, pAmt, pBankUsed, pSitOut
+function heTimeoutRuleOk pStateA, pBodyA, pSeatNum, pKindTxt, pAmt, pBankUsed, pSitOut, pBoardN
    -- the TRANSCRIPT-DERIVED half of a host timeout's verification, PURE
    -- (H5; v0.25.6, 2026-09-26): empty when the timeout wire's prescription
    -- and bank flag are the ones the folded state allows, else the refusal.
@@ -10640,7 +11184,13 @@ function heTimeoutRuleOk pStateA, pBodyA, pSeatNum, pKindTxt, pAmt, pBankUsed, p
    -- refused a timeout for these reasons and History used to fold it
    -- anyway. The CLOCK half stays in heNetTimeoutOk -- no reader of a
    -- transcript can know when a wire arrived on someone's clock.
+   -- pBoardN (v0.27.0): how many board cards are on the table. Nobody is timed
+   -- out on a street that has not been dealt (heBoardDueOf): the hand waits
+   -- for the dealer then, on the deal clock, not for this player.
    local tPostTxt
+   if pKindTxt is "act" and heBoardDueOf(pStateA["phase"], pStateA["street"], pBoardN) is not empty then
+      return "the street is not dealt yet"
+   end if
    if pKindTxt is "act" then
       if pBodyA["verb"] is not heTimeoutVerbOf(pStateA, pSeatNum) or pAmt is not 0 then
          return "wrong prescription (" & pBodyA["verb"] & ")"
@@ -10765,10 +11315,24 @@ command heNetTurnMark
    -- redelivered wire never extends a deadline. All clients run this off
    -- the same wires, so every clock starts at the same wire (transport
    -- jitter apart -- kHeActSkewSecs is the tolerance).
-   local tStateA, tKeyTxt, tPostTxt
+   -- v0.27.0: FIRST whatever the hand waits for that no person decides
+   -- (heNetStallTxt), under the deal clock: key "wait,<step>,0,<hand>-<step>".
+   -- It restarts only when the STEP changes, so a table with two players gone
+   -- does not wait twice, and a player is never timed for a street that is not
+   -- on the table (a sitting-out seat's instant timeouts used to outrun it).
+   local tStateA, tKeyTxt, tPostTxt, tStallTxt
    put gGame["state"] into tStateA
    put empty into tKeyTxt
-   if tStateA["phase"] is "acting" and tStateA["toAct"] > 0 then
+   put heNetStallTxt() into tStallTxt
+   if heStallSeats(tStallTxt) is not empty then
+      put "wait" & comma & heStallStep(tStallTxt) & comma & 0 & comma \
+            & gGame["handNum"] & "-" & heStallStep(tStallTxt) into tKeyTxt
+      if gGame["oDeal"]["boardList"] is not empty then
+         put "-" & heCountItems(gGame["oDeal"]["boardList"]) after tKeyTxt
+      end if
+   else if tStallTxt is not empty or not heNetHandOpen() then
+      put empty into tKeyTxt      -- the oracle's own step, or no hand at all
+   else if tStateA["phase"] is "acting" and tStateA["toAct"] > 0 then
       -- v0.24.3, FOUND BY THE SECOND ENGINE RUN: the key carries the HAND
       -- AND STREET, because "the clock restarts only when the SUBJECT
       -- changes" was comparing a key that could not tell one street's turn
@@ -10788,12 +11352,11 @@ command heNetTurnMark
       put "act" & comma & tStateA["toAct"] & comma & 0 & comma \
             & gGame["handNum"] & "-" & tStateA["street"] into tKeyTxt
    else if tStateA["phase"] is "blinds" \
-         and gGame["oDeal"]["dealCount"] is a number \
+         and gGame["oDeal"]["dealCount"] > 0 \
          and heNetSeatsFilled("holeSealedBy") >= gGame["oDeal"]["dealCount"] then
-      -- the forced-post timer arms only once the deal is COMPLETE: a
-      -- stalled L0 deal (a contributor never commits/seals) has no timeout
-      -- prescription at Level 0 -- recorded, not invented; spec 9's
-      -- deal-phase timeout is the L2 void-and-audit machine's
+      -- the forced-post timer arms only once the deal is COMPLETE; until
+      -- then the deal clock above runs (v0.27.0; before it, a stalled Level 0
+      -- deal had no prescription at all, and the table waited for good)
       put heTimeoutPostOf(tStateA) into tPostTxt
       if tPostTxt is not empty then
          -- the same discriminator on the post key, for the same reason --
@@ -10807,7 +11370,11 @@ command heNetTurnMark
    if tKeyTxt is not gGame["turnKey"] then
       put tKeyTxt into gGame["turnKey"]
       heNetTurnClockStart
-      if tKeyTxt is empty and gGame["turnClockTxt"] is not empty then
+      if gGame["waitTxt"] is not empty then
+         put empty into gGame["waitTxt"]
+         heHudMark
+      end if
+      if char 1 to 3 of tKeyTxt is not "act" and gGame["turnClockTxt"] is not empty then
          put empty into gGame["turnClockTxt"]
          heHudMark
       end if
@@ -10830,6 +11397,7 @@ command heNetTurnClockStart
    -- turn ONLY -- the next live turn mark clears the flag, because a waiver
    -- that outlived its turn would let a rushing host fold a live seat early.
    put the milliseconds into gGame["turnStartMs"]
+   put gGame["turnStartMs"] into gGame["againMs"]
    put "false" into gGame["timeoutSent"]
    if gGame["catchUpTo"] is a number then
       put "true" into gGame["turnStale"]
@@ -10874,8 +11442,12 @@ command heNetActTimerTick
    -- second changes -- well under the 4 Hz ceiling); the HOST additionally
    -- emits the signed timeout wire at expiry, once per turn (timeoutSent),
    -- with the bank flag that makes the spend transcript-visible.
+   -- v0.27.0: the time shown is the act timer's first and the time-bank's
+   -- after it, marked "+" (heClockOf), with a bar that runs down beside it
+   -- (heClockPaint, a few pixels a tick); the deal clock's waits have a tick
+   -- of their own (heNetWaitTick).
    local tKeyTxt, tKindTxt, tSeatNum, tAmt, tLimit, tRemain, tShowTxt, tVerb
-   local tBankTxt
+   local tBankTxt, tBankSecs, tClock
    if gGame["online"] is not "true" or gGame["gameOn"] is not "true" \
          or gGame["hostLost"] is "true" then
       exit heNetActTimerTick
@@ -10884,10 +11456,23 @@ command heNetActTimerTick
    if tKeyTxt is empty then
       exit heNetActTimerTick
    end if
+   if gGame["isHost"] is not "true" and gGame["hostQuietTicks"] >= kHeHostQuietTicks then
+      -- no table to act at while the host cannot be heard (heNetHostLossCheck
+      -- has said so): a clock running down there would only frighten
+      if gGame["turnClockTxt"] is not empty then
+         put empty into gGame["turnClockTxt"]
+         heHudMark
+      end if
+      exit heNetActTimerTick
+   end if
    set the itemDelimiter to comma
    put item 1 of tKeyTxt into tKindTxt
    put item 2 of tKeyTxt into tSeatNum
    put item 3 of tKeyTxt into tAmt
+   if tKindTxt is "wait" then
+      heNetWaitTick tSeatNum      -- item 2 of a wait's key is its step
+      exit heNetActTimerTick
+   end if
    put heNetTurnLimitSecs(tSeatNum) into tLimit
    put tLimit - ((the milliseconds - gGame["turnStartMs"]) div 1000) into tRemain
    if tRemain < 0 then
@@ -10898,7 +11483,17 @@ command heNetActTimerTick
    -- unwedge, not to pressure)
    put empty into tShowTxt
    if tKindTxt is "act" then
-      put tRemain & "s" into tShowTxt
+      put 0 into tBankSecs
+      if tLimit > 0 and gGame["oDeal"]["bankUsedBy"][tSeatNum] is not "true" then
+         put heNetCfgVal("bank", kHeDefaultBankSecs) into tBankSecs
+      end if
+      put heClockOf(the milliseconds - gGame["turnStartMs"], tLimit, tBankSecs) into tClock
+      put heClockFace(tClock) into tShowTxt
+      heClockPaint tSeatNum, tClock
+   else if ("n" & tSeatNum) is ("n" & heNetMySeat()) and heNetAgainDue() then
+      -- our own blind is due and has not come back: it may have been lost
+      heNetSayAgain
+      heNetGameReact
    end if
    if tShowTxt is not gGame["turnClockTxt"] then
       put tShowTxt into gGame["turnClockTxt"]
@@ -10926,6 +11521,222 @@ command heNetActTimerTick
             & ",timeout=1" & tBankTxt
    end if
 end heNetActTimerTick
+
+function heClockOf pGoneMs, pLimit, pBankSecs
+   -- what a player's clock shows pGoneMs into a turn of pLimit seconds, the
+   -- last pBankSecs of which are the time-bank (0 once it is spent): the part
+   -- ("turn", then "extra"), the seconds left of that part, how much of it is
+   -- left in thousandths (the bar), and "low" once it is nearly over
+   -- (kHeClockLowSecs). PURE (H5)
+   local tLeftMs, tLeft, tPart, tSecs, tShare, tLow
+   put max(0, pLimit * 1000 - pGoneMs) into tLeftMs
+   put max(0, pLimit - (pGoneMs div 1000)) into tLeft
+   if pBankSecs > 0 and tLeftMs <= pBankSecs * 1000 then
+      put "extra" into tPart
+      put tLeft into tSecs
+      put tLeftMs div pBankSecs into tShare
+   else
+      put "turn" into tPart
+      put tLeft - pBankSecs into tSecs
+      if pLimit > pBankSecs then
+         put (tLeftMs - pBankSecs * 1000) div (pLimit - pBankSecs) into tShare
+      else
+         put 0 into tShare
+      end if
+   end if
+   if tLeft <= kHeClockLowSecs then
+      put "low" into tLow
+   end if
+   return tPart & comma & tSecs & comma & tShare & comma & tLow
+end heClockOf
+
+function heClockFace pClock
+   -- heClockOf's answer on a seat's plate: "12s", and "+28s" of the extra
+   -- time. PURE (H5)
+   set the itemDelimiter to comma
+   if item 1 of pClock is "extra" then
+      return "+" & item 2 of pClock & "s"
+   end if
+   return item 2 of pClock & "s"
+end heClockFace
+
+function heClockWords pClock
+   -- and beside the buttons of the player whose turn it is. PURE (H5)
+   local tTxt
+   set the itemDelimiter to comma
+   put item 2 of pClock & " seconds" into tTxt
+   if item 2 of pClock is 1 then
+      put "1 second" into tTxt
+   end if
+   if item 1 of pClock is "extra" then
+      return "Extra time: " & tTxt
+   end if
+   return tTxt
+end heClockWords
+
+function heNetAgainDue
+   -- true once every kHeAgainMs while this turn or step lasts
+   if gGame["againMs"] is not a number or (the milliseconds - gGame["againMs"]) < kHeAgainMs then
+      return false
+   end if
+   put the milliseconds into gGame["againMs"]
+   return true
+end heNetAgainDue
+
+command heNetWaitTick pStepTxt
+   -- one tick of the deal clock (v0.27.0): the hand waits for a step that some
+   -- player's computer owes. Everybody is told whom for once it has lasted a
+   -- few seconds; a player who owes it says it again, since the first may have
+   -- been lost; the dealer reveals the seeds of players who cannot; and when
+   -- the time is up the HOST ends the wait, with a wire every client checks
+   -- against its own transcript and its own clock.
+   local tStallTxt, tSeats, tGone, tRemain, tShowTxt, tMine
+   set the itemDelimiter to comma
+   put heNetStallTxt() into tStallTxt
+   put heStallSeats(tStallTxt) into tSeats
+   if tSeats is empty or heStallStep(tStallTxt) is not pStepTxt then
+      exit heNetWaitTick
+   end if
+   put the milliseconds - gGame["turnStartMs"] into tGone
+   put kHeDealSecs - (tGone div 1000) into tRemain
+   if tRemain < 0 then
+      put 0 into tRemain
+   end if
+   put heNetMySeat() into tMine
+   if tMine > 0 and tMine is among the items of tSeats and heNetAgainDue() then
+      heNetSayAgain
+      heNetGameReact
+      exit heNetWaitTick
+   end if
+   if pStepTxt is "reveal" and tGone >= kHeRevealHelpMs and heNetWeDeal() then
+      heNetRevealForOthers
+   end if
+   if tGone >= kHeDealQuietSecs * 1000 then
+      put tSeats & "|" & tRemain into tShowTxt
+      if tShowTxt is not gGame["waitTxt"] then
+         if gGame["waitTxt"] is empty then
+            heUISetStatus heWaitWordsOf(pStepTxt, heNamesList(tSeats, heSeatNames()))
+         end if
+         put tShowTxt into gGame["waitTxt"]
+         heHudMark
+      end if
+   end if
+   if gGame["isHost"] is not "true" or tRemain > 0 or gGame["timeoutSent"] is "true" then
+      exit heNetWaitTick
+   end if
+   put "true" into gGame["timeoutSent"]
+   replace comma with "|" in tSeats
+   if pStepTxt is "reveal" and heCountItems(heBetInHandList(gGame["state"])) is 1 then
+      -- everybody else had folded: the pot has a winner whatever the cards
+      heNetSendAction "settle", "deltas=" & heNetSettleTxtOf(gGame["state"], empty) & ",short=1"
+   else
+      heNetSendAction "void", "step=" & pStepTxt & ",seats=" & tSeats
+   end if
+end heNetWaitTick
+
+function heWaitWordsOf pStepTxt, pNames
+   -- PURE (H5)
+   if pStepTxt is "reveal" then
+      return "Waiting for " & pNames & " to finish the hand. It ends without them if they do not answer."
+   end if
+   if pStepTxt is "board" then
+      return "Waiting for " & pNames & ", who deals. If they do not answer, this hand does not count."
+   end if
+   return "Waiting for " & pNames & ". The hand is dealt again without them if they do not answer."
+end heWaitWordsOf
+
+command heNetRevealForOthers
+   -- we dealt this hand, so we hold every seed: say the ones whose players have
+   -- not, once each (v0.27.0; heWireSenderOk says why the table may take it)
+   local tPos, tSeedsA
+   put gGame["oDeal"]["dealerSeedsA"] into tSeedsA
+   if tSeedsA is not an array then
+      exit heNetRevealForOthers
+   end if
+   repeat with tPos = 1 to heNetContribCount()
+      if gGame["oDeal"]["revealsBy"][tPos] is empty and tSeedsA[tPos] is not empty \
+            and gGame["oDeal"]["revealHelpBy"][tPos] is not "true" then
+         put "true" into gGame["oDeal"]["revealHelpBy"][tPos]
+         heNetSendAction "seedReveal", "pos=" & tPos & ",seed=" & tSeedsA[tPos]
+      end if
+   end repeat
+end heNetRevealForOthers
+
+function heNetStallOk pStallTxt
+   -- may the host end THIS wait now? empty when it may, else why not: the step
+   -- and the seats must be the ones our own transcript is waiting for, and the
+   -- deal clock must have run out on our own clock too (v0.27.0). The act
+   -- timer's rule (heNetTimeoutOk), so a host cannot call off a hand it is
+   -- losing.
+   local tOurs
+   put heNetStallTxt() into tOurs
+   if tOurs is empty or heStallSeats(tOurs) is empty then
+      return "the hand is not waiting for anybody"
+   end if
+   if ("s" & pStallTxt) is not ("s" & tOurs) then
+      return "the hand waits for " & tOurs & ", not " & char 1 to 40 of pStallTxt
+   end if
+   return heNetClockOk(kHeDealSecs)
+end heNetStallOk
+
+command heNetSeatsGone pSeats, pWhyTxt
+   -- these seats are dealt out until their players sit back in: the table has
+   -- lost touch with them. Folded from the host's signed wires (void, away, a
+   -- short settle), so every client agrees on it, like any other sit-out.
+   local tSeatNum
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in pSeats
+      if gGame["sitOutBy"][tSeatNum] is not "true" then
+         put "true" into gGame["sitOutBy"][tSeatNum]
+         put "sitout seat " & tSeatNum & " is dealt out (" & pWhyTxt & ")" & return after gGame["netLog"]
+      end if
+   end repeat
+   heHudMark
+end heNetSeatsGone
+
+command heNetVoidHand pStepTxt, pSeats
+   -- the open hand is VOID (v0.27.0): nobody wins it, no chip moves -- the
+   -- stacks stand at the last settle, which is where they still are -- and the
+   -- seats that let the deal clock run out are dealt out of the next one. The
+   -- big blind goes back too, so the next hand asks the same seat for it.
+   local tWords, tStateA
+   put "true" into gGame["oDeal"]["voided"]
+   put gGame["state"]["occ"] into tStateA["occ"]      -- who was dealt in; no bet stands
+   put "void" into tStateA["phase"]
+   put tStateA into gGame["state"]
+   put gGame["oDeal"]["prevBB"] into gGame["lastBB"]
+   put "between" into gGame["phase"]
+   put empty into gGame["turnKey"]
+   put empty into gGame["turnClockTxt"]
+   put empty into gGame["waitTxt"]
+   put "void   hand " & gGame["handNum"] & " (" & pStepTxt & ": seat " & pSeats & ")" \
+         & return after gGame["netLog"]
+   put heVoidWordsOf(pStepTxt, heNamesList(pSeats, heSeatNames())) into tWords
+   heNetSeatsGone pSeats, "no answer from its player"
+   set the itemDelimiter to comma
+   if heNetMySeat() is among the items of pSeats then
+      put heGoneWords() into tWords
+   end if
+   heDisableActions
+   heUIClearCards
+   heUISetStatus tWords
+   heHudMark
+end heNetVoidHand
+
+function heVoidWordsOf pStepTxt, pNames
+   -- what a void hand means to the players still there. PURE (H5)
+   local tWho
+   put "No answer from " & pNames & ". " into tWho
+   if pStepTxt is "commit" or pStepTxt is "seal" or pStepTxt is "holes" then
+      return tWho & "The hand is dealt again without them."
+   end if
+   return tWho & "This hand does not count and every bet goes back."
+end heVoidWordsOf
+
+function heGoneWords
+   -- to the player the table dealt out. PURE (H5)
+   return "The table lost touch with you, so it is playing on without you. Press Sit back in to join the next hand."
+end heGoneWords
 
 command heNetTimeoutMiss pSeatNum
    -- consecutive-miss bookkeeping after a folded timeout (spec 9: "seat
@@ -10956,15 +11767,26 @@ function heNetTimeoutOk pBodyA, pSeatNum, pKindTxt, pAmt
    -- refusal reason (logged loudly: a rushing host is EVIDENCE).
    -- v0.25.6: the prescription and bank checks are heTimeoutRuleOk, the
    -- pure rule History's fold replays too; only the clock is this one's.
-   local tLimit, tElapsed, tRuleTxt
+   local tLimit, tRuleTxt
    put heTimeoutRuleOk(gGame["state"], pBodyA, pSeatNum, pKindTxt, pAmt, \
-         gGame["oDeal"]["bankUsedBy"][pSeatNum], gGame["sitOutBy"][pSeatNum]) into tRuleTxt
+         gGame["oDeal"]["bankUsedBy"][pSeatNum], gGame["sitOutBy"][pSeatNum], \
+         heCountItems(gGame["oDeal"]["boardList"])) into tRuleTxt
    if tRuleTxt is not empty then
       return tRuleTxt
    end if
    if gGame["sitOutBy"][pSeatNum] is "true" then
       return empty   -- instant by construction; no clock to check
    end if
+   put heNetTurnLimitSecs(pSeatNum) into tLimit
+   return heNetClockOk(tLimit)
+end heNetTimeoutOk
+
+function heNetClockOk pLimit
+   -- has the open turn or step lasted pLimit seconds on OUR clock? empty when
+   -- it has (within kHeActSkewSecs), or when our clock cannot say, else the
+   -- refusal. One rule for a player's turn and for the deal clock (v0.27.0;
+   -- the act timer's own until then, and unchanged).
+   local tElapsed
    if gGame["catchUpTo"] is a number and gGame["lastSeq"] <= gGame["catchUpTo"] then
       return empty   -- historical: the live table policed the clock
    end if
@@ -10981,13 +11803,12 @@ function heNetTimeoutOk pBodyA, pSeatNum, pKindTxt, pAmt
       -- up client polices them exactly as well as a live one.
       return empty
    end if
-   put heNetTurnLimitSecs(pSeatNum) into tLimit
    put (the milliseconds - gGame["turnStartMs"]) div 1000 into tElapsed
-   if tElapsed < tLimit - kHeActSkewSecs then
-      return "deadline not passed (" & tElapsed & "s of " & tLimit & "s)"
+   if tElapsed < pLimit - kHeActSkewSecs then
+      return "deadline not passed (" & tElapsed & "s of " & pLimit & "s)"
    end if
    return empty
-end heNetTimeoutOk
+end heNetClockOk
 
 function heNetSeatedWithChipsList
    -- the seats that are SEATED and still hold chips, ascending. The base of
@@ -11077,6 +11898,23 @@ function heNetPubIsLive pPubHex
    return ((the milliseconds - tSeenMs) <= (kHeSeatLiveSecs * 1000))
 end heNetPubIsLive
 
+command heNetAwayLost
+   -- HOST, at each hand boundary (v0.27.0): deal out the seats whose players
+   -- have lost the connection, each by a signed wire, so the next hand does
+   -- not start by waiting for a computer that is not there
+   local tSeatNum, tLost
+   if gGame["isHost"] is not "true" or heNetHandOpen() then
+      exit heNetAwayLost
+   end if
+   set the itemDelimiter to comma
+   put heNetLostList() into tLost
+   repeat for each item tSeatNum in tLost
+      if gGame["sitOutBy"][tSeatNum] is not "true" then
+         heNetSendAction "away", "seat=" & tSeatNum
+      end if
+   end repeat
+end heNetAwayLost
+
 command heNetSeatLateJoiners
    -- HOST, at each hand boundary (2e late-join, spec 9's reconnect family):
    -- any admitted key that has JOINED (bound a session box on-chain) but
@@ -11159,6 +11997,11 @@ command heNetStartGame
          if gGame["oracleHost"] is "true" and heHexEq(tPubHex, gGame["idPubHex"]) then
             next repeat
          end if
+         if heNetPubLost(tPubHex) then
+            put "start  not seating " & char 1 to 8 of tPubHex \
+                  & " -- joined but not present now" & return after gGame["netLog"]
+            next repeat
+         end if
          put tPubHex & return after tPubsTxt
          add 1 to tJoinedN
       end if
@@ -11207,6 +12050,7 @@ command heNetHandKick
    -- already in flight would let a nested react kick again and deal two
    -- hands. The park branch below sets it back on if the table stays short.
    put "false" into gGame["handWait"]
+   heNetAwayLost
    heNetSeatLateJoiners
    set the itemDelimiter to comma
    put heNetNextOccList() into tOccList
@@ -11228,7 +12072,7 @@ command heNetHandKick
          -- return makes two seats dealable -- which is what actually heals a
          -- table parked with autoNext off, where no beat exists at all.
          put "true" into gGame["handWait"]
-         heUISetStatus "Waiting for sitting-out players to return..."
+         heUISetStatus heNetParkWords()
          if gGame["autoNext"] is "true" then
             send "heNetNextHandTick" to me in hePaceMs("paceNext", kHeNextHandDelayMs) milliseconds
          end if
@@ -11354,6 +12198,13 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
             or ("n" & pHandTxt) is not ("n" & gGame["handNum"]) then
          put "drop   " & pTypeTxt & " for hand " & char 1 to 12 of pHandTxt \
                & " while hand " & gGame["handNum"] & " is open" & return after gGame["netLog"]
+         heNetGameReact
+         exit heNetFoldGameWire
+      end if
+      if gGame["oDeal"]["voided"] is "true" then
+         -- v0.27.0: a void ends its hand for everybody at the same wire, so
+         -- what was already on its way for that hand folds nowhere
+         put "drop   " & pTypeTxt & " for hand " & gGame["handNum"] & ", which is void" & return after gGame["netLog"]
          heNetGameReact
          exit heNetFoldGameWire
       end if
@@ -11510,6 +12361,7 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
             break
          end if
          heNetHandReset
+         put gGame["lastBB"] into gGame["oDeal"]["prevBB"]   -- a void gives it back
          put tHandCanon into gGame["handFolded"]
          put tHandCanon into gGame["handNum"]
          put tSeat into gGame["buttonSeat"]
@@ -11912,6 +12764,33 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
             break
          end if
          put tBodyA["deltas"] into tDeltasTxt
+         if tBodyA["short"] is "1" then
+            -- v0.27.0: everybody but one had folded and a seed was never
+            -- revealed (heNetWaitTick). The winner needs no cards to win, so
+            -- the pot is paid from the betting alone; the shuffle of this
+            -- hand stays unchecked, and the seats that owed it are dealt out
+            put heNetStallTxt() into tWhyTxt
+            put heStallSeats(tWhyTxt) into tOccList
+            put heNetShortOk(tWhyTxt) into tResultTxt
+            if tResultTxt is not empty then
+               put "SETTLE-REFUSED short: " & tResultTxt & return after gGame["netLog"]
+               heNetTimeoutRearm
+               break
+            end if
+            put heNetSettleTxtOf(gGame["state"], empty) into tMineTxt
+            if ("d" & tDeltasTxt) is not ("d" & tMineTxt) then
+               put "SETTLE-MISMATCH short host=" & tDeltasTxt & " ours=" & tMineTxt & return after gGame["netLog"]
+               break
+            end if
+            put "true" into gGame["oDeal"]["short"]
+            put empty into gGame["waitTxt"]
+            heNetApplySettle tDeltasTxt
+            heNetSeatsGone tOccList, "no reveal from its player"
+            if heNetMySeat() is among the items of tOccList then
+               heUISetStatus heGoneWords()
+            end if
+            break
+         end if
          put heNetComputeSettleTxt() into tMineTxt
          if tMineTxt is empty then
             put "drop   settle before the reveals completed" & return after gGame["netLog"]
@@ -12018,7 +12897,49 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
          end if
          break
 
+      case "void"
+         -- v0.27.0, host-authored (heWireSenderOk): the open hand ends with
+         -- nobody winning it, because the step and the seats this wire names
+         -- are the ones our own transcript is still waiting for and the deal
+         -- clock has run out on our own clock too (heNetStallOk). A host that
+         -- calls off a hand for any other reason is refused, named, and the
+         -- hand goes on here.
+         put tBodyA["seats"] into tOccList
+         replace "|" with comma in tOccList
+         put heNetStallOk(tBodyA["step"] & ":" & tOccList) into tResultTxt
+         if tResultTxt is not empty then
+            put "VOID-REFUSED " & tResultTxt & return after gGame["netLog"]
+            heNetTimeoutRearm
+            break
+         end if
+         heNetVoidHand tBodyA["step"], tOccList
+         break
+
+      case "away"
+         -- v0.27.0, host-authored: the host has lost touch with this seat's
+         -- player and deals it out of the next hands, until its own signed
+         -- return. BETWEEN hands only: during one the seat keeps its clock,
+         -- or a host could fold a player by calling it lost.
+         put heCanonIdx(tBodyA["seat"], kHeMaxSeats) into tSeat
+         if tSeat is empty or tSeat is not among the items of gGame["seatedList"] then
+            put "drop   malformed away" & return after gGame["netLog"]
+            break
+         end if
+         if heNetHandOpen() then
+            put "drop   away for seat " & tSeat & " while hand " & gGame["handNum"] & " is open" & return after gGame["netLog"]
+            break
+         end if
+         heNetSeatsGone tSeat, "its player has lost the connection"
+         if ("n" & tSeat) is ("n" & heNetMySeat()) then
+            heUISetStatus heGoneWords()
+         end if
+         break
+
    end switch
+   -- v0.27.0: whatever folded, the clock is aimed at what the hand waits for
+   -- now. The bet folds aim it themselves; the deal's steps did not need it
+   -- until they had a clock of their own.
+   heNetTurnMark
    heNetGameReact
 end heNetFoldGameWire
 
@@ -12090,6 +13011,12 @@ command heNetGameReact
          put "hand   a returning player unparks the table" & return after gGame["netLog"]
          heNetHandKick
       end if
+   end if
+   -- 1c. a VOID hand has nothing left to send (v0.27.0): the host deals the
+   -- next one after the usual beat
+   if gGame["oDeal"]["voided"] is "true" then
+      heNetNextHandArm
+      exit heNetGameReact
    end if
    put heNetMySeat() into tMySeat
    put gGame["oDeal"]["dealerSeat"] into tDealerSeat
@@ -12196,17 +13123,7 @@ command heNetGameReact
       put gGame["state"] into tStateA
       put gGame["oDeal"]["boardList"] into tBoardTxt
       put the number of items of tBoardTxt into tBoardN
-      put empty into tStreetTxt
-      if tStateA["phase"] is "acting" or tStateA["phase"] is "runout" then
-         if tBoardN is 0 and (tStateA["street"] is not "preflop" or tStateA["phase"] is "runout") then
-            put "flop" into tStreetTxt
-         else if tBoardN is 3 and (tStateA["street"] is "turn" or tStateA["street"] is "river" \
-               or tStateA["phase"] is "runout") then
-            put "turn" into tStreetTxt
-         else if tBoardN is 4 and (tStateA["street"] is "river" or tStateA["phase"] is "runout") then
-            put "river" into tStreetTxt
-         end if
-      end if
+      put heBoardDueOf(tStateA["phase"], tStateA["street"], tBoardN) into tStreetTxt
       if tStreetTxt is not empty then
          heNetDealerBoard tStreetTxt
       end if
@@ -12231,7 +13148,16 @@ command heNetGameReact
    -- 7. the action display (wires do the state; this is only the prompt)
    put gGame["state"] into tStateA
    if tStateA["phase"] is "acting" then
-      if tStateA["toAct"] is tMySeat then
+      put gGame["oDeal"]["boardList"] into tBoardTxt
+      put the number of items of tBoardTxt into tBoardN
+      put heBoardDueOf(tStateA["phase"], tStateA["street"], tBoardN) into tStreetTxt
+      if tStreetTxt is not empty then
+         -- nobody bets on a street that is not on the table yet (v0.27.0)
+         heDisableActions
+         if gGame["waitTxt"] is empty then
+            heUISetStatus "Dealing the " & tStreetTxt & "."
+         end if
+      else if tStateA["toAct"] is tMySeat then
          heUIPromptToAct
       else
          heDisableActions
@@ -12301,13 +13227,61 @@ command heNetGameReact
       end if
    end if
    -- 12. host: the between-hands beat, then the next hand deals itself
-   if gGame["isHost"] is "true" and gGame["autoNext"] is "true" \
-         and gGame["oDeal"]["settleDone"] is "true" \
-         and gGame["oDeal"]["nextArmed"] is not "true" then
-      put "true" into gGame["oDeal"]["nextArmed"]
-      send "heNetNextHandTick" to me in hePaceMs("paceNext", kHeNextHandDelayMs) milliseconds
+   if gGame["oDeal"]["settleDone"] is "true" then
+      heNetNextHandArm
    end if
 end heNetGameReact
+
+command heNetNextHandArm
+   -- once a hand: the pause after it, then the next one deals itself (the
+   -- host), or the player hears why it does not (everybody else, v0.27.0)
+   local tMs
+   if gGame["oDeal"]["nextArmed"] is "true" then
+      exit heNetNextHandArm
+   end if
+   put hePaceMs("paceNext", kHeNextHandDelayMs) into tMs
+   if gGame["oDeal"]["voided"] is "true" then
+      add kHeVoidReadMs to tMs
+   end if
+   if gGame["isHost"] is not "true" then
+      put "true" into gGame["oDeal"]["nextArmed"]
+      send "heNetParkTick" to me in (tMs + 1500) milliseconds
+   else if gGame["autoNext"] is "true" then
+      put "true" into gGame["oDeal"]["nextArmed"]
+      send "heNetNextHandTick" to me in tMs milliseconds
+   end if
+end heNetNextHandArm
+
+on heNetParkTick
+   -- a player's own word for a table that has stopped between hands: the host
+   -- says it on its own screen when it parks the table (heNetHandKick)
+   -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
+   -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   set the defaultStack to the short name of this stack
+   if gGame["online"] is not "true" or gGame["gameOn"] is not "true" \
+         or gGame["over"] is "true" or heNetHandOpen() then
+      exit heNetParkTick
+   end if
+   if heCountItems(heNetNextOccList()) < 2 and heCountItems(heNetSeatedWithChipsList()) >= 2 then
+      heUISetStatus heNetParkWords()
+   end if
+end heNetParkTick
+
+function heNetParkWords
+   -- why no hand is dealt: too few of the players with chips are sitting in
+   local tSeatNum, tOut
+   if heNetSittingOut() then
+      return "You are sitting out. Press Sit back in to play the next hand."
+   end if
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in heNetSeatedWithChipsList()
+      if gGame["sitOutBy"][tSeatNum] is "true" then
+         put tSeatNum & comma after tOut
+      end if
+   end repeat
+   delete char -1 of tOut
+   return "Waiting for " & heNamesList(tOut, heSeatNames()) & " to sit back in."
+end heNetParkWords
 
 command heNetDealerDeal
    -- we are this hand's dealer: open every sealed seed with our session key,
@@ -12356,6 +13330,7 @@ command heNetDealerDeal
    end if
    put heNetDealFromSeeds(tSeedsA, tCount) into tDealA
    put tDealA into gGame["oDeal"]["dealerDealA"]
+   put tSeedsA into gGame["oDeal"]["dealerSeedsA"]   -- for heNetRevealForOthers
    put gGame["state"]["occ"] into tOccList
    repeat for each item tSeatNum in tOccList
       -- presence-guarded per seat: a reconnected dealer re-derives the deck
@@ -12454,17 +13429,42 @@ function heNetComputeSettleTxt
    -- ranks come from the REVEALED deck (a player cannot lie about its holes),
    -- deltas from the same pure heSettleOf the hotseat uses. Standard
    -- "seat:delta|..." format over the hand's occupied seats.
-   local tDealA, tStateA, tRanksA, tDeltasA, tInList, tSeatNum, tHolePair
-   local tSevenList, tOutTxt, tOccList
-   set the itemDelimiter to comma
+   local tDealA
    put heNetRevealedDealA() into tDealA
    if tDealA is not an array then
       return empty
    end if
-   put gGame["state"] into tStateA
+   return heNetSettleTxtOf(gGame["state"], tDealA)
+end heNetComputeSettleTxt
+
+function heNetShortOk pStallTxt
+   -- may a hand settle without its reveals? (v0.27.0) Only one that everybody
+   -- but one player folded, still waiting for a seed, with the deal clock run
+   -- out here too. Empty when it may, else the refusal
+   if heStallStep(pStallTxt) is not "reveal" or heStallSeats(pStallTxt) is empty then
+      return "the hand is not waiting for a reveal"
+   end if
+   if heCountItems(heBetInHandList(gGame["state"])) is not 1 then
+      return "the hand has a showdown to show"
+   end if
+   return heNetClockOk(kHeDealSecs)
+end heNetShortOk
+
+function heNetSettleTxtOf pStateA, pDealA
+   -- the settlement of a finished betting state over a deal. PURE (H5). An
+   -- empty deal serves a hand everybody but one folded, which no card decides
+   -- (v0.27.0, the short settle); a showdown without one has no answer.
+   local tDealA, tStateA, tRanksA, tDeltasA, tInList, tSeatNum, tHolePair
+   local tSevenList, tOutTxt, tOccList
+   set the itemDelimiter to comma
+   put pDealA into tDealA
+   put pStateA into tStateA
    put heBetInHandList(tStateA) into tInList
    put empty into tRanksA
    if heCountItems(tInList) > 1 then
+      if tDealA is not an array then
+         return empty
+      end if
       repeat for each item tSeatNum in tInList
          put tDealA["holesBy"][tSeatNum] into tHolePair
          put tHolePair & comma & tDealA["flopList"] & comma & tDealA["turnIx"] \
@@ -12482,7 +13482,7 @@ function heNetComputeSettleTxt
       delete char -1 of tOutTxt
    end if
    return tOutTxt
-end heNetComputeSettleTxt
+end heNetSettleTxtOf
 
 command heNetApplySettle pDeltasTxt
    -- fold the verified settle: move the stacks, advance the receipt chain
@@ -12574,6 +13574,9 @@ function heNetAuditHand
    set the itemDelimiter to comma
    put heNetRevealedDealA() into tDealA
    if tDealA is not an array then
+      if gGame["oDeal"]["short"] is "true" then
+         return "unchecked:reveals-incomplete"   -- a short settle (v0.27.0)
+      end if
       return "fail:reveals-incomplete"
    end if
    put heNetMySeat() into tMySeat
@@ -14033,7 +15036,7 @@ function heFoldTranscript pLogTxt
                   put 0 into tRuleAmt   -- live: the act timeout's amount is 0, whatever the body says
                end if
                if heTimeoutRuleOk(tStateA, tBodyA, tSeatNum, tType, tRuleAmt, \
-                     tBankUsedA[tSeatNum], tSitOutA[tSeatNum]) is not empty then
+                     tBankUsedA[tSeatNum], tSitOutA[tSeatNum], heCountItems(tBoardList)) is not empty then
                   next repeat
                end if
             end if
@@ -14192,11 +15195,26 @@ function heFoldTranscript pLogTxt
             end if
             break
 
+         case "void"
+            -- ONLINE (v0.27.0): the table gave this hand up because a player's
+            -- connection was gone (heNetVoidHand). No chip moves, so there is
+            -- nothing to recompute; the translation wrote the line only where
+            -- the walked record was waiting for exactly the seats it names
+            put tBodyTxt into tBodyA
+            split tBodyA by comma and "="
+            put tBodyA["seats"] into tCfgSeats
+            replace "|" with comma in tCfgSeats
+            put "hand " & heLogField(tLogLine, 1) & ": void " & tBodyA["step"] \
+                  & "; gone " & tCfgSeats & return after tOutA["history"]
+            put "false" into tHaveHand
+            break
+
          case "chat"
             break
 
       end switch
    end repeat
+   put tStateA into tOutA["state"]   -- the last hand, as far as it got (heNetXlatStall)
    return tOutA
 end heFoldTranscript
 
@@ -14272,6 +15290,14 @@ function heNetLogToHotseat pLogTxt, pHostHex
    --     wire they follow it; the fold annotates the showdown they cover);
    --   * ckpt/receipt/audit/join/roster/stand are not hotseat vocabulary --
    --     the net feed carries their live verdicts.
+   --   * a hand the table gave up (void, v0.27.0) keeps its play and ends in
+   --     one "void" line; the seats the host's void, away or short settle
+   --     dealt out become "stand" lines, which is what the fold's timeout
+   --     replay reads. Each is taken only where the walked record says the
+   --     table took it: the step and the seats it was waiting for
+   --     (heNetXlatStall, over heDealStallOf and heHandStallOf, the live
+   --     rule), a hand settled or void for an away. Its CLOCK is not
+   --     replayable, like a timeout's.
    -- Returns empty when the log holds no translatable game (no handStart).
    -- Exercised end to end by the netplay loopback (section 15); the pieces
    -- it composes are each KAT-pinned (fold-kat, protocol-kat).
@@ -14285,7 +15311,10 @@ function heNetLogToHotseat pLogTxt, pHostHex
    local tRosterTxt, tPubBySeatA, tCtxA, tLevelA, tFromHex, tDealerSeat
    local tCfgMiss, tLevelTaken, tBoardN, tBoardA, tSettleCands, tSitMarkA
    local tOldPub, tOldSeat, tMarkWhy, tOpenStackA, tHasStackA
+   local tSealedA, tHoledA, tHandVoid, tShortDone, tStallA, tGoneList
    set the itemDelimiter to comma
+   put "false" into tHandVoid
+   put "false" into tShortDone
    put 1 into tCfgSB
    put 2 into tCfgBB
    put 0 into tCfgAnte
@@ -14346,6 +15375,9 @@ function heNetLogToHotseat pLogTxt, pHostHex
          if heCanonIdx(tHandTxt, empty) is empty \
                or ("n" & tHandTxt) is not ("n" & tHandNum) then
             next repeat
+         end if
+         if tHandVoid is "true" then
+            next repeat   -- the table folds nothing into a void hand (v0.27.0)
          end if
       end if
       -- the live fold's SENDER RULES (v0.25.6): the same predicate, over
@@ -14538,6 +15570,10 @@ function heNetLogToHotseat pLogTxt, pHostHex
             put empty into tHoleLines
             put empty into tSeedsA
             put empty into tCommitsA
+            put empty into tSealedA
+            put empty into tHoledA
+            put "false" into tHandVoid
+            put "false" into tShortDone
             put 0 into tRevealN
             put 0 into tContribN
             put 0 into tBoardN
@@ -14647,6 +15683,71 @@ function heNetLogToHotseat pLogTxt, pHostHex
             put heLogLine(tHandTxt, heNetXlatFrom(tFromSeat), "seedCommit", tBodyTxt) \
                   & return after tHandLines
             break
+         case "seedSeal"
+         case "holeDeliver"
+            -- the sealed lanes: nothing a reader can open, so no line, but WHO
+            -- has sent theirs says what a void hand was waiting for (v0.27.0).
+            -- The live fold's rules: canonical, hex, the first one wins
+            put tBodyTxt into tBodyA
+            split tBodyA by comma and "="
+            put tBodyA["sealed"] into tHexTxt
+            if tHexTxt is empty or not heIsHex(tHexTxt, 0) then
+               break
+            end if
+            if tTypeTxt is "seedSeal" then
+               put heCanonIdx(tBodyA["pos"], tContribN) into tPos
+               if tPos is not empty then
+                  put "true" into tSealedA[tPos]
+               end if
+               break
+            end if
+            put heCanonIdx(tBodyA["seat"], kHeMaxSeats) into tSeatNum
+            if tSeatNum is not empty and tSeatNum is among the items of tOccList then
+               put "true" into tHoledA[tSeatNum]
+            end if
+            break
+         case "void"
+            -- the table gave the hand up (v0.27.0): taken only when the record
+            -- so far waits for the very step and seats it names
+            if tShortDone is "true" then
+               break
+            end if
+            put tBodyTxt into tBodyA
+            split tBodyA by comma and "="
+            put tBodyA["seats"] into tGoneList
+            replace "|" with comma in tGoneList
+            put heNetXlatStall(tOut & tHandLines, tOccList, tDealerSeat, tContribN, \
+                  tCommitsA, tSealedA, tHoledA, tSeedsA, tBoardN) into tStallA
+            if heStallSeats(tStallA["stall"]) is empty \
+                  or ("s" & tBodyA["step"] & ":" & tGoneList) is not ("s" & tStallA["stall"]) then
+               break
+            end if
+            put "true" into tHandVoid
+            put empty into tSettleCands
+            put empty into tShowLines
+            put empty into tHoleLines
+            put heLogLine(tHandTxt, "table", "void", tBodyTxt) & return after tHandLines
+            put heNetXlatGone(tHandTxt, tGoneList) after tHandLines
+            break
+         case "away"
+            -- a seat dealt out between hands because its player was gone
+            -- (v0.27.0): only a seated one, and only with no hand open
+            put tBodyTxt into tBodyA
+            split tBodyA by comma and "="
+            put heCanonIdx(tBodyA["seat"], kHeMaxSeats) into tSeatNum
+            if tSeatNum is empty or tPubBySeatA[tSeatNum] is empty then
+               break
+            end if
+            if tHandNum is not empty and tHandVoid is not "true" and tShortDone is not "true" then
+               put heNetXlatPickSettle(tOut, tHandLines, tHoleLines, tShowLines, \
+                     tSettleCands, tHandNum) into tSettleLine
+               if not heNetXlatVerified(tOut, tHandLines, tHoleLines, tShowLines, \
+                     tSettleLine, tHandNum) then
+                  break   -- the hand is still open
+               end if
+            end if
+            put heNetXlatGone(tHandTxt, tSeatNum) after tHandLines
+            break
          case "seedReveal"
             put tBodyTxt into tBodyA
             split tBodyA by comma and "="
@@ -14752,7 +15853,31 @@ function heNetLogToHotseat pLogTxt, pHostHex
             -- reveals is skipped here too, and every later one is kept as a
             -- CANDIDATE; the flush keeps the one the table applied
             -- (heNetXlatPickSettle), where this used to keep the LAST.
-            if tContribN is 0 or tRevealN < tContribN then
+            put tBodyTxt into tBodyA
+            split tBodyA by comma and "="
+            if tBodyA["short"] is "1" then
+               -- v0.27.0: the settle WITHOUT the reveals (heNetShortOk): one
+               -- player left in, and seeds that never came. The seats that
+               -- owed them are dealt out, once it is the settle the table took
+               if tShortDone is "true" then
+                  break
+               end if
+               put heNetXlatStall(tOut & tHandLines, tOccList, tDealerSeat, tContribN, \
+                     tCommitsA, tSealedA, tHoledA, tSeedsA, tBoardN) into tStallA
+               put heStallSeats(tStallA["stall"]) into tGoneList
+               if heStallStep(tStallA["stall"]) is not "reveal" or tGoneList is empty \
+                     or tStallA["inHandN"] is not 1 then
+                  break
+               end if
+               put heLogLine(tHandTxt, "table", "settle", tBodyTxt) into tSettleLine
+               put tSettleLine & return after tSettleCands
+               if heNetXlatVerified(tOut, tHandLines, empty, empty, tSettleLine, tHandNum) then
+                  put "true" into tShortDone
+                  put heNetXlatGone(tHandTxt, tGoneList) after tHandLines
+               end if
+               break
+            end if
+            if tShortDone is "true" or tContribN is 0 or tRevealN < tContribN then
                break
             end if
             put heLogLine(tHandTxt, "table", "settle", tBodyTxt) & return after tSettleCands
@@ -14785,6 +15910,50 @@ function heNetLogToHotseat pLogTxt, pHostHex
    return tOut
 end heNetLogToHotseat
 
+function heNetXlatStall pLines, pOccList, pDealerSeat, pContribN, pCommitsA, pSealsA, pHolesA, pSeedsA, pBoardN
+   -- what the walked hand is waiting for that no person decides (v0.27.0): the
+   -- live table's own question (heNetStallTxt) over what this walk has kept.
+   -- Once every seat has its cards that takes the betting state, which only
+   -- the fold has, so the lines so far are folded once; a table asks this only
+   -- when a player is gone. Returns "stall" and "inHandN", how many players
+   -- had not folded. PURE (H5)
+   local tOutA, tFoldA, tStateA
+   put heDealStallOf(pOccList, pDealerSeat, pContribN, pCommitsA, pSealsA, pHolesA) into tOutA["stall"]
+   put 0 into tOutA["inHandN"]
+   if tOutA["stall"] is not empty or pContribN < 1 then
+      return tOutA
+   end if
+   put heFoldTranscript(pLines) into tFoldA
+   put tFoldA["state"] into tStateA
+   put heHandStallOf(tStateA["phase"], tStateA["street"], pBoardN, pDealerSeat, \
+         heOweSeatsOf(pOccList, pContribN, pSeedsA)) into tOutA["stall"]
+   put heCountItems(heBetInHandList(tStateA)) into tOutA["inHandN"]
+   return tOutA
+end heNetXlatStall
+
+function heNetXlatGone pHandTxt, pSeats
+   -- the seats the host dealt out, as the fold reads a sit-out. PURE (H5)
+   local tSeatNum, tOut
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in pSeats
+      put heLogLine(pHandTxt, "seat" & tSeatNum, "stand", "seat=" & tSeatNum) & return after tOut
+   end repeat
+   return tOut
+end heNetXlatGone
+
+function heNetXlatVerified pPrefix, pHandLines, pHoleLines, pShowLines, pCand, pHandNum
+   -- does the fold report this hand settle-verified when it ends in pCand?
+   -- PURE (H5): heFoldTranscript is
+   local tFoldA, tHistTxt, tLastTxt
+   if pCand is empty then
+      return false
+   end if
+   put heFoldTranscript(pPrefix & heNetXlatFlush(pHandLines, pHoleLines, pShowLines, pCand)) into tFoldA
+   put tFoldA["history"] into tHistTxt   -- a plain local before chunking (H6)
+   put line -1 of tHistTxt into tLastTxt
+   return (tLastTxt begins with ("hand " & pHandNum & ":") and tLastTxt ends with "; settle-verified")
+end heNetXlatVerified
+
 function heNetXlatPickSettle pPrefix, pHandLines, pHoleLines, pShowLines, pCands, pHandNum
    -- the ONE settle line History folds for a hand: the one the table
    -- applied (v0.25.6, 2026-09-26; holde-em WORK-PLAN row 16b). The live
@@ -14799,7 +15968,7 @@ function heNetXlatPickSettle pPrefix, pHandLines, pHoleLines, pShowLines, pCands
    -- settle-MISMATCH, the dispute the table logged. Only a misbehaving
    -- host sends two, so the trial folds cost nothing on an honest table.
    -- Pure (H5): heFoldTranscript is pure.
-   local tN, tCand, tFoldA, tLastTxt, tHistTxt
+   local tN, tCand
    put the number of lines of pCands into tN
    if tN is 0 then
       return empty
@@ -14811,10 +15980,7 @@ function heNetXlatPickSettle pPrefix, pHandLines, pHoleLines, pShowLines, pCands
       if tCand is empty then
          next repeat
       end if
-      put heFoldTranscript(pPrefix & heNetXlatFlush(pHandLines, pHoleLines, pShowLines, tCand)) into tFoldA
-      put tFoldA["history"] into tHistTxt   -- a plain local before chunking (H6)
-      put line -1 of tHistTxt into tLastTxt
-      if tLastTxt begins with ("hand " & pHandNum & ":") and tLastTxt ends with "; settle-verified" then
+      if heNetXlatVerified(pPrefix, pHandLines, pHoleLines, pShowLines, tCand, pHandNum) then
          return tCand
       end if
    end repeat
@@ -14945,6 +16111,11 @@ command heCfgFill
    end if
    if gCfg["openCards"] is empty then
       put "off" into gCfg["openCards"]     -- hotseat: "off" hides cards between turns
+   end if
+   -- v0.27.0: the turn time a table this player hosts is opened with
+   set the itemDelimiter to comma
+   if gCfg["actSecs"] is not among the items of kHeActChoices then
+      put kHeDefaultActSecs into gCfg["actSecs"]
    end if
 end heCfgFill
 
@@ -15683,6 +16854,7 @@ command heRehydrateChrome
       heSeatAvatarRender tSeatNum
    end repeat
    heTableLogoRender
+   heClockHide
    heArtInit
    if there is not a group "heArtPile" then
       heArtBench      -- a deck that was already drawn; the chips still need it
@@ -15758,6 +16930,15 @@ command heBuildSeats
             & (tSpotX + 73) & comma & (tSpotY + 9), 11
       heMakeTag "heSeatState" & tSeatNum, (tSpotX - 112) & comma & (tSpotY + 26) & comma \
             & (tSpotX + 112) & comma & (tSpotY + 43), 12
+      -- online, the seat whose turn it is has its clock there instead: the
+      -- seconds, and a bar that runs down (heClockPaint)
+      heMakeBox "heSeatClock" & tSeatNum, (tSpotX - 64) & comma & (tSpotY + 26) & comma \
+            & (tSpotX + 64) & comma & (tSpotY + 43), 26, "24,30,36", 0, ""
+      heMakeLabel "heSeatClockTxt" & tSeatNum, (tSpotX - 60) & comma & (tSpotY + 26) & comma \
+            & (tSpotX - 20) & comma & (tSpotY + 43), "", kHeWhite, 12
+      heMakeBox "heSeatClockBar" & tSeatNum, (tSpotX - 18) & comma & (tSpotY + 31) & comma \
+            & (tSpotX + 54) & comma & (tSpotY + 38), 7, kHeGoldColor, 0, ""
+      set the uHeHome of graphic ("heSeatClockBar" & tSeatNum) to the rect of graphic ("heSeatClockBar" & tSeatNum)
    end repeat
 end heBuildSeats
 
@@ -15831,6 +17012,12 @@ command heBuildBars
    set the textAlign of field "heHint" to "left"
    -- pass and play: the player whose turn it is looks at their own cards
    heMakeBtn "heBtnPeek", "250,606,360,634", "Show cards", "dark", 13
+   -- online: this player's own clock, large, in the place of those two
+   heMakeLabel "heTurnTxt", "20,609,200,632", "", kHeWhite, 15
+   set the textAlign of field "heTurnTxt" to "left"
+   heMakeBox "heTurnTrack", "204,615,360,627", 12, "58,68,79", 0, ""
+   heMakeBox "heTurnBar", "204,615,360,627", 12, kHeGoldColor, 0, ""
+   set the uHeHome of graphic "heTurnBar" to the rect of graphic "heTurnBar"
 
    -- sizing a bet: three quick amounts, a slider, and the amount itself with a
    -- step either way
@@ -16514,11 +17701,13 @@ command heBuildLobby
 
    heMakeLabel "heHostHdr", "180,116,500,138", "Host a table", kHeGoldColor, 14
    heMakeLabel "heJoinLabel", "528,116,848,138", "Join a friend's table", kHeGoldColor, 14
-   -- how the NEXT table is reached (a joiner's way comes from the invite), and
-   -- whether its host plays (spec 7.2: an oracle deals and holds no seat)
+   -- how the NEXT table is reached (a joiner's way comes from the invite),
+   -- whether its host plays (spec 7.2: an oracle deals and holds no seat), and
+   -- how long a player has for each turn
    heMakeBtn "heBtnTransport", "180,142,336,172", "Connect directly", "dark", 13
    heMakeBtn "heBtnHostMode", "344,142,500,172", "Host plays", "dark", 13
-   heMakeBtn "heBtnCreate", "180,180,500,216", "Create a table", "green", 15
+   heMakeBtn "heBtnActSecs", "180,180,336,216", "30 seconds a turn", "dark", 13
+   heMakeBtn "heBtnCreate", "344,180,500,216", "Create a table", "green", 15
    heMakeEntry "heJoinCode", "528,142,848,172", 12
    set the textAlign of field "heJoinCode" to "left"
    heMakeBtn "heBtnJoin", "528,180,848,216", "Join", "blue", 15
@@ -16588,6 +17777,22 @@ function heHostModeLabel pMode
    end if
    return "Host plays"
 end heHostModeLabel
+
+function heActSecsLabel pSecs
+   -- how long a player has for each turn, before the hand's extra time. PURE (H5)
+   return pSecs & " seconds a turn"
+end heActSecsLabel
+
+command heActSecsCycle
+   -- the lobby's turn-time choice (v0.27.0): 15, 30 or 60 seconds, for the
+   -- NEXT table this player creates. It rides that table's signed cfg
+   -- (heLobbyCfgBody), so nobody can change it once the table is open. Kept
+   -- with the other choices of this player.
+   heCfgEnsure
+   put heNextOf(kHeActChoices, gCfg["actSecs"]) into gCfg["actSecs"]
+   set the uHeLook of this stack to heLookText(gCfg)
+   heLobbyRefresh
+end heActSecsCycle
 
 command heHostModeCycle
    -- the lobby's host-mode toggle (Phase 3). Shapes the NEXT Create only --
@@ -16659,6 +17864,13 @@ command heLobbyRefresh
    set the text of field "heLobbyTable" to tOnlineTxt
    heBtnLabel "heBtnTransport", heTransportLabel(gCfg["transport"])
    heBtnLabel "heBtnHostMode", heHostModeLabel(gCfg["hostMode"])
+   -- at an open table it says that table's own time, a joiner's too
+   if tOn then
+      heBtnLabel "heBtnActSecs", heActSecsLabel(heNetCfgVal("act", kHeDefaultActSecs))
+   else
+      heBtnLabel "heBtnActSecs", heActSecsLabel(gCfg["actSecs"])
+   end if
+   heEnableBtn "heBtnActSecs", not tOn
    set the text of field "heTorLine" to heNetOnionStatusTxt()
    set the visible of field "heTorLine" to (gCfg["transport"] is "onion" or gGame["transport"] is "onion")
    heEnableBtn "heBtnCreate", not tOn
@@ -17282,8 +18494,12 @@ function heHistWords pHistTxt, pNames
    -- showdown 1=Ks Tc one pair, ..; deltas ..; settle-verified") as people
    -- read it, the latest hand first. pNames is one name a seat, ","-separated.
    -- PURE (H5)
+   -- A hand the table gave up reads "hand 2: void reveal; gone 3" (v0.27.0).
    local tLine, tPart, tKey, tRest, tOut, tHand, tBoard, tPot, tWho, tShown, tOne, tBad, tSeat, tOneHand
+   local tVoid, tGone
    repeat for each line tLine in pHistTxt
+      put false into tVoid
+      put empty into tGone
       put empty into tBoard
       put empty into tPot
       put empty into tWho
@@ -17306,12 +18522,23 @@ function heHistWords pHistTxt, pNames
             case "winner"
                put word 2 of tRest into tWho
                break
+            case "void"
+               put true into tVoid
+               break
+            case "gone"
+               put tRest into tGone
+               break
             case "showdown"
                put tRest into tShown
                break
          end switch
       end repeat
       set the itemDelimiter to comma
+      if tVoid then
+         put "Hand " & tHand & tab & "Not finished: no answer from " & heNamesList(tGone, pNames) \
+               & ". Every bet went back." & return & return before tOut
+         next repeat
+      end if
       put "Hand " & tHand & tab & heNamesList(tWho, pNames) into tOneHand
       if the number of items of tWho > 1 then
          put " split " & tPot after tOneHand
@@ -17344,21 +18571,37 @@ end heHistWords
 
 function heShuffleWords pAuditTxt
    -- heAuditDealsFromLog's answer as one line for the player. PURE (H5)
-   local tDone, tAll
+   local tDone, tAll, tLine, tOpenN, tMore
    if pAuditTxt contains "needs SodiumXT" then
       return "Checking the shuffle needs the SodiumXT extension."
    end if
    if word 2 of line 1 of pAuditTxt is not "deals" then
       return "These hands used the practice shuffle, which leaves nothing to check."
    end if
+   put 0 into tOpenN
+   repeat for each line tLine in pAuditTxt
+      if tLine contains "deal-unchecked" then
+         add 1 to tOpenN
+      end if
+   end repeat
    put word 1 of pAuditTxt into tDone
    set the itemDelimiter to "/"
    put item 2 of tDone into tAll
    put item 1 of tDone into tDone
-   if tDone is tAll then
-      return "Every shuffle matches the seeds it was sealed with before the deal."
+   if tOpenN > 0 then
+      -- v0.27.0: a hand paid out after its loser was gone (heNetShortOk)
+      put " A player who left had not shown their seed, so 1 shuffle is not checked." into tMore
+      if tOpenN > 1 then
+         replace "1 shuffle is" with (tOpenN & " shuffles are") in tMore
+      end if
+      if tAll is 0 then
+         return char 2 to -1 of tMore
+      end if
    end if
-   return (tAll - tDone) & " of " & tAll & " shuffles DO NOT match the seeds they were sealed with."
+   if tDone is tAll then
+      return "Every shuffle matches the seeds it was sealed with before the deal." & tMore
+   end if
+   return (tAll - tDone) & " of " & tAll & " shuffles DO NOT match the seeds they were sealed with." & tMore
 end heShuffleWords
 
 function heCardsWords pNames
@@ -18450,6 +19693,8 @@ function heSndFilesFor pKind
          return "chipsCollide1.wav"
       case "win"
          return "chipsStack1.wav"
+      case "clock"
+         return "chipLay1.wav"      -- a knock on the table: your time is nearly up
    end switch
    return ""
 end heSndFilesFor
@@ -18788,6 +20033,9 @@ command heClick pWho
          exit heClick
       case "heBtnHostMode"
          heHostModeCycle
+         exit heClick
+      case "heBtnActSecs"
+         heActSecsCycle
          exit heClick
       case "heBtnCopyCode"
          -- the invite is only real once a table is HOSTED/JOINED: heTableNew
@@ -19546,11 +20794,21 @@ command heTableFresh
    heHandStart
 end heTableFresh
 
+function heNetSittingOut
+   -- is this player dealt out of a running online game, by their own choice or
+   -- because the table lost touch with them?
+   return (gGame["online"] is "true" and gGame["gameOn"] is "true" and heNetMySeat() > 0 \
+         and gGame["sitOutBy"][heNetMySeat()] is "true")
+end heNetSittingOut
+
 command heDealPressed
-   -- the big green button: the next hand, a new game once one has been won, or
-   -- the way back to an online table's panel before its game starts
+   -- the big green button: the next hand, a new game once one has been won,
+   -- the way back to an online table's panel before its game starts, or back
+   -- into the game after sitting out
    if gGame["online"] is "true" and gGame["over"] is "true" then
       heLeaveTable
+   else if heNetSittingOut() then
+      heSitOutToggle
    else if gGame["online"] is "true" then
       heLobbyShow
    else if gGame["over"] is "true" then
@@ -20034,6 +21292,9 @@ command heHudRefresh
       heSeatPaint tSeatNum, (tSeatNum is tActing and tActing > 0)
    end repeat
    heDealerPaint
+   if gClockShown is not empty and (gGame["online"] is not "true" or gGame["turnClockTxt"] is empty) then
+      heClockHide
+   end if
    heHudButtons
    heHandTxtPaint
    unlock screen
@@ -20068,7 +21329,7 @@ command heHudButtons
       put true into tDeal
       put false into tPlay
    end if
-   if gGame["online"] is "true" and gGame["over"] is "true" then
+   if (gGame["online"] is "true" and gGame["over"] is "true") or heNetSittingOut() then
       put true into tDeal
       put false into tPlay
    end if
@@ -20079,6 +21340,8 @@ command heHudButtons
    heShowBtn "heBtnDeal", tDeal
    if gGame["online"] is "true" and gGame["over"] is "true" then
       heBtnLabel "heBtnDeal", "Leave the table"
+   else if heNetSittingOut() then
+      heBtnLabel "heBtnDeal", "Sit back in"
    else if gGame["online"] is "true" then
       heBtnLabel "heBtnDeal", "Open the table's page"
    else if gGame["over"] is "true" then
@@ -20237,6 +21500,9 @@ command heSeatWord pSeatNum, pActing, pFoldedTxt, pOn, pShown
          if pShown then
             put gGame["state"]["allinBy"][pSeatNum] into tAllin
          end if
+         if gGame["online"] is "true" and gGame["sitOutBy"][pSeatNum] is "true" and not heHandLive() then
+            put "false" into pFoldedTxt      -- the hand is over; this is what they are now
+         end if
          put heSeatFaceLabel(pSeatNum, pActing, pFoldedTxt, tAllin) into tTxt
          switch tTxt
             case empty
@@ -20254,14 +21520,113 @@ command heSeatWord pSeatNum, pActing, pFoldedTxt, pOn, pShown
                put "Sitting out" into tTxt
                put kHeSoft into tInk
                break
+            case "LOST"
+               put "No connection" into tTxt
+               put "240,160,150" into tInk
+               break
             default
-               put kHeGoldColor into tFill      -- the clock, online
-               put kHeInk into tInk
+               if tTxt begins with "WAIT " then
+                  put "Waiting " & word 2 of tTxt into tTxt
+                  put "240,160,150" into tInk
+               else
+                  put empty into tTxt      -- its clock is there (heClockPaint)
+               end if
          end switch
       end if
    end if
    heTagSet "heSeatState" & hePlaceOf(pSeatNum), tTxt, tFill, tInk
 end heSeatWord
+
+command heClockHide
+   -- no clock on the table
+   local tPlace
+   put empty into gClockShown
+   repeat with tPlace = 1 to kHeDefaultSeats
+      heClockShow tPlace, false
+   end repeat
+   heClockOwn empty
+end heClockHide
+
+command heClockShow pPlace, pOn
+   heShowBtn "heSeatClock" & pPlace, pOn
+   heShowBtn "heSeatClockBar" & pPlace, pOn
+   if there is a field ("heSeatClockTxt" & pPlace) then
+      set the visible of field ("heSeatClockTxt" & pPlace) to pOn
+   end if
+end heClockShow
+
+command heClockPaint pSeatNum, pClock
+   -- the clock of the seat whose turn it is, online (pClock is heClockOf's
+   -- answer): on its plate, and large beside the buttons when it is this
+   -- player's own. Called on the poll tick; it touches only what moved.
+   local tPlace, tMine, tKey, tLow
+   if there is not a graphic "heSeatClock1" then
+      exit heClockPaint
+   end if
+   put hePlaceOf(pSeatNum) into tPlace
+   put (("n" & pSeatNum) is ("n" & heNetMySeat()) and gGame["sitOutBy"][pSeatNum] is not "true") into tMine
+   set the itemDelimiter to comma
+   put (item 4 of pClock is "low") into tLow
+   put tPlace & "|" & tMine into tKey
+   if item 1 of gClockShown is not tKey then
+      heClockHide
+      if gGame["sitOutBy"][pSeatNum] is not "true" then
+         heClockShow tPlace, true
+      end if
+   else if tMine and tLow and item 2 of gClockShown is not "low" then
+      heSndPlay "clock"
+   end if
+   put tKey & comma & item 4 of pClock into gClockShown
+   set the text of field ("heSeatClockTxt" & tPlace) to heClockFace(pClock)
+   heClockBar "heSeatClockBar" & tPlace, pClock
+   if tMine then
+      heClockOwn pClock
+   end if
+end heClockPaint
+
+command heClockOwn pClock
+   -- the large one, or none when pClock is empty
+   local tOn
+   put (pClock is not empty) into tOn
+   heShowBtn "heTurnTrack", tOn
+   heShowBtn "heTurnBar", tOn
+   if there is a field "heTurnTxt" then
+      set the visible of field "heTurnTxt" to tOn
+      set the text of field "heTurnTxt" to heClockWords(pClock)
+   end if
+   if tOn then
+      heClockBar "heTurnBar", pClock
+   end if
+end heClockOwn
+
+command heClockBar pName, pClock
+   -- a bar at its share of the width it was built with: gold, amber in the
+   -- extra time, red when the time is nearly up
+   local tHome, tWide, tRect, tFill
+   if there is not a graphic pName then
+      exit heClockBar
+   end if
+   set the itemDelimiter to comma
+   put kHeGoldColor into tFill
+   if item 1 of pClock is "extra" then
+      put "232,142,50" into tFill
+   end if
+   if item 4 of pClock is "low" then
+      put "226,74,72" into tFill
+   end if
+   put the uHeHome of graphic pName into tHome
+   put (item 3 of tHome - item 1 of tHome) * item 3 of pClock div 1000 into tWide
+   if tWide < item 4 of tHome - item 2 of tHome then
+      put item 4 of tHome - item 2 of tHome into tWide      -- a dot, not a sliver
+   end if
+   put item 1 of tHome & comma & item 2 of tHome & comma & (item 1 of tHome + tWide) & comma & item 4 of tHome into tRect
+   if the rect of graphic pName is not tRect then
+      set the rect of graphic pName to tRect
+   end if
+   if the backgroundColor of graphic pName is not tFill then
+      set the backgroundColor of graphic pName to tFill
+   end if
+end heClockBar
 
 command heSeatBetPaint pSeatNum, pStreet, pIn
    -- the chips in front of a seat. New chips slide out from the seat; when the
@@ -20448,16 +21813,41 @@ function heSeatFaceLabel pSeatNum, pActing, pFoldedTxt, pAllinTxt
    --                     as a stopwatch instead of the label.
    --   <n>s              the acting seat's remaining seconds (online only)
    --   empty             nothing to say
+   -- v0.27.0, two that come before the rest because the hand hangs on them:
+   --   WAIT <n>s         the hand waits for this seat's computer, folded or
+   --                     not, on the deal clock (heNetWaitTick)
+   --   LOST              the host has lost this player's connection. After
+   --                     FOLDED and ALL-IN, whose hand is played out without
+   --                     them, ahead of SIT OUT, whose reason it usually is
+   local tWait, tSeats, tClockOn
+   put gGame["waitTxt"] into tWait
+   if gGame["online"] is "true" and tWait is not empty then
+      set the itemDelimiter to "|"
+      put item 1 of tWait into tSeats
+      put item 2 of tWait into tWait
+      set the itemDelimiter to comma
+      if pSeatNum is among the items of tSeats then
+         return "WAIT " & tWait & "s"
+      end if
+   end if
    if pFoldedTxt is "true" then
       return "FOLDED"
    end if
    if pAllinTxt is "true" then
       return "ALL-IN"
    end if
+   put (pActing and gGame["online"] is "true" and gGame["turnClockTxt"] is not empty) into tClockOn
+   if gGame["online"] is "true" and gGame["lostSeats"] is not empty and not tClockOn then
+      set the itemDelimiter to comma
+      put gGame["lostSeats"] into tSeats
+      if pSeatNum is among the items of tSeats then
+         return "LOST"
+      end if
+   end if
    if gGame["online"] is "true" and gGame["sitOutBy"][pSeatNum] is "true" then
       return "SIT OUT"
    end if
-   if pActing and gGame["online"] is "true" and gGame["turnClockTxt"] is not empty then
+   if tClockOn then
       -- 2e act timer: painted only from the 4 Hz HUD tick, and
       -- heNetActTimerTick marks the HUD dirty only when the shown second
       -- CHANGES -- <= 1 Hz in practice.
@@ -20486,6 +21876,9 @@ function heHeaderTxt
    end if
    if gGame["levelMode"] is not "off" and gGame["curLevel"] > 0 then
       put "     Level " & gGame["curLevel"] after tTxt
+   end if
+   if gGame["online"] is "true" then
+      put "     " & heActSecsLabel(heNetCfgVal("act", kHeDefaultActSecs)) after tTxt
    end if
    return tTxt
 end heHeaderTxt
@@ -20938,8 +22331,13 @@ command heTestRunAllSections
    -- The RUN, with no delivery attached: reset the counters, print the banner,
    -- drive every section under its guard. Factored out of heRunSelftest so the
    -- interactive report and the folded one execute one list, not two.
-   local tSlots
+   -- The turn time is this player's own choice and rides every cfg the
+   -- sections sign (v0.27.0), so they run at the usual one, whatever is chosen.
+   local tSlots, tActWas
    put gSlotNow into tSlots
+   heCfgEnsure
+   put gCfg["actSecs"] into tActWas
+   put kHeDefaultActSecs into gCfg["actSecs"]
    put empty into gRpt
    put 0 into gPassN
    put 0 into gFailN
@@ -20975,7 +22373,10 @@ command heTestRunAllSections
    heRunSection "heTestLeafRun3"
    heRunSection "heTestBotRun"
    heRunSection "heTestTableRun"
+   heRunSection "heTestClockRun"
+   heRunSection "heTestGoneRun"
    heRunSection "heProbeSodium"
+   put tActWas into gCfg["actSecs"]
    heTestTableBack tSlots
 end heTestRunAllSections
 
@@ -21769,14 +23170,113 @@ command heTNetAct pSeatNum, pBodyTxt
    if tMySeat is pSeatNum then
       heNetSendAction "act", pBodyTxt
       put gGame into gTNetPlayG
-   else
-      put gGame into gTNetPlayG
-      put gTNetHostG into gGame
-      heNetSendAction "act", pBodyTxt
-      put gGame into gTNetHostG
+      heTNetPump
+      exit heTNetAct
    end if
+   put gGame into gTNetPlayG
+   if gTNetPlay2G is an array then
+      put gTNetPlay2G into gGame
+      put heNetMySeat() into tMySeat
+      if tMySeat is pSeatNum then
+         heNetSendAction "act", pBodyTxt
+         put gGame into gTNetPlay2G
+         heTNetPump
+         exit heTNetAct
+      end if
+      put gGame into gTNetPlay2G
+   end if
+   put gTNetHostG into gGame
+   heNetSendAction "act", pBodyTxt
+   put gGame into gTNetHostG
    heTNetPump
 end heTNetAct
+
+command heTNetPassTo pStopSeat, pVerbTxt
+   -- everybody acts in turn, out of whichever context owns the seat, until it
+   -- is pStopSeat's turn (0: until the betting is over). "pass" checks, or calls
+   -- what is owed; "fold" folds unless checking is free
+   local tStep, tStateA, tSeatNum, tOwe
+   repeat with tStep = 1 to 30
+      put gTNetHostG["state"] into tStateA
+      if tStateA["phase"] is not "acting" or tStateA["toAct"] is pStopSeat then
+         exit heTNetPassTo
+      end if
+      if heTBoardDueIn(gTNetHostG) then
+         exit heTNetPassTo
+      end if
+      put tStateA["toAct"] into tSeatNum
+      put tStateA["betCur"] - tStateA["streetBy"][tSeatNum] into tOwe
+      if tOwe <= 0 then
+         heTNetAct tSeatNum, "verb=check,amount=0"
+      else if pVerbTxt is "fold" then
+         heTNetAct tSeatNum, "verb=fold,amount=0"
+      else
+         heTNetAct tSeatNum, "verb=call,amount=" & min(tOwe, tStateA["stackBy"][tSeatNum])
+      end if
+   end repeat
+end heTNetPassTo
+
+function heTBoardDueIn pCtxA
+   -- does this context wait for a street? (a dealer who is gone deals none)
+   local tBoardTxt
+   put pCtxA["oDeal"]["boardList"] into tBoardTxt
+   return (heBoardDueOf(pCtxA["state"]["phase"], pCtxA["state"]["street"], heCountItems(tBoardTxt)) is not empty)
+end heTBoardDueIn
+
+command heTNetAge pSecs
+   -- the open turn or step began pSecs earlier, on every clock at the table
+   put gTNetHostG["turnStartMs"] - pSecs * 1000 into gTNetHostG["turnStartMs"]
+   put gTNetPlayG["turnStartMs"] - pSecs * 1000 into gTNetPlayG["turnStartMs"]
+   if gTNetPlay2G is an array then
+      put gTNetPlay2G["turnStartMs"] - pSecs * 1000 into gTNetPlay2G["turnStartMs"]
+   end if
+end heTNetAge
+
+command heTNetTickAll
+   -- one tick of the clocks at every computer still connected, and what comes
+   -- of it, all the way round
+   put gTNetHostG into gGame
+   heNetActTimerTick
+   put gGame into gTNetHostG
+   heTNetPump
+   put gTNetPlayG into gGame
+   heNetActTimerTick
+   put gGame into gTNetPlayG
+   if gTNetPlay2G is an array then
+      put gTNetPlay2G into gGame
+      heNetActTimerTick
+      put gGame into gTNetPlay2G
+   end if
+   heTNetPump
+end heTNetTickAll
+
+command heTNetNextHand
+   -- the host's between-hands beat, and the deal that comes of it
+   put gTNetHostG into gGame
+   heNetHandKick
+   put gGame into gTNetHostG
+   heTNetPump
+end heTNetNextHand
+
+command heTNetCutOff
+   -- the third player's connection drops: nothing it sends or is sent arrives
+   put gTNetPlay2G into gTNetAsideG
+   put empty into gTNetPlay2G
+end heTNetCutOff
+
+command heTNetReconnect
+   -- ...and comes back: the host replays what that computer says it missed (the
+   -- "s?" frame's half; the loopback has no peer handle of its own to ask with)
+   local tLastSeq
+   put gTNetAsideG into gTNetPlay2G
+   put empty into gTNetAsideG
+   put empty into gTNetPlay2G["netOutbox"]      -- said into a dead connection
+   put gTNetPlay2G["lastSeq"] into tLastSeq
+   put gTNetHostG into gGame
+   heNetReplayLogTo 0, tLastSeq
+   put gGame into gTNetHostG
+   heTNetPump
+end heTNetReconnect
 
 command heTNetOracleAct pSeatNum, pBodyTxt
    -- oracle-table loopback: an act comes from whichever PLAYER context owns
@@ -23136,7 +24636,7 @@ command heTestOnionRun
    set the itemDelimiter to comma
 
    -- the invite codec: pure, no dependencies at all. Since v0.25.6 every
-   -- invite opens with its TABLE PROTOCOL tag (kKatInviteTag, "p2:",
+   -- invite opens with its TABLE PROTOCOL tag (kKatInviteTag, "p3:",
    -- pinned by protocol-kat's invite_tag; heInviteTag writes it)
    heTAssert "invite: the tag is this build's table protocol (pinned)", heInviteTag(), kKatInviteTag
    put heInviteParse(kKatInviteTag & kKatTableHex) into tInvA
@@ -23174,7 +24674,7 @@ command heTestOnionRun
    -- and is refused IN WORDS -- which protocol, which this build speaks,
    -- that both sides need the same holde-em -- before anything touches the
    -- network; a tag naming any other protocol, or not a canonical number,
-   -- likewise (exact: "p2.0:" and "p02:" are not "p2:")
+   -- likewise (exact: "p3.0:" and "p03:" are not "p3:")
    put heInviteParse(kKatTableHex) into tInvA
    heTAssert "version: an untagged (v0.25.5) DHT invite is refused, not joined", \
          tInvA["transport"] & "/" & tInvA["ver"], "/1"
@@ -23187,9 +24687,12 @@ command heTestOnionRun
    put heInviteParse(kKatTableHex & "@" & kKatOnionAddr) into tInvA
    heTAssert "version: an untagged (v0.25.5) ONION invite is refused the same way", \
          tInvA["transport"] & "/" & (tInvA["err"] contains "table protocol 1"), "/true"
-   put heInviteParse("p3:" & kKatTableHex) into tInvA
+   put heInviteParse("p2:" & kKatTableHex) into tInvA
+   heTContains "version: ...and so is a v0.26.0 table's (protocol 2)", tInvA["err"], \
+         "table protocol 2 (an older holde-em)"
+   put heInviteParse("p" & (kHeEnvV + 1) & ":" & kKatTableHex) into tInvA
    heTContains "version: a newer protocol's invite is refused, named as newer", tInvA["err"], \
-         "table protocol 3 (a newer holde-em)"
+         "table protocol " & (kHeEnvV + 1) & " (a newer holde-em)"
    put heInviteParse("p" & kHeEnvV & ".0:" & kKatTableHex) into tInvA
    heTAssert "version: a tag that is this protocol only as a NUMBER is refused (exact)", \
          tInvA["transport"] & "/" & (tInvA["err"] contains "unrecognised table protocol"), "/true"
@@ -24936,8 +26439,8 @@ command heTestHelpersRun
          heEnvVersionOk(kHeEnvV & ".0") & "|" & heEnvVersionOk("0" & kHeEnvV) & "|" \
          & heEnvVersionOk(" " & kHeEnvV) & "|" & heEnvVersionOk(kHeEnvV & "e0") & "|" \
          & heEnvVersionOk("+" & kHeEnvV) & "|" & heEnvVersionOk(empty), "false|false|false|false|false|false"
-   heTAssert "version: protocol 1 (v0.25.5) and protocol 3 are not this build's", \
-         heEnvVersionOk("1") & "|" & heEnvVersionOk("3"), "false|false"
+   heTAssert "version: protocols 1 and 2 (v0.25.5, v0.26.0) and the next one are not this build's", \
+         heEnvVersionOk("1") & "|" & heEnvVersionOk("2") & "|" & heEnvVersionOk(kHeEnvV + 1), "false|false|false"
    -- heVersionMismatchTxt: the words, per meeting point -- which protocol
    -- the other side speaks, which this build speaks, same holde-em
    put heVersionMismatchTxt("1", "host", kKatIdPub1) into tHexA
@@ -24947,7 +26450,7 @@ command heTestHelpersRun
          & "|" & (tHexA contains "Both sides need the same holde-em version") \
          & "|" & (tHexA contains char 1 to 8 of kKatIdPub1), "true|true|true|true"
    heTAssert "version: a newer protocol is named as newer; a malformed one is quoted", \
-         (heVersionMismatchTxt("3", "wire", empty) contains "table protocol 3 (a newer holde-em)") & "|" \
+         (heVersionMismatchTxt(kHeEnvV + 1, "wire", empty) contains ("table protocol " & (kHeEnvV + 1) & " (a newer holde-em)")) & "|" \
          & (heVersionMismatchTxt("2.0", "relay", empty) contains "an unrecognised table protocol (2.0)"), \
          "true|true"
    -- heVersionWhoOf (review, 2026-09-26): whose words a mismatch is named
@@ -25306,7 +26809,7 @@ command heTestLeafRun2
    put "true" into gGame["oDeal"]["bankUsedBy"][4]
    heTAssert "leaf2: heNetTurnLimitSecs after the bank is spent", heNetTurnLimitSecs(4), 12
    put empty into gGame["cfgBody"]
-   heTAssert "leaf2: heNetTurnLimitSecs default is act+bank", heNetTurnLimitSecs(3), 90
+   heTAssert "leaf2: heNetTurnLimitSecs default is act+bank", heNetTurnLimitSecs(3), 60
    put 3 into gGame["handNum"]
    put "idle" into gGame["phase"]
    put 10 into gGame["sb"]
@@ -25555,8 +27058,9 @@ command heTestTableRun
    put "off" into tA["motion"]
    put "four" into tA["cards"]
    put "on" into tA["openCards"]
+   put 60 into tA["actSecs"]
    put heLookText(tA) into tTxt
-   heTAssert "table: the settings kept are a line each", line 5 of tTxt & "/" & the number of lines of (tTxt), "cards=four/6"
+   heTAssert "table: the settings kept are a line each", line 5 of tTxt & "/" & the number of lines of (tTxt), "cards=four/7"
    put "normal" into tA["speed"]
    put "plain" into tA["cards"]
    put 9 into tA["bb"]
@@ -25724,6 +27228,485 @@ command heTestTableRun
    heTAssert "history: text is not taken for markup", heSuitsHtml("a<b&c"), "<p>a&lt;b&amp;c</p>"
    heTContains "help: a card in its colour", heCardsHtml("As"), "#E6EAEE" & quote & ">A&#9824;"
 end heTestTableRun
+
+command heTestClockRun
+   -- v0.27.0: the turn clock and the deal clock, as values. What a clock shows,
+   -- what the hand is waiting for and in what words, in and out with no table,
+   -- no timer and no extension. Section 28 runs them at a table.
+   local tSaved, tCommitsA, tSealsA, tHolesA, tTxt, tCase, tStateA
+   put return & "-- 27. the turn clock, and what a hand waits for" & return after gRpt
+   set the itemDelimiter to comma
+
+   -- what a clock shows: 30 seconds, then the 30 of the time-bank, marked "+"
+   heTAssert "clock: a turn begins with all of its own time", heClockOf(0, 60, 30), "turn,30,1000,"
+   heTAssert "clock: ...and runs down", heClockOf(12345, 60, 30), "turn,18,588,"
+   heTAssert "clock: then the extra time runs", heClockOf(30000, 60, 30), "extra,30,1000,"
+   heTAssert "clock: nearly over is said", heClockOf(51000, 60, 30), "extra,9,300,low"
+   heTAssert "clock: past the end it stays at nothing", heClockOf(99000, 60, 30), "extra,0,0,low"
+   heTAssert "clock: with the extra time spent there is one part", heClockOf(21000, 30, 0), "turn,9,300,low"
+   heTAssert "clock: on a plate", heClockFace("turn,18,588,") & "/" & heClockFace("extra,9,300,low"), "18s/+9s"
+   heTAssert "clock: beside the buttons", heClockWords("turn,18,588,") & "/" & heClockWords("extra,1,33,low"), \
+         "18 seconds/Extra time: 1 second"
+
+   -- the host's choice of turn time, and the cfg that carries it
+   heTAssert "clock: the choices go round", heNextOf(kHeActChoices, 15) & "," & heNextOf(kHeActChoices, 30) & "," \
+         & heNextOf(kHeActChoices, 60), "30,60,15"
+   heTAssert "clock: the choice in words", heActSecsLabel(15), "15 seconds a turn"
+   put gGame into tSaved
+   put 60 into gCfg["actSecs"]
+   heTContains "clock: a table this player opens is signed with it", heLobbyCfgBody(), ",act=60,bank=30,miss=2"
+   put kHeDefaultActSecs into gCfg["actSecs"]
+
+   -- the street a dealer owes (fold-kat's board_due_of pins the same line)
+   put empty into tTxt
+   repeat for each item tCase in "acting preflop 0,acting flop 0,acting flop 3,acting turn 3,acting turn 4,acting river 4,acting river 5,runout preflop 0,runout flop 3,runout turn 4,runout river 5,showdown river 0"
+      put heBoardDueOf(word 1 of tCase, word 2 of tCase, word 3 of tCase) & "|" after tTxt
+   end repeat
+   heTAssert "waits: the street a dealer owes, over every phase and street", tTxt, "|flop||turn||river||flop|turn|river|||"
+
+   -- what the deal waits for: each step in turn, and the seats that owe it
+   heTAssert "waits: no deal, no wait", heDealStallOf("2,4,6", 4, 0, empty, empty, empty), empty
+   put "c" into tCommitsA[1]
+   heTAssert "waits: for commits", heDealStallOf("2,4,6", 4, 3, tCommitsA, empty, empty), "commit:4,6"
+   put "c" into tCommitsA[2]
+   put "c" into tCommitsA[3]
+   heTAssert "waits: a commit only the oracle owes names no seat", heDealStallOf("2,4,6", 0, 4, tCommitsA, empty, empty), "commit:"
+   put "s" into tSealsA[2]
+   put "s" into tSealsA[3]
+   heTAssert "waits: then for seals", heDealStallOf("2,4,6", 4, 3, tCommitsA, tSealsA, empty), "seal:2"
+   put "s" into tSealsA[1]
+   put "h" into tHolesA[2]
+   heTAssert "waits: then for the dealer, until every seat has its cards", \
+         heDealStallOf("2,4,6", 4, 3, tCommitsA, tSealsA, tHolesA) & "/" & heDealStallOf("2,4,6", 0, 3, tCommitsA, tSealsA, tHolesA), \
+         "holes:4/holes:"
+   put "h" into tHolesA[4]
+   put "h" into tHolesA[6]
+   heTAssert "waits: a finished deal waits for nobody", heDealStallOf("2,4,6", 4, 3, tCommitsA, tSealsA, tHolesA), empty
+   -- and after it
+   heTAssert "waits: a street waits for the dealer", heHandStallOf("acting", "flop", 0, 4, empty) & "/" \
+         & heHandStallOf("acting", "flop", 0, 0, empty), "board:4/board:"
+   heTAssert "waits: a finished hand waits for its seeds", heHandStallOf("handdone", "preflop", 0, 4, "owe 2,6") & "/" \
+         & heHandStallOf("showdown", "river", 5, 4, "owe"), "reveal:2,6/reveal:"
+   heTAssert "waits: with every seed out, or a player to act, for nobody", \
+         heHandStallOf("showdown", "river", 5, 4, empty) & "/" & heHandStallOf("acting", "preflop", 0, 4, "owe 2"), "/"
+   heTAssert "waits: its two halves", heStallStep("reveal:2,6") & "/" & heStallSeats("reveal:2,6") & "/" \
+         & heStallStep(empty) & "/" & heStallSeats("holes:") & "/", "reveal/2,6///"
+
+   heTAssert "waits: who has not filled a place, the oracle's having no seat", \
+         heOweSeatsOf("2,4,6", 3, tCommitsA) & "/" & heOweSeatsOf("2,4,6", 4, tCommitsA) & "/" & heOweSeatsOf("2,4,6", 2, empty), \
+         "/owe /owe 2,4"
+   -- a hand everybody but one folded is paid with no cards; a showdown is not
+   put heBetApply(heTBlinds(heTNewHand(1, 2, "400,400", "1,2", 1)), "act", 1, "fold,0") into tStateA
+   heTAssert "short: what the bets alone pay", heNetSettleTxtOf(tStateA, empty), "1:-1|2:1"
+   put "showdown" into tStateA["phase"]
+   put "false" into tStateA["foldedBy"][1]
+   heTAssert "short: ...and nothing for a showdown", heNetSettleTxtOf(tStateA, empty), empty
+   heTAssert "history: a seat dealt out reads as one that stood", heNetXlatGone(4, "2,3"), \
+         heLogLine(4, "seat2", "stand", "seat=2") & return & heLogLine(4, "seat3", "stand", "seat=3") & return
+
+   -- the words
+   heTContains "waits: said for the deal", heWaitWordsOf("commit", "Ada"), "Waiting for Ada. The hand is dealt again without them"
+   heTContains "waits: said for a street", heWaitWordsOf("board", "Ada"), "Waiting for Ada, who deals."
+   heTContains "waits: said for the end", heWaitWordsOf("reveal", "Ada and Boris"), "Waiting for Ada and Boris to finish the hand."
+   heTContains "void: said before a bet", heVoidWordsOf("seal", "Ada"), "No answer from Ada. The hand is dealt again"
+   heTContains "void: said after one", heVoidWordsOf("reveal", "Ada"), "does not count and every bet goes back"
+   heTContains "void: said to the player who was gone", heGoneWords(), "Press Sit back in"
+   heTAssert "lost: said for one and for two", heLostWords("Ada", 1, true) & "/" & heLostWords("Ada and Boris", 2, false), \
+         "Ada has lost the connection./Ada and Boris have a connection again."
+   heTAssert "lost: a seat list off an unsigned frame keeps seats only", heSeatListClean("3,03,9,x,,1"), "3,1"
+   heTAssert "history: a hand that did not finish", \
+         heHistWords("hand 2: void board; gone 2,3", kHeSeatNames), \
+         "Hand 2" & tab & "Not finished: no answer from Ada and Boris. Every bet went back."
+   heTAssert "history: a shuffle nobody can check is not called wrong", \
+         heShuffleWords("2/2 deals verified" & return & "hand 3: deal-unchecked"), \
+         "Every shuffle matches the seeds it was sealed with before the deal. A player who left had not shown their seed, so 1 shuffle is not checked."
+
+   -- a seat's plate: who the hand waits for comes first, then the engine's own
+   -- verdict, then a lost connection, ahead of the sit-out it causes
+   put empty into gGame
+   put "true" into gGame["online"]
+   put "true" into gGame["sitOutBy"][2]
+   put "2,3" into gGame["lostSeats"]
+   heTAssert "plate: a lost connection comes before the sit-out", \
+         heSeatFaceLabel(2, false, "false", "false") & "/" & heSeatFaceLabel(4, false, "false", "false"), "LOST/"
+   heTAssert "plate: ...and after folded and all-in", \
+         heSeatFaceLabel(3, false, "true", "false") & "/" & heSeatFaceLabel(3, false, "false", "true"), "FOLDED/ALL-IN"
+   put "9s" into gGame["turnClockTxt"]
+   heTAssert "plate: a lost player's clock is shown while it runs", heSeatFaceLabel(3, true, "false", "false"), "9s"
+   put "3|24" into gGame["waitTxt"]
+   heTAssert "plate: the seat the hand waits for says so, folded or not", \
+         heSeatFaceLabel(3, false, "true", "false") & "/" & heSeatFaceLabel(4, false, "true", "false"), "WAIT 24s/FOLDED"
+   put tSaved into gGame
+end heTestClockRun
+
+command heTestGoneRun
+   -- v0.27.0: PLAYERS WHO LOSE THE CONNECTION, at a table. Three contexts play
+   -- through the real handlers; the third is cut off at each point where the
+   -- hand used to wait for good, the deal clock is run out by backdating it on
+   -- every computer, and the table plays on. Then the same for the host's own
+   -- connection, and History over everything that was played.
+   local tSaved, tErrTxt, tN, tSeedHex, tPub, tSec, tPubHex, tBoxPub, tBoxSec, tHostPubHex, tHostSec
+   local tP2PubHex, tP2Sec, tMe, tOther, tHostSeat, tA, tB, tWas, tTxt, tOutA, tFold, tSnapG, tVerN, tSeat
+   put return & "-- 28. players who lose the connection" & return after gRpt
+   set the itemDelimiter to comma
+   if not heHasSodium() then
+      heTSkip "gone: the table plays on without a player", "SodiumXT not installed"
+      exit heTestGoneRun
+   end if
+   try
+      sxBoxKeypairFromSeed heHash32("probe"), tBoxPub, tBoxSec
+      get sxSeal(textEncode("probe", "utf-8"), tBoxPub)
+   catch tErrTxt
+      heTSkip "gone: the table plays on without a player", "SodiumXT box surface not available"
+      exit heTestGoneRun
+   end try
+   put gGame into tSaved
+   put empty into gTNetPlay2G
+   repeat with tN = 1 to 3
+      put item tN of (kKatIdSeed1 & comma & kKatIdSeed2 & comma & kKatIdSeed3) into tSeedHex
+      sxSignKeypairFromSeed heHex2BinD(tSeedHex), tPub, tSec
+      sxBoxKeypairFromSeed heHash32(textEncode(kHeDomainSess & tSeedHex, "utf-8")), tBoxPub, tBoxSec
+      put heBin2HexS(tPub) into tPubHex
+      if tN is 1 then
+         put tPubHex into tHostPubHex
+         put tSec into tHostSec
+      end if
+      if tN is 2 then
+         put tPubHex into tP2PubHex
+         put tSec into tP2Sec
+      end if
+      heTNetPlayCtx (tN is 1), tPubHex, tSec, tBoxPub, tBoxSec, tHostPubHex, tSeedHex
+      if tN is 1 then
+         repeat for each item tPubHex in (kKatIdPub1 & comma & kKatIdPub2 & comma & kKatIdPub3)
+            put "true" into gGame["admittedA"][tPubHex]
+            put "player" into gGame["roleByPub"][tPubHex]
+         end repeat
+         put "host" into gGame["roleByPub"][tHostPubHex]
+         heNetSendAction "cfg", heLobbyCfgBody()
+         heHostEmitRoster
+         put gGame into gTNetHostG
+      else if tN is 2 then
+         put gGame into gTNetPlayG
+      else
+         put gGame into gTNetPlay2G
+      end if
+   end repeat
+   heTNetPump
+
+   -- A player is gone before the first card: hand 1 waits for their commit
+   put gTNetHostG into gGame
+   heNetStartGame
+   put gGame into gTNetHostG
+   heTNetCutOff
+   heTNetPump
+   put gTNetHostG["seatByPub"][kKatIdPub3] into tMe
+   put gTNetHostG["seatByPub"][tP2PubHex] into tOther
+   put gTNetHostG["seatByPub"][tHostPubHex] into tHostSeat
+   put gTNetHostG["turnKey"] into tA
+   put gTNetPlayG["turnKey"] into tB
+   heTAssert "deal: a missing player's commit starts the deal clock at every computer", tA & "/" & tB, \
+         "wait,commit,0,1-commit/wait,commit,0,1-commit"
+   heTNetTickAll
+   heTAssert "deal: a short wait is not worth a word", gTNetPlayG["waitTxt"], empty
+   heTNetAge 7
+   heTNetTickAll
+   heTAssert "deal: a longer one shows whom for, and how long", gTNetPlayG["waitTxt"] & "/" & gTNetHostG["waitTxt"], \
+         tMe & "|23/" & tMe & "|23"
+   heTContains "deal: ...in words", gTNetPlayG["statusTxt"], "The hand is dealt again without them"
+
+   -- a host may not end a hand early, for another reason, or for another seat
+   put gTNetPlayG into tSnapG
+   put gTNetPlayG into gGame
+   heTNetHostWire 1, tHostPubHex, tHostSec, "void", "step=commit,seats=" & tMe, tHostSec
+   heTContains "void: refused while the clock runs", gGame["netLog"], "VOID-REFUSED deadline not passed"
+   heTNetHostWire 1, tHostPubHex, tHostSec, "away", "seat=" & tMe, tHostSec
+   heTContains "away: refused while a hand is open", gGame["netLog"], "drop   away for seat " & tMe
+   heTNetHostWire 1, tP2PubHex, tP2Sec, "void", "step=commit,seats=" & tMe, tHostSec
+   heTContains "void: refused from anybody but the host", gGame["netLog"], "non-host void ignored"
+   put gGame["turnStartMs"] - 31000 into gGame["turnStartMs"]
+   heTNetHostWire 1, tHostPubHex, tHostSec, "void", "step=commit,seats=" & tOther, tHostSec
+   heTContains "void: refused for a seat that is there", gGame["netLog"], "the hand waits for commit:" & tMe & ", not commit:" & tOther
+   heTNetHostWire 1, tHostPubHex, tHostSec, "void", "step=reveal,seats=" & tMe, tHostSec
+   heTContains "void: refused for a step it is not at", gGame["netLog"], "not reveal:" & tMe
+   heTNetHostWire 1, tHostPubHex, tHostSec, "settle", "deltas=1:2|2:-1|3:-1,short=1", tHostSec
+   heTContains "short: refused for a hand that is not waiting for a seed", gGame["netLog"], \
+         "SETTLE-REFUSED short: the hand is not waiting for a reveal"
+   put "commit:" & tMe into tTxt
+   put the milliseconds - 31000 into gGame["turnStartMs"]     -- each refusal restarted it
+   heTAssert "void: ...and with the time up, the right step and the right seat, it may be", \
+         heNetStallOk(tTxt) & "/" & heNetClockOk(kHeDealSecs) & "/" & (heNetClockOk(90) is empty) & "/" & (heNetShortOk(tTxt) is empty), \
+         "//false/false"
+   heTAssert "void: after all of which the hand is still open here", heNetHandOpen() & "/" & (gGame["sitOutBy"][tMe] is "true"), "true/false"
+   put tSnapG into gTNetPlayG
+
+   -- time up: void, every chip where it was, and the hand is dealt again
+   heTNetAge 24
+   heTNetTickAll
+   heTAssert "void: when the time is up both computers end the hand", \
+         gTNetHostG["oDeal"]["voided"] & "/" & gTNetPlayG["oDeal"]["voided"] & "/" & gTNetPlayG["phase"], "true/true/between"
+   heTAssert "void: the missing player is dealt out, and nobody else", \
+         gTNetPlayG["sitOutBy"][tMe] & "/" & gTNetPlayG["sitOutBy"][tOther] & "/" & gTNetPlayG["sitOutBy"][tHostSeat], "true//"
+   heTContains "void: the players left are told why", gTNetPlayG["statusTxt"], "The hand is dealt again without them."
+   put gTNetPlayG into gGame
+   heTAssert "void: the hand is over, and waits for nobody", heNetHandOpen() & "/" & heNetStallTxt() & "/" & gGame["turnKey"], "false//"
+   heTNetNextHand
+   heTAssert "void: the next hand is dealt to the two who are there", \
+         gTNetPlayG["state"]["occ"] & "/" & gTNetPlayG["state"]["phase"] & "/" & gTNetHostG["handNum"], \
+         min(tOther, tHostSeat) & "," & max(tOther, tHostSeat) & "/acting/2"
+
+   -- the player is back: caught up, told, and dealt in once they say so
+   heTNetReconnect
+   heTAssert "back: the returning player has the whole table", gTNetPlay2G["chainHeadHex"], gTNetHostG["chainHeadHex"]
+   put gTNetPlay2G into gGame
+   heTAssert "back: ...and knows they are sitting out", heNetSittingOut(), true
+   heNetSendAction "sit", "seat=" & tMe
+   put gGame into gTNetPlay2G
+   heTNetPassTo 0, "fold"
+   heTAssert "back: a sit-back-in counts from the next hand", gTNetHostG["sitOutBy"][tMe] & "/" & gTNetHostG["oDeal"]["settleDone"], "/true"
+
+   -- they DEAL a hand and are gone when the flop is due
+   repeat with tN = 1 to 4
+      heTNetNextHand
+      if gTNetHostG["oDeal"]["dealerSeat"] is tMe then
+         exit repeat
+      end if
+      heTNetPassTo 0, "fold"
+   end repeat
+   heTAssert "board: the third player deals a three-handed hand", \
+         gTNetHostG["oDeal"]["dealerSeat"] & "/" & gTNetHostG["state"]["occ"], tMe & "/1,2,3"
+   put gTNetHostG["stacksBy"][1] & comma & gTNetHostG["stacksBy"][2] & comma & gTNetHostG["stacksBy"][3] into tWas
+   put tMe into tSeat
+   put gTNetHostG["state"]["toAct"] into tA
+   heTAssert "board: ...and acts first, so the others finish the street without them", tA, tSeat
+   heTNetAct tMe, "verb=call,amount=2"
+   heTNetCutOff
+   heTNetPassTo 0, "pass"
+   heTAssert "board: the hand waits for the dealer, not for the player whose turn is next", \
+         item 1 to 2 of (gTNetPlayG["turnKey"]) & "/" & gTNetPlayG["state"]["street"], "wait,board/flop"
+   put gTNetPlayG into gGame
+   put gGame["state"]["toAct"] into tSeat
+   put "check" into tOutA["verb"]
+   put 1 into tOutA["bank"]
+   heTAssert "board: ...who may not be timed out for a street nobody has seen", \
+         heNetTimeoutOk(tOutA, tSeat, "act", 0), "the street is not dealt yet"
+   heTNetAge 31
+   heTNetTickAll
+   heTAssert "board: the hand is void, and every bet goes back", \
+         gTNetPlayG["oDeal"]["voided"] & "/" & gTNetPlayG["stacksBy"][1] & comma & gTNetPlayG["stacksBy"][2] & comma & gTNetPlayG["stacksBy"][3], \
+         "true/" & tWas
+   heTContains "board: ...and it is said", gTNetPlayG["statusTxt"], "every bet goes back"
+
+   -- a player who FOLDED is gone: the dealer holds every seed, so the hand
+   -- finishes with nothing unchecked
+   heTNetReconnect
+   put gTNetPlay2G into gGame
+   heNetSendAction "sit", "seat=" & tMe
+   put gGame into gTNetPlay2G
+   heTNetPump
+   repeat with tN = 1 to 4
+      heTNetNextHand
+      if gTNetHostG["oDeal"]["dealerSeat"] is not tMe and gTNetHostG["state"]["toAct"] is not tMe then
+         exit repeat
+      end if
+      heTNetPassTo 0, "fold"
+   end repeat
+   heTNetPassTo tMe, "pass"
+   heTNetAct tMe, "verb=fold,amount=0"
+   heTNetCutOff
+   heTNetPassTo 0, "pass"
+   heTAssert "reveal: the others play it to the end", gTNetPlayG["state"]["phase"], "showdown"
+   heTNetAge 4
+   heTNetTickAll
+   heTAssert "reveal: the dealer shows the missing seed, and the hand settles and is checked everywhere", \
+         gTNetPlayG["oDeal"]["settleDone"] & "/" & gTNetHostG["oDeal"]["settleDone"] & "/" \
+         & (gTNetPlayG["netLog"] contains "MISMATCH"), "true/true/false"
+   heTAssert "reveal: ...costing the player who is gone nothing more", gTNetHostG["sitOutBy"][tMe], empty
+
+   -- between hands the host deals out a player it has not heard from
+   put gTNetHostG["seenMsByPub"][kKatIdPub3] into tA
+   put the milliseconds - 60000 into gTNetHostG["seenMsByPub"][kKatIdPub3]
+   put gTNetHostG into gGame
+   heTAssert "away: a player not heard from for a minute is lost, one never heard from is not called so", \
+         heNetLostList() & "/" & heNetPubLost("ff") & "/" & heNetPubLost(tHostPubHex), tMe & "/false/false"
+   put kHeKeepTicks into gGame["keepTicks"]
+   heNetKeepTick
+   put gGame into gTNetHostG
+   heTNetPump
+   heTAssert "away: the host's word for it reaches the plates", gTNetPlayG["lostSeats"] & "/" & gTNetHostG["lostSeats"], tMe & "/" & tMe
+   heTNetNextHand
+   heTAssert "away: the next hand starts without waiting for them", \
+         gTNetPlayG["sitOutBy"][tMe] & "/" & gTNetPlayG["state"]["phase"] & "/" & heCountItems(gTNetPlayG["state"]["occ"]), "true/acting/2"
+   heTNetPassTo 0, "fold"
+
+   -- the DEALER is gone after everybody else folded: nobody can show the seed,
+   -- and nobody needs it to say who won
+   put empty into gTNetHostG["seenMsByPub"][kKatIdPub3]
+   heTNetReconnect
+   put gTNetPlay2G into gGame
+   heNetSendAction "sit", "seat=" & tMe
+   put gGame into gTNetPlay2G
+   heTNetPump
+   repeat with tN = 1 to 4
+      heTNetNextHand
+      if gTNetHostG["oDeal"]["dealerSeat"] is tMe then
+         exit repeat
+      end if
+      heTNetPassTo 0, "fold"
+   end repeat
+   heTNetAct tMe, "verb=fold,amount=0"
+   heTNetCutOff
+   put gTNetHostG["stacksBy"][1] + gTNetHostG["stacksBy"][2] + gTNetHostG["stacksBy"][3] into tWas
+   heTNetPassTo 0, "fold"
+   heTAssert "short: the hand waits for the dealer's seed", item 1 to 2 of (gTNetPlayG["turnKey"]), "wait,reveal"
+   put gTNetPlayG into tSnapG
+   put gTNetPlayG into gGame
+   put gGame["turnStartMs"] - 31000 into gGame["turnStartMs"]
+   heTNetHostWire gGame["handNum"], tHostPubHex, tHostSec, "settle", "deltas=1:9|2:-9|3:0,short=1", tHostSec
+   heTContains "short: a payout the bets do not give is refused", gGame["netLog"], "SETTLE-MISMATCH short"
+   put tSnapG into gTNetPlayG
+   heTNetAge 31
+   heTNetTickAll
+   heTAssert "short: the winner is paid from the bets, at both computers", \
+         gTNetPlayG["oDeal"]["short"] & "/" & gTNetPlayG["oDeal"]["settleDone"] & "/" & gTNetHostG["oDeal"]["settleDone"] & "/" \
+         & (gTNetPlayG["stacksBy"][1] + gTNetPlayG["stacksBy"][2] + gTNetPlayG["stacksBy"][3] is tWas), "true/true/true/true"
+   heTAssert "short: ...and the dealer is dealt out", gTNetPlayG["sitOutBy"][tMe], "true"
+
+   -- the dealer is gone at a SHOWDOWN: without the seeds nobody can say who won
+   heTNetReconnect
+   put gTNetPlay2G into gGame
+   heNetSendAction "sit", "seat=" & tMe
+   put gGame into gTNetPlay2G
+   heTNetPump
+   repeat with tN = 1 to 4
+      heTNetNextHand
+      if gTNetHostG["oDeal"]["dealerSeat"] is tMe then
+         exit repeat
+      end if
+      heTNetPassTo 0, "fold"
+   end repeat
+   put gTNetHostG["stacksBy"][1] & comma & gTNetHostG["stacksBy"][2] & comma & gTNetHostG["stacksBy"][3] into tWas
+   repeat with tN = 1 to 12
+      put gTNetHostG["state"] into tOutA
+      if tOutA["street"] is "river" and tOutA["toAct"] is not tMe and tOutA["phase"] is "acting" then
+         exit repeat
+      end if
+      heTNetPassTo item 1 of (tOutA["toAct"] & ",0"), "pass"
+      if tOutA["betCur"] - tOutA["streetBy"][tOutA["toAct"]] > 0 then
+         heTNetAct tOutA["toAct"], "verb=call,amount=" & tOutA["betCur"] - tOutA["streetBy"][tOutA["toAct"]]
+      else
+         heTNetAct tOutA["toAct"], "verb=check,amount=0"
+      end if
+   end repeat
+   put tOutA["street"] into tTxt
+   heTAssert "showdown: the board is all out", tTxt & "/" & heCountItems(gTNetPlayG["oDeal"]["boardList"]), "river/5"
+   heTNetPassTo tMe, "pass"
+   -- the dealer's last check arrives; the seed that follows it does not
+   put gTNetPlay2G into gGame
+   heNetSendAction "act", "verb=check,amount=0"
+   put line 1 of (gGame["netOutbox"]) & return into gGame["netOutbox"]
+   put gGame["netOutbox"] into tTxt
+   put empty into gGame["netOutbox"]
+   put gGame into gTNetPlay2G
+   heTNetCutOff
+   put gTNetHostG into gGame
+   heTNetDeliver line 1 of tTxt
+   put gGame into gTNetHostG
+   heTNetPump
+   heTAssert "showdown: two hands to compare, and a seed missing", gTNetPlayG["state"]["phase"] & "/" & item 1 to 2 of (gTNetPlayG["turnKey"]), \
+         "showdown/wait,reveal"
+   put gTNetPlayG into tSnapG
+   put gTNetPlayG into gGame
+   put gGame["turnStartMs"] - 31000 into gGame["turnStartMs"]
+   heTNetHostWire gGame["handNum"], tHostPubHex, tHostSec, "settle", "deltas=1:4|2:-2|3:-2,short=1", tHostSec
+   heTContains "showdown: a host may not just name a winner", gGame["netLog"], "SETTLE-REFUSED short: the hand has a showdown to show"
+   put tSnapG into gTNetPlayG
+   heTNetAge 31
+   heTNetTickAll
+   heTAssert "showdown: the hand is void, and every bet goes back", \
+         gTNetPlayG["oDeal"]["voided"] & "/" & gTNetPlayG["stacksBy"][1] & comma & gTNetPlayG["stacksBy"][2] & comma & gTNetPlayG["stacksBy"][3], \
+         "true/" & tWas
+
+   -- A COMMIT THAT WAS LOST on the way is said again by the player who owes it
+   heTNetNextHand
+   heTNetPassTo 0, "fold"
+   put gTNetHostG into gGame
+   heNetHandKick
+   put gGame["netOutbox"] into tTxt
+   put empty into gGame["netOutbox"]
+   put gGame into gTNetHostG
+   put gTNetPlayG into gGame
+   repeat for each line tA in tTxt
+      heTNetDeliver tA
+   end repeat
+   heTAssert "again: a player's commit goes out", gGame["oDeal"]["commitSent"] & "/" & (gGame["netOutbox"] is not empty), "true/true"
+   put empty into gGame["netOutbox"]                    -- ...and is lost
+   heNetActTimerTick
+   heTAssert "again: nothing more is said at once", gGame["netOutbox"], empty
+   put the milliseconds - kHeAgainMs - 1 into gGame["againMs"]
+   heTAssert "again: a while is kHeAgainMs, once", heNetAgainDue() & "/" & heNetAgainDue(), "true/false"
+   put the milliseconds - kHeAgainMs - 1 into gGame["againMs"]
+   heNetActTimerTick
+   heTContains "again: ...but it is after a while", gGame["netOutbox"], tab & "seedCommit" & tab
+   put gGame into gTNetPlayG
+   heTNetPump
+   heTAssert "again: and the hand goes on", gTNetPlayG["state"]["phase"] & "/" & gTNetHostG["state"]["phase"], "acting/acting"
+
+   -- THIS player's own connection: the table is given up after a minute, and
+   -- taken up again as it stood when the host is heard once more
+   put gTNetPlayG into gGame
+   put kHeHostQuietTicks - 1 into gGame["hostQuietTicks"]
+   heNetHostLossCheck
+   heTContains "quiet: a host gone quiet is said", gGame["statusTxt"], "has gone quiet"
+   put "x" into gGame["turnClockTxt"]
+   heNetActTimerTick
+   heTAssert "quiet: ...and no clock runs on a table that is not there", gGame["turnClockTxt"], empty
+   heTNetDeliver "k" & tab & "3,7,x"
+   heTAssert "quiet: the host's keepalive ends it", gGame["hostQuietTicks"] & "/" & (gGame["statusTxt"] contains "gone quiet") & "/" & gGame["lostSeats"], \
+         "0/false/3"
+   put kHeHostLossTicks into gGame["hostQuietTicks"]
+   heNetHostLossCheck
+   heTAssert "lost: after a minute the table is given up", gGame["hostLost"] & "/" & gGame["gameOn"], "true/false"
+   put empty into gGame["netOutbox"]
+   heTNetDeliver "k" & tab
+   heTAssert "lost: a host that is heard again puts it back as it was", \
+         gGame["hostLost"] & "/" & gGame["gameOn"] & "/" & gGame["state"]["phase"] & "/" & (gGame["oDeal"]["dealCount"] > 0), \
+         "false/true/acting/true"
+   heTContains "lost: ...and is asked for what was missed", gGame["netOutbox"], "s?" & tab & gGame["lastSeq"]
+   put gGame into gTNetPlayG
+   heTNetPump
+   heTNetPassTo 0, "fold"
+   heTAssert "lost: and the hand is played to its end", gTNetPlayG["oDeal"]["settleDone"] & "/" & gTNetHostG["oDeal"]["settleDone"], "true/true"
+   heTAssert "gone: one chain at both computers after all of it", gTNetPlayG["chainHeadHex"], gTNetHostG["chainHeadHex"]
+
+   -- a table with too few players sitting in says whom it waits for
+   put gTNetHostG into gGame
+   put "true" into gGame["sitOutBy"][tOther]
+   heTContains "park: the host is told whom the table waits for", heNetParkWords(), "to sit back in."
+   put "true" into gGame["sitOutBy"][tHostSeat]
+   heTContains "park: a player sitting out is told how to come back", heNetParkWords(), "Press Sit back in"
+
+   -- HISTORY over the same wires: the hands that were given up are there, and
+   -- move nothing; the one settled without its seed verifies from its bets
+   put heNetLogToHotseat(gTNetHostG["log"], tHostPubHex) into tTxt
+   put heFoldTranscript(tTxt) into tFold
+   heTAssert "history: no error, and the stacks the table has", \
+         tFold["errors"] & "/" & tFold["stacksBy"][1] & comma & tFold["stacksBy"][2] & comma & tFold["stacksBy"][3], \
+         "/" & gTNetHostG["stacksBy"][1] & comma & gTNetHostG["stacksBy"][2] & comma & gTNetHostG["stacksBy"][3]
+   heTAssert "history: three hands given up, for their three reasons", \
+         heTCountLines(tFold["history"], ": void commit; gone " & tMe) & heTCountLines(tFold["history"], ": void board; gone " & tMe) \
+         & heTCountLines(tFold["history"], ": void reveal; gone " & tMe), "111"
+   put heTCountLines(tFold["history"], "; settle-verified") into tVerN
+   heTAssert "history: every other hand verifies", tVerN, gTNetHostG["handNum"] - 3
+   put heAuditDealsFromLog(tTxt) into tTxt
+   heTAssert "history: and every shuffle but the one whose seed never came", \
+         heTCountLines(tTxt, "deal-unchecked") & "/" & (tTxt contains "FAILED"), "1/false"
+
+   put empty into gTNetHostG
+   put empty into gTNetPlayG
+   put empty into gTNetPlay2G
+   put empty into gTNetAsideG
+   put tSaved into gGame
+end heTestGoneRun
 
 function heTBotDeal
    -- a fixed deal for the bot hands: two cards per seat from 23 up, the
@@ -25906,6 +27889,7 @@ command heTestLeafRun3
    -- refuse (v0.24.0 F4/F5); and an applied fold re-aims the act clock
    put empty into gGame
    put 7 into gGame["handNum"]
+   put 7 into gGame["handFolded"]
    put "hand" into gGame["phase"]
    put heBetNewHand(10, 20, 0, tStacksA, "1,3", 1) into gGame["state"]
    heNetEngineFold "bidSB", 3, 10
@@ -26647,10 +28631,11 @@ function heTKatTimeoutLog
    -- The table refuses a timeout whose prescription or bank flag the folded
    -- state does not allow (heTimeoutRuleOk), and History's fold must skip
    -- exactly those. Every hand below turns on one rule -- skip the wrong
-   -- one, or fold a refused one, and a settle no longer verifies:
+   -- one, or fold a refused one, and the replay is no longer clean:
    --   hand 1: a CHECK for a seat that owes, and a bank=0 with the bank
    --           unspent, are refused; the bank=1 fold folds (seat 1, miss 1)
-   --   hand 2: seat 1's VOLUNTARY check resets its misses, then a timeout
+   --   hand 2: seat 1's VOLUNTARY check resets its misses, a timeout sent
+   --           before the flop it is for is refused (v0.27.0), then a timeout
    --           fold (miss 1 again, not 2)
    --   hand 3: so seat 1 is NOT sitting out, and its bank=1 timeout folds
    --           (miss 2 -> sits out, the cfg's miss=2)
@@ -26674,6 +28659,8 @@ function heTKatTimeoutLog
    put heLogLine(2, "seat1", "bidBB", "amount=2") & return after tLog
    put heLogLine(2, "seat2", "act", "verb=call,amount=1,turn=1") & return after tLog
    put heLogLine(2, "seat1", "act", "verb=check,amount=0,turn=2") & return after tLog
+   put heLogLine(2, "seat1", "act", "verb=check,amount=0,seat=1,timeout=1,bank=1,turn=3") & return after tLog
+   put heLogLine(2, "table", "board", "street=flop,cards=3h|2h|5c") & return after tLog
    put heLogLine(2, "seat1", "act", "verb=bet,amount=2,turn=3") & return after tLog
    put heLogLine(2, "seat2", "act", "verb=raise,amount=6,turn=4") & return after tLog
    put heLogLine(2, "seat1", "act", "verb=fold,amount=0,seat=1,timeout=1,bank=1,turn=5") & return after tLog
@@ -26697,12 +28684,49 @@ function heTKatTimeoutLog
    put heLogLine(5, "seat1", "act", "verb=fold,amount=0,seat=1,timeout=1,bank=0,turn=1") & return after tLog
    put heLogLine(5, "seat1", "act", "verb=call,amount=1,turn=1") & return after tLog
    put heLogLine(5, "seat2", "act", "verb=check,amount=0,seat=2,timeout=1,bank=0,turn=2") & return after tLog
+   put heLogLine(5, "table", "board", "street=flop,cards=9d|3h|Kc") & return after tLog
    put heLogLine(5, "seat2", "act", "verb=check,amount=0,seat=2,timeout=1,bank=0,turn=3") & return after tLog
    put heLogLine(5, "seat1", "act", "verb=bet,amount=2,turn=4") & return after tLog
    put heLogLine(5, "seat2", "act", "verb=fold,amount=0,seat=2,timeout=1,bank=0,turn=5") & return after tLog
    put heLogLine(5, "table", "settle", "deltas=1:2|2:-2") & return after tLog
    return tLog
 end heTKatTimeoutLog
+
+function heTKatVoidLog
+   -- a canned ONLINE-shaped session of PLAYERS WHO LOSE THE CONNECTION
+   -- (v0.27.0), as heNetLogToHotseat translates one. Hand 1: everybody but
+   -- seat 3 folds, seat 1's seed never comes, and the host settles it short
+   -- (short=1): the bets decide it, so it verifies like any other, and seat 1
+   -- is dealt out (a "stand" line). Hand 2: seat 1 is back; seat 2 deals and is
+   -- gone when the flop is due, with six chips bet, so the hand is void: its
+   -- line names the step and the seat, and no chip moves. Hand 3: seats 1 and 3
+   -- play on. Final stacks 401/399/400, two settles verified. Mirror of
+   -- fold-kat's transcript_void.
+   local tLog
+   put heLogLine(0, "table", "cfg", "sb=1,bb=2,ante=0,seats=1|2|3,stacks=400|400|400,button=1,miss=2") & return after tLog
+   put heLogLine(1, "table", "handStart", "seats=1|2|3,button=1") & return after tLog
+   put heLogLine(1, "seat2", "bidSB", "amount=1") & return after tLog
+   put heLogLine(1, "seat3", "bidBB", "amount=2") & return after tLog
+   put heLogLine(1, "seat1", "act", "verb=fold,amount=0,turn=1") & return after tLog
+   put heLogLine(1, "seat2", "act", "verb=fold,amount=0,turn=2") & return after tLog
+   put heLogLine(1, "table", "settle", "deltas=1:0|2:-1|3:1,short=1") & return after tLog
+   put heLogLine(1, "seat1", "stand", "seat=1") & return after tLog
+   put heLogLine(1, "seat1", "sit", "seat=1") & return after tLog
+   put heLogLine(2, "table", "handStart", "seats=1|2|3,button=2") & return after tLog
+   put heLogLine(2, "seat3", "bidSB", "amount=1") & return after tLog
+   put heLogLine(2, "seat1", "bidBB", "amount=2") & return after tLog
+   put heLogLine(2, "seat2", "act", "verb=call,amount=2,turn=1") & return after tLog
+   put heLogLine(2, "seat3", "act", "verb=call,amount=1,turn=2") & return after tLog
+   put heLogLine(2, "seat1", "act", "verb=check,amount=0,turn=3") & return after tLog
+   put heLogLine(2, "table", "void", "step=board,seats=2") & return after tLog
+   put heLogLine(2, "seat2", "stand", "seat=2") & return after tLog
+   put heLogLine(3, "table", "handStart", "seats=1|3,button=3") & return after tLog
+   put heLogLine(3, "seat3", "bidSB", "amount=1") & return after tLog
+   put heLogLine(3, "seat1", "bidBB", "amount=2") & return after tLog
+   put heLogLine(3, "seat3", "act", "verb=fold,amount=0,turn=1") & return after tLog
+   put heLogLine(3, "table", "settle", "deltas=1:1|3:-1") & return after tLog
+   return tLog
+end heTKatVoidLog
 
 function heTKatLateJoinLog pDropSeatLine
    -- a canned ONLINE-shaped session with a LATE JOINER (v0.25.6 fix pass,
@@ -26828,6 +28852,17 @@ command heTestFoldRun
    heTAssert "fold: host timeouts replay as the table took them (394/406, no errors)", \
          heTFoldTxt(tFoldA), "394/406/ hand=5 errs=[]"
    heTAssert "fold: ...all five settles verify", heTCountLines(tFoldA["history"], "; settle-verified"), 5
+
+   -- PLAYERS WHO LOSE THE CONNECTION in History (v0.27.0): a hand settled
+   -- without a folded player's seed is verified from its bets, and one the
+   -- table gave up moves no chip and says so. Mirrored in fold-kat
+   -- (transcript_void); section 20 drives both from a live table's own wires.
+   put heFoldTranscript(heTKatVoidLog()) into tFoldA
+   heTAssert "fold: a hand given up moves no chip, and play goes on (401/399/400, no errors)", \
+         heTFoldTxt(tFoldA) & "/" & heTCountLines(tFoldA["history"], "; settle-verified"), \
+         "401/399/400 hand=3 errs=[]/2"
+   heTAssert "fold: ...and its line names the step and the seat", \
+         line 2 of (tFoldA["history"]), "hand 2: void board; gone 2"
 
    -- A LATE JOINER in History (v0.25.6 fix pass, round 2, 2026-09-26): the
    -- translation gives a seat first dealt after hand 1 a cfg line of its
