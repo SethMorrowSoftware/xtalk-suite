@@ -33,7 +33,7 @@ link.** The spec is explicit about what that does and does not buy (sections 2 a
   of the offending message.
 - Degrade gracefully: the same stack runs a hotseat game with zero networking, a
   friendly rp1 table at Level 0, and a hardened table at Level 2.
-- A presentation layer worthy of the Kit (section 11).
+- A presentation layer worthy of the game (section 11).
 
 **Non-goals (stated so nobody discovers them late)**
 
@@ -77,7 +77,7 @@ threat profitable. Read section 13 before attaching value.
 | Identity, crypto | SodiumXT | ed25519 identities, sealed boxes for private lanes, `sxHash` commitments, `sxRandomBytes` entropy; Level 2 rides the `sxRistretto*` surface (ABI 8, plus ABI 9 for DLEQ and the batch step; section 14) |
 | Profiles, standings | TorrentXT + SodiumXT | BEP44 mutable records signed externally (`btDhtBep44SignBuf` + `sxSignDetached` + `btDhtPutSigned`), the key never crossing the FFI. **Specified, not built:** no BEP44 call exists in the stack |
 | Anonymous transport | OnionXT | optional: the whole table over onion streams; hosting the Level 1 oracle as a v3 onion service. Carried inside the stack |
-| Presentation | Box2Dxt Kit | spritesheet cards and the frame loop (section 11) |
+| Presentation | none (the stack draws itself) | the table, the cards, the chips and their movement (section 11) |
 
 An optional direct-TCP upgrade is specified and unbuilt (section 10); the protocol
 never *requires* better than rp1's ~1 s.
@@ -402,7 +402,7 @@ every seed, so a hotseat deal is tamper-evident, not unstackable.
 ### 7.2 Level 1 - deck oracle (non-playing dealer)
 
 Level 0's protocol with the dealer role taken by a party with no stake: the lobby's
-**"Host: ORACLE"** mode of the same stack, the HOST ROLE minus the seat, bound at Create
+**"Host only deals"** mode of the same stack, the HOST ROLE minus the seat, bound at Create
 and reachable over either transport (as a v3 onion service it needs no port forwarding).
 
 - `level=1` in the signed table config IS the oracle marker; `dealLevel` carries
@@ -708,25 +708,31 @@ value layer must consume receipts and nothing but receipts** (section 13).
 - **Direct-TCP upgrade** (optional, unbuilt): pairwise `btMapPort` + engine sockets for
   sub-100 ms action UX; protocol-equivalent, falling back to rp1 silently.
 
-## 11. Presentation (the Box2Dxt part)
+## 11. Presentation
 
-Hotseat-first. Gotcha numbers cite `CLAUDE.md`'s carried list.
+Built at v0.26.0 with the engine's own graphics, fields and images. No extension and no
+file is needed to see the whole table (until then card faces were sprites of the Box2Dxt
+Kit, with a plainer table without it).
 
-**Built:** self-building chrome in a dependency-free flat mode and a Kit mode (atlas
-loading, pre-warm, gated frame loop); Kenney CC0 card faces and backs via
-`b2kSheetLoadAtlas` (`b2kSheetScale` if families mix, gotcha 24); pooled card slots
-swapped with `b2kSpriteSetFrame`; `b2kSheetEnsureIcon` at build for every face (a
-~250 ms lazy slice on the river is the one unforgivable jank); procedural chips (the
-Kenney pack has none); HUD on change only, at most 4 Hz; timer-driven dealing pace.
-
-**Specified, not built** (no `b2kSpritePlay`, `b2kFrameTarget`, `b2kForce` or chip body
-exists in the stack): **deal** slides (`b2kSpriteMoveTo` from the shoe, ~70 ms stagger);
-**flips** by the squash trick (sprites do not rotate, gotcha 23): one-shot
-`b2kSpritePlay` back->edge, swap the face in the game's own finish receiver, play
-edge->flat, the receiver registered by `b2kFrameTarget me` once and
-`b2kSpriteOnFinish tSpr, "heCardFlipDone"` per sprite (the Kit's SETTER; gotchas 19 and
-27); **chips** as graphic bodies tossed with one `b2kForce` write, left to sleep
-(gotcha 17), and a `b2kSpriteMoveTo` pot-push.
+- **The table** is built once by the `heBuild*` handlers (chrome version `kUIVersion`) from
+  one maker per kind of control. Its geometry is a gate: `tools/check-table-layout.py`.
+- **Card and chip art** is drawn in hidden groups, snapshotted once and kept in the stack
+  (`heArtInit`, `uHeArt`), so nothing is drawn or read in the middle of a hand. The deck is
+  plain, four-colour, or Kenney's CC0 sheet cut by its XML ("Classic"; `heKenneyFrame`,
+  `tools/atlas-kat.py`), which falls back to the drawn deck when the files are absent.
+- **Movement** (`heAnim*`): deals fly from the deck one after another, a card turns over
+  about its own middle, bets slide to the pot and the pot to its winners, the dealer button
+  walks. One list and one timer. A painter sets the END state first and the movement runs
+  over it, so a move that is dropped (motion off, a panel, a saved stack) leaves the table
+  right.
+- **What is shown is decided in one place each**: the cards a viewer may see
+  (`heHoleViewRefresh`; a wire is never the reason a face is up), the words of a hand and of
+  a result (`heHandWords`, `heSettleWordsOf`, both pure), and which button is live
+  (`heHudButtons`, `heUIPromptToAct`).
+- **The viewer sits at the bottom.** An online table is drawn turned so that the viewer's own
+  seat is place 1 (`hePlaceOf`, `heSeatAt`). It is drawing only: seats, wire and transcript
+  keep their numbers.
+- HUD on change only, at most 4 Hz; timer-driven dealing pace.
 
 ## 12. Test plan
 

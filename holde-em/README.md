@@ -7,6 +7,8 @@ security ladder that tops out at a **ristretto255 mental-poker shuffle**, where 
 not even the table host, can see a card they are not entitled to, and every completed
 hand is verifiable after the fact.
 
+![A showdown against the computer: the five cards that win stay bright, and the status line says who won and with what](docs/table.png)
+
 > **The residual risk (spec 2):** at Level 2 the deal is fair and the ledger is honest
 > even against a cheating majority at the wire level, but *nothing* here stops two
 > humans exchanging screenshots. Real value makes that threat profitable. Read
@@ -17,39 +19,46 @@ hand is verifiable after the fact.
 | [TorrentXT](https://github.com/SethMorrowSoftware/TorrentXT) | rp1 peer messaging and DHT rendezvous (the table code, tagged with its protocol, IS the invite) |
 | [SodiumXT](https://github.com/SethMorrowSoftware/SodiumXT) | identities, sealing, commitments, randomness, and the ristretto255 surface (ABI 8, plus ABI 9 for DLEQ and the batch step) |
 | [OnionXT](https://github.com/SethMorrowSoftware/OnionXT) | optional onion tables and onion-hosted deck oracles; CARRIED inside the stack, so only a local tor daemon is needed |
-| [Box2Dxt](https://github.com/SethMorrowSoftware/Box2Dxt) Kit | optional spritesheet card art |
 
 ## Running it
 
-The whole game is one paste-and-run stack that builds its own UI; hotseat play needs
-no extensions at all.
+The whole game is one paste-and-run stack that builds its own table and draws its own
+cards and chips; playing the computer, or passing one screen around, needs no extension
+and no file beside it.
 
 1. **Install [OpenXTalk](https://openxtalk.org) (OXT).** In
    [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond) every extension below
-   is already built in (TorrentXT, SodiumXT, OnionXT and the Box2Dxt Kit load when the IDE
-   starts), so step 4 needs nothing installed there.
+   is already built in (TorrentXT, SodiumXT and OnionXT load when the IDE starts), so step
+   4 needs nothing installed there.
 2. **Paste the stack.** `File > New Mainstack`, then `Object > Stack Script`; paste all
    of [`src/holdem.livecodescript`](src/holdem.livecodescript) and apply.
 3. **Close the stack window and reopen it.** Reopening builds the table (1024x640) and
-   opens on the lobby. Press **Play vs computer** to play the computer at once, or
-   **Leave (play hotseat)** for a local game where people take every seat. Close the
-   window when done: that stops the session and cancels this stack's timers.
+   opens on the menu: **Play the computer**, **Pass and play** (people take every seat on
+   this screen), **Play online**, **How to play** and **Settings**. Close the window when
+   done: that stops the session and cancels this stack's timers.
 4. **For online play** in other OXT builds, install **TorrentXT**
    (`org.openxtalk.library.torrent`) and **SodiumXT** (`org.openxtalk.library.sodium`) via
-   `Tools > Extension Manager`. Optional: the **Box2Dxt Kit** (the `box2dxt-kit` stack in
-   use) for card art. Onion tables need a locally running **tor** daemon (SOCKS 9050,
-   control 9051) everywhere, OXT-Beyond included. Every
-   dependency is probed at its point of use and fails closed with a readable reason.
+   `Tools > Extension Manager`. Onion tables need a locally running **tor** daemon (SOCKS
+   9050, control 9051) everywhere, OXT-Beyond included. Every dependency is probed at its
+   point of use and fails closed with a readable reason.
 5. **The self-test rides in the same stack:** `heRunSelftest` in the message box for
    the report panel, or `heSelfTest()` for the same report as a value.
 
 ## What it does
 
-- **Play vs computer (v0.25.7).** You take seat 1 and the computer plays the rest: a
+- **A table you can read (v0.26.0).** Cards are dealt, turned and folded, chips slide to
+  the pot and on to the winners, your best hand so far is named beside your cards, and
+  each result says who won and with what. Settings hold the deck (plain, four colours, or
+  Kenney's classic art when `assets/cards` is beside the stack), moving cards, sounds, deal
+  speed, and whether the next hand waits for a press.
+- **Keys:** F fold, C check or call, R or Return bet or raise, the arrows change the bet,
+  Space deals or shows your cards, Esc closes a panel. All-in has no key, on purpose.
+- **Play the computer (v0.25.7).** You take seat 1 and the computer plays the rest: a
   plain sparring partner (hand strength, pot odds, a little aggression and the odd
   bluff), whose cards stay face down until a showdown. Its moves go through the same
   betting engine as a click, so the transcript and History are a hotseat game's.
-- **Hotseat, 2-6 seats.** Settings: opening chips, SB/BB, ante, seats, the blind
+- **Pass and play, 2-6 seats** (the docs' "hotseat"). Cards stay face down until the
+  player to act asks for them. Settings: opening chips, SB/BB, ante, seats, the blind
   schedule (fixed, every N hands, or every M minutes) and deal speed. Hands play at a
   dealing pace (`kHeStreetRevealMs`, `kHeRunoutStepMs`, `kHeShowdownHoldMs`,
   `kHeNextHandDelayMs`). With SodiumXT present, hands deal from the **Level 0 committed
@@ -59,14 +68,15 @@ no extensions at all.
 - **History** shows every hand, folded from the transcript and re-verified with two
   audits (the settlement, and the deal for Level 0), online chains included; **Copy
   transcript** exports the raw record.
-- **Online lobby** (TorrentXT + SodiumXT): Create or Join; signed admission; sealed
+- **Play online** (TorrentXT + SodiumXT): Create or Join; your own seat is always at the
+  bottom of your screen ([a two-player table](docs/online.png)); signed admission; sealed
   hole delivery; verified settles and co-signed receipts; street checkpoints;
   show/muck; host election when the host goes silent.
 - **Liveness:** act timer with a per-hand time-bank, sit-out/return, late-join seating,
   and a parked table that waits for players instead of ending.
 - **Onion tables** with a deterministic address (the invite survives a host restart)
   and bounded auto-redial on stream loss.
-- **"Host: ORACLE"** (Level 1): the same stack deals as a non-playing oracle.
+- **"Host only deals"** (Level 1): the same stack deals as a non-playing oracle.
 - **Level 2** (spec 7.3-7.4): the ristretto255 mask/unmask machine with void-and-audit,
   five scripted cheater bots (spec 12.4), Chaum-Pedersen DLEQ proofs, and a batched
   mask step (4 FFI crossings per step on ABI 9).
@@ -78,6 +88,18 @@ conservation, no negative stacks, termination) over ~90k fuzzed configs, includi
 dead-button rule.
 
 ## Status
+
+**v0.26.0 (harness 50), 2026-12-23.** The table, the menus and the card art are new; the
+rules, the wire (table protocol 2) and the transcript are v0.25.7's. Run that day on
+OXT-Beyond 0.2.9 on Linux (a virtual display): the self-test read **1072/0/5**, section
+26 (the table) included; games against the computer, a six-player pass-and-play hand to
+its showdown, every setting, and a table saved in the middle of a hand and reopened (the
+web player ran a computer hand and the self-test too, 1071/0/6 without TorrentXT); and
+three online games played to a winner between two copies on ONE machine over TorrentXT,
+checks, calls, all-ins and a split pot among them, whose records History replayed and
+verified. A v0.25.7 copy also joined its table, and both settled the same two hands. Not
+run: Windows and macOS, the sounds by ear, and two machines: verified
+statically; needs an OXT pass.
 
 **v0.25.7 (harness 49), 2026-10-21.** Play vs computer, face-down card backs and the result in
 words ran on an engine on Windows (OXT-Beyond 9.7.1, through its MCP bridge): nine bot hands
@@ -115,8 +137,8 @@ human work.
 
 | Phase (milestone) | Built | Engine evidence | Exit still owed |
 |---|---|---|---|
-| 1 hotseat (M0) | evaluator, betting and side pots, deal, table UI (flat and Kit modes), harness; 1d animations unbuilt | harness green folded; three heads-up hotseat hands, 2026-08-17 | a 6-seat session (blinds to settlement, several hands, side pots, all 17 cards on screen) plus the 720p eye |
-| 2 online (M1) | 2a identity (BEP44 profiles not built); 2b-2d v0.17.0; 2e v0.18.0, v0.21.0, v0.23.0 (corrected v0.24.0); 2f onion v0.20.0 | headless slices green folded; first two-machine 2d contact 2026-08-27 dealt under the lobby overlay (v0.25.3 fixes it, statically) | multi-machine rp1 session, timed liveness session, two-machine tor session with a redial |
+| 1 hotseat (M0) | evaluator, betting and side pots, deal, table UI, harness; 1d card and chip movement v0.26.0 | harness green folded; six-seat hotseat session of four hands, 2026-09-26 (the table before v0.26.0); v0.26.0's table on Linux, 2026-12-23 | a person's eye on v0.26.0's table on Windows and macOS |
+| 2 online (M1) | 2a identity (BEP44 profiles not built); 2b-2d v0.17.0; 2e v0.18.0, v0.21.0, v0.23.0 (corrected v0.24.0); 2f onion v0.20.0 | headless slices green folded; first two-machine 2d contact 2026-08-27 dealt under the lobby overlay; three whole games between two copies on one machine 2026-12-23 | multi-machine rp1 session, timed liveness session, two-machine tor session with a redial |
 | 3 oracle (M2) | v0.21.0 | oracle section green folded | three-machine round, oracle killed mid-hand |
 | Workstream U | SodiumXT ABI 8 and 9 (2026-08-15) | ran 2026-08-17 (Windows) and 2026-08-18 (Linux) | none |
 | 4 mental poker (M3) | 4a-4c v0.19.0, 4d/4e v0.22.0, batch step v0.25.0 | sections 16 and 19 green folded 2026-08-17; batch path 2026-08-24 | played-hand wiring, 4f, 6-max Level 2 sessions |

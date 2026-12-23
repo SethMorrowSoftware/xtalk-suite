@@ -554,19 +554,24 @@ HOLDEM_WORKLIST = {
          "heNetTxTo", "heOnionPeer", "heOnionStatus", "heOnionStreamEvt",
          "heProbeTorrent", "heTableCreate", "heTableJoin"],
     ),
-    # b2k physics/atlas (b2kSheetFrames, b2kSpriteSetFrame, b2kSheetPersist),
-    # `import`/`play audioClip`, or `the filename of this stack`. The Kit ones
-    # are hard-blocked rather than merely awkward: check 7d refuses to let the
-    # fold reach heKitTryInit at all, because a second b2k world would collide
-    # with the one box2dxt's folded harness hand-steps in the same paste.
+    # Drawing the cards and chips (graphics in a hidden group, `export
+    # snapshot`), `import`/`play audioClip`, or `the filename of this stack`.
+    # The drawing is hard-blocked rather than merely awkward: check 7d refuses
+    # to let the fold reach heArtInit or heArtBench at all, because they build
+    # their groups on whatever card the paste is running on. (Until v0.26.0
+    # this was the Box2Dxt Kit's sprites, blocked for the b2k world they
+    # started.) What the drawing is worked out FROM is pure, and pinned in
+    # section 26: heSuitPoints, heSuitInk, heChipPile, heChipColors,
+    # heAtlasFrames.
     "engine-media": (
-        "its own body drives the b2k Kit, an audioClip, or the stack's file "
-        "on disk - and the Kit half is forbidden outright by check 7d",
-        ["heHasKit", "heKitCarriedPath", "heKitLayerSprites", "heKitReload",
-         "heKitSourceWidth", "heKitSpriteResync", "heKitSweepStaleSprites", "heKitTryInit",
-         "heProbeKit", "heProbeSounds", "heSndPlay", "heSndTryInit",
-         "heStackFolder", "heUIHideHole", "heUIShowCardBack",
-         "heUIShowCardIn", "heUIShowHoleBack"],
+        "its own body draws or cuts card art, plays an audioClip, or reads "
+        "the stack's file on disk - and the drawing is forbidden outright by "
+        "check 7d",
+        ["heArtBack", "heArtBench", "heArtChip", "heArtCut",
+         "heArtCutClassic", "heArtDraw", "heArtFace", "heArtInit",
+         "heArtShot", "heAssetFolder", "heAtlasPath", "heCardsReload",
+         "heChipArt", "heProbeCards", "heProbeSounds", "heSndPlay",
+         "heSndTryInit", "heStackFolder"],
     ),
     # Bodies that create, delete, or read/write a property of a control on the
     # card. Testing them needs holde-em's own table built, and check 7d refuses
@@ -577,25 +582,42 @@ HOLDEM_WORKLIST = {
         "its own body builds or mutates a control on the card; check 7d "
         "forbids the folded harness from building holde-em's table to have "
         "one",
-        ["heBetSliderFromThumb", "heBetSliderHide", "heBetSliderShow",
-         "heBetSliderSync", "heBuildHistory", "heBuildLobby",
-         "heBuildSettings", "heBuildTable", "heDisableActions",
-         "heEnableBtn", "heHistRefresh", "heHistSetVisible", "heHistVisible",
-         "heHostModeCycle", "heHudRefresh", "heLobbyRefresh",
-         "heLobbySetVisible", "heLobbyVisible", "heMakeActionButton",
-         "heMakeAvatar", "heMakeCardSlot", "heMakeLabel", "heMakeSettingRow",
-         "heRehydrateChrome", "heSeatAvatarRender", "heSeatChromeVisible",
-         "heSeatFace", "heSettingsApply", "heSettingsCycle",
+        ["heAnimEnd", "heAnimPlace", "heAnimStep", "heBetSet",
+         "heBetSliderHide", "heBetSliderShow", "heBtnFace", "heBtnHidden",
+         "heBtnLabel", "heBtnOff", "heBuildBars", "heBuildBoard",
+         "heBuildDialog", "heBuildFelt", "heBuildHelp", "heBuildHistory",
+         "heBuildHome", "heBuildLobby", "heBuildSeats", "heBuildSettings",
+         "heBuildTable", "heChipsShow", "heDealerPaint", "heDialogShow",
+         "heDisableActions", "heEnableBtn", "heGraphicText",
+         "heHandTxtPaint", "heHelpFill", "heHistRefresh", "heHomeShow",
+         "heHostModeCycle", "heHudButtons", "heHudRefresh", "heIsBtn",
+         "heLeftAlign", "heLobbyRefresh", "heLobbyVisible", "heMakeAvatar",
+         "heMakeBox", "heMakeBtn", "heMakeChips", "heMakeChoice",
+         "heMakeEntry", "heMakeLabel", "heMakeSettingRow", "heMakeSlot",
+         "heMakeTag", "heMakeText", "heNewGraphic", "heNewPanel",
+         "hePanelGround", "hePanelShow", "hePotPaint", "hePressed",
+         "heRehydrateChrome", "heSeatAvatarRender", "heSeatBetPaint",
+         "heSeatPaint", "heSettingsApply", "heSettingsCycle",
          "heSettingsIntervalRefresh", "heSettingsIntervalStash",
-         "heSettingsRefresh", "heSettingsSetVisible", "heSettingsVisible",
-         "heTableLogoRender", "heTransportCycle", "heUIClearCards",
-         "heUIPromptToAct", "heUISetStatus", "heUIShowdownReveal",
+         "heSettingsRefresh", "heSettingsStep", "heShade", "heShadow",
+         "heShowBtn", "heSlotDim", "heSlotPaint", "heStyleLabel",
+         "heTableLogoRender", "heTagSet", "heTransportCycle",
+         "heUIMuckHole", "heUISettleShow", "heUIShowdownReveal",
          "heWipeChrome",
+         # what a press does. Each of these reads or writes the panel, the
+         # question box or the buttons before it does anything else
+         "heAskThen", "heClick", "heDealPressed", "heDialogAnswer",
+         "heEscape", "heGameOverNow", "heHelpShow", "heKeyDid",
+         "heLeaveTable", "hePanelClose", "hePanelOpen", "heReleased",
+         "heTableClick", "heTableFresh",
          # v0.25.7's computer opponents: a bot's turn greys the action row and
          # arms a timer that acts at the table; a computer game opens by
          # building the table and dealing (its moves, heBotChoiceOf, are pure
-         # and pinned in section 25)
-         "heBotSchedule", "heBotTick", "heBotsStart"],
+         # and pinned in section 25). A shared-screen game opens the same way
+         "heBotSchedule", "heBotTick", "heBotsStart", "heHotseatStart",
+         # timers: each acts on what is on screen, and no harness may arm one
+         "heAnimTick", "heHudSoon", "heNetOverTick", "heNetSettleTick",
+         "heSliderDrag"],
     ),
     # THE REAL DEBT, and the only category with no excuse attached to it: 129
     # handlers whose bodies are arithmetic, list work, string work or state
@@ -627,7 +649,7 @@ HOLDEM_WORKLIST = {
          "heBetAfterAction", "heBetCloseStreet", "heBetFirstInHandAfter",
          "heCancelPacedSteps", "heCfgBody", "heCfgDefaults", "heCfgEnsure",
          "heDealBoard", "heEngineDo", "heFreshPrngState", "heHandSettle",
-         "heHistHide", "heHistShow",
+         "heHistShow",
          "heHudMark", "heHudTick", "heIdentitySeedHex",
          "heIdentitySetup", "heLevel0Deck", "heLobbyHide", "heLobbyShow",
          "heNetApplySettle", "heNetAuditHand",
@@ -643,11 +665,17 @@ HOLDEM_WORKLIST = {
          "heNetShowSeat", "heNetShowdownShow", "heNetWeDeal", "heNetXlatFlush", "heNetXlatFrom", "heNextHandTick",
          "heQuickAmount", "heReactToNotes",
          "heReadableErr", "heRevealStep", "heRunoutStep", "heScheduleReveal", "heScheduleRunout",
-         "heScheduleShowdown", "heSeatAvatarPick", "heSettingsHide", "heSettingsIntervalLabel", "heSettingsLevelLabel",
-         "heSettingsShow", "heSettingsSoundsLabel", "heSettingsSpeedLabel",
+         "heScheduleShowdown", "heSeatAvatarPick", "heSettingsShow",
          "heSettleStep", "heSndFilesFor", "heSndReload", "heSndVerb",
          "heSpeedPace", "heStreamBlocksHex", "heTableLogoPick", "heTableNew", "heUIHandStart",
-         "heUIShowBoardStreet", "heUIShowHole", "heVerifyDetached"],
+         "heUIShowBoardStreet", "heUIShowHole", "heVerifyDetached",
+         # v0.26.0: the moves' own bookkeeping (gAnim, gSlotNow, gSeatSaid),
+         # and what the settings and the panels do past their controls
+         "heAnimAdd", "heAnimDrop", "heAnimSlide", "heAnimStop",
+         "heAnimTurn", "heBetStep", "heCfgFill", "heHoleViewRefresh",
+         "heNetSettleShow", "hePlayerActs", "heSeatWord",
+         "heSettingsApplyNow", "heSettingsLabels", "heSitOutToggle",
+         "heSlotsRepaint", "heUIDealHoles", "heUISeatActed"],
     ),
 }
 

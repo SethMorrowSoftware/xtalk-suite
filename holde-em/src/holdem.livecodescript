@@ -8,6 +8,65 @@ message box (interactive -- report panel, clipboard, msg) and heSelfTest()
 (quiet -- returns the report as a value and touches nothing). No second
 stack, no required extensions to be playable.
 
+v0.26.0 -- THE TABLE REDRAWN (2026-12-23). NO WIRE CHANGED -- not a byte;
+kHeEnvV stays 2, and a v0.25.7 table and this one can play each other.
+kHeVersion 0.25.7 -> 0.26.0; kHeHarnessV 49 -> 50 (section 26, the table on
+screen, 95 new assert sites); kUIVersion 16 -> 17, so a saved stack rebuilds
+its chrome once.
+  * THE LOOK. A felt oval with a rail; a plate per seat (portrait, name,
+    chips, blind badge) whose word of the last move sits under it; piles of
+    chips in front of a bet and beside the pot; the bottom seat's cards
+    larger. Buttons are graphics with one face per kind (heMakeBtn,
+    heBtnFace), so they look the same on every platform. The seat to act has
+    a gold edge.
+  * NO EXTENSION AND NO FILE IS NEEDED FOR THE CARDS. The stack draws its own
+    faces, back and chips in hidden groups and keeps the pictures in itself
+    (heArtInit, uHeArt), so they travel with a saved copy. The Box2Dxt Kit is
+    no longer used at all: every heKit* handler and the sprite pool are gone.
+    The deck can be plain, in four colours (a suit each), or "Classic": the
+    Kenney atlas, cut from its PNG and XML by heArtCutClassic. Without those
+    files the drawn deck shows.
+  * CARDS AND CHIPS MOVE (heAnim*): deals fly from the deck, cards turn
+    over, bets slide out and into the pot, the pot slides to the winners, the
+    dealer button walks. One list (gAnim), one timer (heAnimTick), and the
+    picture is always the end state's: a move dropped at any point leaves
+    its control where it belongs. "Moving cards: Off" turns it off.
+  * PANELS. A menu on opening (Play the computer, Pass and play, Play
+    online, How to play, Settings), and settings, lobby, history and help
+    laid out as one family. One is shown at a time over a scrim (hePanelShow).
+    A question that ends a game is asked first (heAskThen).
+  * WORDS. The hand you hold is named beside your cards; a settled hand says
+    who won and with what ("Cleo wins 96 with two pair, kings and fours.");
+    the winning five cards stay lit and the others step back. New hands can
+    wait for a press or deal themselves ("Next hand").
+  * PASS AND PLAY keeps cards face down until the player to act asks for them
+    (Show cards, or Space). "Cards stay open" is the old way.
+  * SETTINGS STAY. Deal speed, sounds, the deck, moving cards and the rest of
+    the panel's left side are kept in the stack (uHeLook), so a saved copy
+    opens as it was left.
+  * KEYS: F fold, C check or call, R (or Return) bet or raise, arrows for
+    the amount, Space to deal or to show your cards, Escape to close a panel.
+    All-in has no key, on purpose.
+  * YOUR SEAT IS AT THE BOTTOM of an online table (hePlaceOf, heSeatAt).
+    Only the drawing turns: seats, wire and transcript keep their numbers.
+  * A MISSING EXTENSION IS SAID FIRST. Create and Join name what an online
+    table still needs before they ask to end the game (heOnlineNeeds).
+  * AN ONLINE HAND ENDS LIKE A LOCAL ONE. The result stays up with a
+    countdown to the next hand, a won game says so to every player and
+    offers to leave, and the lobby says who joined and what is next.
+  * FIXED: going online after a game against the computer kept
+    gGame["bots"], so clicks for any seat but 1 were ignored and seats wore
+    the computer's names (heNetParkHotseat, heBotSeat).
+  * The chrome's geometry is still a gate (tools/check-table-layout.py),
+    which now reads the makers' arguments.
+  Run on an engine 2026-12-23 (OXT-Beyond 0.2.9, Linux, a virtual display):
+  games against the computer, a six-player pass-and-play hand, saving
+  mid-hand and reopening, every setting, and three online games to a winner
+  between two copies on ONE machine; the self-test there read 1072 passed, 0
+  failed, 5 skipped. Also in OXT-Beyond's web player (Chromium), a hand
+  against the computer. Not run: Windows, macOS, sound heard by anyone, and two
+  machines; those need an OXT pass.
+
 v0.25.7 -- THE DEMO PASS: COMPUTER OPPONENTS, FACE-DOWN CARDS, ART THAT
 TRAVELS WITH THE STACK (2026-10-21). NO WIRE CHANGED -- not a byte; kHeEnvV
 stays 2. kHeVersion 0.25.6 -> 0.25.7; kHeHarnessV 48 -> 49 (section 25, 26
@@ -4824,21 +4883,18 @@ end oxProcessId
 -- declaration silently evaluates to nothing at runtime)
 --------------------------------------------------------------------------
 
-constant kHeVersion = "0.25.7"
-constant kHeHarnessV = "49"
-constant kUIVersion = "16"
+constant kHeVersion = "0.26.0"
+constant kHeHarnessV = "50"
+constant kUIVersion = "17"
 
 -- card contract (mirrored in tools/evaluator-kat.py): index 1..52,
 -- index = (rank - 2) * 4 + suit, rank 2..14, suit 1..4 = c,d,h,s
 constant kHeRankChars = "23456789TJQKA"
 constant kHeSuitChars = "cdhs"
--- kit-mode card back: which frame of the Kenney playingCardBacks atlas to draw for
--- face-down cards (blue/green/red 1..5). Pinned present by tools/atlas-kat.py; the
--- OXT pass can swap it once the real designs are visible.
+-- the Classic deck's card back: which frame of the Kenney playingCardBacks atlas to
+-- cut out for face-down cards (blue/green/red 1..5). Pinned present by
+-- tools/atlas-kat.py. The other decks draw their own (heArtBack)
 constant kHeCardBackFrame = "cardBack_red2"
--- the flat-mode face-down card (no Kit, or no backs sheet): a plain field in the
--- red of the default back, so a hidden card reads as a card, not an empty slot
-constant kHeCardBackColor = "170,40,48"
 -- v0.25.7 computer opponents: how long a bot "thinks" before it acts, a base
 -- plus a random spread, both scaled by the deal speed (heSpeedMult)
 constant kHeBotThinkMs = 550
@@ -5032,50 +5088,100 @@ constant kHeRunoutStepMs = 1050     -- beat between streets when an all-in runs 
 constant kHeShowdownHoldMs = 2900   -- hold on the revealed showdown before settling
 constant kHeFoldHoldMs = 1400       -- shorter beat on a fold-win (no cards to read)
 
--- UI geometry (flat mode and kit mode share the layout). 720p RE-LAYOUT
--- (v0.23.0): the stack now fits the suite's 1200x640 budget -- the old
--- 1024x690 put the status line below y=640 -- by tightening the felt's
--- vertical rhythm (felt 48..524, board centre 300 -> 286, seat ring pulled
--- in, pot line moved BELOW the board where the centre column is clear of
--- every bet chip) and pulling the slider/action/status rows up inside the
--- fold. Verified BY ARITHMETIC (every rect within 1024x640; the designed
--- layers -- felt, logo watermark, card slots, per-seat clusters -- are
--- layers, everything else pairwise disjoint); the confirming eye (nothing
--- clipped, the felt still reads) is the OXT pass's.
+-- UI geometry (v0.26.0 look; the window is still the suite's 1024x640 budget).
+-- Everything on the table is placed from these few lists, one entry per seat,
+-- ";"-separated: the seat plate's centre, the base of the seat's bet, and the
+-- dealer button's place beside the plate. heBuildTable only ever does
+-- arithmetic on them, so tools/check-table-layout.py can re-derive every rect.
 constant kHeStackRect = "0,0,1024,640"
-constant kHeFeltRect = "40,48,984,524"
-constant kHeSeatSpots = "512,474;196,428;150,254;512,124;874,254;828,428"
-constant kHeBoardY = 286
--- board of 5 cards, centred on the felt (512): first centre = 512 - 2*kHeBoardDX.
--- Card size is ~140:190 (the Kenney frame aspect) so flat glyph cards and kit
--- sprites match; kHeBoardDX must stay > kHeCardW so the board never overlaps.
-constant kHeBoardX0 = 368
-constant kHeBoardDX = 72
-constant kHeCardW = 62
-constant kHeCardH = 84
+constant kHeRailRect = "36,56,988,524"
+constant kHeFeltRect = "54,74,970,506"
+constant kHeLineRect = "168,150,856,430"
+constant kHeSeatSpots = "512,502;196,428;148,238;512,134;876,238;828,428"
+constant kHeBetSpots = "356,420;300,380;264,212;656,160;724,212;676,380"
+constant kHeDealerSpots = "612,502;296,428;248,238;612,134;776,238;728,428"
+-- the board: five cards centred on the felt (512); kHeBoardDX must stay above
+-- kHeBoardW so they never overlap
+constant kHeBoardY = 268
+constant kHeBoardX0 = 364
+constant kHeBoardDX = 74
+constant kHeBoardW = 68
+constant kHeBoardH = 94
+-- the two sizes a hole card is drawn at: the bottom seat (yours) and the rest.
+-- Every card keeps the baked art's 144:200 shape (kHeArtW x kHeArtH, twice
+-- the largest size on the table, so it stays sharp on a high-density screen)
+constant kHeMyCardW = 72
+constant kHeMyCardH = 100
+constant kHeCardW = 54
+constant kHeCardH = 76
+constant kHeArtW = 144
+constant kHeArtH = 200
+constant kHePotSpot = "512,340"
+constant kHeDeckSpot = "512,200"
 constant kHeHudMs = 250
-constant kHeTableCenter = "512,286"
+constant kHeTableCenter = "512,290"
 
--- fun seat names (hotseat: one human plays all seats) + palette
+-- seat names. Against the computer seat 1 is the person; at a table of people
+-- heSeatNameOf says "Player 1" to "Player 6" instead, and online "You" follows
+-- the seat this stack was given
 constant kHeSeatNames = "You,Ada,Boris,Cleo,Dax,Eve"
-constant kHeFeltColor = "18,104,66"
-constant kHeFeltRim = "116,74,38"
-constant kHePanelColor = "14,64,44"
-constant kHePanelActive = "196,150,44"
-constant kHeChipColor = "196,58,58"
-constant kHeGoldColor = "244,206,96"
-constant kHeInk = "24,24,24"
-constant kHeRed = "196,36,36"
-constant kHeWhite = "246,246,246"
 
--- v0.14.0 UI pack: avatars, table logo, acting-seat glow, bet slider. Sizes are
--- literal (gotcha 6); all placement geometry derives at runtime in heBuildTable.
-constant kHeAvatarSize = 46            -- seat portrait diameter (px); fits the name plate
-constant kHeLogoBox = 240              -- table-centre host-logo square (px)
+-- palette (v0.26.0). One font everywhere: Arial is on Windows and macOS, and
+-- Linux answers it with a font of the same widths, so the layout holds on all
+-- three
+constant kHeFont = "Arial"
+constant kHeBackColor = "17,21,26"        -- the room behind the table
+constant kHeBarColor = "24,29,35"         -- the top bar and the action panel
+constant kHePanelColor = "26,32,39"       -- seat plates and dialogs
+constant kHeFieldColor = "15,19,23"       -- a box you type or read in
+constant kHeEdgeColor = "62,72,84"        -- thin outlines
+constant kHeGoldColor = "244,206,96"
+constant kHeWhite = "240,242,244"
+constant kHeSoft = "158,168,180"          -- secondary words
+constant kHeInk = "24,28,34"
+constant kHeRed = "232,92,92"
+constant kHeGreen = "120,214,150"
+-- a button's look by kind: face, face under the mouse, face pressed, words
+constant kHeBtnRed = "170,52,58;192,64,70;142,42,48;250,238,238"
+constant kHeBtnBlue = "44,104,164;56,122,188;34,84,136;238,244,250"
+constant kHeBtnGold = "222,172,62;238,190,84;190,144,46;34,26,8"
+constant kHeBtnGreen = "36,136,86;46,156,100;28,112,70;236,250,242"
+constant kHeBtnDark = "50,58,68;64,74,86;40,47,56;224,230,236"
+constant kHeBtnOff = "33,39,46;33,39,46;33,39,46;92,101,112"
+
+-- card art (v0.26.0): drawn by the stack itself, once, so no file and no other
+-- extension is needed. The four suit outlines are closed polygons in a 400 by
+-- 400 box (heSuitPoints scales them)
+constant kHeSuitClub = "200,14 216,15 232,20 246,27 259,37 270,49 279,63 285,78 288,94 288,110 285,126 279,141 270,155 289,151 310,151 329,155 347,164 363,176 375,192 384,210 388,230 387,250 382,270 373,287 360,303 344,314 325,322 305,326 285,325 266,319 249,309 234,296 222,279 226,302 231,322 238,339 248,354 259,367 271,377 286,386 114,386 129,377 141,367 152,354 162,339 169,322 174,302 178,279 166,296 151,309 134,319 115,325 95,326 75,322 56,314 40,303 27,287 18,270 13,250 12,230 16,210 25,192 37,176 53,164 71,155 90,151 111,151 130,155 121,141 115,126 112,110 112,94 115,78 121,63 130,49 141,37 154,27 168,20 184,15 200,14"
+constant kHeSuitDiamond = "200,10 213,34 228,58 245,83 264,108 283,132 303,156 324,179 344,200 324,221 303,244 283,268 264,292 245,317 228,342 213,366 200,390 187,366 172,342 155,317 136,292 117,268 97,244 76,221 56,200 76,179 97,156 117,132 136,108 155,83 172,58 187,34 200,10"
+constant kHeSuitHeart = "200,104 207,88 215,74 226,62 238,52 252,44 266,38 281,35 296,34 315,36 333,41 348,50 360,62 370,76 378,92 382,110 384,130 381,154 372,178 357,202 339,225 318,249 295,273 271,298 246,324 222,351 200,380 178,351 154,324 129,298 105,273 82,249 61,225 43,202 28,178 19,154 16,130 18,110 22,92 30,76 40,62 52,50 67,41 85,36 104,34 119,35 134,38 148,44 162,52 174,62 185,74 193,88 200,104"
+constant kHeSuitSpade = "200,14 217,36 238,58 262,79 286,101 311,122 334,145 354,168 370,192 380,218 384,246 382,268 375,287 365,303 352,315 337,324 319,330 300,332 282,330 265,326 250,318 236,309 225,297 216,284 220,306 225,326 233,342 243,356 255,368 269,378 284,386 116,386 131,378 145,368 157,356 167,342 175,326 180,306 184,284 175,297 164,309 150,318 135,326 118,330 100,332 81,330 63,324 48,315 35,303 25,287 18,268 16,246 20,218 30,192 46,168 66,145 89,122 114,101 138,79 162,58 183,36 200,14"
+-- the four suits' colours: the usual two, and the four-colour deck's
+constant kHeInkClub = "26,30,38;22,122,70"
+constant kHeInkDiamond = "206,30,44;30,98,190"
+constant kHeInkHeart = "206,30,44;206,30,44"
+constant kHeInkSpade = "26,30,38;26,30,38"
+-- chips, largest first: value/face/edge
+constant kHeChipKinds = "1000/224,176,60/168,126,34;500/134,78,176/96,52,130;100/48,52,60/20,22,28;25/40,140,86/24,98,58;5/196,50,54/144,32,38;1/226,230,234/164,172,182"
+
+constant kHeAvatarSize = 40            -- seat portrait diameter (px); fits the name plate
+constant kHeLogoBox = 200              -- table-centre host-logo square (px)
 constant kHeLogoDim = 60               -- logo blendLevel (0 opaque..100 gone): a faint watermark
-constant kHeGlowColor = "248,224,120"  -- acting-seat ring colour
 -- six seat-portrait fallback fill colours (initials disc), one per seat, ";"-separated
-constant kHeAvatarFills = "196,58,58;58,120,196;72,168,96;198,150,44;150,96,196;54,170,180"
+-- the settings that are one person's taste, each with the values it can have.
+-- They are kept in the stack (uHeLook), so a saved copy opens as it was left
+constant kHeLookKeys = "speed:normal,fast,slow;sounds:on,off;autoDeal:on,off;motion:on,off;cards:plain,four,classic;openCards:off,on"
+constant kHeAvatarFills = "190,62,62;58,112,186;62,150,92;190,136,44;142,92,186;48,150,162"
+
+-- animation beats in milliseconds at normal speed (heMotionMs scales them by
+-- the deal speed). Motion is only ever a picture of a state that has already
+-- changed: nothing in the game waits for one to end
+constant kHeMoveDealMs = 240
+constant kHeMoveDealGapMs = 70
+constant kHeMoveFlipMs = 220
+constant kHeMoveChipMs = 240
+constant kHeMovePotMs = 460
+constant kHeMoveTickMs = 15
 
 -- v0.16.0 sound pack: Kenney "Casino Audio" (CC0), vendored as 16-bit mono WAVs
 -- in assets/sounds (the OGG originals are not engine-playable; see the NOTICE
@@ -5100,29 +5206,45 @@ local gHasR255Chk      -- cached ABI-8 ristretto probe ("", "true", "false"):
 local gHasDleqChk      -- cached ABI-9 DLEQ/batch probe (same pattern:
                        -- heL2HasDleq's first sxRistrettoScalarMultBase touch
                        -- throws on a pre-ABI-9 build, the catch detects it)
-local gHasKitChk
-local gUIMode          -- "flat" or "kit"
 local gHudDirty        -- HUD repaints only on change, max 4 Hz (playbook)
 local gHudTickOn
-local gAnimBusy        -- deal-slide / flip bookkeeping counter (b2kFrame).
-                       -- The per-sprite flip context locks that lived beside
-                       -- it (gFlipCtxA) went with the dead b2kSpriteOnFinish
-                       -- receiver; the note where that handler stood carries
-                       -- the real wiring for whoever lands the flip.
--- kit-mode card rendering: gSlotCenter[slotName]->"x,y" (recorded as slots build),
--- gCardSpr[slotName]->the Box2Dxt sprite's long id, gKitSuffix is "" or ".png" (the
--- Kenney frame-name suffix as this sheet actually exposes it, resolved at load).
-local gSlotCenter
-local gCardSpr
-local gKitSuffix
-local gKitBackSuffix   -- the BACKS sheet's own frame-name suffix (gotcha 24: per-sheet)
-local gKitLastErr      -- why the last heKitTryInit dropped to flat (for heProbeKit)
--- v0.25.7: gBackSpr[holeSlot] -> the face-down sprite pooled over that hole slot
--- (kit mode with the backs sheet); gBotWait = "seat|hand|actN" of the one bot
--- turn a heBotTick may play (a tick that finds anything else is stale)
-local gBackSpr
+local gHudSoon         -- a repaint (heHudSoon) is already on its way
+-- gBotWait = "seat|hand|actN" of the one bot turn a heBotTick may play (a tick
+-- that finds anything else is stale)
 local gBotWait
--- v0.14.0 UI pack: gAvatarOn[seat] caches whether a seat shows a custom image ("true")
+-- v0.26.0, the table on screen. The SHOWN state is kept apart from the game's
+-- so that a repaint touches only what changed and a move is told once:
+--   gSlotNow[slot]    the card a slot shows: its number, "back", or empty
+--   gSeatShown[seat]  what a plate was last painted from
+--   gShownBet, gShownIn[seat]  the bet in front of a seat, and its whole
+--                     share of the pot, as last painted
+--   gShownPile        the chips shown in the middle
+--   gShownDealer      the seat the dealer button lies at
+--   gViewSeat         the seat drawn at the bottom place (hePlaceOf)
+--   gSeatSaid[seat]   its last move this street, in words
+--   gSeatResult[seat] its hand at the showdown, in words; gSeatWon[seat]
+--   gSeatOpen[seat]   its cards have been turned face up for everyone
+local gSlotNow, gSeatShown, gShownBet, gShownIn, gShownPile, gShownDealer, gViewSeat
+local gSeatSaid, gSeatResult, gSeatWon, gSeatOpen
+-- pass and play: whose turn it is at the screen, and whether they have asked
+-- to see their cards
+local gPeekSeat, gPeekOn
+-- moving things: gAnim[control name] = one move (heAnimAdd); gAnimOn = the
+-- timer is running
+local gAnim, gAnimOn
+-- the bet being sized: its range (gBetMin is empty when no bet can be made),
+-- the amount now, and whether the slider is held
+local gBetMin, gBetMax, gBetNow, gDragOn
+-- the panel on screen (a group's name, or empty for the table), the one to go
+-- back to, what the question box's two buttons do, and what it lies over
+local gPanel, gPanelBack, gDlgDo, gDlgDoNo, gDlgOver
+local gSetMode         -- Settings: the kind of blind rise being chosen
+local gHintTxt         -- a line of news under the status, for this hand
+-- the art: gArt["f1".."f52"] and gArt["back"] are PNGs, gArtKey the deck they
+-- are, gChipArt[pile] the piles drawn so far, gArtErr why a drawing failed;
+-- gBuildIn is the group the makers build in (a panel), or empty
+local gArt, gArtKey, gChipArt, gArtErr, gBuildIn
+-- v0.14.0 UI pack: gAvatarOn[place] caches whether a place shows a custom image ("true")
 -- or the initial fallback, so the 4Hz HUD toggles visibility without re-loading files.
 local gAvatarOn
 -- v0.16.0 sounds: gSndChk = init ran ("true"); gSndOk[file] = clip playable ("true");
@@ -5294,24 +5416,35 @@ constant kKatL2BadPoint = "fffffffffffffffffffffffffffffffffffffffffffffffffffff
 --------------------------------------------------------------------------
 
 on preOpenStack
+   local tMid
    set the rect of this stack to kHeStackRect
-   set the title of this stack to "holde-em " & kHeVersion
+   set the title of this stack to "Texas Hold'em"
+   set the resizable of this stack to false
+   -- kHeStackRect is a size, not a place: open in the middle of the screen
+   put the screenLoc into tMid
+   set the loc of this stack to tMid
 end preOpenStack
 
 on openStack
-   heCfgDefaults
+   heCfgEnsure
    heBuildTable
    heTableNew
-   -- open on the lobby so the first choice is host / join / hotseat
-   heLobbyShow
-   heUISetStatus "Play vs computer to start a game now, Leave to play hotseat, or create or join an online table."
+   heUIClearCards
+   put empty into gPanelBack
+   heHomeShow
+   heUISetStatus "Welcome. Choose a game to play."
+   put false into gHudSoon
    put true into gHudTickOn
+   heHudMark
    send "heHudTick" to me in kHeHudMs milliseconds
+   focus on nothing
 end openStack
 
 on closeStack
    local tMsgLine, tShutErr
    put false into gHudTickOn
+   put false into gHudSoon
+   put false into gAnimOn
    -- H1: never leave a TorrentXT session running after close
    heNetStop
    -- H1 for the onion transport too: if THIS stack opened the tor control
@@ -5352,8 +5485,11 @@ end closeStack
 --------------------------------------------------------------------------
 
 function heHasSodium
+   -- only a YES is remembered: a stack that opens with the engine can ask
+   -- before the extensions have loaded, and a remembered no left every deal of
+   -- the session on the practice shuffle
    local tProbeErr
-   if gHasSodiumChk is empty then
+   if gHasSodiumChk is not "true" then
       try
          get sxRandomUniform(2)
          put "true" into gHasSodiumChk
@@ -5363,6 +5499,24 @@ function heHasSodium
    end if
    return gHasSodiumChk is "true"
 end heHasSodium
+
+function heOnlineNeeds pTransport
+   -- what an online table would need and this engine does not have, in words;
+   -- empty when nothing is missing. Asked BEFORE "End this game?", so nobody
+   -- ends a game for a table that cannot be made
+   local tProbeErr
+   if not heHasSodium() then
+      return "Online tables need the SodiumXT extension. You can still play the computer."
+   end if
+   if pTransport is not "onion" then
+      try
+         get btLastError()
+      catch tProbeErr
+         return "Online tables need the TorrentXT extension. You can still play the computer."
+      end try
+   end if
+   return empty
+end heOnlineNeeds
 
 function heHash32 pData
    -- 32-byte BLAKE2b digest as Data (the output-length arg is mandatory)
@@ -7604,7 +7758,7 @@ function heHasOnion
    -- this stack since v0.25.2 (tools/sync-demo-embeds.py), so a false here
    -- means the embedded copy is damaged rather than a missed `start using`
    -- step - and the probe stays live rather than cached because live is
-   -- how it fails CLOSED whatever the cause (the heKitReload lesson). A
+   -- how it fails CLOSED whatever the cause. A
    -- guarded oxVersion() call is the family probe (nocloud's qsHasOnion).
    -- Message-rate only, never per-frame.
    local tProbeErr, tVerTxt
@@ -7708,8 +7862,8 @@ function heInviteParse pInviteTxt
    put offset("@", tTxt) into tAtPos
    if tAtPos is 0 then
       if not heIsHex(tTxt, 64) then
-         put "Invite code must be " & heInviteTag() & " followed by 64 hex characters (or " & heInviteTag() \
-               & "64hex@<address>.onion for an onion table)." into tA["err"]
+         put "That is not a whole invite. It is " & heInviteTag() & " and 64 hex characters (for an onion table, then @" \
+               & " and an address). Copy it again, or ask the host to." into tA["err"]
          return tA
       end if
       if not heEnvVersionOk(tVerTxt) then
@@ -7796,7 +7950,7 @@ command heNetStart
       -- binding (reinstall/repackage TorrentXT so they match). Surface the
       -- readable reason, not the raw LiveCode error struct.
       heUISetStatus "TorrentXT session failed to start: " & heReadableErr(tErr) \
-            & "  --  reinstall/rebuild TorrentXT so its native library matches its binding. Hotseat still works."
+            & "  --  reinstall/rebuild TorrentXT so its native library matches its binding. You can still play the computer."
       exit heNetStart
    end try
    if tSession is 0 or tSession is empty then
@@ -7819,7 +7973,7 @@ command heNetStart
       btRp1SetToken tSession, heAdmitTokenData(gGame["tableIdHex"], gGame["idPubHex"], gGame["idSecData"], tRole)
    catch tRp1Err
       heUISetStatus "This TorrentXT build has no rp1 peer messaging (needs the rp1 plugin, ABI v8+): " \
-            & tRp1Err & ".  Online is unavailable on this build; hotseat still works."
+            & tRp1Err & ".  Online is unavailable on this build; you can still play the computer."
       try
          btStopSession tSession
       catch tErr
@@ -7887,6 +8041,21 @@ command heNetStop
    end if
 end heNetStop
 
+command heNetGatherNote pFromHex
+   -- somebody took a place at a table that has not started: say so, to the host
+   -- who is waiting to start it and to the player who has just arrived
+   if gGame["gameOn"] is "true" then
+      exit heNetGatherNote
+   end if
+   if heHexEq(pFromHex, gGame["idPubHex"]) then
+      if gGame["isHost"] is not "true" then
+         heUISetStatus "You are at the table. The game begins when the host starts it."
+      end if
+   else if gGame["isHost"] is "true" then
+      heUISetStatus "Player " & heFingerprintOf(heHex2BinD(pFromHex)) & " has joined. Start the game when everyone is here."
+   end if
+end heNetGatherNote
+
 command heNetParkHotseat
    -- Going online CLOBBERS gGame["log"] (heTableCreate/heTableJoin empty it and
    -- refill it with signed wires), but the hotseat game is driven by paced timer
@@ -7901,8 +8070,14 @@ command heNetParkHotseat
    -- (its transcript is about to be replaced), which is what going online means.
    heCancelPacedSteps
    put "idle" into gGame["phase"]
+   -- a game against the computer leaves its opponents behind too: with this
+   -- still "true" the names at the online table were the computer's, and
+   -- whoever sat anywhere but seat 1 was taken for one and never asked to play
+   put "false" into gGame["bots"]
+   put "false" into gGame["over"]
    heDisableActions
    heUIClearCards
+   heSeatsRename
 end heNetParkHotseat
 
 command heNetJoinSwarm pIsHost
@@ -7945,7 +8120,7 @@ command heTableCreate
    -- friendly status, not a hard throw out of heIdentitySetup (H4/UX)
    local tTransport, tTableHex, tOnionSeedHex, tSvcPub, tSvcSec, tAddrTxt, tKeyErr
    if not heHasSodium() then
-      heUISetStatus "Online tables need SodiumXT installed. You can still play hotseat."
+      heUISetStatus "Online tables need the SodiumXT extension. You can still play the computer."
       exit heTableCreate
    end if
    heCfgEnsure
@@ -8036,9 +8211,9 @@ command heTableCreate
    -- joiners replay it and verify the host's key before anything else
    heNetSendAction "cfg", heLobbyCfgBody()
    if tTransport is "onion" then
-      heUISetStatus "Onion table created -- publishing over tor (watch the Tor line). Share this invite: " & heInviteTxt()
+      heUISetStatus "Table created. It is being published over Tor (watch the Tor line), then copy its invite to your friends."
    else
-      heUISetStatus "Table created. Share this invite code: " & heInviteTxt()
+      heUISetStatus "Table created. Copy its invite and send it to your friends."
    end if
 end heTableCreate
 
@@ -8062,7 +8237,7 @@ command heTableJoin pCodeTxt
       exit heTableJoin
    end if
    if not heHasSodium() then
-      heUISetStatus "Online tables need SodiumXT installed. You can still play hotseat."
+      heUISetStatus "Online tables need the SodiumXT extension. You can still play the computer."
       exit heTableJoin
    end if
    put tInvA["table"] into tCode
@@ -9148,7 +9323,7 @@ command heNetStartOnion
    if not heHasOnion() then
       -- belt: heTableCreate/heTableJoin already refused; a direct caller
       -- still fails closed with the same story
-      heUISetStatus "The carried OnionXT layer did not answer its probe (damaged embed - re-download, or run tools/sync-demo-embeds.py). Onion table unavailable; hotseat still works."
+      heUISetStatus "The carried OnionXT layer did not answer its probe (damaged embed - re-download, or run tools/sync-demo-embeds.py). Onion table unavailable; you can still play the computer."
       exit heNetStartOnion
    end if
    try
@@ -9176,11 +9351,11 @@ command heNetStartOnion
          oxConnectControl
          put the result into tRes
       catch tErr
-         heUISetStatus "Tor control connect threw: " & heReadableErr(tErr) & "  Hotseat still works."
+         heUISetStatus "Tor control connect threw: " & heReadableErr(tErr) & "  You can still play the computer."
          exit heNetStartOnion
       end try
       if tRes is not empty then
-         heUISetStatus "Tor control connect refused: " & tRes & "  Hotseat still works."
+         heUISetStatus "Tor control connect refused: " & tRes & "  You can still play the computer."
          exit heNetStartOnion
       end if
    end if
@@ -9286,7 +9461,7 @@ command heNetOnionTick
             end if
             put "ready" into gGame["oxState"]
             heLobbyRefresh
-            heUISetStatus "Onion table live. Share this invite: " & heInviteTxt()
+            heUISetStatus "Your table is open over Tor. Copy its invite and send it to your friends."
             exit heNetOnionTick
          end if
          if gGame["oxTicks"] > kHeOnionPubTicks then
@@ -9759,7 +9934,7 @@ command heNetOnionFail pWhyTxt
    put "Tor: FAILED -- " & pWhyTxt into gGame["oxFailTxt"]
    put "tor    " & pWhyTxt & return after gGame["netLog"]
    heNetStop
-   heUISetStatus pWhyTxt & "  Hotseat still works."
+   heUISetStatus pWhyTxt & "  You can still play the computer."
    heLobbyRefresh
 end heNetOnionFail
 
@@ -10992,13 +11167,13 @@ command heNetStartGame
       -- refusals land in the LOBBY's own net feed too: the status line sits
       -- under the overlay the host is looking at, which is how a silent
       -- Start read as "the game is not starting" on the 2026-08-27 pass
-      heUISetStatus "Need at least 2 joined players to start (have " & tJoinedN & ")."
+      heUISetStatus "The game starts with two players or more. Send your invite, and start when they are here."
       put "start  refused: need at least 2 joined players (have " & tJoinedN & ")" & return after gGame["netLog"]
       heLobbyRefresh
       exit heNetStartGame
    end if
    if tJoinedN > kHeMaxSeats then
-      heUISetStatus "Too many joined players for the table (" & tJoinedN & ")."
+      heUISetStatus "There are " & tJoinedN & " players here, and the table has " & kHeMaxSeats & " seats."
       put "start  refused: too many joined players (" & tJoinedN & ")" & return after gGame["netLog"]
       heLobbyRefresh
       exit heNetStartGame
@@ -11058,7 +11233,7 @@ command heNetHandKick
             send "heNetNextHandTick" to me in hePaceMs("paceNext", kHeNextHandDelayMs) milliseconds
          end if
       else
-         heUISetStatus "Game over -- one stack left."
+         heUISetStatus "Game over: one player has every chip."
       end if
       exit heNetHandKick
    end if
@@ -11123,7 +11298,7 @@ command heNetEngineFold pMsgType, pSeatNum, pAmount
    if pMsgType is "act" then
       set the itemDelimiter to comma
       put item 1 of pAmount into tVerb
-      heSndVerb tVerb
+      heUISeatActed pSeatNum, tVerb, item 2 of pAmount
    end if
    -- mirror the engine phase into the table phase the HUD renders (the paced
    -- hotseat equivalents live in heReactToNotes; online is turn-rate)
@@ -11205,6 +11380,7 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
          if heIsHex(tHex, 64) then
             put tHex into gGame["boxByPub"][pFromHex]
             put "join   " & char 1 to 8 of pFromHex & " bound a session box key" & return after gGame["netLog"]
+            heNetGatherNote pFromHex
          else
             put "drop   join with a malformed box key" & return after gGame["netLog"]
          end if
@@ -11297,6 +11473,10 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
          if heHexEq(tHex, gGame["idPubHex"]) then
             heUISetStatus "You are seated at seat " & tSeat & ". The game is starting."
          end if
+         if gGame["phase"] is not "hand" then
+            heUIClearCards
+            heSeatsRename      -- the table turns so that this player is at the bottom
+         end if
          break
 
       case "handStart"
@@ -11337,8 +11517,14 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
                tOccList, tSeat) into gGame["state"]
          put gGame["state"]["bbSeat"] into gGame["lastBB"]
          put "hand" into gGame["phase"]
+         put "false" into gGame["over"]
          heNetTurnMark
          heUIClearCards
+         -- every dealt seat has two cards in front of it, face down: this
+         -- seat's own turn over when they arrive, a rival's at a showdown
+         heUIDealHoles tOccList, tSeat, empty
+         heSndPlay "deal"
+         heUISetStatus "Hand " & tHandCanon & "."
          heHudMark
          -- the lobby overlay ENDS when the first hand begins - engine-reported
          -- 2026-08-27, the 2d live pass: joins worked, the hand folded and
@@ -11479,8 +11665,9 @@ command heNetFoldGameWire pTypeTxt, pFromHex, pBodyTxt, pHandTxt
                      gGame["boxSecData"]), "utf-8") into tOpenTxt
                if heIsCardList(tOpenTxt, 2) then
                   put tOpenTxt into gGame["oDeal"]["myHoles"]
-                  heUISetStatus "Your cards: " & heCardName(item 1 of tOpenTxt) \
-                        && heCardName(item 2 of tOpenTxt)
+                  heUIShowHole heNetMySeat(), tOpenTxt
+                  heUISetStatus "Your cards have come."
+                  heHudMark
                else
                   put "drop   holeDeliver opened to garbage" & return after gGame["netLog"]
                end if
@@ -12048,7 +12235,7 @@ command heNetGameReact
          heUIPromptToAct
       else
          heDisableActions
-         heUISetStatus "Waiting for seat " & tStateA["toAct"] & " to act..."
+         heUISetStatus "Waiting for " & heSeatNameOf(tStateA["toAct"]) & "..."
       end if
    end if
    -- 8. hand over: reveal our seed so everyone can audit (spec 7.1 step 5)
@@ -12328,9 +12515,53 @@ command heNetApplySettle pDeltasTxt
    put pDeltasTxt into gGame["oDeal"]["settleDeltas"]
    put "between" into gGame["phase"]
    heNetShowdownShow
-   heUISetStatus "Hand " & gGame["handNum"] & " settled: " & pDeltasTxt
+   if heAnimLeftMs() > 0 then
+      -- an all-in brings the rest of the board and the result at once: let the
+      -- cards land before saying who won
+      heUISetStatus "All-in. Dealing the rest of the board."
+      send "heNetSettleTick" to me in (heAnimLeftMs() + kHeMoveFlipMs + 150) milliseconds
+   else
+      heNetSettleShow pDeltasTxt
+   end if
    heHudMark
+   if heCountItems(heNetSeatedWithChipsList()) < 2 then
+      -- a little after the host's own beat, which may yet seat somebody new
+      send "heNetOverTick" to me in (hePaceMs("paceNext", kHeNextHandDelayMs) + 1500) milliseconds
+   end if
 end heNetApplySettle
+
+on heNetSettleTick
+   -- the board has landed: tell the result heNetApplySettle held back.
+   -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
+   -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   set the defaultStack to the short name of this stack
+   if gGame["online"] is "true" and gGame["phase"] is "between" and gGame["oDeal"]["settleDone"] is "true" then
+      heNetSettleShow gGame["oDeal"]["settleDeltas"]
+      heHudMark
+   end if
+end heNetSettleTick
+
+on heNetOverTick
+   -- one player has every chip: said to every seat, each from the stacks it
+   -- folded itself. Until v0.26.0 only the host was told.
+   -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
+   -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   local tWords, tText
+   set the defaultStack to the short name of this stack
+   if gGame["online"] is not "true" or gGame["phase"] is not "between" or gGame["over"] is "true" then
+      exit heNetOverTick
+   end if
+   if heCountItems(heNetSeatedWithChipsList()) is not 1 then
+      exit heNetOverTick
+   end if
+   put heGameOverWords("false", heNetSeatedWithChipsList(), heSeatNames()) into tWords
+   put "true" into gGame["over"]
+   heUISetStatus line 1 of tWords & "."
+   heHudMark
+   put line 2 of tWords into tText
+   replace "Play again?" with "The table stays open for a look at the history." in tText
+   heDialogShow line 1 of tWords, tText, "Leave the table", "Stay", "leave", ""
+end heNetOverTick
 
 function heNetAuditHand
    -- our per-client audit verdict (spec 7.1 step 5): re-derive the committed
@@ -12386,6 +12617,36 @@ command heNetShowBoard
       heUIShowBoardStreet "river", (item 5 of tBoardTxt)
    end if
 end heNetShowBoard
+
+command heNetSettleShow pDeltasTxt
+   -- the verified settle, told as the hotseat tells its own. The ranks are read
+   -- off the revealed seeds, so this names a winner's hand only when the
+   -- betting left a contest to win; whose CARDS show stays with each seat
+   -- (heNetShowSeat)
+   local tDeltasA, tRanksA, tPot, tStateA, tDealA, tBoardTxt, tSeatNum, tInList, tHolesA
+   put gGame["state"] into tStateA
+   if tStateA["occ"] is empty then
+      exit heNetSettleShow
+   end if
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in tStateA["occ"]
+      put heDeltaOfTxt(pDeltasTxt, tSeatNum) into tDeltasA[tSeatNum]
+   end repeat
+   put heBetInHandList(tStateA) into tInList
+   put gGame["oDeal"]["boardList"] into tBoardTxt
+   if heCountItems(tInList) > 1 and heCountItems(tBoardTxt) is 5 then
+      put heNetRevealedDealA() into tDealA
+      if tDealA is an array then
+         put tDealA["holesBy"] into tHolesA
+         repeat for each item tSeatNum in tInList
+            put heEval7(tHolesA[tSeatNum] & comma & tBoardTxt) into tRanksA[tSeatNum]
+         end repeat
+      end if
+   end if
+   put heAwardedPot(tStateA["handBy"], tStateA["occ"]) into tPot
+   heUISetStatus heSettleWordsOf(tDeltasA, tStateA["occ"], tRanksA, tPot, heSeatNames())
+   heUISettleShow tDeltasA, tStateA["occ"], tRanksA, tPot, tBoardTxt, tHolesA
+end heNetSettleShow
 
 command heNetShowdownShow
    -- at settle time only OUR OWN cards go up (they were always ours to
@@ -14602,27 +14863,90 @@ command heCfgDefaults
    put "rp1" into gCfg["transport"]         -- "rp1" (DHT swarm) | "onion" (Tor, 2f)
    put "play" into gCfg["hostMode"]         -- "play" | "oracle" (Phase 3 deck oracle)
    put "people" into gCfg["opponents"]      -- "people" (hotseat) | "computer" (v0.25.7)
+   heCfgFill
 end heCfgDefaults
 
 command heCfgEnsure
    -- lazily fill gCfg so any entry point (a stale paste, a test) has a config
    if gCfg["numSeats"] is empty then
       heCfgDefaults
+      put heLookInto(gCfg, the uHeLook of this stack) into gCfg
    end if
-   -- 2f arrived after stacks in the wild had a saved gCfg: backfill the
-   -- transport key alone so an upgraded stack keeps its other settings
-   if gCfg["transport"] is empty then
-      put "rp1" into gCfg["transport"]
-   end if
-   -- Phase 3 (v0.21.0): same backfill for the host mode
-   if gCfg["hostMode"] is empty then
-      put "play" into gCfg["hostMode"]
-   end if
-   -- v0.25.7: same backfill for the opponents (a saved gCfg predates them)
-   if gCfg["opponents"] is empty then
-      put "people" into gCfg["opponents"]
-   end if
+   heCfgFill
 end heCfgEnsure
+
+function heLookText pCfg
+   -- the settings of kHeLookKeys as text, a line each: "speed=fast". PURE (H5)
+   local tKeyList, tKey, tOut
+   put kHeLookKeys into tKeyList
+   set the itemDelimiter to ";"
+   repeat for each item tKey in tKeyList
+      set the itemDelimiter to ":"
+      put item 1 of tKey into tKey
+      set the itemDelimiter to ";"
+      put tKey & "=" & pCfg[tKey] & return after tOut
+   end repeat
+   delete char -1 of tOut
+   return tOut
+end heLookText
+
+function heLookInto pCfg, pText
+   -- a config with the settings of a heLookText in it. A key or a value this
+   -- build does not have is left out, so an odd or older text can only leave a
+   -- default standing. PURE (H5)
+   local tKeyList, tKey, tCan, tVal, tLine
+   put kHeLookKeys into tKeyList
+   repeat for each line tLine in pText
+      set the itemDelimiter to "="
+      put item 1 of tLine into tKey
+      put item 2 of tLine into tVal
+      put empty into tCan
+      set the itemDelimiter to ";"
+      repeat for each item tCan in tKeyList
+         if tCan begins with (tKey & ":") then
+            exit repeat
+         end if
+         put empty into tCan
+      end repeat
+      if tKey is empty or tVal is empty or tCan is empty then
+         next repeat
+      end if
+      set the itemDelimiter to ":"
+      put item 2 of tCan into tCan
+      set the itemDelimiter to comma
+      if tVal is among the items of tCan then
+         put tVal into pCfg[tKey]
+      end if
+   end repeat
+   return pCfg
+end heLookInto
+
+command heCfgFill
+   -- the settings that arrived after stacks in the wild had a saved gCfg: each
+   -- is filled in alone, so an upgraded stack keeps the rest of its choices
+   if gCfg["transport"] is empty then
+      put "rp1" into gCfg["transport"]     -- 2f
+   end if
+   if gCfg["hostMode"] is empty then
+      put "play" into gCfg["hostMode"]     -- Phase 3, v0.21.0
+   end if
+   if gCfg["opponents"] is empty then
+      put "people" into gCfg["opponents"]  -- v0.25.7
+   end if
+   -- v0.26.0: how the table looks and behaves; none of it is in a transcript
+   if gCfg["autoDeal"] is empty then
+      put "on" into gCfg["autoDeal"]       -- "on" | "off" (wait for the button)
+   end if
+   if gCfg["motion"] is empty then
+      put "on" into gCfg["motion"]         -- "on" | "off"
+   end if
+   if gCfg["cards"] is empty then
+      put "plain" into gCfg["cards"]       -- "plain" | "four" (colours) | "classic"
+   end if
+   if gCfg["openCards"] is empty then
+      put "off" into gCfg["openCards"]     -- hotseat: "off" hides cards between turns
+   end if
+end heCfgFill
 
 function heSpeedMult pSpeed
    -- fast deals in half the time, slow stretches the beats out
@@ -14703,6 +15027,8 @@ command heTableNew
       end try
    end if
    heLogAppend "cfg", "table", heCfgBody()
+   put empty into gHintTxt
+   heSeatsRename
    heHudMark
 end heTableNew
 
@@ -14853,6 +15179,7 @@ end heApplyLevel
 command heHandStart
    local tOccList, tSeatNum, tDeckList, tDealA, tHolePair, tHoleNames
    local tSeatsTxt, tDealCount, tPos, tTableData, tSeedsA, tCommitsA, tDealErr
+   local tBBWas
    set the itemDelimiter to comma
    -- only start from a settled table: "idle" (fresh/after clear) or "between"
    -- (result shown). Any active or animating phase (hand/reveal/runout/
@@ -14865,12 +15192,10 @@ command heHandStart
    -- signed wire chain, and heLogAppend'ing raw 4-field hotseat lines into it
    -- would be shipped to every joining peer as junk "w" frames by
    -- heNetReplayLogTo (the corruption heNetParkHotseat guards in the OTHER
-   -- direction). Reachable because Settings/History dismiss the lobby overlay
-   -- without restoring it, leaving the Deal button clickable. Online
-   -- dealing arrives with the Phase 2 orchestration increment; until then the
-   -- deal is a hotseat-only verb.
+   -- direction). An online hand is dealt by the host's heNetHandKick, never by
+   -- the Deal button, which is not shown there.
    if gGame["online"] is "true" then
-      heUISetStatus "Online dealing is not wired yet -- press Leave for a hotseat game."
+      heUISetStatus "At an online table the host deals. Leave it to play here."
       exit heHandStart
    end if
    -- a Deal click during the "between" result-pause starts here while the prior
@@ -14879,34 +15204,24 @@ command heHandStart
    -- (deep-dive P1). The HUD/network poll loops are free-running and untouched.
    heCancelPacedSteps
    put heSeatsAlive() into tOccList
-   -- v0.25.7: against the computer the game is over when the person is out
-   if gGame["bots"] is "true" and "1" is not among the items of tOccList then
-      heUISetStatus "You are out of chips. Press Deal to play a new game."
-      heTableNew
-      heUIClearCards
-      exit heHandStart
-   end if
-   if heCountItems(tOccList) < 2 then
-      if gGame["bots"] is "true" then
-         heUISetStatus "You win the game: everyone else is out of chips! Press Deal to play again."
-         heTableNew
-         heUIClearCards
-         exit heHandStart
-      end if
-      heUISetStatus "Game over -- one stack left. Starting a fresh table."
-      heTableNew
-      -- the finished game's board/hole cards are still painted (the pending
-      -- heNextHandTick that would have cleared them was cancelled above, and
-      -- no new deal follows to overwrite them) -- clear them with the reset
-      heUIClearCards
+   -- v0.26.0: a finished game stays on the table, its last hand and history
+   -- with it, until the person says what is next (it used to be cleared here
+   -- with one line of status)
+   if heGameOverNow() then
       exit heHandStart
    end if
    add 1 to gGame["handNum"]
+   put gGame["bb"] into tBBWas
    -- tournament option: when a blind schedule is active, THIS hand's sb/bb/ante
    -- come from the level for the hand number (levels rise as hands are played).
    -- Logged only when the level actually changes so the transcript stays terse.
    heApplyLevel
    set the itemDelimiter to comma   -- heApplyLevel parses with ";" (gotcha 5)
+   if gGame["handNum"] > 1 and gGame["bb"] is not tBBWas then
+      put "The blinds go up to " & gGame["sb"] & " and " & gGame["bb"] & "." into gHintTxt
+   else
+      put empty into gHintTxt
+   end if
    -- dead-button-aware schedule: the big blind advances to the next live seat
    -- each hand, so eliminations never double- or skip-charge a blind
    put heScheduleButton(tOccList, gGame["lastBB"]) into gGame["buttonSeat"]
@@ -14977,12 +15292,16 @@ command heHandStart
       end repeat
    end if
 
-   -- hole delivery (hotseat shows all; Phase 2 seals per seat)
+   -- hole delivery (one screen, so one log; Phase 2 seals per seat)
    repeat for each item tSeatNum in tOccList
       put tDealA["holesBy"][tSeatNum] into tHolePair
       put heCardName(item 1 of tHolePair) & "|" & heCardName(item 2 of tHolePair) into tHoleNames
       heLogAppend "holeDeliver", "table", "seat=" & tSeatNum & ",cards=" & tHoleNames
    end repeat
+
+   -- the table shows the deal before the chips go in: heUIHandStart clears the
+   -- last hand's bets, and the antes and blinds below are this one's
+   heUIHandStart
 
    -- antes (if any) then blinds, all through the engine, then the table is live.
    -- Antes are dead money posted by every seat before the blinds; a bidAnte for
@@ -15004,7 +15323,6 @@ command heHandStart
    -- the hand in tournament (ante) play (deep-dive P0).
    heEngineDo "bidSB", gGame["state"]["sbSeat"], min(gGame["sb"], gGame["state"]["stackBy"][gGame["state"]["sbSeat"]])
    heEngineDo "bidBB", gGame["state"]["bbSeat"], min(gGame["bb"], gGame["state"]["stackBy"][gGame["state"]["bbSeat"]])
-   heUIHandStart
    heHudMark
    heUIPromptToAct
 end heHandStart
@@ -15014,7 +15332,7 @@ command heEngineDo pMsgType, pSeatNum, pAmount
    local tStateA, tVerb
    put heBetApply(gGame["state"], pMsgType, pSeatNum, pAmount) into tStateA
    if tStateA["err"] is not empty then
-      heUISetStatus "Rejected: " & tStateA["err"]
+      heUISetStatus heErrWords(tStateA["err"])
       exit heEngineDo
    end if
    put tStateA into gGame["state"]
@@ -15028,9 +15346,10 @@ command heEngineDo pMsgType, pSeatNum, pAmount
          set the itemDelimiter to comma
          put item 1 of pAmount into tVerb
          heLogAppend "act", "seat" & pSeatNum, "verb=" & tVerb & ",amount=" & item 2 of pAmount
-         -- SFX here, on the ACCEPTED path only (a rejected action exited above),
-         -- so every action source -- buttons now, remote peers later -- sounds alike
-         heSndVerb tVerb
+         -- told here, on the ACCEPTED path only (a rejected action exited above),
+         -- so every action source -- buttons, bots, remote peers -- looks and
+         -- sounds alike
+         heUISeatActed pSeatNum, tVerb, item 2 of pAmount
          break
    end switch
    heReactToNotes
@@ -15041,10 +15360,6 @@ command heActionDo pSeatNum, pVerb, pAmount
       exit heActionDo
    end if
    heEngineDo "act", pSeatNum, pVerb & comma & pAmount
-   -- v0.25.7: a computer opponent that folds mucks its face-down cards
-   if heBotSeat(pSeatNum) and gGame["state"]["foldedBy"][pSeatNum] is "true" then
-      heUIHideHole pSeatNum
-   end if
    heHudMark
    -- only prompt the next actor if the action stayed on the same street; a
    -- street close / runout / showdown handed off to a paced step that will
@@ -15116,6 +15431,7 @@ command heScheduleReveal pStreetName
    -- this only paces the visual reveal.
    put pStreetName into gGame["revealStreet"]
    put "reveal" into gGame["phase"]
+   heUISetStatus "Dealing the " & pStreetName & "."
    heHudMark
    send "heRevealStep" to me in hePaceMs("paceReveal", kHeStreetRevealMs) milliseconds
 end heScheduleReveal
@@ -15176,16 +15492,13 @@ command heScheduleRunout
    -- engine, and reschedules itself until the engine reaches showdown.
    local tSeatNum
    put "runout" into gGame["phase"]
-   -- v0.25.7: all in with the betting closed, the hands still in turn face
-   -- up before the board runs out, as at a real table
-   if gGame["bots"] is "true" then
-      set the itemDelimiter to comma
-      repeat for each item tSeatNum in heBetInHandList(gGame["state"])
-         if heBotSeat(tSeatNum) then
-            heUIShowHole tSeatNum, gGame["deal"]["holesBy"][tSeatNum]
-         end if
-      end repeat
-   end if
+   -- all in with the betting closed, the hands still in turn face up before the
+   -- board runs out, as at a real table
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in heBetInHandList(gGame["state"])
+      heUIShowHole tSeatNum, gGame["deal"]["holesBy"][tSeatNum]
+   end repeat
+   heUISetStatus "All-in. Dealing the rest of the board."
    heHudMark
    send "heRunoutStep" to me in hePaceMs("paceRunout", kHeRunoutStepMs) milliseconds
 end heScheduleRunout
@@ -15243,13 +15556,12 @@ command heScheduleShowdown
       repeat for each item tSeatNum in tInHandList
          put tDealA["holesBy"][tSeatNum] & comma & tBoardIdxList into tSevenList
          put heEval7(tSevenList) into tRanksA[tSeatNum]
-         -- v0.25.7: a computer opponent's cards turn face up at the showdown
-         if heBotSeat(tSeatNum) then
-            heUIShowHole tSeatNum, tDealA["holesBy"][tSeatNum]
-         end if
+         heUIShowHole tSeatNum, tDealA["holesBy"][tSeatNum]
       end repeat
       heUIShowdownReveal tInHandList, tRanksA
       put hePaceMs("paceShowdown", kHeShowdownHoldMs) into tHoldMs
+   else
+      heUISetStatus "Everyone else folded."
    end if
    put tRanksA into gGame["showdownRanks"]
    heHudMark
@@ -15269,7 +15581,7 @@ end heSettleStep
 
 command heHandSettle
    -- settle from the stashed showdown ranks, log the deltas, schedule next hand
-   local tStateA, tRanksA, tSeatNum, tDeltasA, tDeltasTxt, tPot
+   local tStateA, tRanksA, tSeatNum, tDeltasA, tDeltasTxt, tPot, tDealA
    set the itemDelimiter to comma
    put gGame["state"] into tStateA
    put gGame["showdownRanks"] into tRanksA
@@ -15285,12 +15597,13 @@ command heHandSettle
 
    put "between" into gGame["phase"]
    heSndPlay "win"
-   -- v0.25.7: the result in words (it was the raw deltas, "1:-2|2:-2|...")
-   put 0 into tPot
-   repeat for each item tSeatNum in tStateA["occ"]
-      add tStateA["handBy"][tSeatNum] to tPot
-   end repeat
-   heUISetStatus "Hand " & gGame["handNum"] & ": " & heSettleWordsOf(tDeltasA, tStateA["occ"], tRanksA, tPot)
+   -- the result in words. The pot is what was AWARDED: a bet nobody called
+   -- goes back to its owner and was never won (heAwardedPot)
+   put heAwardedPot(tStateA["handBy"], tStateA["occ"]) into tPot
+   heUISetStatus heSettleWordsOf(tDeltasA, tStateA["occ"], tRanksA, tPot, heSeatNames())
+   put gGame["deal"] into tDealA
+   heUISettleShow tDeltasA, tStateA["occ"], tRanksA, tPot, \
+         tDealA["flopList"] & comma & tDealA["turnIx"] & comma & tDealA["riverIx"], tDealA["holesBy"]
    heHudMark
    send "heNextHandTick" to me in hePaceMs("paceNextHand", kHeNextHandDelayMs) milliseconds
 end heHandSettle
@@ -15303,415 +15616,977 @@ on heNextHandTick
    if gGame["phase"] is not "between" then
       exit heNextHandTick
    end if
-   put "idle" into gGame["phase"]
-   heUIClearCards
+   if heGameOverNow() then
+      exit heNextHandTick
+   end if
+   if gCfg["autoDeal"] is "off" then
+      exit heNextHandTick      -- the table waits for the Deal button
+   end if
+   if gPanel is not empty then
+      -- a panel is open: the next hand waits until it is closed
+      send "heNextHandTick" to me in 500 milliseconds
+      exit heNextHandTick
+   end if
    heHandStart
 end heNextHandTick
 
 --------------------------------------------------------------------------
--- UI: self-building chrome (family pattern). Two modes: "kit" needs Box2Dxt
--- Kit + an atlas path in uHeAtlasPath; "flat" is pure fields and always
--- works. All verified statically; needs an OXT pass.
+-- UI (v0.26.0). The stack builds every control it shows, from the constants
+-- at the top of the file, and draws its own cards and chips: no picture file
+-- and no other extension is needed for the finished look, and it is the same
+-- look on Windows, macOS and Linux. The layers, from the back: the table,
+-- the hole cards, the seat plates over them, the board and the pot, the bets
+-- and the dealer button, the two bars, and the panels (groups, one shown at a
+-- time over a dimmed table).
 --------------------------------------------------------------------------
 
-function heHasKit
-   -- the Box2Dxt Kit counts as present if its stack is loaded UNDER THAT NAME, or if
-   -- its b2k* handlers are simply on the message path already -- merged into this stack's
-   -- script, or hosted by a differently-named stack. b2kSheetFrames on an unknown sheet
-   -- returns 0 without throwing when the handler exists; it throws "can't find handler"
-   -- when the Kit is absent. (Probe cached in gHasKitChk; heKitReload clears it.)
-   local tProbeErr
-   if gHasKitChk is empty then
-      put "false" into gHasKitChk
-      if there is a stack "box2dxt-kit" then
-         put "true" into gHasKitChk
-      else
-         try
-            get b2kSheetFrames("__he_probe__")
-            put "true" into gHasKitChk
-         catch tProbeErr
-         end try
-      end if
-   end if
-   return gHasKitChk is "true"
-end heHasKit
-
 command heBuildTable
-   local tSeatNum, tSpotTxt, tSpotX, tSpotY, tPos, tBetX, tBetY, tName
    set the defaultStack to the short name of this stack
    if there is a graphic "heFelt" and the uHeUIVersion of this stack is kUIVersion then
-      -- the chrome persists in a SAVED stack but script locals do not: without
-      -- re-deriving them here, a reopened stack had an empty gSlotCenter (so
-      -- heKitTryInit -- and heKitReload after it -- pooled ZERO card sprites
-      -- and kit mode was silently unrecoverable), stale avatar caches, and an
-      -- unfitted logo. Rebuild the runtime state from the existing controls.
+      -- the chrome persists in a SAVED stack but script locals do not
       heRehydrateChrome
       exit heBuildTable
    end if
    lock screen
    heWipeChrome
    set the uHeUIVersion of this stack to kUIVersion
-   set the backgroundColor of this stack to "26,32,30"
+   set the backgroundColor of this stack to kHeBackColor
+   put empty into gBuildIn
+   heBuildFelt
+   heBuildSeats
+   heBuildBoard
+   heBuildBars
+   heBuildHome
+   heBuildLobby
+   heBuildSettings
+   heBuildHistory
+   heBuildHelp
+   heBuildDialog
+   put empty into gBuildIn
+   heRehydrateChrome
+   unlock screen
+end heBuildTable
 
-   -- felt: a wooden rim behind, green oval-ish table on top
-   create graphic "heFeltRim"
-   set the style of graphic "heFeltRim" to "roundrect"
-   set the roundRadius of graphic "heFeltRim" to 90
-   set the rect of graphic "heFeltRim" to "32,40,992,532"
-   set the backgroundColor of graphic "heFeltRim" to kHeFeltRim
-   set the opaque of graphic "heFeltRim" to true
-   create graphic "heFelt"
-   set the style of graphic "heFelt" to "roundrect"
-   set the roundRadius of graphic "heFelt" to 80
-   set the rect of graphic "heFelt" to kHeFeltRect
-   set the backgroundColor of graphic "heFelt" to kHeFeltColor
-   set the opaque of graphic "heFelt" to true
+command heRehydrateChrome
+   -- what a build and a REOPENED saved stack both need: the state that lives
+   -- in script locals, not in the controls. The card art is a custom property
+   -- of the stack, so a saved copy opens with it and draws nothing again.
+   local tSeatNum
+   put empty into gAnim
+   put empty into gSlotNow
+   put empty into gShownBet
+   put empty into gShownIn
+   put empty into gShownPile
+   put 0 into gShownDealer
+   put false into gDragOn
+   repeat with tSeatNum = 1 to kHeDefaultSeats
+      heSeatAvatarRender tSeatNum
+   end repeat
+   heTableLogoRender
+   heArtInit
+   if there is not a group "heArtPile" then
+      heArtBench      -- a deck that was already drawn; the chips still need it
+   end if
+   heUIClearCards
+end heRehydrateChrome
 
-   -- host table logo: a faint centred watermark, created HERE (before the pot and
-   -- board) so it sits UNDERNEATH them and never hides a card or the pot. Hidden until
-   -- the host picks one in Settings; heTableLogoRender loads it. NEEDS AN OXT PASS.
+command heWipeChrome
+   -- every control this stack made, by its "he" name, and what a stack saved
+   -- before v0.26.0 may still carry from the Box2Dxt Kit's card sprites
+   local tPos, tNm
+   repeat with tPos = the number of controls of card 1 down to 1
+      if there is not a control tPos of card 1 then
+         next repeat      -- a group took its children with it
+      end if
+      put the short name of control tPos of card 1 into tNm
+      if tNm begins with "he" or tNm begins with "b2kspr_" or tNm begins with "b2ksheet_he" then
+         delete control tPos of card 1
+      end if
+   end repeat
+end heWipeChrome
+
+command heBuildFelt
+   -- the table itself: a wooden rail round a green felt, a betting line, the
+   -- game's name and the host's logo under the board
+   heMakeBox "heRail", kHeRailRect, 468, "74,46,28", 0, ""
+   heShade "heRail", "linear", "0.00000,104,68,42;0.45000,72,44,27;1.00000,42,26,16", "v"
+   heShadow "heRail", 22, 6, 170
+   heMakeBox "heFelt", kHeFeltRect, 432, "18,104,66", 2, "24,15,9"
+   heShade "heFelt", "radial", "0.00000,36,138,92;0.55000,22,108,71;1.00000,11,70,46", "c"
+   heMakeBox "heFeltLine", kHeLineRect, 280, "", 2, "214,232,214"
+   set the blendLevel of graphic "heFeltLine" to 84
+   heMakeLabel "heFeltMark", "412,186,612,216", "TEXAS HOLD'EM", "214,232,214", 17
+   set the blendLevel of field "heFeltMark" to 62
+   -- host table logo: a faint centred watermark, made before the board so it
+   -- stays under the cards. Hidden until the host picks one in Settings
    create image "heTableLogo"
    set the rect of image "heTableLogo" to \
-         (512 - kHeLogoBox div 2) & comma & (286 - kHeLogoBox div 2) & comma \
-         & (512 + kHeLogoBox div 2) & comma & (286 + kHeLogoBox div 2)
+         (512 - kHeLogoBox div 2) & comma & (290 - kHeLogoBox div 2) & comma \
+         & (512 + kHeLogoBox div 2) & comma & (290 + kHeLogoBox div 2)
    set the blendLevel of image "heTableLogo" to kHeLogoDim
    set the visible of image "heTableLogo" to false
+end heBuildFelt
 
-   -- header + pot
-   create field "heHeader"
-   set the rect of field "heHeader" to "40,10,696,38"
-   set the lockText of field "heHeader" to true
-   set the textAlign of field "heHeader" to "center"
-   set the textSize of field "heHeader" to 15
-   set the textFont of field "heHeader" to "Helvetica"
-   set the textColor of field "heHeader" to kHeGoldColor
-   set the borderWidth of field "heHeader" to 0
-   set the opaque of field "heHeader" to true
-   set the backgroundColor of field "heHeader" to "26,32,30"
-
-   create graphic "hePotChip"
-   set the style of graphic "hePotChip" to "oval"
-   set the rect of graphic "hePotChip" to "382,338,404,360"
-   set the backgroundColor of graphic "hePotChip" to kHeGoldColor
-   set the opaque of graphic "hePotChip" to true
-   create field "hePot"
-   set the rect of field "hePot" to "412,334,612,368"
-   set the lockText of field "hePot" to true
-   set the textAlign of field "hePot" to "center"
-   set the textSize of field "hePot" to 20
-   set the textColor of field "hePot" to kHeGoldColor
-   set the opaque of field "hePot" to true
-   set the backgroundColor of field "hePot" to kHeFeltColor
-   set the borderWidth of field "hePot" to 0
-
-   -- board slots
-   repeat with tPos = 1 to 5
-      heMakeCardSlot "heBoard" & tPos, kHeBoardX0 + (tPos - 1) * kHeBoardDX, kHeBoardY
-   end repeat
-
-   -- per-seat: panel, name, stack, badge, state, bet chip+amount, hole cards
+command heBuildSeats
+   -- per seat: two hole cards, then the plate that covers their lower edge
+   -- (portrait, name, chips, blind badge) and the word of what it last did
+   local tSeatNum, tSpotTxt, tSpotX, tSpotY
    repeat with tSeatNum = 1 to kHeDefaultSeats
       set the itemDelimiter to ";"
       put item tSeatNum of kHeSeatSpots into tSpotTxt
       set the itemDelimiter to comma
       put item 1 of tSpotTxt into tSpotX
       put item 2 of tSpotTxt into tSpotY
-      put item tSeatNum of kHeSeatNames into tName
-
-      create graphic ("hePanel" & tSeatNum)
-      set the style of graphic ("hePanel" & tSeatNum) to "roundrect"
-      set the roundRadius of graphic ("hePanel" & tSeatNum) to 14
-      set the rect of graphic ("hePanel" & tSeatNum) to \
-            (tSpotX - 76) & comma & (tSpotY - 4) & comma & (tSpotX + 76) & comma & (tSpotY + 54)
-      set the backgroundColor of graphic ("hePanel" & tSeatNum) to kHePanelColor
-      set the opaque of graphic ("hePanel" & tSeatNum) to true
-      -- acting-seat glow: a constant 2px outline whose colour is the ring (gold) when
-      -- acting and the panel colour (so it vanishes) otherwise -- toggled in heSeatFace.
-      set the lineSize of graphic ("hePanel" & tSeatNum) to 2
-      set the foregroundColor of graphic ("hePanel" & tSeatNum) to kHePanelColor
-
-      -- seat portrait at the left of the plate: disc + initial fallback + picked image.
-      -- heSeatAvatarRender chooses which to show; click any of the three to re-pick.
-      heMakeAvatar tSeatNum, tSpotX - 52, tSpotY + 25
-
-      heMakeLabel "heSeatName" & tSeatNum, (tSpotX - 24) & comma & (tSpotY - 2) & comma & (tSpotX + 72) & comma & (tSpotY + 22), tName, kHeWhite, 14
-      heMakeLabel "heSeatStack" & tSeatNum, (tSpotX - 24) & comma & (tSpotY + 24) & comma & (tSpotX + 72) & comma & (tSpotY + 50), "", kHeGoldColor, 15
-      heMakeLabel "heSeatBadge" & tSeatNum, (tSpotX + 20) & comma & (tSpotY - 26) & comma & (tSpotX + 76) & comma & (tSpotY - 6), "", kHeInk, 11
-      heMakeLabel "heSeatState" & tSeatNum, (tSpotX - 54) & comma & (tSpotY - 74) & comma & (tSpotX + 54) & comma & (tSpotY - 54), "", kHeGoldColor, 12
-
-      put tSpotX + trunc((512 - tSpotX) * 0.42) into tBetX
-      put tSpotY + trunc((286 - tSpotY) * 0.42) into tBetY
-      create graphic ("heSeatChip" & tSeatNum)
-      set the style of graphic ("heSeatChip" & tSeatNum) to "oval"
-      set the rect of graphic ("heSeatChip" & tSeatNum) to \
-            (tBetX - 11) & comma & (tBetY - 11) & comma & (tBetX + 11) & comma & (tBetY + 11)
-      set the backgroundColor of graphic ("heSeatChip" & tSeatNum) to kHeChipColor
-      set the opaque of graphic ("heSeatChip" & tSeatNum) to true
-      set the visible of graphic ("heSeatChip" & tSeatNum) to false
-      heMakeLabel "heSeatBet" & tSeatNum, (tBetX - 26) & comma & (tBetY + 12) & comma & (tBetX + 26) & comma & (tBetY + 30), "", kHeWhite, 12
-
-      -- two hole cards straddling the seat centre; the offset scales with the card
-      -- width (half a card + a small gap) so they never overlap as the size changes
-      heMakeCardSlot "heHole" & tSeatNum & "a", tSpotX - (kHeCardW div 2 + 2), tSpotY - 40
-      heMakeCardSlot "heHole" & tSeatNum & "b", tSpotX + (kHeCardW div 2 + 2), tSpotY - 40
+      if tSeatNum is 1 then
+         -- the bottom seat is the person's: its cards are drawn larger
+         heMakeSlot "heHole1a", tSpotX - 38, tSpotY - 66, kHeMyCardW, kHeMyCardH
+         heMakeSlot "heHole1b", tSpotX + 38, tSpotY - 66, kHeMyCardW, kHeMyCardH
+      else
+         heMakeSlot "heHole" & tSeatNum & "a", tSpotX - 29, tSpotY - 48, kHeCardW, kHeCardH
+         heMakeSlot "heHole" & tSeatNum & "b", tSpotX + 29, tSpotY - 48, kHeCardW, kHeCardH
+      end if
+      heMakeBox "hePlate" & tSeatNum, (tSpotX - 80) & comma & (tSpotY - 23) & comma \
+            & (tSpotX + 80) & comma & (tSpotY + 23), 46, kHePanelColor, 2, kHeEdgeColor
+      heMakeAvatar tSeatNum, tSpotX - 56, tSpotY
+      heMakeLabel "heSeatName" & tSeatNum, (tSpotX - 32) & comma & (tSpotY - 19) & comma \
+            & (tSpotX + 46) & comma & (tSpotY - 1), "", kHeWhite, 13
+      heMakeLabel "heSeatStack" & tSeatNum, (tSpotX - 32) & comma & (tSpotY - 1) & comma \
+            & (tSpotX + 46) & comma & (tSpotY + 18), "", kHeGoldColor, 14
+      set the textAlign of field ("heSeatName" & tSeatNum) to "left"
+      set the textAlign of field ("heSeatStack" & tSeatNum) to "left"
+      heMakeTag "heSeatBadge" & tSeatNum, (tSpotX + 47) & comma & (tSpotY - 9) & comma \
+            & (tSpotX + 73) & comma & (tSpotY + 9), 11
+      heMakeTag "heSeatState" & tSeatNum, (tSpotX - 112) & comma & (tSpotY + 26) & comma \
+            & (tSpotX + 112) & comma & (tSpotY + 43), 12
    end repeat
+end heBuildSeats
 
-   -- paint each seat portrait (custom image or coloured initial disc) + the host logo
-   repeat with tSeatNum = 1 to kHeDefaultSeats
-      heSeatAvatarRender tSeatNum
-   end repeat
-   heTableLogoRender
-
-   create field "heDealerDisc"
-   set the rect of field "heDealerDisc" to "0,0,26,26"
-   set the lockText of field "heDealerDisc" to true
-   set the textAlign of field "heDealerDisc" to "center"
-   set the textSize of field "heDealerDisc" to 12
-   set the textColor of field "heDealerDisc" to kHeInk
-   set the backgroundColor of field "heDealerDisc" to kHeWhite
-   set the text of field "heDealerDisc" to "D"
-   set the visible of field "heDealerDisc" to false
-
-   create field "heStatus"
-   set the rect of field "heStatus" to "40,596,984,636"
-   set the lockText of field "heStatus" to true
-   set the textSize of field "heStatus" to 13
-   set the opaque of field "heStatus" to true
-   set the backgroundColor of field "heStatus" to "26,32,30"
-   set the textColor of field "heStatus" to kHeWhite
-   set the borderWidth of field "heStatus" to 0
-
-   heMakeActionButton "heBtnFold", "Fold", 40
-   heMakeActionButton "heBtnCheck", "Check", 120
-   heMakeActionButton "heBtnCall", "Call", 200
-   heMakeActionButton "heBtnBet", "Bet", 280
-   heMakeActionButton "heBtnRaise", "Raise", 360
-   heMakeActionButton "heBtnAllin", "All-in", 440
-   create field "heAmount"
-   set the rect of field "heAmount" to "528,560,600,584"
-   set the textAlign of field "heAmount" to "center"
-   set the text of field "heAmount" to "0"
-   -- bet-sizing slider: drag to set the raise-to between the minimum legal raise and
-   -- all-in; feeds the heAmount box (the Bet/Raise buttons read that). Sits in the thin
-   -- margin above the action row. Shown only on a bet/raise turn (heUIPromptToAct).
-   create scrollbar "heBetSlider"
-   -- a scale, not a scrollbar: no arrow buttons, a draggable thumb on a track
-   set the style of scrollbar "heBetSlider" to "scale"
-   -- 26 tall since v0.25.7: at 16 the Windows trackbar drew no track and its
-   -- thumb sat at the left end whatever the value (seen 2026-10-21)
-   set the rect of scrollbar "heBetSlider" to "528,530,1004,556"
-   set the visible of scrollbar "heBetSlider" to false
-   heMakeActionButton "heBtnMin", "Min", 608
-   heMakeActionButton "heBtnHalf", "1/2 Pot", 688
-   heMakeActionButton "heBtnPot", "Pot", 768
-   heMakeActionButton "heBtnDeal", "Deal", 848
-   heMakeActionButton "heBtnOnline", "Lobby", 928
-   create button "heBtnHistory"
-   set the rect of button "heBtnHistory" to "892,8,980,36"
-   set the label of button "heBtnHistory" to "History"
-   create button "heBtnSettings"
-   set the rect of button "heBtnSettings" to "792,8,884,36"
-   set the label of button "heBtnSettings" to "Settings"
-   -- 2e sit-out/return toggle (spec 9): our seat's own signed liveness
-   -- wires; enabled only online with a seat (heHudRefresh keeps the face)
-   create button "heBtnSitOut"
-   set the rect of button "heBtnSitOut" to "704,8,784,36"
-   set the label of button "heBtnSitOut" to "Sit out"
-
-   heBuildLobby
-   heBuildHistory
-   heBuildSettings
-   heKitTryInit
-   unlock screen
-end heBuildTable
-
-command heRehydrateChrome
-   -- a REOPENED saved stack keeps its built chrome and its uHeUIVersion, so
-   -- heBuildTable's version-match exit skips the whole build -- but script
-   -- locals (gSlotCenter, gUIMode, gCardSpr, the sheet suffixes, gAvatarOn)
-   -- do NOT persist in a saved stack. Re-derive everything the skipped build
-   -- would have set: slot centres from the existing controls' locs (a slot
-   -- field's loc IS the centre heMakeCardSlot recorded), the avatar
-   -- image-vs-initial caches, the logo fit, then the kit probe itself.
-   local tSeatNum, tPos, tSlotName
+command heBuildBoard
+   -- the board and the pot, then everything that moves over them
+   local tPos, tSeatNum, tSpotTxt, tBetX, tBetY, tDiscX, tDiscY
    repeat with tPos = 1 to 5
-      put "heBoard" & tPos into tSlotName
-      if there is a field tSlotName then
-         put the loc of field tSlotName into gSlotCenter[tSlotName]
-      end if
+      heMakeBox "heBoardMark" & tPos, \
+            (kHeBoardX0 + (tPos - 1) * kHeBoardDX - kHeBoardW div 2) & comma \
+            & (kHeBoardY - kHeBoardH div 2) & comma \
+            & (kHeBoardX0 + (tPos - 1) * kHeBoardDX + kHeBoardW div 2) & comma \
+            & (kHeBoardY + kHeBoardH div 2), 10, "", 1, "214,232,214"
+      set the blendLevel of graphic ("heBoardMark" & tPos) to 82
    end repeat
+   repeat with tPos = 1 to 5
+      heMakeSlot "heBoard" & tPos, kHeBoardX0 + (tPos - 1) * kHeBoardDX, kHeBoardY, kHeBoardW, kHeBoardH
+   end repeat
+   set the itemDelimiter to comma
+   put item 1 of kHePotSpot into tBetX
+   put item 2 of kHePotSpot into tBetY
+   heMakeTag "hePot", (tBetX - 48) & comma & (tBetY - 13) & comma & (tBetX + 48) & comma & (tBetY + 13), 15
+   heMakeChips "hePotChips", tBetX - 78, tBetY + 14
    repeat with tSeatNum = 1 to kHeDefaultSeats
-      put "heHole" & tSeatNum & "a" into tSlotName
-      if there is a field tSlotName then
-         put the loc of field tSlotName into gSlotCenter[tSlotName]
+      set the itemDelimiter to ";"
+      put item tSeatNum of kHeDealerSpots into tSpotTxt
+      set the itemDelimiter to comma
+      put item 1 of tSpotTxt into tDiscX
+      put item 2 of tSpotTxt into tDiscY
+      set the itemDelimiter to ";"
+      put item tSeatNum of kHeBetSpots into tSpotTxt
+      set the itemDelimiter to comma
+      put item 1 of tSpotTxt into tBetX
+      put item 2 of tSpotTxt into tBetY
+      heMakeChips "heSeatChip" & tSeatNum, tBetX, tBetY
+      heMakeLabel "heSeatBet" & tSeatNum, (tBetX + 28) & comma & (tBetY - 19) & comma \
+            & (tBetX + 80) & comma & (tBetY + 1), "", kHeWhite, 14
+      set the textAlign of field ("heSeatBet" & tSeatNum) to "left"
+      if tSeatNum is 1 then
+         -- one disc, which starts at seat 1's place and is moved from then on
+         heMakeBox "heDealerDisc", (tDiscX - 11) & comma & (tDiscY - 11) & comma \
+               & (tDiscX + 11) & comma & (tDiscY + 11), 22, "250,250,246", 1, "120,116,104"
       end if
-      put "heHole" & tSeatNum & "b" into tSlotName
-      if there is a field tSlotName then
-         put the loc of field tSlotName into gSlotCenter[tSlotName]
-      end if
-      heSeatAvatarRender tSeatNum
    end repeat
-   heTableLogoRender
-   heKitTryInit
-end heRehydrateChrome
+   set the showName of graphic "heDealerDisc" to true
+   set the label of graphic "heDealerDisc" to "D"
+   heGraphicText "heDealerDisc", kHeInk, 12
+   set the visible of graphic "heDealerDisc" to false
+   -- the chips that travel from the pot to each winner
+   repeat with tSeatNum = 1 to kHeDefaultSeats
+      heMakeChips "heWinChip" & tSeatNum, 512, 354
+   end repeat
+   heMakeLabel "heHandTxt", "600,472,864,491", "", kHeGoldColor, 14
+   set the textAlign of field "heHandTxt" to "left"
+end heBuildBoard
+
+command heBuildBars
+   -- the top bar (the hand, and the buttons that open a panel) and the action
+   -- panel under the table
+   heMakeBox "heTopBar", "0,0,1024,40", 0, kHeBarColor, 0, ""
+   heMakeLabel "heHeader", "20,8,620,32", "", kHeSoft, 14
+   set the textAlign of field "heHeader" to "left"
+   heMakeBtn "heBtnSitOut", "660,7,744,33", "Sit out", "dark", 13
+   heMakeBtn "heBtnHistory", "752,7,836,33", "History", "dark", 13
+   heMakeBtn "heBtnSettings", "844,7,928,33", "Settings", "dark", 13
+   heMakeBtn "heBtnOnline", "936,7,1012,33", "Menu", "dark", 13
+
+   heMakeBox "heActBar", "0,548,1024,640", 0, kHeBarColor, 0, ""
+   heMakeLabel "heStatus", "20,556,360,606", "", kHeWhite, 15
+   set the textAlign of field "heStatus" to "left"
+   heMakeLabel "heHint", "20,611,244,631", "", kHeSoft, 12
+   set the textAlign of field "heHint" to "left"
+   -- pass and play: the player whose turn it is looks at their own cards
+   heMakeBtn "heBtnPeek", "250,606,360,634", "Show cards", "dark", 13
+
+   -- sizing a bet: three quick amounts, a slider, and the amount itself with a
+   -- step either way
+   heMakeBtn "heBtnMin", "376,556,426,582", "Min", "dark", 12
+   heMakeBtn "heBtnHalf", "432,556,496,582", "Half pot", "dark", 12
+   heMakeBtn "heBtnPot", "502,556,550,582", "Pot", "dark", 12
+   heMakeBox "heSlideTrack", "572,566,860,572", 6, "58,68,79", 0, ""
+   heMakeBox "heSlideFill", "572,566,580,572", 6, kHeGoldColor, 0, ""
+   heMakeBox "heSlideKnob", "562,559,582,579", 20, "250,250,246", 0, ""
+   heShadow "heSlideKnob", 5, 1, 130
+   heMakeBtn "heBtnLess", "882,556,908,582", "-", "dark", 16
+   heMakeEntry "heAmount", "912,556,976,582", 15
+   heMakeBtn "heBtnMore", "980,556,1006,582", "+", "dark", 16
+
+   -- the four moves; Check and Call share a place, as do Bet and Raise,
+   -- because only one of each pair is ever legal
+   heMakeBtn "heBtnFold", "376,590,492,632", "Fold", "red", 16
+   heMakeBtn "heBtnCheck", "500,590,668,632", "Check", "blue", 16
+   heMakeBtn "heBtnCall", "500,590,668,632", "Call", "blue", 16
+   heMakeBtn "heBtnBet", "676,590,886,632", "Bet", "gold", 16
+   heMakeBtn "heBtnRaise", "676,590,886,632", "Raise", "gold", 16
+   heMakeBtn "heBtnAllin", "894,590,1006,632", "All-in", "red", 16
+   -- between hands the same place holds the one button that deals
+   heMakeBtn "heBtnDeal", "576,572,806,618", "Deal", "green", 17
+
+   -- what dims the table while a panel is up, and stops clicks reaching it
+   heMakeBox "heScrim", "0,0,1024,640", 0, "8,10,13", 0, ""
+   set the blendLevel of graphic "heScrim" to 34
+   set the visible of graphic "heScrim" to false
+end heBuildBars
+
+--------------------------------------------------------------------------
+-- makers: one per kind of control, so every one of a kind looks the same.
+-- gBuildIn names the group the next controls go into (a panel), or is empty
+-- for the card itself.
+--------------------------------------------------------------------------
+
+command heMakeBox pName, pRect, pRadius, pFill, pLine, pLineColor
+   -- a filled or outlined rounded rectangle; radius as wide as the box is a
+   -- circle or a pill
+   heNewGraphic pName
+   if pRadius > 0 then
+      set the style of graphic pName to "roundrect"
+      set the roundRadius of graphic pName to pRadius
+   else
+      set the style of graphic pName to "rectangle"
+   end if
+   set the rect of graphic pName to pRect
+   set the antialiased of graphic pName to true
+   if pFill is empty then
+      set the opaque of graphic pName to false
+   else
+      set the opaque of graphic pName to true
+      set the backgroundColor of graphic pName to pFill
+   end if
+   set the lineSize of graphic pName to pLine
+   if pLineColor is not empty then
+      set the foregroundColor of graphic pName to pLineColor
+   end if
+end heMakeBox
+
+command heNewGraphic pName
+   if gBuildIn is empty then
+      create graphic pName
+   else
+      create graphic pName in group gBuildIn
+   end if
+   set the traversalOn of graphic pName to false
+   set the showName of graphic pName to false
+end heNewGraphic
+
+command heGraphicText pName, pColor, pSize
+   -- a graphic's own label: its colour is the graphic's foregroundColor
+   set the textFont of graphic pName to kHeFont
+   set the textSize of graphic pName to pSize
+   set the textStyle of graphic pName to "bold"
+   set the foregroundColor of graphic pName to pColor
+end heGraphicText
+
+command heMakeLabel pName, pRect, pText, pColor, pSize
+   if gBuildIn is empty then
+      create field pName
+   else
+      create field pName in group gBuildIn
+   end if
+   set the rect of field pName to pRect
+   set the text of field pName to pText
+   heStyleLabel pName, pColor, pSize
+end heMakeLabel
+
+command heStyleLabel pName, pColor, pSize
+   -- words with nothing round them, centred up and down in their rect
+   local tLine, tTop
+   set the lockText of field pName to true
+   set the traversalOn of field pName to false
+   set the showFocusBorder of field pName to false
+   set the threeD of field pName to false
+   set the borderWidth of field pName to 0
+   set the opaque of field pName to false
+   set the textFont of field pName to kHeFont
+   set the textSize of field pName to pSize
+   set the textStyle of field pName to "bold"
+   set the textAlign of field pName to "center"
+   set the textColor of field pName to pColor
+   put round(pSize * 1.25) into tLine
+   set the fixedLineHeight of field pName to true
+   set the textHeight of field pName to tLine
+   put (the height of field pName - tLine) div 2 into tTop
+   if tTop < 0 or the height of field pName > tLine * 2 then
+      put 0 into tTop      -- a block of text starts at its top
+   end if
+   -- the engine draws a field's text 3 px left of and 4 px above its margins:
+   -- with less than that the first letter and the tops of the words are cut
+   set the margins of field pName to "3," & (tTop + 4) & ",3,0"
+end heStyleLabel
+
+command heMakeText pName, pRect, pSize
+   -- a box of text to read: History, the players, the activity list
+   heMakeLabel pName, pRect, "", kHeWhite, pSize
+   set the textAlign of field pName to "left"
+   set the textStyle of field pName to "plain"
+   set the opaque of field pName to true
+   set the backgroundColor of field pName to kHeFieldColor
+   set the margins of field pName to "13,13,13,8"
+end heMakeText
+
+command heMakeEntry pName, pRect, pSize
+   -- a box to type in
+   heMakeLabel pName, pRect, "", kHeWhite, pSize
+   set the lockText of field pName to false
+   set the traversalOn of field pName to true
+   set the autoTab of field pName to true
+   set the opaque of field pName to true
+   set the backgroundColor of field pName to kHeFieldColor
+   set the borderWidth of field pName to 1
+   set the borderColor of field pName to kHeEdgeColor
+end heMakeEntry
+
+command heMakeTag pName, pRect, pSize
+   -- a small pill with a word in it, resized to the word (heTagSet)
+   heMakeBox pName, pRect, 26, "20,26,32", 0, ""
+   set the showName of graphic pName to true
+   heGraphicText pName, kHeWhite, pSize
+   set the uHeHome of graphic pName to the rect of graphic pName
+   set the visible of graphic pName to false
+end heMakeTag
+
+command heMakeBtn pName, pRect, pLabelTxt, pKind, pSize
+   -- a button: a rounded graphic with its own words, so it looks the same on
+   -- every platform. heBtnFace paints it for the mouse and for being off.
+   heMakeBox pName, pRect, 14, "50,58,68", 0, ""
+   set the showName of graphic pName to true
+   set the label of graphic pName to pLabelTxt
+   heGraphicText pName, kHeWhite, pSize
+   set the uHeKind of graphic pName to pKind
+   set the uHeOff of graphic pName to "false"
+   heBtnFace pName, 1
+end heMakeBtn
+
+command heMakeSlot pName, pCx, pCy, pW, pH
+   -- a place a card can lie: an image, empty until a card is shown in it
+   create image pName
+   set the lockLoc of image pName to true
+   set the rect of image pName to (pCx - pW div 2) & comma & (pCy - pH div 2) & comma \
+         & (pCx + pW div 2) & comma & (pCy + pH div 2)
+   set the resizeQuality of image pName to "best"
+   set the traversalOn of image pName to false
+   set the uHeHome of image pName to the rect of image pName
+   set the visible of image pName to false
+end heMakeSlot
+
+command heMakeChips pName, pCx, pBase
+   -- a place for a pile of chips standing on pBase. The rect is the largest
+   -- pile's; heChipsShow fits it to the pile it shows
+   create image pName
+   set the lockLoc of image pName to true
+   set the rect of image pName to (pCx - 27) & comma & (pBase - 36) & comma & (pCx + 27) & comma & pBase
+   set the resizeQuality of image pName to "best"
+   set the uHeHome of image pName to the rect of image pName
+   set the visible of image pName to false
+end heMakeChips
+
+command heShade pName, pType, pStops, pWay
+   -- a gradient over the whole graphic: "v" top to bottom, "c" from the centre
+   local tG, tRect, tMidX, tMidY
+   set the itemDelimiter to comma
+   put the rect of graphic pName into tRect
+   put (item 1 of tRect + item 3 of tRect) div 2 into tMidX
+   put (item 2 of tRect + item 4 of tRect) div 2 into tMidY
+   replace ";" with return in pStops
+   put pType into tG["type"]
+   put pStops into tG["ramp"]
+   put "normal" into tG["quality"]
+   if pWay is "v" then
+      put tMidX & comma & item 2 of tRect into tG["from"]
+      put tMidX & comma & item 4 of tRect into tG["to"]
+      put item 3 of tRect & comma & item 2 of tRect into tG["via"]
+   else
+      put tMidX & comma & tMidY into tG["from"]
+      put tMidX & comma & (tMidY + (item 3 of tRect - item 1 of tRect) div 3) into tG["to"]
+      put (item 3 of tRect + 90) & comma & tMidY into tG["via"]
+   end if
+   set the fillGradient of graphic pName to tG
+end heShade
+
+command heShadow pName, pSize, pDrop, pStrength
+   local tS
+   put "0,0,0" into tS["color"]
+   put pStrength into tS["opacity"]
+   put pSize into tS["size"]
+   put pDrop into tS["distance"]
+   put 90 into tS["angle"]
+   set the dropShadow of graphic pName to tS
+end heShadow
+
+--------------------------------------------------------------------------
+-- buttons: how they look, and whether they answer
+--------------------------------------------------------------------------
+
+function heBtnPalette pKind
+   switch pKind
+      case "red"
+         return kHeBtnRed
+      case "blue"
+         return kHeBtnBlue
+      case "gold"
+         return kHeBtnGold
+      case "green"
+         return kHeBtnGreen
+   end switch
+   return kHeBtnDark
+end heBtnPalette
+
+command heBtnFace pName, pLook
+   -- pLook: 1 at rest, 2 under the mouse, 3 pressed; a button that is off has
+   -- one look whatever the mouse does
+   local tPal, tLook
+   if there is not a graphic pName then
+      exit heBtnFace
+   end if
+   put pLook into tLook
+   if the uHeOff of graphic pName is "true" then
+      put kHeBtnOff into tPal
+      put 1 into tLook
+   else
+      put heBtnPalette(the uHeKind of graphic pName) into tPal
+   end if
+   set the itemDelimiter to ";"
+   set the backgroundColor of graphic pName to item tLook of tPal
+   set the foregroundColor of graphic pName to item 4 of tPal
+end heBtnFace
+
+command heEnableBtn pBtnName, pOn
+   local tOff
+   if there is not a graphic pBtnName then
+      exit heEnableBtn
+   end if
+   put (not pOn) into tOff
+   if the uHeOff of graphic pBtnName is not tOff then
+      set the uHeOff of graphic pBtnName to tOff
+      heBtnFace pBtnName, 1
+   end if
+end heEnableBtn
+
+command heShowBtn pBtnName, pOn
+   if there is a graphic pBtnName then
+      if the visible of graphic pBtnName is not pOn then
+         set the visible of graphic pBtnName to pOn
+      end if
+   end if
+end heShowBtn
+
+command heBtnLabel pBtnName, pTxt
+   if there is a graphic pBtnName then
+      if the label of graphic pBtnName is not pTxt then
+         set the label of graphic pBtnName to pTxt
+      end if
+   end if
+end heBtnLabel
+
+function heBtnOff pBtnName
+   if there is a graphic pBtnName then
+      return the uHeOff of graphic pBtnName is "true" or not the visible of graphic pBtnName
+   end if
+   return true
+end heBtnOff
+
+command heTagSet pName, pTxt, pFill, pInk
+   -- a pill: hidden when it has nothing to say, else as wide as its words,
+   -- centred where it was built
+   local tHome, tHalf, tMid, tMax
+   if there is not a graphic pName then
+      exit heTagSet
+   end if
+   if pTxt is empty then
+      if the visible of graphic pName then
+         set the visible of graphic pName to false
+      end if
+      exit heTagSet
+   end if
+   set the itemDelimiter to comma
+   put the uHeHome of graphic pName into tHome
+   put (item 1 of tHome + item 3 of tHome) div 2 into tMid
+   put (item 3 of tHome - item 1 of tHome) div 2 into tMax
+   if the label of graphic pName is not pTxt then
+      set the label of graphic pName to pTxt
+      put heTextHalfWidth(pTxt, the textSize of graphic pName) into tHalf
+      if tHalf > tMax then
+         put tMax into tHalf
+      end if
+      set the rect of graphic pName to (tMid - tHalf) & comma & item 2 of tHome & comma \
+            & (tMid + tHalf) & comma & item 4 of tHome
+   end if
+   set the backgroundColor of graphic pName to pFill
+   set the foregroundColor of graphic pName to pInk
+   set the visible of graphic pName to true
+end heTagSet
+
+function heTextHalfWidth pTxt, pSize
+   -- half the width of a pill that holds pTxt in the bold font: about six
+   -- tenths of the size for each character, and room at both ends. PURE (H5)
+   return round((the number of chars of pTxt) * pSize * 0.29) + 9
+end heTextHalfWidth
+
+--------------------------------------------------------------------------
+-- the bet slider: a track, the part of it already covered, and a knob that is
+-- followed while the mouse is down. The amount box, the slider and the words
+-- on the Bet or Raise button always say the same number (heBetSet).
+--------------------------------------------------------------------------
+
+function heSliderValueOf pFrac, pMin, pMax, pStep
+   -- the bet a place on the track means, 0 at its left end and 1 at its right.
+   -- The scale is squared, so the small bets that are made most often have
+   -- most of the track, and an amount between the ends is a whole number of
+   -- pStep (the big blind). PURE (H5)
+   local tFrac, tVal, tStep
+   put pFrac into tFrac
+   if tFrac < 0 then
+      put 0 into tFrac
+   end if
+   if tFrac > 1 then
+      put 1 into tFrac
+   end if
+   if tFrac is 0 or pMax <= pMin then
+      return pMin
+   end if
+   if tFrac is 1 then
+      return pMax
+   end if
+   put pStep into tStep
+   if tStep is not a number or tStep < 1 then
+      put 1 into tStep
+   end if
+   put pMin + (pMax - pMin) * tFrac * tFrac into tVal
+   put round(tVal / tStep) * tStep into tVal
+   return heClampTo(tVal, pMin, pMax)
+end heSliderValueOf
+
+function heSliderFracOf pVal, pMin, pMax
+   -- where on the track pVal lies: heSliderValueOf's inverse. PURE (H5)
+   if pMax <= pMin then
+      return 0
+   end if
+   return sqrt((heClampTo(pVal, pMin, pMax) - pMin) / (pMax - pMin))
+end heSliderFracOf
+
+function heClampTo pVal, pMin, pMax
+   if pVal is not a number or pVal < pMin then
+      return pMin
+   end if
+   if pVal > pMax then
+      return pMax
+   end if
+   return pVal
+end heClampTo
+
+command heBetSliderShow pMinTo, pMaxTo
+   -- a turn that may bet or raise: between the smallest legal bet and all-in
+   local tNm, tOn
+   put pMinTo into gBetMin
+   put pMaxTo into gBetMax
+   set the itemDelimiter to comma
+   put (pMaxTo > pMinTo) into tOn
+   repeat for each item tNm in "heSlideTrack,heSlideFill,heSlideKnob"
+      heShowBtn tNm, tOn
+   end repeat
+   repeat for each item tNm in "heBtnMin,heBtnHalf,heBtnPot,heBtnLess,heBtnMore"
+      heEnableBtn tNm, tOn
+   end repeat
+   if there is a field "heAmount" then
+      set the lockText of field "heAmount" to not tOn
+      set the textColor of field "heAmount" to kHeWhite
+   end if
+   heBetSet pMinTo, true
+end heBetSliderShow
+
+command heBetSliderHide
+   local tNm
+   put empty into gBetMin
+   put empty into gBetMax
+   put false into gDragOn
+   set the itemDelimiter to comma
+   repeat for each item tNm in "heSlideTrack,heSlideFill,heSlideKnob"
+      heShowBtn tNm, false
+   end repeat
+   repeat for each item tNm in "heBtnMin,heBtnHalf,heBtnPot,heBtnLess,heBtnMore"
+      heEnableBtn tNm, false
+   end repeat
+   if there is a field "heAmount" then
+      set the text of field "heAmount" to empty
+      set the lockText of field "heAmount" to true
+   end if
+end heBetSliderHide
+
+command heBetSet pAmt, pShowIt
+   -- the one place a bet's size is set. pShowIt false leaves the amount box
+   -- alone, because its owner is still typing in it
+   local tAmt, tX, tVerb
+   if gBetMin is empty then
+      exit heBetSet
+   end if
+   put heClampTo(pAmt, gBetMin, gBetMax) into tAmt
+   put tAmt into gBetNow
+   if pShowIt and there is a field "heAmount" then
+      set the text of field "heAmount" to tAmt
+   end if
+   if there is a graphic "heSlideKnob" then
+      put 572 + round(heSliderFracOf(tAmt, gBetMin, gBetMax) * 288) into tX
+      set the rect of graphic "heSlideFill" to "572,566," & max(tX, 578) & ",572"
+      set the rect of graphic "heSlideKnob" to (tX - 10) & ",559," & (tX + 10) & ",579"
+   end if
+   if tAmt >= gBetMax then
+      put "All-in " & tAmt into tVerb
+      heBtnLabel "heBtnBet", tVerb
+      heBtnLabel "heBtnRaise", tVerb
+   else
+      heBtnLabel "heBtnBet", "Bet " & tAmt
+      heBtnLabel "heBtnRaise", "Raise to " & tAmt
+   end if
+end heBetSet
+
+command heBetStep pDir
+   -- one big blind up or down
+   local tStep
+   put gGame["bb"] into tStep
+   if tStep is not a number or tStep < 1 then
+      put 1 into tStep
+   end if
+   if gBetMin is not empty then
+      heBetSet gBetNow + pDir * tStep, true
+   end if
+end heBetStep
+
+on heSliderDrag
+   -- follows the mouse while it is down. A `send ... in` tick has no
+   -- defaultStack guarantee, and every control this reaches is named
+   -- unqualified (OXT-ENGINE-NOTES 5.3)
+   set the defaultStack to the short name of this stack
+   if gDragOn is not true then
+      exit heSliderDrag
+   end if
+   if the mouse is up or gBetMin is empty then
+      put false into gDragOn
+      exit heSliderDrag
+   end if
+   heBetSet heSliderValueOf((the mouseH - 572) / 288, gBetMin, gBetMax, gGame["bb"]), true
+   send "heSliderDrag" to me in 20 milliseconds
+end heSliderDrag
+
+--------------------------------------------------------------------------
+-- panels: the home screen, online play, settings, history, how to play, and
+-- a small question box. Each is one GROUP over a dimmed table, so showing or
+-- hiding one is one property; exactly one is up at a time (hePanelShow).
+-- Closing one goes back to the home screen when that is where it was opened.
+--------------------------------------------------------------------------
+
+command heNewPanel pGroupName
+   -- start a panel: what the makers build next goes inside it
+   put empty into gBuildIn
+   create group pGroupName
+   set the margins of group pGroupName to 0
+   set the traversalOn of group pGroupName to false
+   put pGroupName into gBuildIn
+end heNewPanel
+
+command hePanelGround pName, pRect
+   heMakeBox pName, pRect, 26, kHePanelColor, 1, kHeEdgeColor
+   heShadow pName, 34, 8, 190
+end hePanelGround
+
+command heBuildHome
+   local tSuit, tNm
+   heNewPanel "heHomeGrp"
+   hePanelGround "heHomeBg", "302,84,722,560"
+   heMakeLabel "heHomeTitle", "322,108,702,148", "Texas Hold'em", kHeWhite, 30
+   heMakeLabel "heHomeSub", "322,150,702,172", "No limit. Two to six players.", kHeSoft, 14
+   -- "Back to the table" and the four suits share a place: with no game to go
+   -- back to, the suits fill it
+   heMakeBtn "heBtnResume", "342,186,682,226", "Back to the table", "dark", 16
+   repeat with tSuit = 1 to 4
+      put "heHomeSuit" & tSuit into tNm
+      create image tNm in group "heHomeGrp"
+      set the lockLoc of image tNm to true
+      set the rect of image tNm to (396 + (tSuit - 1) * 64) & ",186," & (436 + (tSuit - 1) * 64) & ",226"
+      set the resizeQuality of image tNm to "best"
+   end repeat
+   heMakeBtn "heBtnBots", "342,236,682,298", "Play the computer", "green", 20
+   heMakeBtn "heBtnHotseat", "342,308,682,370", "Pass and play", "blue", 20
+   heMakeBtn "heBtnNet", "342,380,682,442", "Play online", "gold", 20
+   heMakeBtn "heBtnHomeHelp", "342,458,506,494", "How to play", "dark", 14
+   heMakeBtn "heBtnHomeSet", "518,458,682,494", "Settings", "dark", 14
+   heMakeLabel "heHomeVer", "322,512,702,532", "holde-em " & kHeVersion, "104,114,126", 12
+   set the visible of group "heHomeGrp" to false
+end heBuildHome
+
+command heHomeShow
+   local tInPlay, tSuit
+   -- "Back to the table" is offered whenever there is anything on it, a
+   -- finished game's last hand and history too
+   put (heGameRunning() or gGame["handNum"] > 0) into tInPlay
+   heShowBtn "heBtnResume", tInPlay
+   repeat with tSuit = 1 to 4
+      if there is an image ("heHomeSuit" & tSuit) then
+         set the text of image ("heHomeSuit" & tSuit) to gArt["s" & tSuit]
+         set the visible of image ("heHomeSuit" & tSuit) to not tInPlay
+      end if
+   end repeat
+   hePanelShow "heHomeGrp"
+end heHomeShow
+
+command hePanelShow pGroupName
+   -- show one panel over the dimmed table, hiding whichever was up
+   local tNm
+   set the itemDelimiter to comma
+   lock screen
+   repeat for each item tNm in "heHomeGrp,heLobbyGrp,heSetGrp,heHistGrp,heHelpGrp,heDlgGrp"
+      if there is a group tNm then
+         set the visible of group tNm to (tNm is pGroupName)
+      end if
+   end repeat
+   if there is a graphic "heScrim" then
+      set the visible of graphic "heScrim" to (pGroupName is not empty)
+   end if
+   put pGroupName into gPanel
+   unlock screen
+end hePanelShow
+
+command hePanelClose
+   -- a panel's own Close: back to home if it was opened there, else the table
+   if gPanel is not "heHomeGrp" and gPanelBack is "heHomeGrp" then
+      put empty into gPanelBack
+      heHomeShow
+      exit hePanelClose
+   end if
+   put empty into gPanelBack
+   hePanelShow empty
+end hePanelClose
+
+command hePanelOpen pGroupName
+   -- open a panel from a button, remembering whether home was under it
+   if gPanel is "heHomeGrp" then
+      put "heHomeGrp" into gPanelBack
+   else if gPanel is empty then
+      put empty into gPanelBack
+   end if
+   hePanelShow pGroupName
+end hePanelOpen
+
+--------------------------------------------------------------------------
+-- the question box: one title, some words, one or two buttons. What the
+-- first button does is named by gDlgDo and carried out by heDialogYes.
+--------------------------------------------------------------------------
+
+command heBuildDialog
+   heNewPanel "heDlgGrp"
+   hePanelGround "heDlgBg", "322,196,702,404"
+   heMakeLabel "heDlgTitle", "342,220,682,254", "", kHeWhite, 24
+   heMakeLabel "heDlgText", "352,262,672,324", "", kHeSoft, 15
+   heMakeBtn "heBtnDlgNo", "346,344,504,384", "", "dark", 15
+   heMakeBtn "heBtnDlgYes", "520,344,678,384", "", "green", 15
+   set the visible of group "heDlgGrp" to false
+end heBuildDialog
+
+command heDialogShow pTitle, pText, pYesLabel, pNoLabel, pDo, pDoNo
+   if there is not a group "heDlgGrp" then
+      exit heDialogShow
+   end if
+   set the text of field "heDlgTitle" to pTitle
+   set the text of field "heDlgText" to pText
+   heBtnLabel "heBtnDlgYes", pYesLabel
+   heBtnLabel "heBtnDlgNo", pNoLabel
+   put pDo into gDlgDo
+   put pDoNo into gDlgDoNo
+   if gPanel is not "heDlgGrp" then
+      put gPanel into gDlgOver
+   end if
+   hePanelShow "heDlgGrp"
+end heDialogShow
+
+command heDialogAnswer pWhat
+   -- close the question first: what it asked about may open a panel itself. No
+   -- answer to act on means going back to whatever it was asked over
+   put empty into gDlgDo
+   put empty into gDlgDoNo
+   if pWhat is empty then
+      hePanelShow gDlgOver
+      exit heDialogAnswer
+   end if
+   put empty into gPanelBack
+   hePanelShow empty
+   switch pWhat
+      case "bots"
+         heBotsStart
+         break
+      case "hotseat"
+         heHotseatStart
+         break
+      case "create"
+         heLobbyShow
+         heTableCreate
+         break
+      case "join"
+         heLobbyShow
+         heTableJoin word 1 of the text of field "heJoinCode"
+         break
+      case "leave"
+         heLeaveTable
+         break
+      case "apply"
+         heSettingsApplyNow
+         break
+      case "again"
+         heTableNew
+         heUIClearCards
+         heHandStart
+         break
+      case "home"
+         heHomeShow
+         break
+   end switch
+end heDialogAnswer
+
+function heGameRunning
+   -- true when starting another game would end one somebody is playing
+   if gGame["online"] is "true" then
+      return true
+   end if
+   return gGame["handNum"] > 0 and gGame["over"] is not "true"
+end heGameRunning
+
+command heAskThen pDo
+   -- do it now, or ask first when a game would be lost
+   local tText
+   if not heGameRunning() then
+      heDialogAnswer pDo
+      exit heAskThen
+   end if
+   if gGame["online"] is "true" then
+      put "You are at an online table. This leaves it, and your seat folds." into tText
+   else
+      put "The game on the table ends, and its chips and history are cleared." into tText
+   end if
+   if pDo is "leave" then
+      heDialogShow "Leave the table?", tText, "Leave", "Stay", pDo, ""
+   else
+      heDialogShow "End this game?", tText, "End the game", "Keep playing", pDo, ""
+   end if
+end heAskThen
+
+--------------------------------------------------------------------------
+-- online play: host a table or join one, and see who is there. The words say
+-- what a thing does; the activity list keeps the protocol's own record.
+--------------------------------------------------------------------------
 
 command heBuildLobby
-   -- the online lobby overlay: Create/Join a table, watch peers connect over
-   -- the DHT, and see every signed presence message verify or drop. Built
-   -- hidden; heLobbyShow/heLobbyHide toggle it as one unit. NEEDS AN OXT PASS.
-   create graphic "heLobbyBg"
-   set the style of graphic "heLobbyBg" to "roundrect"
-   set the roundRadius of graphic "heLobbyBg" to 16
-   set the rect of graphic "heLobbyBg" to "192,84,832,556"
-   set the backgroundColor of graphic "heLobbyBg" to "20,26,24"
-   set the borderColor of graphic "heLobbyBg" to kHeGoldColor
-   set the borderWidth of graphic "heLobbyBg" to 2
-   set the opaque of graphic "heLobbyBg" to true
+   heNewPanel "heLobbyGrp"
+   hePanelGround "heLobbyBg", "152,56,872,544"
+   heMakeLabel "heLobbyTitle", "180,74,560,106", "Play online", kHeWhite, 22
+   set the textAlign of field "heLobbyTitle" to "left"
+   heMakeBtn "heBtnLobbyClose", "760,76,848,104", "Close", "dark", 13
 
-   heMakeLabel "heLobbyTitle", "212,94,812,124", \
-         "holde-em online -- serverless table over the DHT", kHeGoldColor, 16
-   -- the create row is FOUR buttons since v0.21.0 (kUIVersion 14): Create,
-   -- the 2f transport toggle, the Phase 3 host-mode toggle, Join -- same
-   -- row, same overlay, no window growth (since v0.23.0 the stack itself
-   -- fits the suite's 720p budget; the overlays always sat above the fold)
-   create button "heBtnCreate"
-   set the rect of button "heBtnCreate" to "232,134,372,170"
-   set the label of button "heBtnCreate" to "Create Table"
-   create button "heBtnJoin"
-   set the rect of button "heBtnJoin" to "662,134,792,170"
-   set the label of button "heBtnJoin" to "Join Table"
-   -- 2f: the transport the NEXT Create hosts over (a joiner's transport
-   -- comes from the invite itself). DHT swarm is the default; Tor onion
-   -- needs OnionXT + a running tor daemon and FAILS CLOSED without them.
-   create button "heBtnTransport"
-   set the rect of button "heBtnTransport" to "382,134,512,170"
-   set the label of button "heBtnTransport" to "Host over: DHT"
-   -- Phase 3: whether the NEXT Create hosts as a PLAYER (deals rotate, the
-   -- host sits) or as the ORACLE (the host deals every hand and holds no
-   -- seat -- spec 7.2 Level 1). Bound to the table at Create; joiners see
-   -- the mode on the table line (the signed cfg's level=1).
-   create button "heBtnHostMode"
-   set the rect of button "heBtnHostMode" to "522,134,652,170"
-   set the label of button "heBtnHostMode" to "Host: playing"
+   heMakeLabel "heHostHdr", "180,116,500,138", "Host a table", kHeGoldColor, 14
+   heMakeLabel "heJoinLabel", "528,116,848,138", "Join a friend's table", kHeGoldColor, 14
+   -- how the NEXT table is reached (a joiner's way comes from the invite), and
+   -- whether its host plays (spec 7.2: an oracle deals and holds no seat)
+   heMakeBtn "heBtnTransport", "180,142,336,172", "Connect directly", "dark", 13
+   heMakeBtn "heBtnHostMode", "344,142,500,172", "Host plays", "dark", 13
+   heMakeBtn "heBtnCreate", "180,180,500,216", "Create a table", "green", 15
+   heMakeEntry "heJoinCode", "528,142,848,172", 12
+   set the textAlign of field "heJoinCode" to "left"
+   heMakeBtn "heBtnJoin", "528,180,848,216", "Join", "blue", 15
 
-   heMakeLabel "heJoinLabel", "212,182,532,204", \
-         "paste an invite code, then Join -- or Create to host", kHeWhite, 11
-   -- 2f: the tor probe status line (the quickshare-pill states)
-   heMakeLabel "heTorLine", "542,182,812,204", "", kHeGoldColor, 11
-   create field "heJoinCode"
-   set the rect of field "heJoinCode" to "232,208,712,238"
-   set the lockText of field "heJoinCode" to false
-   set the textSize of field "heJoinCode" to 12
-   set the textAlign of field "heJoinCode" to "center"
-   create button "heBtnCopyCode"
-   set the rect of button "heBtnCopyCode" to "724,206,792,240"
-   set the label of button "heBtnCopyCode" to "Copy"
+   heMakeLabel "heLobbyTable", "180,228,720,250", "", kHeWhite, 14
+   heMakeBtn "heBtnCopyCode", "728,226,848,252", "Copy invite", "dark", 13
+   heMakeLabel "heLobbyId", "180,252,500,272", "", kHeSoft, 12
+   heMakeLabel "heTorLine", "528,254,848,274", "", kHeGoldColor, 12
 
-   heMakeLabel "heLobbyId", "212,246,812,270", "", kHeWhite, 12
-   heMakeLabel "heLobbyTable", "212,272,812,296", "", kHeGoldColor, 12
-   heMakeLabel "heRosterHdr", "212,304,502,326", "Players at this table", kHeWhite, 12
-   heMakeLabel "heNetHdr", "522,304,812,326", "Network activity (verify / drop)", kHeWhite, 12
+   heMakeLabel "heRosterHdr", "180,278,440,298", "Players", kHeSoft, 12
+   heMakeText "heLobbyRoster", "180,300,440,460", 13
+   heMakeLabel "heNetHdr", "456,278,848,298", "Activity", kHeSoft, 12
+   heMakeText "heLobbyNet", "456,300,848,460", 11
+   set the textColor of field "heLobbyNet" to "150,200,164"
+   heLeftAlign "heHostHdr,heJoinLabel,heLobbyTable,heLobbyId,heTorLine,heRosterHdr,heNetHdr"
 
-   create field "heLobbyRoster"
-   set the rect of field "heLobbyRoster" to "212,328,502,510"
-   set the lockText of field "heLobbyRoster" to true
-   set the textSize of field "heLobbyRoster" to 12
-   set the opaque of field "heLobbyRoster" to true
-   set the backgroundColor of field "heLobbyRoster" to "14,18,16"
-   set the textColor of field "heLobbyRoster" to kHeWhite
-   set the borderWidth of field "heLobbyRoster" to 0
-
-   create field "heLobbyNet"
-   set the rect of field "heLobbyNet" to "522,328,812,510"
-   set the lockText of field "heLobbyNet" to true
-   set the textSize of field "heLobbyNet" to 11
-   set the opaque of field "heLobbyNet" to true
-   set the backgroundColor of field "heLobbyNet" to "14,18,16"
-   set the textColor of field "heLobbyNet" to "150,220,150"
-   set the borderWidth of field "heLobbyNet" to 0
-
-   -- the bottom row is THREE buttons since v0.25.7 (kUIVersion 16): Play vs
-   -- computer, the hotseat Leave, the host's Start Game, in the same 232..792
-   -- span the create row uses
-   create button "heBtnBots"
-   set the rect of button "heBtnBots" to "232,516,408,548"
-   set the label of button "heBtnBots" to "Play vs computer"
-   create button "heBtnLeave"
-   set the rect of button "heBtnLeave" to "424,516,600,548"
-   set the label of button "heBtnLeave" to "Leave (play hotseat)"
-   -- host-only: seats everyone who has joined and deals hand 1 (Phase 2d);
-   -- heLobbyRefresh keeps it enabled only for a host with 2+ joined players
-   create button "heBtnStartGame"
-   set the rect of button "heBtnStartGame" to "616,516,792,548"
-   set the label of button "heBtnStartGame" to "Start Game"
-
-   heLobbyHide
+   -- what the status line says, repeated here because the panel covers it
+   heMakeLabel "heLobbyMsg", "180,466,848,498", "", kHeGoldColor, 12
+   set the textAlign of field "heLobbyMsg" to "left"
+   heMakeBtn "heBtnLeave", "180,502,330,534", "Leave table", "red", 14
+   heMakeBtn "heBtnStartGame", "648,502,848,534", "Start the game", "green", 15
+   set the visible of group "heLobbyGrp" to false
 end heBuildLobby
 
+command heLeftAlign pNames
+   local tNm
+   set the itemDelimiter to comma
+   repeat for each item tNm in pNames
+      set the textAlign of field tNm to "left"
+   end repeat
+end heLeftAlign
+
 command heLobbyShow
-   heHistHide
-   heSettingsHide
-   heLobbySetVisible true
+   if there is a field "heLobbyMsg" and gGame["online"] is not "true" then
+      set the text of field "heLobbyMsg" to empty      -- yesterday's news
+   end if
+   hePanelOpen "heLobbyGrp"
    heLobbyRefresh
 end heLobbyShow
 
 command heLobbyHide
-   heLobbySetVisible false
+   -- also reached from the handStart fold: when the first online hand is
+   -- dealt every seat's panel goes, whichever it was, so nobody misses a turn
+   -- behind it
+   if gPanel is not empty then
+      put empty into gPanelBack
+      hePanelShow empty
+   end if
 end heLobbyHide
 
-command heLobbySetVisible pOn
-   -- toggle the whole overlay by concrete type (by-name generic "control"
-   -- references are not reliably valid in strict OXT; field/button/graphic are).
-   -- The delimiter is pinned and RESTORED (gotcha 5). Since the handStart fold
-   -- calls heLobbyHide, this runs mid-fold; v0.25.3 restored it so that a
-   -- clobbered delimiter could not corrupt the parse the caller resumes, on
-   -- the reading that it is global. Engine note 2.3 has since OBSERVED the
-   -- itemDelimiter handler-local on Windows and Linux (both directions), so
-   -- there it cannot; the restore stays because it costs nothing and macOS
-   -- has not run the probe.
-   local tFields, tButtons, tNm, tOldDelim
-   if there is a graphic "heLobbyBg" then
-      set the visible of graphic "heLobbyBg" to pOn
-   end if
-   put "heLobbyTitle,heJoinLabel,heTorLine,heJoinCode,heLobbyId,heLobbyTable," \
-         & "heRosterHdr,heNetHdr,heLobbyRoster,heLobbyNet" into tFields
-   put "heBtnCreate,heBtnJoin,heBtnTransport,heBtnHostMode,heBtnCopyCode,heBtnBots,heBtnLeave,heBtnStartGame" into tButtons
-   put the itemDelimiter into tOldDelim
-   set the itemDelimiter to comma
-   repeat for each item tNm in tFields
-      if there is a field tNm then
-         set the visible of field tNm to pOn
-      end if
-   end repeat
-   repeat for each item tNm in tButtons
-      if there is a button tNm then
-         set the visible of button tNm to pOn
-      end if
-   end repeat
-   set the itemDelimiter to tOldDelim
-end heLobbySetVisible
-
 function heLobbyVisible
-   if there is a graphic "heLobbyBg" then
-      return the visible of graphic "heLobbyBg"
-   end if
-   return false
+   return gPanel is "heLobbyGrp"
 end heLobbyVisible
 
 function heTransportLabel pMode
-   -- the lobby toggle's face (2f)
+   -- how the next table is reached (2f)
    if pMode is "onion" then
-      return "Host over: Tor"
+      return "Connect over Tor"
    end if
-   return "Host over: DHT"
+   return "Connect directly"
 end heTransportLabel
 
 function heHostModeLabel pMode
-   -- the Phase 3 host-mode toggle's face
+   -- the Phase 3 host mode: an oracle deals every hand and holds no seat
    if pMode is "oracle" then
-      return "Host: ORACLE"
+      return "Host only deals"
    end if
-   return "Host: playing"
+   return "Host plays"
 end heHostModeLabel
 
 command heHostModeCycle
@@ -15723,9 +16598,6 @@ command heHostModeCycle
       put "play" into gCfg["hostMode"]
    else
       put "oracle" into gCfg["hostMode"]
-   end if
-   if there is a button "heBtnHostMode" then
-      set the label of button "heBtnHostMode" to heHostModeLabel(gCfg["hostMode"])
    end if
    heLobbyRefresh
 end heHostModeCycle
@@ -15742,131 +16614,174 @@ command heTransportCycle
    else
       put "onion" into gCfg["transport"]
    end if
-   if there is a button "heBtnTransport" then
-      set the label of button "heBtnTransport" to heTransportLabel(gCfg["transport"])
-   end if
    heLobbyRefresh
 end heTransportCycle
 
+command heLobbyRefresh
+   -- repaint identity, table line, roster, and the recent net activity from
+   -- gGame -- called on every handshake and every ingested wire. No-op if the
+   -- panel is not built or not up.
+   local tKeyPub, tRoster, tSeatRole, tNet, tNetAll, tCount
+   local tMyPub, tOnlineTxt, tOn, tIsHost
+   if not (there is a field "heLobbyRoster") then
+      exit heLobbyRefresh
+   end if
+   if not heLobbyVisible() then
+      exit heLobbyRefresh
+   end if
+   heCfgEnsure
+   put (gGame["online"] is "true") into tOn
+   put (gGame["isHost"] is "true") into tIsHost
+   -- copy array elements to plain locals before chunking them (house gotcha H6)
+   put gGame["idPubHex"] into tMyPub
+   if gGame["idFingerprint"] is empty then
+      set the text of field "heLobbyId" to "Your player key is made when you create or join."
+   else
+      set the text of field "heLobbyId" to "You are player " & gGame["idFingerprint"]
+   end if
+   if tOn then
+      if tIsHost then
+         put "Your table is open. Send a friend the invite." into tOnlineTxt
+      else
+         put "You are at the table. The host starts the game." into tOnlineTxt
+      end if
+      if gGame["gameOn"] is "true" then
+         put "The game is being played." into tOnlineTxt
+      end if
+      -- Phase 3: the signed cfg's level=1 marks an ORACLE table -- say so to
+      -- every joiner (the host deals every hand and holds no seat)
+      if heNetCfgVal("level", 0) is 1 then
+         put " The host only deals." after tOnlineTxt
+      end if
+   else
+      put "Create a table, or paste an invite and join one." into tOnlineTxt
+   end if
+   set the text of field "heLobbyTable" to tOnlineTxt
+   heBtnLabel "heBtnTransport", heTransportLabel(gCfg["transport"])
+   heBtnLabel "heBtnHostMode", heHostModeLabel(gCfg["hostMode"])
+   set the text of field "heTorLine" to heNetOnionStatusTxt()
+   set the visible of field "heTorLine" to (gCfg["transport"] is "onion" or gGame["transport"] is "onion")
+   heEnableBtn "heBtnCreate", not tOn
+   heEnableBtn "heBtnJoin", not tOn
+   heEnableBtn "heBtnTransport", not tOn
+   heEnableBtn "heBtnHostMode", not tOn
+   heEnableBtn "heBtnCopyCode", tOn
+   -- the invite box is where a joiner pastes one; at an open table it holds
+   -- this table's own, to be read or copied from
+   if tOn then
+      set the text of field "heJoinLabel" to "This table's invite"
+      set the text of field "heJoinCode" to heInviteTxt()
+      set the hScroll of field "heJoinCode" to 0
+   else
+      set the text of field "heJoinLabel" to "Join a friend's table"
+      if the lockText of field "heJoinCode" then
+         set the text of field "heJoinCode" to empty
+      end if
+   end if
+   set the lockText of field "heJoinCode" to tOn
+   heEnableBtn "heBtnLeave", tOn
+   -- roster from the admitted set (+ roles); this player and the host are named
+   put empty into tRoster
+   repeat for each key tKeyPub in gGame["admittedA"]
+      put gGame["roleByPub"][tKeyPub] into tSeatRole
+      put "Player " & heFingerprintOf(heHex2BinD(tKeyPub)) after tRoster
+      if heHexEq(tKeyPub, gGame["idPubHex"]) then
+         put "  (you)" after tRoster
+      end if
+      if tSeatRole is not empty and tSeatRole is not "player" then
+         put ",  " & tSeatRole after tRoster
+      end if
+      put return after tRoster
+   end repeat
+   if tRoster is empty then
+      put "Nobody yet." into tRoster
+   end if
+   set the text of field "heLobbyRoster" to tRoster
+   -- the last lines of network activity, newest at the bottom
+   put gGame["netLog"] into tNetAll
+   put the number of lines of tNetAll into tCount
+   if tCount > 10 then
+      put line (tCount - 9) to tCount of tNetAll into tNet
+   else
+      put tNetAll into tNet
+   end if
+   set the text of field "heLobbyNet" to tNet
+   -- Start is the host's verb, once the table is live and the game is not
+   -- already running (joined-player count is checked on the click)
+   heShowBtn "heBtnStartGame", (tIsHost or not tOn)
+   heEnableBtn "heBtnStartGame", (tOn and tIsHost and gGame["gameOn"] is not "true")
+end heLobbyRefresh
+
+command heLeaveTable
+   -- stop the network (a no-op when there is none) and clear the table
+   heNetStop
+   heTableNew
+   heUIClearCards
+   heUISetStatus "You left the table."
+   heHomeShow
+end heLeaveTable
+
 --------------------------------------------------------------------------
--- Settings overlay: the host configures the table (opening chips, blinds,
--- ante, player count, blind schedule, deal speed), then Apply starts a fresh
--- table on the new config. Built hidden; one unit like the lobby/history.
--- All verified statically; needs an OXT pass.
+-- settings. The left column changes the game on the table at once; the right
+-- one describes the next game, and is only taken up by its own button.
 --------------------------------------------------------------------------
 
 command heBuildSettings
-   create graphic "heSetBg"
-   set the style of graphic "heSetBg" to "roundrect"
-   set the roundRadius of graphic "heSetBg" to 16
-   set the rect of graphic "heSetBg" to "192,84,832,556"
-   set the backgroundColor of graphic "heSetBg" to "20,26,24"
-   set the borderColor of graphic "heSetBg" to kHeGoldColor
-   set the borderWidth of graphic "heSetBg" to 2
-   set the opaque of graphic "heSetBg" to true
+   heNewPanel "heSetGrp"
+   hePanelGround "heSetBg", "152,56,872,544"
+   heMakeLabel "heSetTitle", "180,74,560,106", "Settings", kHeWhite, 22
+   heMakeBtn "heBtnSetCancel", "760,76,848,104", "Close", "dark", 13
 
-   heMakeLabel "heSetTitle", "212,94,812,124", \
-         "Table settings -- play the game you want", kHeGoldColor, 16
-   heMakeLabel "heSetHint", "212,126,812,148", \
-         "the host sets these; Apply starts a fresh table on the new config", kHeWhite, 11
+   heMakeLabel "heSetHdrNow", "180,120,500,142", "This game", kHeGoldColor, 14
+   heMakeChoice "heBtnSetSpeed", "Dealing speed", 180, 152
+   heMakeChoice "heBtnSetNext", "Next hand", 180, 192
+   heMakeChoice "heBtnSetMotion", "Moving cards", 180, 232
+   heMakeChoice "heBtnSetSounds", "Sounds", 180, 272
+   heMakeChoice "heBtnSetCards", "Cards", 180, 312
+   heMakeChoice "heBtnSetPeek", "Pass and play", 180, 352
+   heMakeChoice "heBtnSetLogo", "Table logo", 180, 392
 
-   heMakeSettingRow "heSetStack", "Starting chips", 158
-   heMakeSettingRow "heSetSB", "Small blind", 196
-   heMakeSettingRow "heSetBB", "Big blind", 234
-   heMakeSettingRow "heSetAnte", "Ante (0 for none)", 272
-   heMakeSettingRow "heSetSeats", "Players (2-6)", 310
-
-   heMakeLabel "heSetLevelLbl", "232,346,540,374", "Blinds", kHeWhite, 13
-   create button "heBtnSetLevel"
-   set the rect of button "heBtnSetLevel" to "560,344,792,376"
-   set the label of button "heBtnSetLevel" to "Fixed (cash game)"
-
-   -- interval row: meaning follows the blind mode (hands per level / minutes per
-   -- level); ignored when blinds are fixed. Its label repaints with the mode.
-   heMakeLabel "heSetIntervalLbl", "232,386,540,414", "Raise interval", kHeWhite, 13
-   create field "heSetInterval"
-   set the rect of field "heSetInterval" to "560,384,792,416"
-   set the textAlign of field "heSetInterval" to "center"
-   set the textSize of field "heSetInterval" to 14
-   set the lockText of field "heSetInterval" to false
-
-   heMakeLabel "heSetSpeedLbl", "232,426,540,454", "Deal speed", kHeWhite, 13
-   create button "heBtnSetSpeed"
-   set the rect of button "heBtnSetSpeed" to "560,424,792,456"
-   set the label of button "heBtnSetSpeed" to "Normal"
-
-   heMakeLabel "heSetLevelInfo", "212,462,540,492", \
-         "a rising schedule turns the table into a tournament", kHeGoldColor, 11
-   -- sound effects toggle (v0.16.0, Kenney Casino Audio); label follows gCfg["sounds"]
-   create button "heBtnSetSounds"
-   set the rect of button "heBtnSetSounds" to "560,460,792,492"
-   set the label of button "heBtnSetSounds" to "Sounds: On"
-
-   create button "heBtnSetApply"
-   set the rect of button "heBtnSetApply" to "232,502,472,540"
-   set the label of button "heBtnSetApply" to "Apply & New Table"
-   create button "heBtnSetCancel"
-   set the rect of button "heBtnSetCancel" to "592,502,792,540"
-   set the label of button "heBtnSetCancel" to "Cancel"
-   -- host picks a centre-table logo image (any format the engine reads); heTableLogoPick
-   create button "heBtnSetLogo"
-   set the rect of button "heBtnSetLogo" to "482,502,582,540"
-   set the label of button "heBtnSetLogo" to "Table Logo"
-
-   heSettingsHide
+   heMakeLabel "heSetHdrNew", "540,120,848,142", "A new game", kHeGoldColor, 14
+   heMakeSettingRow "heSetStack", "Starting chips", 152
+   heMakeSettingRow "heSetSB", "Small blind", 192
+   heMakeSettingRow "heSetBB", "Big blind", 232
+   heMakeSettingRow "heSetAnte", "Ante", 272
+   heMakeSettingRow "heSetSeats", "Players (2 to 6)", 312
+   heMakeChoice "heBtnSetLevel", "Blinds", 540, 352
+   heMakeSettingRow "heSetInterval", "", 392
+   heMakeLabel "heSetMsg", "180,444,848,474", "", kHeRed, 13
+   heMakeBtn "heBtnSetApply", "612,488,848,526", "Start a new game", "green", 15
+   heLeftAlign "heSetTitle,heSetHdrNow,heSetHdrNew"
+   set the visible of group "heSetGrp" to false
 end heBuildSettings
 
+command heMakeChoice pName, pLabelTxt, pLeftX, pTopY
+   -- a named setting whose button steps through its choices
+   heMakeLabel pName & "Lbl", pLeftX & comma & pTopY & comma & (pLeftX + 150) & comma & (pTopY + 32), pLabelTxt, kHeWhite, 14
+   set the textAlign of field (pName & "Lbl") to "left"
+   heMakeBtn pName, (pLeftX + 154) & comma & pTopY & comma & (pLeftX + 308) & comma & (pTopY + 32), "", "dark", 13
+end heMakeChoice
+
 command heMakeSettingRow pFieldName, pLabelTxt, pTopY
-   heMakeLabel (pFieldName & "Lbl"), "232," & pTopY & ",540," & (pTopY + 28), pLabelTxt, kHeWhite, 13
-   create field pFieldName
-   set the rect of field pFieldName to "560," & (pTopY - 2) & ",792," & (pTopY + 30)
-   set the textAlign of field pFieldName to "center"
-   set the textSize of field pFieldName to 14
-   set the lockText of field pFieldName to false
+   -- a number: a box to type in, with a button either side that steps it
+   -- through the usual values (heSettingsStep)
+   heMakeLabel pFieldName & "Lbl", "540," & pTopY & ",690," & (pTopY + 32), pLabelTxt, kHeWhite, 14
+   set the textAlign of field (pFieldName & "Lbl") to "left"
+   heMakeBtn "heBtnDn" & pFieldName, "694," & pTopY & ",726," & (pTopY + 32), "-", "dark", 16
+   heMakeEntry pFieldName, "730," & pTopY & ",812," & (pTopY + 32), 15
+   heMakeBtn "heBtnUp" & pFieldName, "816," & pTopY & ",848," & (pTopY + 32), "+", "dark", 16
 end heMakeSettingRow
 
 command heSettingsShow
-   heLobbyHide
-   heHistHide
-   heSettingsSetVisible true
+   hePanelOpen "heSetGrp"
+   -- the next game's choices are a copy until its button is pressed, so Close
+   -- really does leave everything as it was
+   heCfgEnsure
+   put gCfg["levelMode"] into gSetMode
    heSettingsRefresh
 end heSettingsShow
 
-command heSettingsHide
-   heSettingsSetVisible false
-end heSettingsHide
-
-command heSettingsSetVisible pOn
-   local tFields, tButtons, tNm
-   set the itemDelimiter to comma
-   if there is a graphic "heSetBg" then
-      set the visible of graphic "heSetBg" to pOn
-   end if
-   put "heSetTitle,heSetHint,heSetLevelInfo,heSetStackLbl,heSetSBLbl,heSetBBLbl," \
-         & "heSetAnteLbl,heSetSeatsLbl,heSetLevelLbl,heSetIntervalLbl,heSetSpeedLbl," \
-         & "heSetStack,heSetSB,heSetBB,heSetAnte,heSetSeats,heSetInterval" into tFields
-   put "heBtnSetLevel,heBtnSetSpeed,heBtnSetApply,heBtnSetCancel,heBtnSetLogo,heBtnSetSounds" into tButtons
-   repeat for each item tNm in tFields
-      if there is a field tNm then
-         set the visible of field tNm to pOn
-      end if
-   end repeat
-   repeat for each item tNm in tButtons
-      if there is a button tNm then
-         set the visible of button tNm to pOn
-      end if
-   end repeat
-end heSettingsSetVisible
-
-function heSettingsVisible
-   if there is a graphic "heSetBg" then
-      return the visible of graphic "heSetBg"
-   end if
-   return false
-end heSettingsVisible
-
 command heSettingsRefresh
-   -- populate the fields/buttons from the persistent config
    heCfgEnsure
    if there is not a field "heSetStack" then
       exit heSettingsRefresh
@@ -15876,70 +16791,102 @@ command heSettingsRefresh
    set the text of field "heSetBB" to gCfg["bb"]
    set the text of field "heSetAnte" to gCfg["ante"]
    set the text of field "heSetSeats" to gCfg["numSeats"]
-   set the label of button "heBtnSetLevel" to heSettingsLevelLabel(gCfg["levelMode"])
-   set the label of button "heBtnSetSpeed" to heSettingsSpeedLabel(gCfg["speed"])
-   set the label of button "heBtnSetSounds" to heSettingsSoundsLabel(gCfg["sounds"])
+   set the text of field "heSetMsg" to empty
+   heSettingsLabels
    heSettingsIntervalRefresh
 end heSettingsRefresh
 
+command heSettingsLabels
+   -- the words on the choice buttons, from what is chosen now
+   heBtnLabel "heBtnSetSpeed", heSettingsSpeedLabel(gCfg["speed"])
+   heBtnLabel "heBtnSetSounds", heSettingsSoundsLabel(gCfg["sounds"])
+   heBtnLabel "heBtnSetNext", heSettingsNextLabel(gCfg["autoDeal"])
+   heBtnLabel "heBtnSetMotion", heSettingsMotionLabel(gCfg["motion"])
+   heBtnLabel "heBtnSetCards", heSettingsCardsLabel(gCfg["cards"])
+   heBtnLabel "heBtnSetPeek", heSettingsPeekLabel(gCfg["openCards"])
+   heBtnLabel "heBtnSetLevel", heSettingsLevelLabel(gSetMode)
+   if the uHeTableLogoPath of this stack is empty then
+      heBtnLabel "heBtnSetLogo", "Choose a picture"
+   else
+      heBtnLabel "heBtnSetLogo", "Remove it"
+   end if
+end heSettingsLabels
+
 command heSettingsIntervalRefresh
-   -- the interval field + its label follow the blind mode
+   -- how often the blinds rise: hands or minutes, or nothing to say
+   local tNm, tOn
    if there is not a field "heSetInterval" then
       exit heSettingsIntervalRefresh
    end if
-   set the text of field "heSetIntervalLbl" to heSettingsIntervalLabel(gCfg["levelMode"])
-   if gCfg["levelMode"] is "time" then
+   put (gSetMode is not "off") into tOn
+   set the text of field "heSetIntervalLbl" to heSettingsIntervalLabel(gSetMode)
+   set the itemDelimiter to comma
+   repeat for each item tNm in "heSetInterval,heSetIntervalLbl"
+      set the visible of field tNm to tOn
+   end repeat
+   heShowBtn "heBtnDnheSetInterval", tOn
+   heShowBtn "heBtnUpheSetInterval", tOn
+   if gSetMode is "time" then
       set the text of field "heSetInterval" to gCfg["levelMinutes"]
    else
       set the text of field "heSetInterval" to gCfg["levelEvery"]
    end if
 end heSettingsIntervalRefresh
 
-command heSettingsIntervalStash
-   -- read the interval field into the gCfg key for the CURRENT mode, so cycling
-   -- the mode never discards what the host typed. A bad value is left for Apply
-   -- to reject rather than silently overwriting the stored one.
-   local tVal
-   if there is not a field "heSetInterval" then
-      exit heSettingsIntervalStash
-   end if
-   put word 1 of the text of field "heSetInterval" into tVal
-   if not heSettingsNumOk(tVal, 1) then
-      exit heSettingsIntervalStash
-   end if
-   if gCfg["levelMode"] is "time" then
-      put tVal into gCfg["levelMinutes"]
-   else
-      put tVal into gCfg["levelEvery"]
-   end if
-end heSettingsIntervalStash
-
 function heSettingsLevelLabel pMode
    switch pMode
       case "hands"
-         return "Rising, by hands played"
+         return "Rise with hands"
       case "time"
-         return "Rising, on a timer"
+         return "Rise with time"
    end switch
-   return "Fixed (cash game)"
+   return "Stay the same"
 end heSettingsLevelLabel
 
 function heSettingsIntervalLabel pMode
-   switch pMode
-      case "hands"
-         return "Hands per level"
-      case "time"
-         return "Minutes per level"
-   end switch
-   return "Raise interval (n/a for cash)"
+   if pMode is "time" then
+      return "Minutes to rise"
+   end if
+   return "Hands to rise"
 end heSettingsIntervalLabel
 
 function heSettingsSoundsLabel pMode
    if pMode is "off" then
-      return "Sounds: Off"
+      return "Off"
    end if
-   return "Sounds: On"
+   return "On"
 end heSettingsSoundsLabel
+
+function heSettingsNextLabel pMode
+   if pMode is "off" then
+      return "When I press Deal"
+   end if
+   return "Deals itself"
+end heSettingsNextLabel
+
+function heSettingsMotionLabel pMode
+   if pMode is "off" then
+      return "Off"
+   end if
+   return "On"
+end heSettingsMotionLabel
+
+function heSettingsCardsLabel pStyle
+   switch pStyle
+      case "four"
+         return "Four colours"
+      case "classic"
+         return "Classic"
+   end switch
+   return "Large print"
+end heSettingsCardsLabel
+
+function heSettingsPeekLabel pMode
+   if pMode is "on" then
+      return "Cards stay open"
+   end if
+   return "Cards stay hidden"
+end heSettingsPeekLabel
 
 function heSettingsSpeedLabel pSpeed
    switch pSpeed
@@ -15951,99 +16898,197 @@ function heSettingsSpeedLabel pSpeed
    return "Normal"
 end heSettingsSpeedLabel
 
+function heNextOf pList, pNow
+   -- the item of pList after pNow, round to the first; the first when pNow is
+   -- not in it. PURE (H5)
+   local tPos
+   set the itemDelimiter to comma
+   repeat with tPos = 1 to (the number of items of pList) - 1
+      if item tPos of pList is pNow then
+         return item (tPos + 1) of pList
+      end if
+   end repeat
+   return item 1 of pList
+end heNextOf
+
 command heSettingsCycle pWhich
-   -- advance an enum choice and re-label its button (live on gCfg; number fields
-   -- stage until Apply)
+   -- a choice button. Everything here but the blinds is taken up at once
    heCfgEnsure
    switch pWhich
       case "level"
-         -- off -> by hands -> on a timer -> off. Stash the current interval field
-         -- back to the right gCfg key before switching, so cycling never loses it.
+         -- keep what was typed for this kind before showing the other's
          heSettingsIntervalStash
-         switch gCfg["levelMode"]
-            case "off"
-               put "hands" into gCfg["levelMode"]
-               break
-            case "hands"
-               put "time" into gCfg["levelMode"]
-               break
-            default
-               put "off" into gCfg["levelMode"]
-         end switch
-         set the label of button "heBtnSetLevel" to heSettingsLevelLabel(gCfg["levelMode"])
+         put heNextOf("off,hands,time", gSetMode) into gSetMode
          heSettingsIntervalRefresh
          break
       case "speed"
-         switch gCfg["speed"]
-            case "normal"
-               put "fast" into gCfg["speed"]
-               break
-            case "fast"
-               put "slow" into gCfg["speed"]
-               break
-            default
-               put "normal" into gCfg["speed"]
-         end switch
-         set the label of button "heBtnSetSpeed" to heSettingsSpeedLabel(gCfg["speed"])
+         put heNextOf("normal,fast,slow", gCfg["speed"]) into gCfg["speed"]
+         put gCfg["speed"] into gGame["speed"]
+         heSpeedPace gCfg["speed"]
          break
       case "sounds"
-         if gCfg["sounds"] is "on" then
-            put "off" into gCfg["sounds"]
-         else
-            put "on" into gCfg["sounds"]
+         put heNextOf("on,off", gCfg["sounds"]) into gCfg["sounds"]
+         -- audible confirmation, which doubles as a live test of the play path
+         heSndPlay "check"
+         break
+      case "next"
+         put heNextOf("on,off", gCfg["autoDeal"]) into gCfg["autoDeal"]
+         break
+      case "motion"
+         put heNextOf("on,off", gCfg["motion"]) into gCfg["motion"]
+         break
+      case "cards"
+         put heNextOf("plain,four,classic", gCfg["cards"]) into gCfg["cards"]
+         if gCfg["cards"] is "classic" and heAtlasPath() is empty then
+            -- no picture file for the classic deck: step over it
+            put "plain" into gCfg["cards"]
          end if
-         set the label of button "heBtnSetSounds" to heSettingsSoundsLabel(gCfg["sounds"])
-         if gCfg["sounds"] is "on" then
-            -- audible confirmation, which doubles as a live test of the play path
-            heSndPlay "check"
-         end if
+         heArtInit
+         heSlotsRepaint
+         break
+      case "peek"
+         put heNextOf("off,on", gCfg["openCards"]) into gCfg["openCards"]
+         heHoleViewRefresh
          break
    end switch
+   if pWhich is not "level" then
+      set the uHeLook of this stack to heLookText(gCfg)
+   end if
+   heSettingsLabels
 end heSettingsCycle
 
+command heSettingsIntervalStash
+   -- keep a good number typed for the kind of rise now shown, so stepping
+   -- through the kinds never loses it; a bad one is left for the start button
+   local tVal
+   if there is not a field "heSetInterval" then
+      exit heSettingsIntervalStash
+   end if
+   put word 1 of the text of field "heSetInterval" into tVal
+   if not heSettingsNumOk(tVal, 1) then
+      exit heSettingsIntervalStash
+   end if
+   if gSetMode is "time" then
+      put tVal into gCfg["levelMinutes"]
+   else if gSetMode is "hands" then
+      put tVal into gCfg["levelEvery"]
+   end if
+end heSettingsIntervalStash
+
+function heSettingsUsual pFieldName
+   -- the values the - and + buttons step a setting through
+   switch pFieldName
+      case "heSetStack"
+         return "50,100,200,400,500,1000,1500,2000,5000,10000"
+      case "heSetSB"
+         return "1,2,5,10,25,50,100"
+      case "heSetBB"
+         return "2,4,10,20,50,100,200"
+      case "heSetAnte"
+         return "0,1,2,5,10,25"
+      case "heSetSeats"
+         return "2,3,4,5,6"
+   end switch
+   return "1,2,3,5,8,10,15,20,30"
+end heSettingsUsual
+
+function heStepIn pList, pNow, pDir
+   -- the usual value next above (pDir 1) or below (-1) pNow, or the end of
+   -- the list. PURE (H5)
+   local tItem, tOut
+   set the itemDelimiter to comma
+   if pNow is not a number then
+      return item 1 of pList
+   end if
+   if pDir > 0 then
+      repeat for each item tItem in pList
+         if tItem > pNow then
+            return tItem
+         end if
+      end repeat
+      return item -1 of pList
+   end if
+   put item 1 of pList into tOut
+   repeat for each item tItem in pList
+      if tItem < pNow then
+         put tItem into tOut
+      end if
+   end repeat
+   return tOut
+end heStepIn
+
+command heSettingsStep pFieldName, pDir
+   if there is a field pFieldName then
+      set the text of field pFieldName to \
+            heStepIn(heSettingsUsual(pFieldName), word 1 of the text of field pFieldName, pDir)
+      if pFieldName is "heSetSB" then
+         -- the big blind is twice the small one unless it is typed otherwise
+         set the text of field "heSetBB" to 2 * the text of field "heSetSB"
+      end if
+      set the text of field "heSetMsg" to empty
+   end if
+end heSettingsStep
+
+function heSettingsRefusal pStack, pSB, pBB, pAnte, pSeats, pInterval, pMode
+   -- why these settings cannot start a game, in words, or empty. PURE (H5)
+   if not heSettingsNumOk(pStack, 1) then
+      return "Starting chips must be a whole number, 1 or more."
+   end if
+   if not heSettingsNumOk(pSB, 0) then
+      return "The small blind must be a whole number."
+   end if
+   if not heSettingsNumOk(pBB, 1) then
+      return "The big blind must be a whole number, 1 or more."
+   end if
+   if not heSettingsNumOk(pAnte, 0) then
+      return "The ante must be a whole number, or 0 for none."
+   end if
+   if not heSettingsNumOk(pSeats, kHeMinSeats) or pSeats > kHeMaxSeats then
+      return "A table has " & kHeMinSeats & " to " & kHeMaxSeats & " players."
+   end if
+   if pBB < pSB then
+      return "The big blind cannot be smaller than the small blind."
+   end if
+   if pAnte >= pStack then
+      return "The ante must be smaller than the starting chips."
+   end if
+   if pBB > pStack then
+      return "The big blind cannot be more than the starting chips."
+   end if
+   if pMode is not "off" and not heSettingsNumOk(pInterval, 1) then
+      return "How often the blinds rise must be a whole number, 1 or more."
+   end if
+   return empty
+end heSettingsRefusal
+
 command heSettingsApply
-   -- validate the number fields, commit to the config, then start a fresh table
-   local tStack, tSB, tBB, tAnte, tSeats, tInterval
-   heSettingsIntervalStash
-   put word 1 of the text of field "heSetStack" into tStack
-   put word 1 of the text of field "heSetSB" into tSB
-   put word 1 of the text of field "heSetBB" into tBB
-   put word 1 of the text of field "heSetAnte" into tAnte
-   put word 1 of the text of field "heSetSeats" into tSeats
-   put word 1 of the text of field "heSetInterval" into tInterval
-   if not heSettingsNumOk(tStack, 1) or not heSettingsNumOk(tSB, 0) \
-         or not heSettingsNumOk(tBB, 1) or not heSettingsNumOk(tAnte, 0) \
-         or not heSettingsNumOk(tSeats, kHeMinSeats) then
-      heUISetStatus "Settings: every field must be a whole number (chips>=1, seats>=2)."
+   -- the "Start a new game" button: check what was typed, then ask if a game
+   -- would be lost
+   local tWhy
+   put heSettingsRefusal(word 1 of the text of field "heSetStack", \
+         word 1 of the text of field "heSetSB", word 1 of the text of field "heSetBB", \
+         word 1 of the text of field "heSetAnte", word 1 of the text of field "heSetSeats", \
+         word 1 of the text of field "heSetInterval", gSetMode) into tWhy
+   set the text of field "heSetMsg" to tWhy
+   if tWhy is not empty then
       exit heSettingsApply
    end if
-   if (gCfg["levelMode"] is "hands" or gCfg["levelMode"] is "time") \
-         and not heSettingsNumOk(tInterval, 1) then
-      heUISetStatus "Settings: the blind interval must be a whole number of at least 1."
-      exit heSettingsApply
-   end if
-   -- clamp / normalise: BB is at least the SB, seats within the layout
-   if tBB < tSB then
-      put tSB into tBB
-   end if
-   if tSeats > kHeMaxSeats then
-      put kHeMaxSeats into tSeats
-   end if
-   if tSeats < kHeMinSeats then
-      put kHeMinSeats into tSeats
-   end if
-   if tAnte >= tStack then
-      heUISetStatus "Settings: the ante must be smaller than the starting stack."
-      exit heSettingsApply
-   end if
-   heApplyCfg tStack, tSB, tBB, tAnte, tSeats, gCfg["levelMode"], \
-         gCfg["levelEvery"], gCfg["levelMinutes"], gCfg["speed"]
-   heSettingsHide
-   heTableNew
-   heUIClearCards
-   heUISetStatus "New table: " & tSeats & " seats, " & tStack & " chips, blinds " \
-         & tSB & "/" & tBB & ".  Press Deal."
+   heAskThen "apply"
 end heSettingsApply
+
+command heSettingsApplyNow
+   heSettingsIntervalStash
+   heApplyCfg word 1 of the text of field "heSetStack", word 1 of the text of field "heSetSB", \
+         word 1 of the text of field "heSetBB", word 1 of the text of field "heSetAnte", \
+         word 1 of the text of field "heSetSeats", gSetMode, \
+         gCfg["levelEvery"], gCfg["levelMinutes"], gCfg["speed"]
+   -- the same kind of game as last time: against the computer, or with people
+   if gCfg["opponents"] is "people" then
+      heHotseatStart
+   else
+      heBotsStart
+   end if
+end heSettingsApplyNow
 
 function heSettingsNumOk pVal, pMin
    -- a whole, non-negative number at least pMin. `is not an integer` is
@@ -16058,169 +17103,30 @@ function heSettingsNumOk pVal, pMin
    return pVal >= pMin
 end heSettingsNumOk
 
-command heLobbyRefresh
-   -- repaint identity, table line, roster, and the recent net activity from
-   -- gGame -- called on every handshake and every ingested wire. No-op if the
-   -- overlay is not built or not visible.
-   local tRoleTxt, tKeyPub, tRoster, tSeatRole, tNet, tNetAll, tCount
-   local tMyPub, tTableId, tOnlineTxt
-   if not (there is a field "heLobbyRoster") then
-      exit heLobbyRefresh
-   end if
-   if not heLobbyVisible() then
-      exit heLobbyRefresh
-   end if
-   heCfgEnsure
-   -- copy array elements to plain locals before chunking them (house gotcha H6)
-   put gGame["idPubHex"] into tMyPub
-   put gGame["tableIdHex"] into tTableId
-   -- identity
-   if gGame["idFingerprint"] is empty then
-      set the text of field "heLobbyId" to "You: identity is generated when you Create or Join."
-   else
-      set the text of field "heLobbyId" to \
-            "You: " & gGame["idFingerprint"] & "   key " & char 1 to 12 of tMyPub
-   end if
-   -- table / role / online line
-   if gGame["online"] is "true" then
-      if gGame["isHost"] is "true" then
-         put "host" into tRoleTxt
-      else
-         put "player" into tRoleTxt
-      end if
-      if gGame["transport"] is "onion" then
-         put "-- online over tor --" into tOnlineTxt
-      else
-         put "-- online --" into tOnlineTxt
-      end if
-      -- Phase 3: the signed cfg's level=1 marks an ORACLE table -- say so
-      -- to every joiner (the host deals every hand and holds no seat)
-      if heNetCfgVal("level", 0) is 1 then
-         put "  ORACLE table: the host deals, holds no seat." after tOnlineTxt
-      end if
-      set the text of field "heLobbyTable" to \
-            "Table " & char 1 to 16 of tTableId & "   role " & tRoleTxt & "   " & tOnlineTxt
-   else
-      set the text of field "heLobbyTable" to "Not connected. Create a table to host, or Join with a code."
-   end if
-   -- 2f: transport toggle label + the tor status line; Phase 3: host mode
-   if there is a button "heBtnTransport" then
-      set the label of button "heBtnTransport" to heTransportLabel(gCfg["transport"])
-   end if
-   if there is a button "heBtnHostMode" then
-      set the label of button "heBtnHostMode" to heHostModeLabel(gCfg["hostMode"])
-   end if
-   if there is a field "heTorLine" then
-      set the text of field "heTorLine" to heNetOnionStatusTxt()
-   end if
-   -- roster from the admitted set (+ roles); the host key is marked
-   put empty into tRoster
-   repeat for each key tKeyPub in gGame["admittedA"]
-      put gGame["roleByPub"][tKeyPub] into tSeatRole
-      if tSeatRole is empty then
-         put "player" into tSeatRole
-      end if
-      if heHexEq(tKeyPub, gGame["idPubHex"]) then
-         put "* " after tRoster
-      else
-         put "  " after tRoster
-      end if
-      put char 1 to 12 of tKeyPub & "   " & tSeatRole & return after tRoster
-   end repeat
-   if tRoster is empty then
-      put "(no one yet)" into tRoster
-   end if
-   set the text of field "heLobbyRoster" to tRoster
-   -- last ~14 lines of network activity, newest at the bottom
-   put gGame["netLog"] into tNetAll
-   put the number of lines of tNetAll into tCount
-   if tCount > 14 then
-      put line (tCount - 13) to tCount of tNetAll into tNet
-   else
-      put tNetAll into tNet
-   end if
-   set the text of field "heLobbyNet" to tNet
-   -- Start Game is the host's verb, once the table is live and the game is
-   -- not already running (joined-player count is checked on the click)
-   heEnableBtn "heBtnStartGame", (gGame["online"] is "true" \
-         and gGame["isHost"] is "true" and gGame["gameOn"] is not "true")
-end heLobbyRefresh
+--------------------------------------------------------------------------
+-- history: every hand, replayed from the transcript and checked again
+--------------------------------------------------------------------------
 
 command heBuildHistory
-   -- the hand-history overlay: the folded, re-verified transcript. Built
-   -- hidden; heHistShow/heHistHide toggle it. NEEDS AN OXT PASS.
-   create graphic "heHistBg"
-   set the style of graphic "heHistBg" to "roundrect"
-   set the roundRadius of graphic "heHistBg" to 16
-   set the rect of graphic "heHistBg" to "192,84,832,556"
-   set the backgroundColor of graphic "heHistBg" to "20,26,24"
-   set the borderColor of graphic "heHistBg" to kHeGoldColor
-   set the borderWidth of graphic "heHistBg" to 2
-   set the opaque of graphic "heHistBg" to true
-
-   heMakeLabel "heHistTitle", "212,94,812,124", \
-         "hand history -- replayed from the transcript & re-verified", kHeGoldColor, 15
-   heMakeLabel "heHistAudit", "212,128,812,150", "", kHeWhite, 12
-
-   create field "heHistList"
-   set the rect of field "heHistList" to "212,158,812,502"
-   set the lockText of field "heHistList" to true
-   set the textSize of field "heHistList" to 12
-   set the opaque of field "heHistList" to true
-   set the backgroundColor of field "heHistList" to "14,18,16"
-   set the textColor of field "heHistList" to kHeWhite
-   set the borderWidth of field "heHistList" to 0
-
-   create button "heBtnHistVerify"
-   set the rect of button "heBtnHistVerify" to "212,510,352,544"
-   set the label of button "heBtnHistVerify" to "Re-verify"
-   create button "heBtnHistExport"
-   set the rect of button "heBtnHistExport" to "360,510,540,544"
-   set the label of button "heBtnHistExport" to "Copy transcript"
-   create button "heBtnHistClose"
-   set the rect of button "heBtnHistClose" to "712,510,812,544"
-   set the label of button "heBtnHistClose" to "Close"
-
-   heHistHide
+   heNewPanel "heHistGrp"
+   hePanelGround "heHistBg", "152,56,872,544"
+   heMakeLabel "heHistTitle", "180,74,560,106", "Hand history", kHeWhite, 22
+   heMakeBtn "heBtnHistClose", "760,76,848,104", "Close", "dark", 13
+   heMakeLabel "heHistAudit", "180,106,848,142", "", kHeGreen, 13
+   heMakeText "heHistList", "180,148,848,486", 13
+   set the textHeight of field "heHistList" to 20
+   set the tabStops of field "heHistList" to "70,140,220"
+   set the vScrollbar of field "heHistList" to true
+   heMakeBtn "heBtnHistVerify", "180,496,330,530", "Check again", "dark", 14
+   heMakeBtn "heBtnHistExport", "648,496,848,530", "Copy the full record", "dark", 14
+   heLeftAlign "heHistTitle,heHistAudit"
+   set the visible of group "heHistGrp" to false
 end heBuildHistory
 
 command heHistShow
-   heLobbyHide
-   heSettingsHide
-   heHistSetVisible true
+   hePanelOpen "heHistGrp"
    heHistRefresh
 end heHistShow
-
-command heHistHide
-   heHistSetVisible false
-end heHistHide
-
-command heHistSetVisible pOn
-   local tFields, tButtons, tNm
-   if there is a graphic "heHistBg" then
-      set the visible of graphic "heHistBg" to pOn
-   end if
-   put "heHistTitle,heHistAudit,heHistList" into tFields
-   put "heBtnHistVerify,heBtnHistExport,heBtnHistClose" into tButtons
-   set the itemDelimiter to comma
-   repeat for each item tNm in tFields
-      if there is a field tNm then
-         set the visible of field tNm to pOn
-      end if
-   end repeat
-   repeat for each item tNm in tButtons
-      if there is a button tNm then
-         set the visible of button tNm to pOn
-      end if
-   end repeat
-end heHistSetVisible
-
-function heHistVisible
-   if there is a graphic "heHistBg" then
-      return the visible of graphic "heHistBg"
-   end if
-   return false
-end heHistVisible
 
 command heHistRefresh
    -- fold the current transcript and show the per-hand history plus TWO audits:
@@ -16228,104 +17134,294 @@ command heHistRefresh
    -- logged one) and, for Level 0 hands, the DEAL (heAuditDealsFromLog
    -- re-derives the committed shuffle from the revealed seeds). An all-verified
    -- transcript is the legitimacy proof.
-   local tFold, tHistTxt, tErrs, tAuditTxt, tDealAudit, tLogTxt
-   local tXlatTxt, tSrcTxt
+   local tFold, tHistTxt, tErrs, tLogTxt, tNote, tTxt, tInk, tDeals
    if not (there is a field "heHistList") then
       exit heHistRefresh
    end if
    -- copy the transcript to a plain local before measuring/chunking it (H6)
    put gGame["log"] into tLogTxt
-   put "hotseat transcript" into tSrcTxt
+   put kHeSoft into tInk
    -- The lobby and the hotseat game share gGame["log"] in two INCOMPATIBLE
    -- formats (heLogIsCleanHotseat spells out why). 2e: an ONLINE signed
-   -- chain is no longer a dead end here -- heNetLogToHotseat translates it
-   -- into the hotseat shape and the SAME fold + deal audit run over the
-   -- translation ("the live audit verdicts land in the net feed" is over:
-   -- History now folds online play too). A chain with no game in it (a
-   -- lobby that never dealt) still gets the honest say-what-is-there text.
-   if not heLogIsCleanHotseat(tLogTxt) then
-      if tLogTxt is empty then
-         set the text of field "heHistList" to \
-               "No transcript yet. Play a hand (Deal), then re-open History."
-         set the text of field "heHistAudit" to \
-               "NOT AUDITED -- nothing to replay yet."
-         set the textColor of field "heHistAudit" to kHeGoldColor
-         exit heHistRefresh
-      end if
-      put heNetLogToHotseat(tLogTxt, gGame["hostPubHex"]) into tXlatTxt
-      if tXlatTxt is empty then
-         set the text of field "heHistList" to \
-               "This transcript is the ONLINE signed chain (" \
-               & the number of lines of tLogTxt & " wires) with no dealt hands yet." & return \
-               & "Every wire was signature- and chain-verified as it arrived. Play a" & return \
-               & "hand and re-open History, or use Copy transcript to export the chain."
-         set the text of field "heHistAudit" to \
-               "NOT AUDITED HERE -- online chain (verified on ingest), no hands to replay."
-         set the textColor of field "heHistAudit" to kHeGoldColor
-         exit heHistRefresh
-      end if
-      put "online signed chain, translated (" \
-            & the number of lines of tLogTxt & " wires)" into tSrcTxt
-      put tXlatTxt into tLogTxt
+   -- chain is translated into the hotseat shape (heNetLogToHotseat) and the
+   -- SAME fold + deal audit run over the translation. A chain with no game in
+   -- it (a lobby that never dealt) has no hands to list.
+   if tLogTxt is not empty and not heLogIsCleanHotseat(tLogTxt) then
+      put return & return & "Replayed from the online table's signed record of " \
+            & the number of lines of tLogTxt & " messages." into tNote
+      put heNetLogToHotseat(tLogTxt, gGame["hostPubHex"]) into tLogTxt
    end if
    put heFoldTranscript(tLogTxt) into tFold
    put tFold["history"] into tHistTxt
    put tFold["errors"] into tErrs
-   put heAuditDealsFromLog(tLogTxt) into tDealAudit
    if tHistTxt is empty then
-      put "No completed hands yet. Play a hand (Deal), then re-open History." into tHistTxt
-   end if
-   set the text of field "heHistList" to "source: " & tSrcTxt & return & return \
-         & tHistTxt & return & return \
-         & "-- deal audit (commit-reveal shuffle) --" & return & tDealAudit
-   if tErrs is empty then
-      put "AUDIT PASSED -- every hand's settlement matched the independent replay." into tAuditTxt
-      set the textColor of field "heHistAudit" to "150,220,150"
+      put "Finish a hand and it is listed here." into tTxt
+      put "No finished hands yet." into tHistTxt
    else
-      put "AUDIT FAILED -- " & line 1 of tErrs into tAuditTxt
-      set the textColor of field "heHistAudit" to kHeRed
+      put heHistWords(tHistTxt, heSeatNames()) & tNote into tTxt
+      put heAuditDealsFromLog(tLogTxt) into tDeals
+      put heShuffleWords(tDeals) into tDeals
+      if tErrs is empty then
+         put "Every result matches a fresh replay of the record." into tHistTxt
+         put kHeGreen into tInk
+      else
+         put "A result does not match the record: " & line 1 of tErrs into tHistTxt
+      end if
+      if tErrs is not empty or tDeals contains "DO NOT" then
+         put kHeRed into tInk
+      end if
+      put return & tDeals after tHistTxt
    end if
-   set the text of field "heHistAudit" to tAuditTxt
+   set the htmlText of field "heHistList" to heSuitsHtml(tTxt)
+   set the scroll of field "heHistList" to 0
+   set the text of field "heHistAudit" to tHistTxt
+   set the textColor of field "heHistAudit" to tInk
 end heHistRefresh
 
-command heMakeLabel pName, pRect, pText, pColor, pSize
-   create field pName
-   set the rect of field pName to pRect
-   set the lockText of field pName to true
-   set the textAlign of field pName to "center"
-   set the textSize of field pName to pSize
-   set the textColor of field pName to pColor
-   set the borderWidth of field pName to 0
-   set the opaque of field pName to false
-   set the text of field pName to pText
-end heMakeLabel
+--------------------------------------------------------------------------
+-- how to play: the ranking of hands, a hand in four lines, and the keys
+--------------------------------------------------------------------------
 
-command heWipeChrome
-   local tPos
-   repeat with tPos = the number of controls of card 1 down to 1
-      if the short name of control tPos of card 1 begins with "he" then
-         delete control tPos of card 1
+command heBuildHelp
+   heNewPanel "heHelpGrp"
+   hePanelGround "heHelpBg", "152,56,872,544"
+   heMakeLabel "heHelpTitle", "180,74,560,106", "How to play", kHeWhite, 22
+   heMakeBtn "heBtnHelpClose", "760,76,848,104", "Close", "dark", 13
+   heMakeLabel "heHelpHdrA", "180,114,500,136", "Hands, best first", kHeGoldColor, 14
+   heMakeText "heHelpHands", "180,140,524,526", 15
+   set the textHeight of field "heHelpHands" to 40
+   set the tabStops of field "heHelpHands" to "140"
+   set the margins of field "heHelpHands" to "13,2,13,8"
+   heMakeLabel "heHelpHdrB", "548,114,848,136", "A hand", kHeGoldColor, 14
+   heMakeText "heHelpPlay", "548,140,848,356", 13
+   heMakeLabel "heHelpHdrC", "548,366,848,388", "Keys", kHeGoldColor, 14
+   heMakeText "heHelpKeys", "548,392,848,526", 13
+   set the textHeight of field "heHelpKeys" to 19
+   set the tabStops of field "heHelpKeys" to "90"
+   heLeftAlign "heHelpTitle,heHelpHdrA,heHelpHdrB,heHelpHdrC"
+   set the visible of group "heHelpGrp" to false
+   heHelpFill
+end heBuildHelp
+
+command heHelpShow
+   hePanelOpen "heHelpGrp"
+end heHelpShow
+
+command heHelpFill
+   -- the example hands are written rank and suit ("As"), and shown with the
+   -- suit's sign in its colour
+   local tList, tLine, tHtml
+   put "Straight flush/9h 8h 7h 6h 5h" & return \
+         & "Four of a kind/Kc Kd Kh Ks 4d" & return \
+         & "Full house/Jc Jd Jh 8s 8c" & return \
+         & "Flush/As Ts 8s 6s 3s" & return \
+         & "Straight/Tc 9d 8h 7s 6c" & return \
+         & "Three of a kind/7c 7d 7h Ks 2c" & return \
+         & "Two pair/Qh Qs 5d 5c 9h" & return \
+         & "One pair/Ad Ac 9s 6h 3d" & return \
+         & "High card/Ah Js 8d 5c 2s" into tList
+   set the itemDelimiter to "/"
+   repeat for each line tLine in tList
+      put "<p>" & item 1 of tLine & tab & heCardsHtml(item 2 of tLine) & "</p>" after tHtml
+   end repeat
+   set the htmlText of field "heHelpHands" to tHtml
+   set the text of field "heHelpPlay" to \
+         "Each player gets two cards. Five more are dealt face up for everyone: three, then one, then one." \
+         & return & return \
+         & "You bet before each deal and after the last. Match the bet to stay in, raise it, or fold." \
+         & return & return \
+         & "The best five cards out of your two and the five on the table win the pot. If everyone else folds, you win without showing."
+   set the text of field "heHelpKeys" to \
+         "F" & tab & "Fold" & return \
+         & "C" & tab & "Check or call" & return \
+         & "R" & tab & "Bet or raise" & return \
+         & "Left, Right" & tab & "Change the bet" & return \
+         & "Space" & tab & "Deal, or show cards" & return \
+         & "Esc" & tab & "Close a panel"
+end heHelpFill
+
+function heSuitsHtml pTxt
+   -- plain text for a field's htmlText, with the red suits' signs in red.
+   -- PURE (H5)
+   local tLine, tOut, tSign
+   set the itemDelimiter to comma
+   replace "&" with "&amp;" in pTxt
+   replace "<" with "&lt;" in pTxt
+   repeat for each item tSign in "9829,9830"
+      replace numToCodepoint(tSign) with \
+            "<font color=" & quote & "#F07878" & quote & ">&#" & tSign & ";</font>" in pTxt
+   end repeat
+   repeat for each item tSign in "9824,9827"
+      replace numToCodepoint(tSign) with "&#" & tSign & ";" in pTxt
+   end repeat
+   repeat for each line tLine in pTxt
+      put "<p>" & tLine & "</p>" after tOut
+   end repeat
+   return tOut
+end heSuitsHtml
+
+function heCardsHtml pNames
+   -- "As Kd" as the ranks and suit signs people read, red suits in red.
+   -- PURE (H5)
+   local tCard, tOut, tIdx, tFace
+   repeat for each word tCard in pNames
+      put heCardIndex(tCard) into tIdx
+      put heCardFace(tIdx) into tFace
+      if heCardSuitVal(tIdx) is 2 or heCardSuitVal(tIdx) is 3 then
+         put "<font color=" & quote & "#F07878" & quote & ">" after tOut
+      else
+         put "<font color=" & quote & "#E6EAEE" & quote & ">" after tOut
+      end if
+      put char 1 to -2 of tFace & "&#" & codepointToNum(char -1 of tFace) & ";</font>&#160; " after tOut
+   end repeat
+   return tOut
+end heCardsHtml
+
+function heHistWords pHistTxt, pNames
+   -- the fold's one line a hand ("hand 1: board ..; pot 12; winner seat 4;
+   -- showdown 1=Ks Tc one pair, ..; deltas ..; settle-verified") as people
+   -- read it, the latest hand first. pNames is one name a seat, ","-separated.
+   -- PURE (H5)
+   local tLine, tPart, tKey, tRest, tOut, tHand, tBoard, tPot, tWho, tShown, tOne, tBad, tSeat, tOneHand
+   repeat for each line tLine in pHistTxt
+      put empty into tBoard
+      put empty into tPot
+      put empty into tWho
+      put empty into tShown
+      put (tLine contains "settle-MISMATCH") into tBad
+      set the itemDelimiter to ":"
+      put word 2 of item 1 of tLine into tHand
+      put char (offset(":", tLine) + 2) to -1 of tLine into tLine
+      set the itemDelimiter to ";"
+      repeat for each item tPart in tLine
+         put word 1 of tPart into tKey
+         put word 2 to -1 of tPart into tRest
+         switch tKey
+            case "board"
+               put heCardsWords(tRest) into tBoard
+               break
+            case "pot"
+               put tRest into tPot
+               break
+            case "winner"
+               put word 2 of tRest into tWho
+               break
+            case "showdown"
+               put tRest into tShown
+               break
+         end switch
+      end repeat
+      set the itemDelimiter to comma
+      put "Hand " & tHand & tab & heNamesList(tWho, pNames) into tOneHand
+      if the number of items of tWho > 1 then
+         put " split " & tPot after tOneHand
+      else if item tWho of pNames is "You" then
+         put " win " & tPot after tOneHand
+      else
+         put " wins " & tPot after tOneHand
+      end if
+      if tBad then
+         put "  (DOES NOT MATCH THE RECORD)" after tOneHand
+      end if
+      put return after tOneHand
+      if tBoard is not empty then
+         put tab & "Board" & tab & tBoard & return after tOneHand
+      end if
+      repeat for each item tOne in tShown
+         put char 1 to (offset("=", tOne) - 1) of tOne into tSeat
+         put word 1 of tSeat into tSeat
+         put char (offset("=", tOne) + 1) to -1 of tOne into tRest
+         put tab & item tSeat of pNames & tab & heCardsWords(word 1 to 2 of tRest) \
+               & tab & word 3 to -1 of tRest & return after tOneHand
+      end repeat
+      put tOneHand & return before tOut
+   end repeat
+   repeat while the last char of tOut is return
+      delete char -1 of tOut
+   end repeat
+   return tOut
+end heHistWords
+
+function heShuffleWords pAuditTxt
+   -- heAuditDealsFromLog's answer as one line for the player. PURE (H5)
+   local tDone, tAll
+   if pAuditTxt contains "needs SodiumXT" then
+      return "Checking the shuffle needs the SodiumXT extension."
+   end if
+   if word 2 of line 1 of pAuditTxt is not "deals" then
+      return "These hands used the practice shuffle, which leaves nothing to check."
+   end if
+   put word 1 of pAuditTxt into tDone
+   set the itemDelimiter to "/"
+   put item 2 of tDone into tAll
+   put item 1 of tDone into tDone
+   if tDone is tAll then
+      return "Every shuffle matches the seeds it was sealed with before the deal."
+   end if
+   return (tAll - tDone) & " of " & tAll & " shuffles DO NOT match the seeds they were sealed with."
+end heShuffleWords
+
+function heCardsWords pNames
+   -- "Ks Tc" as "K", the spade sign, "10", the club sign. Anything that is not
+   -- a card (a board that was never dealt) is left out. PURE (H5)
+   local tCard, tOut, tIdx
+   repeat for each word tCard in pNames
+      put heCardIndex(tCard) into tIdx
+      if tIdx is a number and tIdx > 0 then
+         put heCardFace(tIdx) & space after tOut
       end if
    end repeat
-end heWipeChrome
+   delete char -1 of tOut
+   return tOut
+end heCardsWords
 
-command heMakeCardSlot pSlotName, pCenterX, pCenterY
-   create field pSlotName
-   set the rect of field pSlotName to \
-         (pCenterX - kHeCardW div 2) & comma & (pCenterY - kHeCardH div 2) & comma \
-         & (pCenterX + kHeCardW div 2) & comma & (pCenterY + kHeCardH div 2)
-   set the lockText of field pSlotName to true
-   set the textAlign of field pSlotName to "center"
-   set the textSize of field pSlotName to 22
-   set the textStyle of field pSlotName to "bold"
-   set the opaque of field pSlotName to true
-   set the backgroundColor of field pSlotName to kHeWhite
-   set the borderWidth of field pSlotName to 1
-   set the borderColor of field pSlotName to "60,60,60"
-   set the visible of field pSlotName to false
-   -- remember the centre so heKitTryInit can pool a card sprite over this slot
-   put pCenterX & comma & pCenterY into gSlotCenter[pSlotName]
-end heMakeCardSlot
+function heNamesList pSeats, pNames
+   -- "1,4" as "You and Cleo". PURE (H5)
+   local tN, tPos, tOut
+   set the itemDelimiter to comma
+   put the number of items of pSeats into tN
+   repeat with tPos = 1 to tN
+      if tPos > 1 and tPos is tN then
+         put " and " after tOut
+      else if tPos > 1 then
+         put ", " after tOut
+      end if
+      put item (item tPos of pSeats) of pNames after tOut
+   end repeat
+   return tOut
+end heNamesList
+
+function heSeatNameOf pSeatNum
+   -- who sits there: the computer's players by name; at a table of people
+   -- "Player 2"; online, "You" is the seat this stack was given
+   set the itemDelimiter to comma
+   if gGame["bots"] is "true" then
+      return item pSeatNum of kHeSeatNames
+   end if
+   if gGame["online"] is "true" and pSeatNum is heNetMySeat() then
+      return "You"
+   end if
+   return "Player " & pSeatNum
+end heSeatNameOf
+
+function heSeatNames
+   -- every seat's name, for the handlers that take a list and stay pure
+   local tSeatNum, tOut
+   repeat with tSeatNum = 1 to kHeDefaultSeats
+      put heSeatNameOf(tSeatNum) & comma after tOut
+   end repeat
+   delete char -1 of tOut
+   return tOut
+end heSeatNames
+
+--------------------------------------------------------------------------
+-- card and chip art. The stack draws each card once, large, inside a hidden
+-- group, takes a picture of it at the size kHeArtW x kHeArtH and keeps the
+-- pictures (52 faces, a back, and the four suits the home screen shows) in its
+-- uHeArt property, so a saved stack opens with them. A pile of chips is drawn the same way the first time a pile
+-- of that shape is needed. "Classic" cuts the cards out of the
+-- Kenney sheets in assets/cards instead (CC0, see the NOTICE there).
+--------------------------------------------------------------------------
 
 function heSuitGlyph pSuitVal
    -- built from codepoints so the source stays ASCII (no glyphs in the file)
@@ -16357,12 +17453,11 @@ end heCardFace
 
 function heKenneyFrame pIdx
    -- map an internal card id (1..52) to its Kenney "Playing Cards Pack" atlas frame
-   -- BASE name (no extension), for kit-mode card art. heCardName gives rank+suit
+   -- BASE name (no extension), for the Classic deck. heCardName gives rank+suit
    -- ("As","Ts","7c"); Kenney names frames card<Suit><Rank>: c->Clubs d->Diamonds
    -- h->Hearts s->Spades, ten as "10". So 52 (As) -> "cardSpadesA", Ts -> "cardSpades10".
    -- The vendored atlas (assets/cards/playingCards.xml, CC0) carries the ".png" suffix
-   -- on its SubTexture names; whether Box2Dxt keeps or strips it on load is a
-   -- per-sheet question (gotcha 24) resolved on the OXT pass. Pinned by tools/atlas-kat.py.
+   -- on its SubTexture names, which heAtlasFrames takes off. Pinned by tools/atlas-kat.py.
    local tName, tRankCh, tSuitCh, tSuitTxt, tRankTxt
    put heCardName(pIdx) into tName
    put char 1 of tName into tRankCh
@@ -16389,116 +17484,886 @@ function heKenneyFrame pIdx
    return "card" & tSuitTxt & tRankTxt
 end heKenneyFrame
 
-command heMakeActionButton pBtnName, pLabelTxt, pLeftX
-   create button pBtnName
-   set the rect of button pBtnName to pLeftX & ",556" & comma & (pLeftX + 76) & ",588"
-   set the label of button pBtnName to pLabelTxt
-end heMakeActionButton
+function heSuitPoints pSuitVal, pX, pY, pSize
+   -- a suit's outline as a graphic's points, its 400-wide box scaled to pSize
+   -- with the top left at pX,pY. PURE (H5)
+   local tSrc, tOut, tP
+   switch pSuitVal
+      case 1
+         put kHeSuitClub into tSrc
+         break
+      case 2
+         put kHeSuitDiamond into tSrc
+         break
+      case 3
+         put kHeSuitHeart into tSrc
+         break
+      default
+         put kHeSuitSpade into tSrc
+   end switch
+   set the itemDelimiter to comma
+   repeat for each word tP in tSrc
+      put round(pX + (item 1 of tP) * pSize / 400) & comma \
+            & round(pY + (item 2 of tP) * pSize / 400) & return after tOut
+   end repeat
+   delete char -1 of tOut
+   return tOut
+end heSuitPoints
+
+function heSuitInk pSuitVal, pStyle
+   -- the suit's colour, in the usual two colours or in four. PURE (H5)
+   local tPair
+   switch pSuitVal
+      case 1
+         put kHeInkClub into tPair
+         break
+      case 2
+         put kHeInkDiamond into tPair
+         break
+      case 3
+         put kHeInkHeart into tPair
+         break
+      default
+         put kHeInkSpade into tPair
+   end switch
+   set the itemDelimiter to ";"
+   if pStyle is "four" then
+      return item 2 of tPair
+   end if
+   return item 1 of tPair
+end heSuitInk
+
+command heArtInit
+   -- have this deck's art in gArt: from the saved stack, or drawn now (about
+   -- half a second, once)
+   local tKey
+   heCfgEnsure
+   put kUIVersion & "|" & gCfg["cards"] into tKey
+   if gArtKey is tKey and gArt is an array then
+      exit heArtInit
+   end if
+   if the uHeArtKey of this stack is tKey then
+      put the uHeArt of this stack into gArt
+      if gArt is an array and gArt["back"] is not empty then
+         put tKey into gArtKey
+         exit heArtInit
+      end if
+   end if
+   heArtDraw gCfg["cards"]
+   if gArt["back"] is empty and gCfg["cards"] is not "plain" then
+      put "plain" into gCfg["cards"]
+      put kUIVersion & "|plain" into tKey
+      heArtDraw "plain"
+   end if
+   put tKey into gArtKey
+   set the uHeArt of this stack to gArt
+   set the uHeArtKey of this stack to tKey
+end heArtInit
+
+command heArtDraw pStyle
+   -- every picture of one deck, into gArt. gArtErr keeps the reason if the
+   -- engine refuses, for heProbeCards
+   local tIdx, tErr, tDelay
+   put empty into gArt
+   put empty into gArtErr
+   put the lockScreen into tDelay
+   lock screen
+   try
+      heArtBench
+      repeat with tIdx = 1 to 4
+         set the points of graphic "heArtSuit" to heSuitPoints(tIdx, 8, 8, 304)
+         if tIdx is 2 or tIdx is 3 then
+            set the backgroundColor of graphic "heArtSuit" to kHeRed
+         else
+            set the backgroundColor of graphic "heArtSuit" to kHeSoft
+         end if
+         put heArtShot("heArtOne", 80, 80) into gArt["s" & tIdx]
+      end repeat
+      if pStyle is "classic" then
+         heArtCutClassic
+      else
+         repeat with tIdx = 1 to 52
+            heArtFace tIdx, pStyle
+            put heArtShot("heArtCard", kHeArtW, kHeArtH) into gArt["f" & tIdx]
+         end repeat
+         heArtBack
+         put heArtShot("heArtCard", kHeArtW, kHeArtH) into gArt["back"]
+      end if
+   catch tErr
+      put tErr into gArtErr
+   end try
+   set the lockScreen to tDelay
+end heArtDraw
+
+function heArtShot pGroupName, pW, pH
+   -- a picture of a hidden group's content, clear where the group is empty
+   local tPng
+   export snapshot from group pGroupName at size pW, pH to tPng as PNG
+   return tPng
+end heArtShot
+
+command heArtBench
+   -- the hidden groups the art is drawn in: one card four times its size on
+   -- the table, one suit, and one pile of chips
+   local tNm, tPos
+   set the itemDelimiter to comma
+   repeat for each item tNm in "heArtCard,heArtOne,heArtPile"
+      if there is a group tNm then
+         delete group tNm
+      end if
+   end repeat
+   put empty into gBuildIn
+   create group "heArtOne"
+   set the visible of group "heArtOne" to false
+   set the lockLoc of group "heArtOne" to true
+   set the rect of group "heArtOne" to "0,0,320,320"
+   put "heArtOne" into gBuildIn
+   heMakeBox "heArtSuit", "0,0,100,100", 0, kHeSoft, 0, ""
+   set the style of graphic "heArtSuit" to "polygon"
+   put empty into gBuildIn
+   create group "heArtCard"
+   set the visible of group "heArtCard" to false
+   set the lockLoc of group "heArtCard" to true
+   set the rect of group "heArtCard" to "0,0,576,800"
+   put "heArtCard" into gBuildIn
+   heMakeBox "heArtPaper", "2,2,574,798", 76, "254,253,250", 5, "150,146,138"
+   heMakeBox "heArtInner", "40,40,536,760", 44, "150,30,44", 0, ""
+   heMakeBox "heArtFrame", "62,62,514,738", 30, "", 6, "240,214,170"
+   heMakeBox "heArtLace", "62,62,514,738", 0, "", 5, "240,214,170"
+   set the itemDelimiter to comma
+   repeat for each item tNm in "heArtRankA,heArtRankB"
+      heMakeLabel tNm, "0,0,300,340", "", kHeInk, 290
+      set the dontWrap of field tNm to true
+      set the fixedLineHeight of field tNm to false
+      set the margins of field tNm to 0
+   end repeat
+   heMakeBox "heArtSmall", "0,0,100,100", 0, kHeInk, 0, ""
+   heMakeBox "heArtBig", "0,0,100,100", 0, kHeInk, 0, ""
+   set the style of graphic "heArtSmall" to "polygon"
+   set the style of graphic "heArtBig" to "polygon"
+   set the style of graphic "heArtLace" to "polygon"
+   put empty into gBuildIn
+   create group "heArtPile"
+   set the visible of group "heArtPile" to false
+   set the lockLoc of group "heArtPile" to true
+   set the rect of group "heArtPile" to "0,0,432,288"
+   put "heArtPile" into gBuildIn
+   repeat with tPos = 1 to 10
+      heMakeBox "heArtEdge" & tPos, "0,0,20,20", 60, "0,0,0", 0, ""
+      heMakeBox "heArtTop" & tPos, "0,0,20,20", 60, "0,0,0", 3, "255,255,255"
+      heMakeBox "heArtRing" & tPos, "0,0,20,20", 60, "", 4, "255,255,255"
+      set the style of graphic ("heArtTop" & tPos) to "oval"
+      set the style of graphic ("heArtRing" & tPos) to "oval"
+   end repeat
+   put empty into gBuildIn
+end heArtBench
+
+command heArtFace pIdx, pStyle
+   -- one card's face: a large rank with its suit under it at the top left,
+   -- where it shows when cards overlap, and a large suit at the bottom right
+   local tInk, tSuit, tRank, tNm
+   put heCardSuitVal(pIdx) into tSuit
+   put heSuitInk(tSuit, pStyle) into tInk
+   put char 1 to -2 of heCardFace(pIdx) into tRank
+   set the itemDelimiter to comma
+   repeat for each item tNm in "heArtInner,heArtFrame,heArtLace"
+      set the visible of graphic tNm to false
+   end repeat
+   repeat for each item tNm in "heArtRankA,heArtRankB"
+      set the visible of field tNm to true
+      set the textColor of field tNm to tInk
+   end repeat
+   if tRank is "10" then
+      -- two fields, because the font sets the 1 and the 0 too far apart
+      set the text of field "heArtRankA" to "1"
+      set the text of field "heArtRankB" to "0"
+      set the rect of field "heArtRankA" to "14,-14,170,330"
+      set the rect of field "heArtRankB" to "118,-14,340,330"
+   else
+      set the text of field "heArtRankA" to tRank
+      set the text of field "heArtRankB" to empty
+      set the rect of field "heArtRankA" to "20,-14,290,330"
+      set the rect of field "heArtRankB" to "0,0,10,10"
+   end if
+   set the visible of graphic "heArtSmall" to true
+   set the points of graphic "heArtSmall" to heSuitPoints(tSuit, 74, 290, 158)
+   set the backgroundColor of graphic "heArtSmall" to tInk
+   set the points of graphic "heArtBig" to heSuitPoints(tSuit, 226, 440, 312)
+   set the backgroundColor of graphic "heArtBig" to tInk
+end heArtFace
+
+command heArtBack
+   -- the back: a red panel with a lattice, a frame, and a spade in the middle
+   local tNm, tPts, tX
+   set the itemDelimiter to comma
+   repeat for each item tNm in "heArtInner,heArtFrame,heArtLace"
+      set the visible of graphic tNm to true
+   end repeat
+   repeat for each item tNm in "heArtRankA,heArtRankB"
+      set the visible of field tNm to false
+   end repeat
+   set the visible of graphic "heArtSmall" to false
+   -- the lattice: lines at a slope across the frame, one each way, joined end
+   -- to end by the frame's own edge so they are one polygon's points
+   repeat with tX = 0 to 6
+      put (62 + tX * 64) & ",62" & return & "62," & (62 + tX * 64) & return & return after tPts
+      put (514 - tX * 64) & ",62" & return & "514," & (62 + tX * 64) & return & return after tPts
+      put (62 + tX * 64) & ",738" & return & "62," & (738 - tX * 64) & return & return after tPts
+      put (514 - tX * 64) & ",738" & return & "514," & (738 - tX * 64) & return & return after tPts
+   end repeat
+   set the points of graphic "heArtLace" to tPts
+   set the blendLevel of graphic "heArtLace" to 62
+   set the points of graphic "heArtBig" to heSuitPoints(4, 168, 280, 240)
+   set the backgroundColor of graphic "heArtBig" to "240,214,170"
+end heArtBack
+
+function heAtlasPath
+   -- the Kenney faces sheet, when it can be found: uHeAtlasPath if that is
+   -- set, else assets/cards beside the stack or one folder up
+   local tPng
+   put the uHeAtlasPath of this stack into tPng
+   if tPng ends with ".xml" then
+      put heSwapExt(tPng, ".png") into tPng
+   end if
+   if tPng is empty then
+      put heAssetFolder("cards") into tPng
+      if tPng is empty then
+         return empty
+      end if
+      put "/playingCards.png" after tPng
+   end if
+   if there is a file tPng and there is a file heSwapExt(tPng, ".xml") then
+      return tPng
+   end if
+   return empty
+end heAtlasPath
+
+function heAssetFolder pWhich
+   -- assets/<pWhich> next to the stack's file, or one folder up (this file
+   -- lives in src/, beside assets/); empty when there is neither, or the stack
+   -- has never been saved
+   local tDir, tTry
+   put heStackFolder() into tDir
+   if tDir is empty then
+      return empty
+   end if
+   put tDir & "/assets/" & pWhich into tTry
+   if there is a folder tTry then
+      return tTry
+   end if
+   set the itemDelimiter to "/"
+   put item 1 to -2 of tDir & "/assets/" & pWhich into tTry
+   if there is a folder tTry then
+      return tTry
+   end if
+   return empty
+end heAssetFolder
+
+function heAtlasFrames pXmlTxt
+   -- "name,x,y,width,height" for each picture in a sheet's list, the ".png"
+   -- some names carry left off. PURE (H5)
+   local tLine, tOut, tNm
+   set the itemDelimiter to quote
+   repeat for each line tLine in pXmlTxt
+      if tLine contains "<SubTexture" and the number of items of tLine >= 10 then
+         put item 2 of tLine into tNm
+         if tNm ends with ".png" then
+            put char 1 to -5 of tNm into tNm
+         end if
+         put tNm & comma & item 4 of tLine & comma & item 6 of tLine & comma \
+               & item 8 of tLine & comma & item 10 of tLine & return after tOut
+      end if
+   end repeat
+   delete char -1 of tOut
+   return tOut
+end heAtlasFrames
+
+command heArtCutClassic
+   -- the 52 faces and the back, cut out of the Kenney sheets: the sheet is laid
+   -- under a window the size of one card and slid along
+   local tPng, tBacks, tIdx, tRows
+   put heAtlasPath() into tPng
+   if tPng is empty then
+      exit heArtCutClassic
+   end if
+   put the uHeBacksPath of this stack into tBacks
+   if tBacks is empty then
+      put tPng into tBacks
+      replace "playingCards.png" with "playingCardBacks.png" in tBacks
+      if tBacks is tPng then
+         put empty into tBacks      -- a sheet of another name: draw the back
+      end if
+   end if
+   if there is a group "heArtCut" then
+      delete group "heArtCut"
+   end if
+   create group "heArtCut"
+   set the visible of group "heArtCut" to false
+   set the lockLoc of group "heArtCut" to true
+   set the rect of group "heArtCut" to "0,0,140,190"
+   create image "heArtSheet" in group "heArtCut"
+   set the filename of image "heArtSheet" to tPng
+   put heAtlasFrames(URL ("file:" & heSwapExt(tPng, ".xml"))) into tRows
+   repeat with tIdx = 1 to 52
+      put heArtCut(tRows, heKenneyFrame(tIdx)) into gArt["f" & tIdx]
+   end repeat
+   if tBacks is not empty and there is a file tBacks and there is a file heSwapExt(tBacks, ".xml") then
+      set the filename of image "heArtSheet" to tBacks
+      put heAtlasFrames(URL ("file:" & heSwapExt(tBacks, ".xml"))) into tRows
+      put heArtCut(tRows, kHeCardBackFrame) into gArt["back"]
+   end if
+   delete group "heArtCut"
+   if gArt["back"] is empty then
+      heArtBack
+      put heArtShot("heArtCard", kHeArtW, kHeArtH) into gArt["back"]
+   end if
+end heArtCutClassic
+
+function heArtCut pRows, pFrameName
+   local tRow
+   set the itemDelimiter to comma
+   put line lineOffset(return & pFrameName & comma, return & pRows) of pRows into tRow
+   if item 1 of tRow is not pFrameName then
+      throw "no picture " & pFrameName & " in the card sheet"
+   end if
+   set the topLeft of image "heArtSheet" to (0 - item 2 of tRow), (0 - item 3 of tRow)
+   return heArtShot("heArtCut", item 4 of tRow, item 5 of tRow)
+end heArtCut
+
+function heChipPile pAmount
+   -- the chips an amount is shown as, largest first and at most ten, so a
+   -- huge stack is a full pile and not a wall. PURE (H5)
+   local tLeft, tKind, tOut, tN, tWorth, tHave
+   if pAmount is not a number or pAmount < 1 then
+      return empty
+   end if
+   set the itemDelimiter to comma
+   put trunc(pAmount) into tLeft
+   put 0 into tHave
+   repeat for each item tWorth in "1000,500,100,25,5,1"
+      put tLeft div tWorth into tN
+      subtract tN * tWorth from tLeft
+      repeat tN times
+         if tHave >= 10 then
+            exit repeat
+         end if
+         add 1 to tHave
+         put tWorth & comma after tOut
+      end repeat
+   end repeat
+   delete char -1 of tOut
+   return tOut
+end heChipPile
+
+function heChipColors pWorth
+   -- "face/edge" of the chip worth pWorth. PURE (H5)
+   local tKind
+   set the itemDelimiter to ";"
+   repeat for each item tKind in kHeChipKinds
+      if char 1 to offset("/", tKind) of tKind is pWorth & "/" then
+         return char (offset("/", tKind) + 1) to -1 of tKind
+      end if
+   end repeat
+   return "226,230,234/164,172,182"
+end heChipColors
+
+function heChipArt pPile
+   -- a picture of a pile, one or two columns of up to five, drawn the first
+   -- time this pile is shown and kept for the session. Returns "" when it
+   -- cannot be drawn
+   local tKey, tPos, tWorth, tCount, tCols, tX, tY, tErr, tShow
+   put "c" & pPile into tKey
+   if gChipArt[tKey] is not empty then
+      return gChipArt[tKey]
+   end if
+   if there is not a group "heArtPile" then
+      return empty      -- no table on screen: a harness, or a paste
+   end if
+   set the itemDelimiter to comma
+   try
+      put the number of items of pPile into tCount
+      put 1 into tCols
+      if tCount > 5 then
+         put 2 into tCols
+      end if
+      repeat with tPos = 1 to 10
+         put (tPos <= tCount) into tShow
+         set the visible of graphic ("heArtEdge" & tPos) to tShow
+         set the visible of graphic ("heArtTop" & tPos) to tShow
+         set the visible of graphic ("heArtRing" & tPos) to tShow
+         if tShow then
+            put item tPos of pPile into tWorth
+            if tCols is 1 then
+               put 110 into tX
+            else if tPos <= 5 then
+               put 4 into tX
+            else
+               put 216 into tX
+            end if
+            put 178 - ((tPos - 1) mod 5) * 36 into tY
+            heArtChip tPos, heChipColors(tWorth), tX, tY
+         end if
+      end repeat
+      put heArtShot("heArtPile", 108, 72) into gChipArt[tKey]
+   catch tErr
+      put tErr into gArtErr
+      return empty
+   end try
+   return gChipArt[tKey]
+end heChipArt
+
+command heArtChip pPos, pColors, pX, pY
+   -- one chip lying flat: its edge below, its face above, a light ring on it
+   local tFace, tEdge
+   set the itemDelimiter to "/"
+   put item 1 of pColors into tFace
+   put item 2 of pColors into tEdge
+   set the rect of graphic ("heArtEdge" & pPos) to pX & comma & (pY + 10) & comma & (pX + 208) & comma & (pY + 108)
+   set the roundRadius of graphic ("heArtEdge" & pPos) to 100
+   set the backgroundColor of graphic ("heArtEdge" & pPos) to tEdge
+   set the rect of graphic ("heArtTop" & pPos) to pX & comma & pY & comma & (pX + 208) & comma & (pY + 84)
+   set the backgroundColor of graphic ("heArtTop" & pPos) to tFace
+   set the foregroundColor of graphic ("heArtTop" & pPos) to tEdge
+   set the rect of graphic ("heArtRing" & pPos) to (pX + 40) & comma & (pY + 16) & comma & (pX + 168) & comma & (pY + 68)
+   set the foregroundColor of graphic ("heArtRing" & pPos) to "255,255,255"
+   set the blendLevel of graphic ("heArtRing" & pPos) to 40
+end heArtChip
+
+command heProbeCards
+   -- message-box diagnostic: which deck is on the table, where its pictures
+   -- came from, and the engine's own words if drawing one failed
+   local tOut, tKey, tN
+   put "holde-em card probe  stack v" & kHeVersion & return into tOut
+   put 0 into tN
+   repeat for each key tKey in gArt
+      if gArt[tKey] is not empty then
+         add 1 to tN
+      end if
+   end repeat
+   put "deck: " & heSettingsCardsLabel(gCfg["cards"]) & "   pictures: " & tN & " of 57" & return after tOut
+   put "saved in the stack: " & (the uHeArtKey of this stack is gArtKey) & return after tOut
+   put "classic sheet: " & heAtlasPath() & return after tOut
+   if gArtErr is not empty then
+      put "last error: " & gArtErr & return after tOut
+   end if
+   put "run heCardsReload to draw the deck again" & return after tOut
+   put tOut
+   return tOut
+end heProbeCards
+
+command heCardsReload
+   -- forget the art and draw it again
+   put empty into gArtKey
+   put empty into gChipArt
+   set the uHeArtKey of this stack to empty
+   heArtInit
+   heSlotsRepaint
+end heCardsReload
+
+function heSwapExt pPath, pNewExt
+   -- pPath with its trailing ".<ext>" replaced by pNewExt (e.g. ".xml"), so a .png
+   -- atlas path yields its sibling TextureAtlas .xml. Copied to a local before the
+   -- chunk (H6). A folder name containing a "." is a rare cosmetic edge, not a crash.
+   -- saves/restores the itemDelimiter (gotcha 5) -- it used to leave it as "."
+   local tBase, tSaved
+   put pPath into tBase
+   put the itemDelimiter into tSaved
+   set the itemDelimiter to "."
+   if the number of items of tBase > 1 then
+      delete last item of tBase
+   end if
+   set the itemDelimiter to tSaved
+   return tBase & pNewExt
+end heSwapExt
 
 --------------------------------------------------------------------------
--- v0.14.0 UI pack: seat avatars, host table logo, bet slider (all local).
--- Every path is guarded so a missing file or hidden control never breaks a
--- deal; the visual details (round crop, scale, blend, placement) are what an
--- OXT pass tunes. No image binary ever crosses into script (H3/H6): we only
--- ever set "the filename" of an image control to a plain path string.
+-- cards on the table. gSlotNow[slot] is what a slot SHOWS: a card's number,
+-- "back", or empty. It is set the moment the game says so; the picture then
+-- gets there by a slide, a turn or at once, and never the other way round.
+--------------------------------------------------------------------------
+
+command heSlotPaint pSlotName, pWhat
+   -- put a card's picture (or the back) in a slot, now, where it was built
+   if there is not an image pSlotName then
+      exit heSlotPaint
+   end if
+   if pWhat is empty then
+      set the visible of image pSlotName to false
+      exit heSlotPaint
+   end if
+   if pWhat is "back" then
+      set the text of image pSlotName to gArt["back"]
+   else
+      set the text of image pSlotName to gArt["f" & pWhat]
+   end if
+   set the rect of image pSlotName to the uHeHome of image pSlotName
+   set the blendLevel of image pSlotName to 0
+   set the visible of image pSlotName to true
+end heSlotPaint
+
+command heSlotSet pSlotName, pWhat, pHow, pDelay
+   -- show pWhat in a slot. pHow: "now"; "deal" slides it in face down from the
+   -- deck and turns it over; "turn" turns over the card already there; "muck"
+   -- slides it to the middle and away
+   local tWas
+   if there is not an image pSlotName then
+      exit heSlotSet      -- a harness, or a paste with no table
+   end if
+   put gSlotNow[pSlotName] into tWas
+   if tWas is pWhat then
+      exit heSlotSet
+   end if
+   put pWhat into gSlotNow[pSlotName]
+   heAnimDrop pSlotName
+   if not heMotionOn() or pHow is "now" or (pHow is "turn" and tWas is empty) then
+      heSlotPaint pSlotName, pWhat
+      exit heSlotSet
+   end if
+   switch pHow
+      case "deal"
+         heSlotPaint pSlotName, "back"
+         set the visible of image pSlotName to false
+         heAnimSlide pSlotName, kHeDeckSpot, the loc of image pSlotName, pDelay, kHeMoveDealMs, "turn"
+         break
+      case "turn"
+         heSlotPaint pSlotName, tWas
+         heAnimTurn pSlotName, pDelay
+         break
+      case "muck"
+         heSlotPaint pSlotName, tWas
+         heAnimSlide pSlotName, the loc of image pSlotName, kHeTableCenter, pDelay, kHeMoveFlipMs, "away"
+         break
+   end switch
+end heSlotSet
+
+command heSlotsRepaint
+   -- every slot again from gSlotNow: after a change of deck
+   local tSlot
+   heAnimStop
+   repeat for each key tSlot in gSlotNow
+      heSlotPaint tSlot, gSlotNow[tSlot]
+   end repeat
+end heSlotsRepaint
+
+--------------------------------------------------------------------------
+-- motion. One table of moving things (gAnim) and one timer, which stops
+-- itself when nothing moves. Only controls the game itself placed are moved,
+-- and each ends exactly where the game put it, so a move that is cut short is
+-- only a move that arrives at once.
+--------------------------------------------------------------------------
+
+function heMotionOn
+   -- moving pictures are off in Settings, and where there is no table to move
+   if gCfg["motion"] is "off" then
+      return false
+   end if
+   return there is a graphic "heFelt"
+end heMotionOn
+
+function heMotionMs pMs
+   return trunc(pMs * heSpeedMult(gGame["speed"]))
+end heMotionMs
+
+function heEase pPart
+   -- how far along a move is after pPart of its time: quick away, gentle to a
+   -- stop. PURE (H5)
+   if pPart <= 0 then
+      return 0
+   end if
+   if pPart >= 1 then
+      return 1
+   end if
+   return 1 - (1 - pPart) * (1 - pPart) * (1 - pPart)
+end heEase
+
+command heAnimSlide pName, pFrom, pTo, pDelay, pMs, pThen
+   -- pThen: "turn" a dealt card over on arrival, "away" fade out and go back,
+   -- "gone" vanish on arrival and go back, or empty
+   local tA
+   set the itemDelimiter to comma
+   put "slide" into tA["kind"]
+   put item 1 of pFrom into tA["x0"]
+   put item 2 of pFrom into tA["y0"]
+   put item 1 of pTo into tA["x1"]
+   put item 2 of pTo into tA["y1"]
+   put pThen into tA["then"]
+   heAnimAdd pName, tA, pDelay, pMs
+end heAnimSlide
+
+command heAnimTurn pName, pDelay
+   -- a card turns over: it narrows to an edge, changes, and widens again
+   local tA
+   put "turn" into tA["kind"]
+   put the uHeHome of image pName into tA["home"]
+   put "false" into tA["half"]
+   heAnimAdd pName, tA, pDelay, kHeMoveFlipMs
+end heAnimTurn
+
+command heAnimAdd pName, pAnimA, pDelay, pMs
+   put the milliseconds + heMotionMs(pDelay) into pAnimA["t0"]
+   put heMotionMs(pMs) into pAnimA["ms"]
+   put pAnimA into gAnim[pName]
+   if gAnimOn is not true then
+      put true into gAnimOn
+      send "heAnimTick" to me in kHeMoveTickMs milliseconds
+   end if
+end heAnimAdd
+
+on heAnimTick
+   -- a `send ... in` tick has no defaultStack guarantee, and every control
+   -- this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   local tName, tNow, tPart, tErr
+   set the defaultStack to the short name of this stack
+   put false into gAnimOn
+   if gAnim is not an array then
+      exit heAnimTick
+   end if
+   put the milliseconds into tNow
+   lock screen
+   repeat for each line tName in the keys of gAnim
+      put (tNow - gAnim[tName]["t0"]) / max(1, gAnim[tName]["ms"]) into tPart
+      if tPart >= 1 then
+         heAnimEnd tName
+      else if tPart >= 0 then
+         try
+            heAnimStep tName, tPart
+         catch tErr
+            delete variable gAnim[tName]      -- its control has gone
+         end try
+      end if
+   end repeat
+   unlock screen
+   if the keys of gAnim is not empty and gAnimOn is not true then
+      put true into gAnimOn
+      send "heAnimTick" to me in kHeMoveTickMs milliseconds
+   end if
+end heAnimTick
+
+command heAnimStep pName, pPart
+   local tA, tE, tHalf, tMid, tHome
+   put gAnim[pName] into tA
+   if tA["kind"] is "slide" then
+      put heEase(pPart) into tE
+      heAnimPlace pName, round(tA["x0"] + (tA["x1"] - tA["x0"]) * tE), \
+            round(tA["y0"] + (tA["y1"] - tA["y0"]) * tE)
+      if tA["then"] is "away" then
+         set the blendLevel of image pName to round(pPart * 90)
+      end if
+      exit heAnimStep
+   end if
+   -- a turn: the back until half way, then what the slot shows
+   if pPart >= 0.5 and tA["half"] is "false" then
+      put "true" into gAnim[pName]["half"]
+      if gSlotNow[pName] is "back" or gSlotNow[pName] is empty then
+         set the text of image pName to gArt["back"]
+      else
+         set the text of image pName to gArt["f" & gSlotNow[pName]]
+      end if
+   end if
+   set the itemDelimiter to comma
+   put tA["home"] into tHome
+   put (item 1 of tHome + item 3 of tHome) / 2 into tMid
+   put max(1, abs(1 - 2 * pPart) * (item 3 of tHome - item 1 of tHome) / 2) into tHalf
+   set the rect of image pName to round(tMid - tHalf) & comma & item 2 of tHome & comma \
+         & round(tMid + tHalf) & comma & item 4 of tHome
+   set the visible of image pName to true
+end heAnimStep
+
+command heAnimPlace pName, pX, pY
+   if there is an image pName then
+      set the loc of image pName to pX & comma & pY
+      set the visible of image pName to true
+   else if there is a graphic pName then
+      set the loc of graphic pName to pX & comma & pY
+      set the visible of graphic pName to true
+   end if
+end heAnimPlace
+
+command heAnimEnd pName
+   -- finish one move at once: the thing is where the game put it
+   local tA
+   if gAnim is not an array or pName is not among the lines of the keys of gAnim then
+      exit heAnimEnd
+   end if
+   put gAnim[pName] into tA
+   delete variable gAnim[pName]
+   if tA["kind"] is "turn" then
+      heSlotPaint pName, gSlotNow[pName]
+      if pName begins with "heHole" then
+         heHudMark      -- the words for a hand wait until its cards are seen
+      end if
+      exit heAnimEnd
+   end if
+   switch tA["then"]
+      case "turn"
+         heAnimPlace pName, tA["x1"], tA["y1"]
+         if gSlotNow[pName] is not "back" and heMotionOn() then
+            heAnimTurn pName, 0
+         else
+            heSlotPaint pName, gSlotNow[pName]
+         end if
+         break
+      case "away"
+      case "gone"
+         if there is an image pName then
+            set the visible of image pName to false
+            set the blendLevel of image pName to 0
+            set the rect of image pName to the uHeHome of image pName
+         end if
+         break
+      default
+         heAnimPlace pName, tA["x1"], tA["y1"]
+   end switch
+end heAnimEnd
+
+command heAnimDrop pName
+   -- forget a move and leave the control to its next owner
+   if gAnim is an array then
+      delete variable gAnim[pName]
+   end if
+end heAnimDrop
+
+command heAnimStop
+   -- finish everything at once (a new hand, a new deck, the window closing).
+   -- Ending a dealt card's slide starts its turn, so go round until it is quiet
+   local tName, tRound
+   repeat with tRound = 1 to 3
+      if gAnim is not an array or the keys of gAnim is empty then
+         exit repeat
+      end if
+      repeat for each line tName in the keys of gAnim
+         heAnimEnd tName
+      end repeat
+   end repeat
+   put empty into gAnim
+end heAnimStop
+
+function heAnimLeftMs
+   -- how long until everything now moving has arrived: a computer opponent
+   -- waits for its cards before it plays them
+   local tName, tEnd, tMost
+   put 0 into tMost
+   if gAnim is an array then
+      repeat for each key tName in gAnim
+         put gAnim[tName]["t0"] + gAnim[tName]["ms"] - the milliseconds into tEnd
+         if tEnd > tMost then
+            put tEnd into tMost
+         end if
+      end repeat
+   end if
+   return tMost
+end heAnimLeftMs
+
+--------------------------------------------------------------------------
+-- seats: portrait, name and the picture a host can put on the table
 --------------------------------------------------------------------------
 
 command heMakeAvatar pSeatNum, pCx, pCy
-   -- three stacked controls at (pCx,pCy): the disc, the initial fallback, the image
-   local tRad, tRect
+   -- a coloured disc with the player's initial, and a picture over it once the
+   -- seat has one
+   local tRad, tRect, tNm
    put kHeAvatarSize div 2 into tRad
    put (pCx - tRad) & comma & (pCy - tRad) & comma & (pCx + tRad) & comma & (pCy + tRad) into tRect
-   create graphic ("heSeatAv" & pSeatNum)
-   set the style of graphic ("heSeatAv" & pSeatNum) to "oval"
-   set the rect of graphic ("heSeatAv" & pSeatNum) to tRect
-   set the opaque of graphic ("heSeatAv" & pSeatNum) to true
-   set the lineSize of graphic ("heSeatAv" & pSeatNum) to 2
-   set the foregroundColor of graphic ("heSeatAv" & pSeatNum) to kHeGoldColor
-   heMakeLabel "heSeatAvTx" & pSeatNum, tRect, "", kHeWhite, 20
-   set the textStyle of field ("heSeatAvTx" & pSeatNum) to "bold"
-   create image ("heSeatAvImg" & pSeatNum)
-   set the rect of image ("heSeatAvImg" & pSeatNum) to tRect
-   set the visible of image ("heSeatAvImg" & pSeatNum) to false
+   put "heSeatAv" & pSeatNum into tNm
+   heMakeBox tNm, tRect, 0, "58,112,186", 0, ""
+   set the style of graphic tNm to "oval"
+   set the showName of graphic tNm to true
+   heGraphicText tNm, kHeWhite, 17
+   set the toolTip of graphic tNm to "Click to choose a picture"
+   put "heSeatAvImg" & pSeatNum into tNm
+   create image tNm
+   set the rect of image tNm to tRect
+   set the resizeQuality of image tNm to "best"
+   set the toolTip of image tNm to "Click to choose a picture"
+   set the visible of image tNm to false
 end heMakeAvatar
 
-command heSeatAvatarRender pSeatNum
-   -- choose picked-image vs coloured-initial for one seat; caches the choice in
-   -- gAvatarOn so heSeatChromeVisible (the 4Hz hot path) never reloads the file
-   local tPath, tName, tInitial, tFill, tPaths, tLocTxt, tCx, tCy, tNatW, tNatH
+function hePlaceOf pSeatNum
+   -- where a seat is drawn. Seat N sits at place N, except online, where the
+   -- table is turned so that whoever is looking has the bottom place, with its
+   -- larger cards, whatever seat the host gave them
+   if gViewSeat is not a number or gViewSeat < 2 then
+      return pSeatNum
+   end if
+   return (pSeatNum - gViewSeat + kHeDefaultSeats) mod kHeDefaultSeats + 1
+end hePlaceOf
+
+function heSeatAt pPlace
+   -- the seat drawn at a place: hePlaceOf the other way round
+   if gViewSeat is not a number or gViewSeat < 2 then
+      return pPlace
+   end if
+   return (pPlace + gViewSeat - 2) mod kHeDefaultSeats + 1
+end heSeatAt
+
+command heSeatAvatarRender pPlace
+   -- a place's picture if it has one, else the initial of who sits there.
+   -- gAvatarOn keeps which, so the repaint of a seat never reads a file
+   local tPath, tFill, tPaths, tCx, tCy, tNatW, tNatH, tNm, tImg, tName
+   put "heSeatAv" & pPlace into tNm
+   put "heSeatAvImg" & pPlace into tImg
+   if there is not a graphic tNm then
+      exit heSeatAvatarRender
+   end if
    set the itemDelimiter to ";"
-   put item pSeatNum of kHeAvatarFills into tFill
+   put item heSeatAt(pPlace) of kHeAvatarFills into tFill
    set the itemDelimiter to comma
-   if there is a graphic ("heSeatAv" & pSeatNum) then
-      set the backgroundColor of graphic ("heSeatAv" & pSeatNum) to tFill
+   set the backgroundColor of graphic tNm to tFill
+   put heSeatNameOf(heSeatAt(pPlace)) into tName
+   if tName begins with "Player " then
+      set the label of graphic tNm to word 2 of tName
+   else
+      set the label of graphic tNm to char 1 of tName
    end if
    put the uHeAvatarPaths of this stack into tPaths
-   put line pSeatNum of tPaths into tPath
+   put line pPlace of tPaths into tPath
+   put "false" into gAvatarOn[pPlace]
    if tPath is not empty and there is a file tPath then
-      put "true" into gAvatarOn[pSeatNum]
-      if there is an image ("heSeatAvImg" & pSeatNum) then
-         -- setting the filename resets the control to the picture's natural size,
-         -- so re-rect AFTER it -- aspect-fit inside the disc (formatWidth/Height are
-         -- the loaded picture's natural pixels) so a non-square photo letterboxes
-         -- on the coloured disc instead of stretching
-         set the filename of image ("heSeatAvImg" & pSeatNum) to tPath
-         if there is a graphic ("heSeatAv" & pSeatNum) then
-            put the loc of graphic ("heSeatAv" & pSeatNum) into tLocTxt
-            put item 1 of tLocTxt into tCx
-            put item 2 of tLocTxt into tCy
-            put the formatWidth of image ("heSeatAvImg" & pSeatNum) into tNatW
-            put the formatHeight of image ("heSeatAvImg" & pSeatNum) into tNatH
-            set the rect of image ("heSeatAvImg" & pSeatNum) to \
-                  heFitRect(tNatW, tNatH, tCx, tCy, kHeAvatarSize)
-         end if
-         set the visible of image ("heSeatAvImg" & pSeatNum) to true
-      end if
-      if there is a field ("heSeatAvTx" & pSeatNum) then
-         set the visible of field ("heSeatAvTx" & pSeatNum) to false
-      end if
-   else
-      put "false" into gAvatarOn[pSeatNum]
-      if there is an image ("heSeatAvImg" & pSeatNum) then
-         set the visible of image ("heSeatAvImg" & pSeatNum) to false
-      end if
-      put item pSeatNum of kHeSeatNames into tName
-      put toUpper(char 1 of tName) into tInitial
-      if there is a field ("heSeatAvTx" & pSeatNum) then
-         set the text of field ("heSeatAvTx" & pSeatNum) to tInitial
-         set the visible of field ("heSeatAvTx" & pSeatNum) to true
-      end if
+      put "true" into gAvatarOn[pPlace]
+      -- setting the filename resets the control to the picture's natural size,
+      -- so re-rect AFTER it -- aspect-fit inside the disc (formattedWidth and
+      -- Height are the picture's natural pixels)
+      set the filename of image tImg to tPath
+      put item 1 of the loc of graphic tNm into tCx
+      put item 2 of the loc of graphic tNm into tCy
+      put the formattedWidth of image tImg into tNatW
+      put the formattedHeight of image tImg into tNatH
+      set the rect of image tImg to heFitRect(tNatW, tNatH, tCx, tCy, kHeAvatarSize)
    end if
+   set the visible of image tImg to (gAvatarOn[pPlace] is "true" and the visible of graphic tNm)
 end heSeatAvatarRender
 
-command heSeatAvatarPick pSeatNum
-   local tFile, tName, tPrompt, tPaths
-   set the itemDelimiter to comma
-   put item pSeatNum of kHeSeatNames into tName
-   put "Choose an avatar image for " & tName into tPrompt
-   answer file tPrompt with type "Images|png,jpg,jpeg,gif,bmp"
+command heSeatAvatarPick pPlace
+   local tFile, tPaths
+   answer file ("Choose a picture for " & heSeatNameOf(heSeatAt(pPlace))) with type "Images|png,jpg,jpeg,gif,bmp"
    put it into tFile
    if tFile is empty then
       exit heSeatAvatarPick   -- cancelled
    end if
-   -- ONE uHeAvatarPaths property, line N = seat N's path (paths cannot contain a
+   -- ONE uHeAvatarPaths property, line N = place N's path (paths cannot contain a
    -- newline, so the line index is safe). A computed property NAME would need the
    -- parenthesised dynamic-property form, which is not portable xTalk -- H9.
    put the uHeAvatarPaths of this stack into tPaths
-   put tFile into line pSeatNum of tPaths
+   put tFile into line pPlace of tPaths
    set the uHeAvatarPaths of this stack to tPaths
-   heSeatAvatarRender pSeatNum
-   heUISetStatus tName && "portrait updated."
+   heSeatAvatarRender pPlace
 end heSeatAvatarPick
 
 command heTableLogoPick
+   -- the Settings button: choose a picture, or take the one there away
    local tFile
-   answer file "Choose a table logo image" with type "Images|png,jpg,jpeg,gif,bmp"
-   put it into tFile
-   if tFile is empty then
-      exit heTableLogoPick   -- cancelled
+   if the uHeTableLogoPath of this stack is not empty then
+      set the uHeTableLogoPath of this stack to empty
+   else
+      answer file "Choose a picture for the middle of the table" with type "Images|png,jpg,jpeg,gif,bmp"
+      put it into tFile
+      if tFile is empty then
+         exit heTableLogoPick   -- cancelled
+      end if
+      set the uHeTableLogoPath of this stack to tFile
    end if
-   set the uHeTableLogoPath of this stack to tFile
    heTableLogoRender
-   heUISetStatus "Table logo updated."
+   heSettingsLabels
 end heTableLogoPick
 
 command heTableLogoRender
@@ -16511,9 +18376,9 @@ command heTableLogoRender
       -- filename first (it resets the control to the picture's natural size),
       -- then aspect-fit the rect into the logo box centred on the felt
       set the filename of image "heTableLogo" to tPath
-      put the formatWidth of image "heTableLogo" into tNatW
-      put the formatHeight of image "heTableLogo" into tNatH
-      set the rect of image "heTableLogo" to heFitRect(tNatW, tNatH, 512, 286, kHeLogoBox)
+      put the formattedWidth of image "heTableLogo" into tNatW
+      put the formattedHeight of image "heTableLogo" into tNatH
+      set the rect of image "heTableLogo" to heFitRect(tNatW, tNatH, 512, 290, kHeLogoBox)
       set the blendLevel of image "heTableLogo" to kHeLogoDim
       set the visible of image "heTableLogo" to true
    else
@@ -16552,117 +18417,10 @@ function heFitRect pNatW, pNatH, pCx, pCy, pBox
          & (pCx + tW div 2) & comma & (pCy + tH div 2)
 end heFitRect
 
-command heBetSliderShow pMinTo, pMaxTo
-   if there is not a scrollbar "heBetSlider" then
-      exit heBetSliderShow
-   end if
-   if pMaxTo <= pMinTo then
-      -- nothing to slide (only an all-in is available): hide it
-      set the visible of scrollbar "heBetSlider" to false
-      exit heBetSliderShow
-   end if
-   set the startValue of scrollbar "heBetSlider" to pMinTo
-   set the endValue of scrollbar "heBetSlider" to pMaxTo
-   set the thumbPosition of scrollbar "heBetSlider" to pMinTo
-   -- track clicks step by a big blind (page = 4 blinds), so keyboard-free sizing
-   -- lands on natural amounts
-   if gGame["bb"] is a number and gGame["bb"] > 0 then
-      set the lineInc of scrollbar "heBetSlider" to gGame["bb"]
-      set the pageInc of scrollbar "heBetSlider" to gGame["bb"] * 4
-   end if
-   set the visible of scrollbar "heBetSlider" to true
-end heBetSliderShow
-
-command heBetSliderHide
-   if there is a scrollbar "heBetSlider" then
-      set the visible of scrollbar "heBetSlider" to false
-   end if
-end heBetSliderHide
-
-command heBetSliderSync
-   -- move the thumb to match the amount box (after a Min/1/2/Pot button), clamped
-   local tVal
-   if there is not a scrollbar "heBetSlider" then
-      exit heBetSliderSync
-   end if
-   if not the visible of scrollbar "heBetSlider" then
-      exit heBetSliderSync
-   end if
-   put word 1 of the text of field "heAmount" into tVal
-   if tVal is not a number then
-      exit heBetSliderSync
-   end if
-   if tVal < the startValue of scrollbar "heBetSlider" then
-      put the startValue of scrollbar "heBetSlider" into tVal
-   end if
-   if tVal > the endValue of scrollbar "heBetSlider" then
-      put the endValue of scrollbar "heBetSlider" into tVal
-   end if
-   set the thumbPosition of scrollbar "heBetSlider" to tVal
-end heBetSliderSync
-
-on scrollbarDrag pNewPos
-   -- the bet slider feeds the amount box live; any other scrollbar passes through
-   if the short name of the target is "heBetSlider" then
-      set the text of field "heAmount" to round(pNewPos)
-      exit scrollbarDrag
-   end if
-   pass scrollbarDrag
-end scrollbarDrag
-
--- track/step clicks on the scale: the engine moves the thumb as its DEFAULT
--- action, so these always pass, and the field syncs on a short deferred send
--- (after the default has landed) -- the house defer-out-of-dispatch pattern.
-on scrollbarLineInc
-   if the short name of the target is "heBetSlider" then
-      send "heBetSliderFromThumb" to me in 30 milliseconds
-   end if
-   pass scrollbarLineInc
-end scrollbarLineInc
-
-on scrollbarLineDec
-   if the short name of the target is "heBetSlider" then
-      send "heBetSliderFromThumb" to me in 30 milliseconds
-   end if
-   pass scrollbarLineDec
-end scrollbarLineDec
-
-on scrollbarPageInc
-   if the short name of the target is "heBetSlider" then
-      send "heBetSliderFromThumb" to me in 30 milliseconds
-   end if
-   pass scrollbarPageInc
-end scrollbarPageInc
-
-on scrollbarPageDec
-   if the short name of the target is "heBetSlider" then
-      send "heBetSliderFromThumb" to me in 30 milliseconds
-   end if
-   pass scrollbarPageDec
-end scrollbarPageDec
-
-command heBetSliderFromThumb
-   -- deferred: read wherever the engine left the thumb and mirror it into the
-   -- amount box. Guarded against the slider having been hidden since the send.
-   -- Delayed by `send`, so the defaultStack is whatever is current WHEN IT
-   -- ARRIVES, not the stack that armed it. Unqualified control references
-   -- below resolve against that, so pin it first (gate:
-   -- tools/check-timer-stack-pin.py; the idiom is holde-em's, engine-proven).
-   set the defaultStack to the short name of this stack
-   if there is not a scrollbar "heBetSlider" then
-      exit heBetSliderFromThumb
-   end if
-   if not the visible of scrollbar "heBetSlider" then
-      exit heBetSliderFromThumb
-   end if
-   if there is a field "heAmount" then
-      set the text of field "heAmount" to round(the thumbPosition of scrollbar "heBetSlider")
-   end if
-end heBetSliderFromThumb
-
 --------------------------------------------------------------------------
 -- v0.16.0 sounds: Kenney "Casino Audio" (CC0), vendored WAVs in assets/sounds
--- next to the saved stack (uHeSoundsPath overrides the folder). Import-once as
+-- next to the saved stack or one folder up (heAssetFolder; uHeSoundsPath
+-- overrides the folder). Import-once as
 -- audioClips (clips persist inside a saved stack; the guard makes re-init and
 -- re-open no-ops), play at message boundaries only (turn-rate -- never per
 -- frame), and every engine call is guarded so a missing file or an engine
@@ -16731,15 +18489,18 @@ command heSndTryInit
    set the itemDelimiter to comma
    put the uHeSoundsPath of this stack into tFolder
    if tFolder is empty then
-      put heStackFolder() into tFolder
-      if tFolder is empty then
-         exit heSndTryInit   -- unsaved stack, no override: stay silent
-      end if
-      put tFolder & "/assets/sounds" into tFolder
+      -- empty when the stack was never saved, or the folder is not there
+      put heAssetFolder("sounds") into tFolder
+   end if
+   if tFolder is empty and the uHeSoundsIn of this stack is not "true" then
+      exit heSndTryInit      -- silence, unless a saved stack carries its clips
    end if
    repeat for each item tFile in kHeSoundFiles
       if there is an audioClip tFile then
          put "true" into gSndOk[tFile]
+         next repeat
+      end if
+      if tFolder is empty then
          next repeat
       end if
       put tFolder & "/" & tFile into tFull
@@ -16755,6 +18516,7 @@ command heSndTryInit
          end if
          if there is an audioClip tFile then
             put "true" into gSndOk[tFile]
+            set the uHeSoundsIn of this stack to "true"
          end if
       catch tImpErr
          -- leave gSndOk[tFile] unset: this one stays silent, the rest still play
@@ -16794,19 +18556,17 @@ command heSndPlay pKind
 end heSndPlay
 
 command heProbeSounds
-   -- message-box diagnostic (mirror of heProbeKit): what resolved, what loaded
+   -- message-box diagnostic (mirror of heProbeCards): what resolved, what loaded
    local tOut, tFile, tFolder, tFull
    set the itemDelimiter to comma
    put "holde-em sound probe  stack v" & kHeVersion & return into tOut
    put "sounds enabled (gCfg): " & gCfg["sounds"] & return after tOut
    put the uHeSoundsPath of this stack into tFolder
    if tFolder is empty then
-      put heStackFolder() into tFolder
+      put heAssetFolder("sounds") into tFolder
       if tFolder is empty then
-         put "folder: stack UNSAVED and uHeSoundsPath unset -- save the stack" \
-               & " with assets/sounds next to it, or set uHeSoundsPath" & return after tOut
-      else
-         put tFolder & "/assets/sounds" into tFolder
+         put "folder: none found -- save the stack in holde-em/src, or with" \
+               & " assets/sounds next to it, or set uHeSoundsPath" & return after tOut
       end if
    end if
    put "folder: " & tFolder & return after tOut
@@ -16832,13 +18592,13 @@ function heStackFolder
    -- the folder that holds the SAVED stack file, so an assets/ folder sitting next
    -- to the stack is found automatically. Empty when the stack was pasted into the
    -- message box and never saved (there is no file to be relative to) -- then set
-   -- uHeAtlasPath/uHeBacksPath by hand, or just save the stack once. LiveCode reports
+   -- uHeAtlasPath/uHeSoundsPath by hand, or just save the stack once. LiveCode reports
    -- filenames with "/" separators on every platform, so item 1 to -2 is the folder.
    -- gotcha 5: the itemDelimiter is saved and restored here. Before v0.14.1 it
    -- was left as "/", read then as a foreign delimiter leaking to every caller
-   -- (heKitTryInit's early exit on a missing atlas returned with it still set,
-   -- and the next handler to chunk items without setting it first would have
-   -- parsed with "/"). Engine note 2.3 has since OBSERVED the itemDelimiter
+   -- (an early exit on a missing atlas returned with it still set, and the next
+   -- handler to chunk items without setting it first would have parsed with
+   -- "/"). Engine note 2.3 has since OBSERVED the itemDelimiter
    -- handler-local on Windows and Linux (both directions; no Mac run), so there
    -- the "/" ended with this handler; the restore keeps the rule uniform and
    -- costs nothing.
@@ -16854,414 +18614,181 @@ function heStackFolder
    return tOut
 end heStackFolder
 
-command heKitLayerSprites
-   -- v0.25.7: a seat's action caption and its bet chip and amount sit ON its
-   -- own cards by design (check-table-layout's EXEMPTIONS), but the sprites
-   -- are pooled after the build, so they covered them: You's bet and every
-   -- seat's WINNER went under the cards. Each hole sprite moves to just under
-   -- its seat's caption (the caption, chip and amount are made after it, so
-   -- they all stay above), faces first and then backs, so a back still
-   -- covers its face.
-   local tSeatNum, tHalf, tSlot, tLayErr
-   set the itemDelimiter to comma
-   repeat with tSeatNum = 1 to kHeDefaultSeats
-      if there is a field ("heSeatState" & tSeatNum) then
-         repeat for each item tHalf in "a,b"
-            put "heHole" & tSeatNum & tHalf into tSlot
-            try
-               if gCardSpr[tSlot] is not empty then
-                  set the layer of gCardSpr[tSlot] to the layer of field ("heSeatState" & tSeatNum)
-               end if
-            catch tLayErr
-            end try
-         end repeat
-         repeat for each item tHalf in "a,b"
-            put "heHole" & tSeatNum & tHalf into tSlot
-            try
-               if gBackSpr[tSlot] is not empty then
-                  set the layer of gBackSpr[tSlot] to the layer of field ("heSeatState" & tSeatNum)
-               end if
-            catch tLayErr
-            end try
-         end repeat
-      end if
-   end repeat
-end heKitLayerSprites
+--------------------------------------------------------------------------
+-- the mouse and the keyboard. Every button is a graphic, so these messages
+-- are all there is: letting go does the thing, the others only paint.
+--------------------------------------------------------------------------
 
-command heKitSweepStaleSprites
-   -- delete every Kit sprite button on the table card that this session did
-   -- not pool. heKitTryInit has just emptied gCardSpr, so on a reopen every
-   -- "b2kspr_" button is a leftover of a saved session (the Kit names its
-   -- sprites so); within one session a re-init's old set goes too, and the
-   -- Kit forgets a sprite whose control has vanished. This stack is the only
-   -- maker of sprites on its card (heKitTryInit pools them all).
-   local tN, tName
-   repeat with tN = the number of buttons of card 1 of this stack down to 1
-      put the short name of button tN of card 1 of this stack into tName
-      if tName begins with "b2kspr_" then
-         delete button tN of card 1 of this stack
-      end if
-   end repeat
-end heKitSweepStaleSprites
+function heIsBtn pName
+   -- a control that answers: a button that is on, or the bet slider
+   if pName begins with "heBtn" and there is a graphic pName then
+      return the uHeOff of graphic pName is not "true"
+   end if
+   return false
+end heIsBtn
 
-command heKitSpriteResync pSpr, pSheet, pFrame
-   -- v0.25.7: the Kit remembers each sprite's icon by the sprite's LONG ID and
-   -- skips setting an icon it believes is already there. A stack reopened in
-   -- the same session (closed, deleted from memory, opened again) creates its
-   -- pool buttons with the SAME ids as last time, so the Kit, still holding
-   -- the last instance's record, skipped the icon: every face-down card drew
-   -- blank (seen on Windows, 2026-10-21) and a face could too. Showing
-   -- another frame and then the wanted one makes the Kit set the icon for
-   -- real, whatever it remembered. The other frame is the sheet's first one
-   -- (its second when pFrame is the first); a one-frame sheet skips it.
-   local tOther
-   if pSpr is empty then
-      exit heKitSpriteResync
+on mouseEnter
+   local tWho
+   put the short name of the target into tWho
+   if heIsBtn(tWho) then
+      heBtnFace tWho, 2
    end if
-   put line 1 of b2kSheetFrameNames(pSheet) into tOther
-   if tOther is pFrame then
-      put line 2 of b2kSheetFrameNames(pSheet) into tOther
-   end if
-   if tOther is not empty then
-      b2kSpriteSetFrame pSpr, tOther
-   end if
-   b2kSpriteSetFrame pSpr, pFrame
-end heKitSpriteResync
+   pass mouseEnter
+end mouseEnter
 
-function heKitSourceWidth pSheet, pFrame
-   -- a frame's width in SOURCE pixels, from the sheet's own regions (v0.25.7).
-   -- b2kSheetFrameSize answers at the sheet's CURRENT scale, and sheets persist
-   -- for the session, so a second kit init (a chrome rebuild, heKitReload)
-   -- read the already-scaled width, set the scale back to 1 and drew every
-   -- card at its full 140 px. Falls back to the scaled size when the sheet
-   -- lists no region for the frame.
-   local tLine
-   set the itemDelimiter to comma
-   repeat for each line tLine in b2kSheetAtlasRows(pSheet)
-      if item 5 of tLine is pFrame then
-         return item 3 of tLine
-      end if
-   end repeat
-   return item 1 of b2kSheetFrameSize(pSheet, pFrame)
-end heKitSourceWidth
+on mouseLeave
+   local tWho
+   put the short name of the target into tWho
+   if tWho begins with "heBtn" then
+      heBtnFace tWho, 1
+   end if
+   pass mouseLeave
+end mouseLeave
 
-function heKitCarriedPath pSheet, pWhich
-   -- v0.25.7: the png path (pWhich "png") or xml path ("xml") that the Kit
-   -- stamped on the sheet image this stack CARRIES (b2ksheet_<pSheet>, left by
-   -- a persisting b2kSheetLoadAtlas and kept by a save), or empty when there
-   -- is none or it holds no frame regions, so b2kSheetLoadAtlas could not
-   -- adopt it. heKitTryInit hands these paths back to the Kit unchanged: its
-   -- adoption matches them as text, and the file they name need not exist.
-   local tImg
-   put "b2ksheet_" & pSheet into tImg
-   if there is not an image tImg of this stack then
-      return ""
+command hePressed pWho
+   if heIsBtn(pWho) then
+      heBtnFace pWho, 3
    end if
-   if the uB2kAtlasRows of image tImg of this stack is empty then
-      return ""
+   if gBetMin is not empty and gPanel is empty then
+      if pWho is "heSlideTrack" or pWho is "heSlideFill" or pWho is "heSlideKnob" then
+         put true into gDragOn
+         heSliderDrag
+      end if
    end if
-   if pWhich is "xml" then
-      return the uB2kAtlasXml of image tImg of this stack
-   end if
-   return the uB2kSrcPath of image tImg of this stack
-end heKitCarriedPath
+end hePressed
 
-function heSwapExt pPath, pNewExt
-   -- pPath with its trailing ".<ext>" replaced by pNewExt (e.g. ".xml"), so a .png
-   -- atlas path yields its sibling TextureAtlas .xml. Copied to a local before the
-   -- chunk (H6). A folder name containing a "." is a rare cosmetic edge, not a crash.
-   -- saves/restores the itemDelimiter (gotcha 5) -- it used to leave it as "."
-   local tBase, tSaved
-   put pPath into tBase
-   put the itemDelimiter into tSaved
-   set the itemDelimiter to "."
-   if the number of items of tBase > 1 then
-      delete last item of tBase
+command heReleased pWho
+   put false into gDragOn
+   if pWho begins with "heSeatAv" then
+      if gPanel is empty then
+         heSeatAvatarPick char -1 of pWho
+      end if
+   else if heIsBtn(pWho) then
+      heBtnFace pWho, 2
+      heClick pWho
    end if
-   set the itemDelimiter to tSaved
-   return tBase & pNewExt
-end heSwapExt
+end heReleased
 
-command heKitTryInit
-   local tIdx, tKitErr, tBacksErr, tPng, tXml, tBackPng, tBackXml, tDir
-   local tSlot, tCtr, tSpr, tFrameW, tBackFrameW
-   put "flat" into gUIMode
-   put 0 into gAnimBusy
-   put empty into gCardSpr
-   put empty into gBackSpr
-   put empty into gKitSuffix
-   put empty into gKitBackSuffix
-   put empty into gKitLastErr
-   if not heHasKit() then
-      exit heKitTryInit
-   end if
-   -- resolve the atlas PNG path. b2kSheetLoadAtlas takes the PNG (its sibling .xml is
-   -- the optional 2nd arg). An explicit uHeAtlasPath/uHeBacksPath override wins (a .xml
-   -- override is accepted and swapped to .png); otherwise default to assets/cards/ NEXT
-   -- TO the saved stack -- so dropping the assets folder beside the stack just works.
-   -- A pasted, unsaved stack has no folder, so it stays on the flat cards.
-   put the uHeAtlasPath of this stack into tPng
-   put the uHeBacksPath of this stack into tBackPng
-   put heStackFolder() into tDir
-   if tPng is empty and tDir is not empty then
-      put tDir & "/assets/cards/playingCards.png" into tPng
-   end if
-   if tBackPng is empty and tDir is not empty then
-      put tDir & "/assets/cards/playingCardBacks.png" into tBackPng
-   end if
-   if tPng ends with ".xml" then
-      put heSwapExt(tPng, ".png") into tPng
-   end if
-   if tBackPng ends with ".xml" then
-      put heSwapExt(tBackPng, ".png") into tBackPng
-   end if
-   put heSwapExt(tPng, ".xml") into tXml
-   put heSwapExt(tBackPng, ".xml") into tBackXml
-   -- v0.25.7: no atlas on disk is not the end when the stack CARRIES the art.
-   -- A persisting load (b2kSheetPersist, below) leaves the decoded sheet in
-   -- this stack as image b2ksheet_<name>, stamped with the png and xml paths
-   -- it came from and every frame's region, and the Kit adopts that image
-   -- with no file at all -- but only under those same two paths (its
-   -- provenance rule, b2kSheetAdoptAtlas). A stack saved after one kit init
-   -- (the prebuilt demo OXT-Beyond ships) therefore opens on another machine,
-   -- where the folder it was built from never existed, with its stamped
-   -- paths, never the ones derived here.
-   if tPng is empty or there is not a file (tPng) then
-      put heKitCarriedPath("heCards", "png") into tPng
-      put heKitCarriedPath("heCards", "xml") into tXml
-      if tPng is empty then
-         exit heKitTryInit
-      end if
-   end if
-   if tBackPng is empty or there is not a file (tBackPng) then
-      if heKitCarriedPath("heCardBacks", "png") is not empty then
-         put heKitCarriedPath("heCardBacks", "png") into tBackPng
-         put heKitCarriedPath("heCardBacks", "xml") into tBackXml
-      end if
-   end if
-   try
-      -- put the Kit's handlers on the message path IF it is a separately-loaded stack;
-      -- if they are already here (merged in / differently-named host), skip it -- a
-      -- start-using of a non-existent stack would throw and drop us back to flat.
-      if there is a stack "box2dxt-kit" then
-         start using stack "box2dxt-kit"
-      end if
-      set the itemDelimiter to comma
-      -- persist the sheets: cards never change, so a saved stack carries the sliced
-      -- art and any teardown reloads it as a no-op (Kit guidance).
-      b2kSheetPersist true
-      b2kSheetLoadAtlas "heCards", tPng, tXml
-      -- Kenney frames are card<Suit><Rank>; some atlas loaders keep the ".png" on the
-      -- frame key and some strip it (gotcha 24) -- ask the sheet which it is.
-      if b2kSheetHasFrame("heCards", "cardSpadesA.png") then
-         put ".png" into gKitSuffix
-      else
-         put empty into gKitSuffix
-      end if
-      -- scale the sheet so a Kenney card (140 px wide) displays at the slot width,
-      -- then pre-warm every face (a lazy first slice costs ~250 ms mid-hand).
-      put heKitSourceWidth("heCards", "cardSpadesA" & gKitSuffix) into tFrameW
-      if tFrameW is not a number or tFrameW is 0 then
-         put 140 into tFrameW
-      end if
-      b2kSheetScale "heCards", kHeCardW / tFrameW
-      repeat with tIdx = 1 to 52
-         b2kSheetEnsureIcon "heCards", heKenneyFrame(tIdx) & gKitSuffix
-      end repeat
-      -- a saved stack carries the sprites its last session pooled (Kit sprites
-      -- are plain buttons), and a reopen pools a new set: sweep the old ones
-      -- first, or every reopen-and-save leaves 17 more behind, and one saved
-      -- mid-hand keeps showing its cards over the table (v0.25.7)
-      heKitSweepStaleSprites
-      -- pool ONE bodiless sprite over each card slot (pooled at build, never mid-hand);
-      -- heUIShowCardIn swaps its frame and shows it. Positioned at the slot centre.
-      repeat for each key tSlot in gSlotCenter
-         put gSlotCenter[tSlot] into tCtr
-         b2kSpriteNew "heCards", heKenneyFrame(1) & gKitSuffix, item 1 of tCtr, item 2 of tCtr
-         put the result into tSpr
-         heKitSpriteResync tSpr, "heCards", heKenneyFrame(1) & gKitSuffix
-         b2kSpriteMoveTo tSpr, item 1 of tCtr, item 2 of tCtr
-         set the visible of tSpr to false
-         put tSpr into gCardSpr[tSlot]
-      end repeat
-      -- the backs sheet (face-down cards): load + size + pre-warm the chosen back.
-      -- Guarded so a missing/failed backs sheet never costs us the loaded faces.
-      -- Suffix and frame width are probed PER SHEET (gotcha 24: frame-name
-      -- conventions vary per sheet -- a custom uHeBacksPath atlas may keep or
-      -- strip ".png" and carry a different card width than the faces sheet).
-      try
-         -- a prebuilt stack carries the backs sheet with no file beside it:
-         -- the Kit adopts the carried image when handed its stamped paths
-         if tBackPng is not empty and (there is a file (tBackPng) \
-               or heKitCarriedPath("heCardBacks", "png") is tBackPng) then
-            b2kSheetLoadAtlas "heCardBacks", tBackPng, tBackXml
-            if b2kSheetHasFrame("heCardBacks", kHeCardBackFrame & ".png") then
-               put ".png" into gKitBackSuffix
-            else
-               put empty into gKitBackSuffix
-            end if
-            put heKitSourceWidth("heCardBacks", kHeCardBackFrame & gKitBackSuffix) \
-                  into tBackFrameW
-            if tBackFrameW is not a number or tBackFrameW is 0 then
-               put tFrameW into tBackFrameW
-            end if
-            b2kSheetScale "heCardBacks", kHeCardW / tBackFrameW
-            b2kSheetEnsureIcon "heCardBacks", kHeCardBackFrame & gKitBackSuffix
-            -- v0.25.7: the backs were loaded and never drawn. Pool one face-down
-            -- sprite over each HOLE slot too (the board is never dealt face
-            -- down), layered above the face sprite; heUIShowCardBack shows it
-            -- and heUIShowCardIn hides it again.
-            repeat for each key tSlot in gSlotCenter
-               if tSlot begins with "heHole" then
-                  put gSlotCenter[tSlot] into tCtr
-                  b2kSpriteNew "heCardBacks", kHeCardBackFrame & gKitBackSuffix, \
-                        item 1 of tCtr, item 2 of tCtr
-                  put the result into tSpr
-                  if tSpr is not empty then
-                     heKitSpriteResync tSpr, "heCardBacks", kHeCardBackFrame & gKitBackSuffix
-                     b2kSpriteMoveTo tSpr, item 1 of tCtr, item 2 of tCtr
-                     set the visible of tSpr to false
-                     put tSpr into gBackSpr[tSlot]
-                  end if
-               end if
-            end repeat
-         end if
-      catch tBacksErr
-         -- the faces stand; keep the reason for heProbeKit
-         put "backs: " & tBacksErr into gKitLastErr
-      end try
-      heKitLayerSprites
-      put "kit" into gUIMode
-   catch tKitErr
-      -- keep the reason: heProbeKit's whole job is naming the exact gap, and a
-      -- silent drop to flat left it able to say only "kit mode is OFF"
-      put tKitErr into gKitLastErr
-      put "flat" into gUIMode
-   end try
-end heKitTryInit
+-- the second click of a quick pair is a click like any other (stepping a
+-- setting, or Check twice in a row). The four handlers call the two above
+-- rather than each other: a handler that is called by name and ends in `pass`
+-- with nobody left to pass to is the runtime error "can't find handler"
 
-command heProbeKit
-   -- diagnostic (run in the message box): is kit-mode card art wired up? Does LIVE
-   -- checks (not the cached heHasKit -- you may have just added the Kit), so it always
-   -- reflects the current state. Names the exact gap and what to do about it.
-   local tOut, tDir, tPng, tErr, tHasStack, tHandlers
-   put "holde-em kit probe  stack v" & kHeVersion & return & return into tOut
-   -- 1. is the Kit reachable? Two ways: a loaded stack named "box2dxt-kit" (the normal
-   --    install), OR the b2k* handlers already on the message path.
-   put (there is a stack "box2dxt-kit") into tHasStack
-   put "false" into tHandlers
-   -- b2kSheetFrames on an unknown sheet returns 0 (no throw) IF the Kit handlers are
-   -- on the message path; if the Kit is absent the call throws "can't find handler".
-   try
-      get b2kSheetFrames("__he_probe__")
-      put "true" into tHandlers
-   catch tErr
-   end try
-   put "stack " & quote & "box2dxt-kit" & quote & " loaded: " & tHasStack & return after tOut
-   put "b2k* handlers on the message path: " & tHandlers & return after tOut
-   if tHasStack is false and tHandlers is false then
-      put return & "==> The Box2Dxt Kit is NOT loaded. It is a SEPARATE stack named" & return after tOut
-      put "    " & quote & "box2dxt-kit" & quote & " -- open its box2dxt-kit.livecodescript in OXT (File > Open" & return after tOut
-      put "    Stack), do not paste it into this script. Then run heKitReload." & return after tOut
-      put tOut
-      return tOut
-   end if
-   -- 2. the atlas
-   put the uHeAtlasPath of this stack into tPng
-   if tPng is empty then
-      put heStackFolder() into tDir
-      if tDir is empty then
-         put "atlas path: this stack is UNSAVED (no folder) and uHeAtlasPath is unset --" & return after tOut
-         put "  save the stack to a file with assets/cards next to it, or set uHeAtlasPath." & return after tOut
-      else
-         put tDir & "/assets/cards/playingCards.png" into tPng
-      end if
-   end if
-   if tPng is not empty then
-      if tPng ends with ".xml" then
-         put heSwapExt(tPng, ".png") into tPng
-      end if
-      put "atlas PNG: " & tPng & return after tOut
-      put "  file exists: " & (there is a file (tPng)) & return after tOut
-   end if
-   -- 3. what the last heKitTryInit achieved
-   put "current UI mode: " & gUIMode & "   frame suffix: '" & gKitSuffix & "'" & return after tOut
-   put "card sprites pooled: " & the number of lines of the keys of gCardSpr & return after tOut
-   try
-      put "heCards frames loaded: " & b2kSheetFrames("heCards") after tOut
-      put "   heCardBacks: " & b2kSheetFrames("heCardBacks") & return after tOut
-   catch tErr
-      put "sheets: not loaded yet" & return after tOut
-   end try
-   if gUIMode is not "kit" then
-      -- the recorded reason the last init dropped to flat (self-diagnosing:
-      -- without it this probe could only say OFF, never why)
-      if gKitLastErr is not empty then
-         put "last kit-init error: " & gKitLastErr & return after tOut
-      end if
-      put return & "==> kit mode is OFF. If the checks above look right, run heKitReload" & return after tOut
-      put "    to (re)build the card sprites, then run heProbeKit again." & return after tOut
-   else
-      put return & "==> kit mode is ON. If cards still look flat, it is a sprite anchor/" & return after tOut
-      put "    scale/z-order detail -- send me this probe output and a screenshot." & return after tOut
-   end if
-   put tOut
-   return tOut
-end heProbeKit
+on mouseDown
+   hePressed the short name of the target
+   pass mouseDown
+end mouseDown
 
-command heKitReload
-   -- force a fresh Kit probe + card-sprite rebuild -- run this in the message box after
-   -- loading the Box2Dxt Kit, saving the stack, or moving the assets. Clears the cached
-   -- extension probe, removes any pooled sprites, then re-runs heKitTryInit and reports.
-   local tSlot, tSpr, tRmErr
-   put empty into gHasKitChk
-   if gCardSpr is an array then
-      repeat for each key tSlot in gCardSpr
-         put gCardSpr[tSlot] into tSpr
-         try
-            b2kSpriteRemove tSpr
-         catch tRmErr
-         end try
-      end repeat
-   end if
-   put empty into gCardSpr
-   if gBackSpr is an array then
-      repeat for each key tSlot in gBackSpr
-         put gBackSpr[tSlot] into tSpr
-         try
-            b2kSpriteRemove tSpr
-         catch tRmErr
-         end try
-      end repeat
-   end if
-   put empty into gBackSpr
-   heKitTryInit
-   heUIClearCards
-   put "kit reload done -- UI mode is now: " & gUIMode & \
-         "   (run heProbeKit for details)"
-end heKitReload
+on mouseDoubleDown
+   hePressed the short name of the target
+   pass mouseDoubleDown
+end mouseDoubleDown
 
 on mouseUp
-   local tWho, tSeatNum, tAmt, tCodeTxt
+   heReleased the short name of the target
+   pass mouseUp
+end mouseUp
+
+on mouseDoubleUp
+   heReleased the short name of the target
+   pass mouseDoubleUp
+end mouseDoubleUp
+
+on mouseRelease
+   -- pressed here, let go somewhere else: nothing happens, and it looks so
+   local tWho
    put the short name of the target into tWho
-   -- lobby routing first: these act whether or not the overlay is up
-   switch tWho
+   put false into gDragOn
+   if tWho begins with "heBtn" then
+      heBtnFace tWho, 1
+   end if
+   pass mouseRelease
+end mouseRelease
+
+command heClick pWho
+   -- what each button does. The panels' own buttons first; the table's are out
+   -- of reach while a panel is up, because the scrim lies over them
+   local tCode, tInvA, tNeeds
+   if pWho begins with "heBtnDn" then
+      heSettingsStep char 8 to -1 of pWho, -1
+      exit heClick
+   end if
+   if pWho begins with "heBtnUp" then
+      heSettingsStep char 8 to -1 of pWho, 1
+      exit heClick
+   end if
+   switch pWho
+      -- the home screen and the top bar
       case "heBtnOnline"
+         heHomeShow
+         exit heClick
+      case "heBtnResume"
+         hePanelClose
+         exit heClick
+      case "heBtnBots"
+         heAskThen "bots"
+         exit heClick
+      case "heBtnHotseat"
+         heAskThen "hotseat"
+         exit heClick
+      case "heBtnNet"
          heLobbyShow
-         exit mouseUp
+         exit heClick
+      case "heBtnHomeHelp"
+         heHelpShow
+         exit heClick
+      case "heBtnHomeSet"
+      case "heBtnSettings"
+         heSettingsShow
+         exit heClick
+      case "heBtnHistory"
+         heHistShow
+         exit heClick
+      case "heBtnLobbyClose"
+      case "heBtnSetCancel"
+      case "heBtnHistClose"
+      case "heBtnHelpClose"
+         hePanelClose
+         exit heClick
+      case "heBtnReportClose"
+         heReportHide
+         exit heClick
+      case "heBtnDlgYes"
+         heDialogAnswer gDlgDo
+         exit heClick
+      case "heBtnDlgNo"
+         heDialogAnswer gDlgDoNo
+         exit heClick
+      -- online play
       case "heBtnCreate"
-         heTableCreate
-         exit mouseUp
+         heCfgEnsure
+         put heOnlineNeeds(gCfg["transport"]) into tNeeds
+         if tNeeds is empty then
+            heAskThen "create"
+         else
+            heUISetStatus tNeeds
+         end if
+         exit heClick
       case "heBtnJoin"
-         put word 1 of the text of field "heJoinCode" into tCodeTxt
-         heTableJoin tCodeTxt
-         exit mouseUp
+         put word 1 of the text of field "heJoinCode" into tCode
+         put heInviteParse(tCode) into tInvA
+         if heJoinRefusal(tInvA, heHasOnion()) is not empty then
+            heTableJoin tCode      -- which says what is wrong with it
+            exit heClick
+         end if
+         put heOnlineNeeds(tInvA["transport"]) into tNeeds
+         if tNeeds is empty then
+            heAskThen "join"
+         else
+            heUISetStatus tNeeds
+         end if
+         exit heClick
       case "heBtnTransport"
          heTransportCycle
-         exit mouseUp
+         exit heClick
       case "heBtnHostMode"
          heHostModeCycle
-         exit mouseUp
+         exit heClick
       case "heBtnCopyCode"
          -- the invite is only real once a table is HOSTED/JOINED: heTableNew
          -- also fills tableIdHex (the Level 0 deal domain) for every hotseat
@@ -17270,202 +18797,283 @@ on mouseUp
          -- 2f: heInviteTxt appends the onion address for an onion table, so
          -- the copied string is the WHOLE invite either way.
          if gGame["online"] is not "true" or gGame["tableIdHex"] is empty then
-            heUISetStatus "No online table yet -- Create one first."
+            heUISetStatus "There is no invite yet. Create a table first."
          else
             set the clipboardData["text"] to heInviteTxt()
-            heUISetStatus "Invite copied to the clipboard."
+            heUISetStatus "Invite copied. Send it to a friend, who pastes it into Join."
          end if
-         exit mouseUp
+         exit heClick
       case "heBtnStartGame"
          heNetStartGame
-         exit mouseUp
-      case "heBtnBots"
-         heBotsStart
-         exit mouseUp
+         exit heClick
       case "heBtnLeave"
-         heNetStop
-         -- v0.25.7: Leave is hotseat, every seat a person's; a table that
-         -- was playing the computer starts fresh as one
-         heCfgEnsure
-         if gCfg["opponents"] is "computer" then
-            put "people" into gCfg["opponents"]
-            heTableNew
-            heUIClearCards
-         end if
-         -- returning to hotseat: if the transcript was clobbered by an online
-         -- create/join (it now leads with a signed WIRE, or was emptied), start a
-         -- fresh hotseat table so gGame["log"] carries a real hotseat cfg (with
-         -- stakes AND stacks) for the History fold. A clean in-progress hotseat
-         -- game (log begins with a 4-field hotseat "cfg") is preserved -- so a
-         -- peek at the lobby and back does not wipe a running game. (deep-dive:
-         -- the lobby wire log and the hotseat transcript share gGame["log"].)
-         if not heLogIsCleanHotseat(gGame["log"]) then
-            heTableNew
-         end if
-         heLobbyHide
-         heUISetStatus "Back to hotseat. Press Deal to play, or Lobby to go online."
-         exit mouseUp
-      case "heBtnHistory"
-         heHistShow
-         exit mouseUp
-      case "heBtnHistVerify"
-         heHistRefresh
-         exit mouseUp
-      case "heBtnHistExport"
-         set the clipboardData["text"] to gGame["log"]
-         heUISetStatus "Signed transcript copied -- the portable, replayable proof of every hand."
-         exit mouseUp
-      case "heBtnHistClose"
-         heHistHide
-         exit mouseUp
-      case "heBtnReportClose"
-         heReportHide
-         exit mouseUp
-      case "heBtnSettings"
-         heSettingsShow
-         exit mouseUp
+         heAskThen "leave"
+         exit heClick
+      case "heBtnSitOut"
+         heSitOutToggle
+         exit heClick
+      -- settings
       case "heBtnSetLevel"
          heSettingsCycle "level"
-         exit mouseUp
+         exit heClick
       case "heBtnSetSpeed"
          heSettingsCycle "speed"
-         exit mouseUp
-      case "heBtnSetApply"
-         heSettingsApply
-         exit mouseUp
-      case "heBtnSetCancel"
-         heSettingsHide
-         exit mouseUp
-      case "heBtnSetLogo"
-         heTableLogoPick
-         exit mouseUp
+         exit heClick
       case "heBtnSetSounds"
          heSettingsCycle "sounds"
-         exit mouseUp
-      case "heBtnSitOut"
-         -- 2e sit-out/return: our seat's own signed liveness wires (spec 9).
-         -- "stand" sits us out (dealt out next hand; mid-hand our turns
-         -- auto-fold instantly); "sit" (seat only, no pub) re-enters at the
-         -- next hand boundary.
-         if gGame["online"] is not "true" or heNetMySeat() is 0 then
-            heUISetStatus "Sit out is an online, seated action."
-            exit mouseUp
-         end if
-         if gGame["sitOutBy"][heNetMySeat()] is "true" then
-            heNetSendAction "sit", "seat=" & heNetMySeat()
-            heUISetStatus "Returning -- you are dealt in from the next hand."
-         else
-            heNetSendAction "stand", "seat=" & heNetMySeat()
-            heUISetStatus "Sitting out -- you are dealt out from the next hand (mid-hand turns auto-fold)."
-         end if
-         exit mouseUp
+         exit heClick
+      case "heBtnSetNext"
+         heSettingsCycle "next"
+         exit heClick
+      case "heBtnSetMotion"
+         heSettingsCycle "motion"
+         exit heClick
+      case "heBtnSetCards"
+         heSettingsCycle "cards"
+         exit heClick
+      case "heBtnSetPeek"
+         heSettingsCycle "peek"
+         exit heClick
+      case "heBtnSetLogo"
+         heTableLogoPick
+         exit heClick
+      case "heBtnSetApply"
+         heSettingsApply
+         exit heClick
+      -- history
+      case "heBtnHistVerify"
+         heHistRefresh
+         exit heClick
+      case "heBtnHistExport"
+         set the clipboardData["text"] to gGame["log"]
+         set the text of field "heHistAudit" to "Copied: the full record, which anyone can replay and check."
+         exit heClick
    end switch
-   -- while an overlay is up, the table/action buttons are inert
-   if heLobbyVisible() or heHistVisible() or heSettingsVisible() then
-      exit mouseUp
+   if gPanel is empty then
+      heTableClick pWho
    end if
-   -- clicking a seat portrait (disc, initial, or picked image) re-picks that avatar;
-   -- allowed any time (not just on your turn), so route it before the phase gate
-   if tWho begins with "heSeatAv" then
-      put the last char of tWho into tSeatNum
-      heSeatAvatarPick tSeatNum
-      exit mouseUp
+end heClick
+
+command heSitOutToggle
+   -- 2e sit-out/return: our seat's own signed liveness wires (spec 9).
+   -- "stand" sits us out (dealt out next hand; mid-hand our turns
+   -- auto-fold instantly); "sit" (seat only, no pub) re-enters at the
+   -- next hand boundary.
+   if gGame["online"] is not "true" or heNetMySeat() is 0 then
+      heUISetStatus "You can sit out once you have a seat at an online table."
+      exit heSitOutToggle
    end if
-   if tWho is "heBtnDeal" then
-      heHandStart
-      exit mouseUp
+   if gGame["sitOutBy"][heNetMySeat()] is "true" then
+      heNetSendAction "sit", "seat=" & heNetMySeat()
+      heUISetStatus "You are back in from the next hand."
+   else
+      heNetSendAction "stand", "seat=" & heNetMySeat()
+      heUISetStatus "You sit out from the next hand. Your turns in this one fold."
    end if
-   if gGame["phase"] is not "hand" then
-      exit mouseUp
-   end if
-   put gGame["state"]["toAct"] into tSeatNum
+end heSitOutToggle
+
+command heTableClick pWho
+   -- the action panel: the deal, the size of a bet, and the moves
+   local tSeatNum, tAmt, tMax
+   switch pWho
+      case "heBtnDeal"
+         heDealPressed
+         exit heTableClick
+      case "heBtnPeek"
+         put (gPeekOn is not true) into gPeekOn
+         heHoleViewRefresh
+         heHudMark
+         exit heTableClick
+   end switch
+   put heMyTurnSeat() into tSeatNum
    if tSeatNum is 0 then
-      exit mouseUp
+      exit heTableClick
    end if
-   -- v0.25.7: a computer opponent's turn is its own, never a click's
-   if heBotSeat(tSeatNum) then
-      exit mouseUp
-   end if
-   -- quick-bet buttons only fill the amount box; the player still commits
-   switch tWho
+   switch pWho
+      -- these only size the bet; the player still commits it
       case "heBtnMin"
-         set the text of field "heAmount" to heQuickAmount(tSeatNum, "min")
-         heBetSliderSync
-         exit mouseUp
+         heBetSet heQuickAmount(tSeatNum, "min"), true
+         exit heTableClick
       case "heBtnHalf"
-         set the text of field "heAmount" to heQuickAmount(tSeatNum, "half")
-         heBetSliderSync
-         exit mouseUp
+         heBetSet heQuickAmount(tSeatNum, "half"), true
+         exit heTableClick
       case "heBtnPot"
-         set the text of field "heAmount" to heQuickAmount(tSeatNum, "pot")
-         heBetSliderSync
-         exit mouseUp
+         heBetSet heQuickAmount(tSeatNum, "pot"), true
+         exit heTableClick
+      case "heBtnLess"
+         heBetStep -1
+         exit heTableClick
+      case "heBtnMore"
+         heBetStep 1
+         exit heTableClick
    end switch
-   put word 1 of the text of field "heAmount" into tAmt
-   if tAmt is not a number then
-      put 0 into tAmt
-   end if
-   -- chips are integers: a typed "2.5" is a number, and a fractional wager
-   -- would flow through heBetApply into heSettleOf's div/mod chip accounting,
-   -- where a fractional remainder hands a whole chip to every winner and MINTS
-   -- chips (conservation break that then audits clean, because the fold
-   -- re-derives the same wrong payout). The engine now also rejects
-   -- non-integers (act-bad-amount) as the Phase 2 wire backstop; this trunc
-   -- keeps the local UX forgiving instead of surfacing a rejection.
-   put trunc(tAmt) into tAmt
-   -- ONLINE: an action is a signed wire, not a local engine call -- our own
-   -- relayed wire folding back is what moves the state (spec 4: the game is a
-   -- fold over the transcript). Only the seat to act may emit; the engine
-   -- would reject anyone else's wire anyway.
-   if gGame["online"] is "true" then
-      if tSeatNum is not heNetMySeat() then
-         exit mouseUp
-      end if
-      switch tWho
-         case "heBtnFold"
-            heNetSendAction "act", "verb=fold,amount=0"
-            break
-         case "heBtnCheck"
-            heNetSendAction "act", "verb=check,amount=0"
-            break
-         case "heBtnCall"
-            heNetSendAction "act", "verb=call,amount=" & heCallAmountFor(tSeatNum)
-            break
-         case "heBtnBet"
-            heNetSendAction "act", "verb=bet,amount=" & tAmt
-            break
-         case "heBtnRaise"
-            heNetSendAction "act", "verb=raise,amount=" & tAmt
-            break
-         case "heBtnAllin"
-            heNetSendAction "act", "verb=allin,amount=" & \
-                  (gGame["state"]["streetBy"][tSeatNum] + gGame["state"]["stackBy"][tSeatNum])
-            break
-      end switch
-      exit mouseUp
-   end if
-   switch tWho
+   put gGame["state"]["streetBy"][tSeatNum] + gGame["state"]["stackBy"][tSeatNum] into tMax
+   switch pWho
       case "heBtnFold"
-         heActionDo tSeatNum, "fold", 0
+         hePlayerActs tSeatNum, "fold", 0
          break
       case "heBtnCheck"
-         heActionDo tSeatNum, "check", 0
+         hePlayerActs tSeatNum, "check", 0
          break
       case "heBtnCall"
-         heActionDo tSeatNum, "call", heCallAmountFor(tSeatNum)
+         hePlayerActs tSeatNum, "call", heCallAmountFor(tSeatNum)
          break
       case "heBtnBet"
-         heActionDo tSeatNum, "bet", tAmt
-         break
       case "heBtnRaise"
-         heActionDo tSeatNum, "raise", tAmt
+         -- what the button says is what is bet: heBetSet keeps it a whole
+         -- number of chips inside the legal range, and the whole stack is an
+         -- all-in, which is also legal when it is short of a full raise
+         put gBetNow into tAmt
+         if tAmt >= tMax then
+            hePlayerActs tSeatNum, "allin", tMax
+         else if pWho is "heBtnBet" then
+            hePlayerActs tSeatNum, "bet", tAmt
+         else
+            hePlayerActs tSeatNum, "raise", tAmt
+         end if
          break
       case "heBtnAllin"
-         heActionDo tSeatNum, "allin", \
-               gGame["state"]["streetBy"][tSeatNum] + gGame["state"]["stackBy"][tSeatNum]
+         hePlayerActs tSeatNum, "allin", tMax
          break
    end switch
-end mouseUp
+end heTableClick
+
+function heMyTurnSeat
+   -- the seat this window may act for now, or 0
+   local tSeatNum
+   if gGame["phase"] is not "hand" then
+      return 0
+   end if
+   put gGame["state"]["toAct"] into tSeatNum
+   if tSeatNum is not a number or tSeatNum is 0 or heBotSeat(tSeatNum) then
+      return 0
+   end if
+   if gGame["online"] is "true" and tSeatNum is not heNetMySeat() then
+      return 0
+   end if
+   return tSeatNum
+end heMyTurnSeat
+
+command hePlayerActs pSeatNum, pVerb, pAmount
+   -- ONLINE, an action is a signed wire, not a local engine call: our own
+   -- relayed wire folding back is what moves the state (spec 4: the game is a
+   -- fold over the transcript)
+   if gGame["online"] is "true" then
+      heNetSendAction "act", "verb=" & pVerb & ",amount=" & pAmount
+   else
+      heActionDo pSeatNum, pVerb, pAmount
+   end if
+end hePlayerActs
+
+on textChanged
+   -- the amount is being typed: the slider and the Raise button follow, and
+   -- the box is left alone
+   if the short name of the target is "heAmount" and gBetMin is not empty then
+      heBetSet trunc(heClampTo(word 1 of the text of field "heAmount", 0, gBetMax)), false
+   end if
+   pass textChanged
+end textChanged
+
+on rawKeyDown pCode
+   -- Fold, Check or Call, Raise; arrows size a bet; Space deals or shows a
+   -- player their cards; Escape closes a panel. All-in has no key of its own:
+   -- one slip should not cost a whole stack. A key typed into any other box
+   -- is left alone
+   local tField
+   put empty into tField
+   if word 1 of the focusedObject is "field" then
+      put the short name of the focusedObject into tField
+   end if
+   if pCode is 65307 and gPanel is not empty then
+      heEscape
+      exit rawKeyDown
+   end if
+   if gPanel is not empty then
+      if gPanel is "heDlgGrp" and (pCode is 65293 or pCode is 65421) then
+         heClick "heBtnDlgYes"
+         exit rawKeyDown
+      end if
+      pass rawKeyDown
+   end if
+   if tField is "heAmount" and (pCode is 65361 or pCode is 65363) then
+      pass rawKeyDown
+   end if
+   if tField is not empty and tField is not "heAmount" then
+      pass rawKeyDown
+   end if
+   if heKeyDid(pCode) then
+      exit rawKeyDown
+   end if
+   if tField is "heAmount" and pCode >= 32 and pCode < 127 and not (pCode >= 48 and pCode <= 57) \
+         and the controlKey is up and the commandKey is up then
+      exit rawKeyDown      -- an amount is digits
+   end if
+   pass rawKeyDown
+end rawKeyDown
+
+command heEscape
+   -- Close, whichever panel it is; the home screen closes only when there is a
+   -- game under it
+   if gPanel is "heDlgGrp" then
+      heClick "heBtnDlgNo"
+      exit heEscape
+   end if
+   if gPanel is "heHomeGrp" and heBtnOff("heBtnResume") then
+      exit heEscape
+   end if
+   hePanelClose
+end heEscape
+
+function heKeyDid pCode
+   -- true when the key was one of the table's
+   local tBtn
+   switch pCode
+      case 102
+      case 70
+         put "heBtnFold" into tBtn
+         break
+      case 99
+      case 67
+         put "heBtnCheck" into tBtn
+         if heBtnOff(tBtn) then
+            put "heBtnCall" into tBtn
+         end if
+         break
+      case 114
+      case 82
+      case 98
+      case 66
+      case 65293
+      case 65421
+         put "heBtnRaise" into tBtn
+         if heBtnOff(tBtn) then
+            put "heBtnBet" into tBtn
+         end if
+         if (pCode is 65293 or pCode is 65421) and heBtnOff(tBtn) then
+            put "heBtnDeal" into tBtn
+         end if
+         break
+      case 32
+         put "heBtnDeal" into tBtn
+         if heBtnOff(tBtn) then
+            put "heBtnPeek" into tBtn
+         end if
+         break
+      case 65361
+      case 65364
+         put "heBtnLess" into tBtn
+         break
+      case 65363
+      case 65362
+         put "heBtnMore" into tBtn
+         break
+   end switch
+   if tBtn is empty or heBtnOff(tBtn) then
+      return tBtn is not empty
+   end if
+   heTableClick tBtn
+   return true
+end heKeyDid
 
 function heCallAmountFor pSeatNum
    local tOwe
@@ -17525,7 +19133,7 @@ function heQuickAmountOf pStateA, pSeatNum, pKind
 end heQuickAmountOf
 
 --------------------------------------------------------------------------
--- v0.25.7: COMPUTER OPPONENTS ("Play vs computer"; gGame["bots"] is "true").
+-- v0.25.7: COMPUTER OPPONENTS ("Play the computer"; gGame["bots"] is "true").
 -- Seat 1 is the person and every other seat is played by heBotChoiceOf: a
 -- PURE (H5) decision over values -- the betting state, the seat, its own two
 -- hole cards, the board dealt so far and one roll 1..100 that the caller
@@ -17853,7 +19461,8 @@ end heBotBoardOf
 
 function heBotSeat pSeatNum
    -- true when pSeatNum is a computer opponent at this table
-   return gGame["bots"] is "true" and pSeatNum is not 1 and pSeatNum is not 0
+   return gGame["bots"] is "true" and gGame["online"] is not "true" \
+         and pSeatNum is not 1 and pSeatNum is not 0
 end heBotSeat
 
 command heBotSchedule pSeatNum
@@ -17863,8 +19472,14 @@ command heBotSchedule pSeatNum
    local tMs
    heDisableActions
    put pSeatNum & "|" & gGame["handNum"] & "|" & gGame["state"]["actN"] into gBotWait
-   heUISetStatus item pSeatNum of kHeSeatNames & " is thinking..."
+   heUISetStatus heSeatNameOf(pSeatNum) & " is thinking..."
    put trunc((kHeBotThinkMs + random(kHeBotThinkSpreadMs)) * heSpeedMult(gGame["speed"])) into tMs
+   if gGame["state"]["foldedBy"][1] is "true" then
+      -- the person is out of this hand and only watching: get on with it
+      put tMs div 3 into tMs
+   end if
+   -- nobody plays cards that are still on their way to them
+   add heAnimLeftMs() to tMs
    send "heBotTick" to me in tMs milliseconds
 end heBotSchedule
 
@@ -17906,25 +19521,90 @@ on heBotTick
 end heBotTick
 
 command heBotsStart
-   -- the lobby's "Play vs computer": a fresh table with the person in seat 1
-   -- and computer opponents in the rest, dealt at once
+   -- "Play the computer": a fresh table with the person in seat 1 and computer
+   -- opponents in the rest, dealt at once
    heNetStop
    heCfgEnsure
    put "computer" into gCfg["opponents"]
-   heTableNew
-   heUIClearCards
-   heLobbyHide
-   heHandStart
+   heTableFresh
 end heBotsStart
 
-function heSettleWordsOf pDeltasA, pOccList, pRanksA, pPot
-   -- the status line after a hand, in words: "Cleo wins 12 with a pair",
-   -- "You win 30", "Ada and Eve split 40". PURE (H5); pinned in section 25.
-   -- Before v0.25.7 the line was the raw deltas ("1:-2|2:-2|3:-2|4:10|...").
-   -- pPot is the whole pot the hand built (every seat's commitment), which
-   -- is what the table showed as POT; a lone winner "wins" that.
-   local tSeat, tWinners, tN, tName, tTxt, tLabel
+command heHotseatStart
+   -- "Pass and play": every seat a person's, all at this one screen
+   heNetStop
+   heCfgEnsure
+   put "people" into gCfg["opponents"]
+   heTableFresh
+end heHotseatStart
+
+command heTableFresh
+   -- a new table on the present settings, its panel closed, its first hand dealt
+   heTableNew
+   heUIClearCards
+   put empty into gPanelBack
+   hePanelShow empty
+   heHandStart
+end heTableFresh
+
+command heDealPressed
+   -- the big green button: the next hand, a new game once one has been won, or
+   -- the way back to an online table's panel before its game starts
+   if gGame["online"] is "true" and gGame["over"] is "true" then
+      heLeaveTable
+   else if gGame["online"] is "true" then
+      heLobbyShow
+   else if gGame["over"] is "true" then
+      heTableFresh
+   else
+      heHandStart
+   end if
+end heDealPressed
+
+function heGameOverWords pBots, pAliveList, pNames
+   -- how a finished game is announced: title, then text on line 2; empty while
+   -- the game goes on. PURE (H5)
+   local tN, tName
    set the itemDelimiter to comma
+   put the number of items of pAliveList into tN
+   if pBots is "true" and "1" is not among the items of pAliveList then
+      return "You are out of chips" & return & "The table plays on without you. Deal a new game?"
+   end if
+   if tN > 1 then
+      return empty
+   end if
+   put item (item 1 of pAliveList) of pNames into tName
+   if tName is "You" then
+      return "You win the game" & return & "Every chip on the table is yours. Play again?"
+   end if
+   return tName & " wins the game" & return & "Every chip on the table is theirs. Play again?"
+end heGameOverWords
+
+function heGameOverNow
+   -- true, and announced, when nobody is left to play against
+   local tWords
+   put heGameOverWords(gGame["bots"], heSeatsAlive(), heSeatNames()) into tWords
+   if tWords is empty then
+      return false
+   end if
+   put "true" into gGame["over"]
+   heUISetStatus line 1 of tWords & "."
+   heHudMark
+   heDialogShow line 1 of tWords, line 2 of tWords, "Play again", "Menu", "again", "home"
+   return true
+end heGameOverNow
+
+function heSettleWordsOf pDeltasA, pOccList, pRanksA, pPot, pNames
+   -- the status line after a hand, in words: "Cleo wins 12 with a pair of
+   -- tens.", "You win 30.", "Ada and Eve split the pot of 40.". PURE (H5);
+   -- pinned in section 25. pPot is the pot as it was awarded (heAwardedPot),
+   -- which is what a lone winner "wins". pNames is one name a seat; empty is
+   -- the computer table's.
+   local tSeat, tWinners, tN, tTxt, tLabel, tNames
+   set the itemDelimiter to comma
+   put pNames into tNames
+   if tNames is empty then
+      put kHeSeatNames into tNames
+   end if
    put empty into tWinners
    put 0 into tN
    repeat for each item tSeat in pOccList
@@ -17934,34 +19614,25 @@ function heSettleWordsOf pDeltasA, pOccList, pRanksA, pPot
       end if
    end repeat
    if tN is 0 then
-      return "The hand is over: no chips changed hands."
+      if pRanksA is an array then
+         return "The hands are equal. Every chip goes back to its owner."
+      end if
+      return "The hand is over. Every chip went back to its owner."
    end if
    delete char -1 of tWinners
    if tN is 1 then
-      put item tWinners of kHeSeatNames into tName
-      if tName is "You" then
+      if item tWinners of tNames is "You" then
          put "You win " & pPot into tTxt
       else
-         put tName & " wins " & pPot into tTxt
+         put item tWinners of tNames & " wins " & pPot into tTxt
       end if
       put pRanksA[tWinners] into tLabel
       if tLabel is not empty then
-         put " with " & heHandLabelWords(heHandLabel(tLabel)) after tTxt
+         put " with " & heHandWords(tLabel) after tTxt
       end if
       return tTxt & "."
    end if
-   put empty into tTxt
-   repeat with tSeat = 1 to tN
-      put item (item tSeat of tWinners) of kHeSeatNames into tName
-      if tSeat is tN then
-         put " and " & tName after tTxt
-      else if tSeat > 1 then
-         put ", " & tName after tTxt
-      else
-         put tName after tTxt
-      end if
-   end repeat
-   return tTxt & " split the pot of " & pPot & "."
+   return heNamesList(tWinners, tNames) & " split the pot of " & pPot & "."
 end heSettleWordsOf
 
 function heHandLabelWords pLabel
@@ -17979,6 +19650,144 @@ function heHandLabelWords pLabel
    return "a " & pLabel
 end heHandLabelWords
 
+function heRankWord pRankVal, pMany
+   -- a rank as it is said: 14 "ace" or "aces", 6 "six" or "sixes". PURE (H5)
+   local tWord
+   set the itemDelimiter to comma
+   put item (pRankVal - 1) of "two,three,four,five,six,seven,eight,nine,ten,jack,queen,king,ace" into tWord
+   if pMany is not true then
+      return tWord
+   end if
+   if tWord is "six" then
+      return "sixes"
+   end if
+   return tWord & "s"
+end heRankWord
+
+function heHandWords pPacked
+   -- a packed rank (heRank5's) as people say it, read after "with" or "have":
+   -- "a pair of aces", "two pair, kings and fours", "a jack-high straight".
+   -- A rank it cannot read falls back to the plain name. PURE (H5)
+   local tCat, tR1, tR2
+   put char 1 to 2 of pPacked into tCat
+   put char 3 to 4 of pPacked into tR1
+   put char 5 to 6 of pPacked into tR2
+   if tR1 is not a number or tR1 < 2 or tR1 > 14 then
+      return heHandLabelWords(heHandLabel(pPacked))
+   end if
+   put tR1 + 0 into tR1
+   put tR2 + 0 into tR2
+   switch tCat
+      case "08"
+         if tR1 is 14 then
+            return "a royal flush"
+         end if
+         return heAn(heRankWord(tR1, false)) & "-high straight flush"
+      case "07"
+         return "four " & heRankWord(tR1, true)
+      case "06"
+         return "a full house, " & heRankWord(tR1, true) & " full of " & heRankWord(tR2, true)
+      case "05"
+         return heAn(heRankWord(tR1, false)) & "-high flush"
+      case "04"
+         return heAn(heRankWord(tR1, false)) & "-high straight"
+      case "03"
+         return "three " & heRankWord(tR1, true)
+      case "02"
+         return "two pair, " & heRankWord(tR1, true) & " and " & heRankWord(tR2, true)
+      case "01"
+         return "a pair of " & heRankWord(tR1, true)
+   end switch
+   return heRankWord(tR1, false) & " high"
+end heHandWords
+
+function heAn pWord
+   -- "an ace", "a king". PURE (H5)
+   if char 1 of pWord is in "aeiou" then
+      return "an " & pWord
+   end if
+   return "a " & pWord
+end heAn
+
+function heHoleWords pHoleList
+   -- two cards before the flop: "a pair of nines", "ace king suited".
+   -- PURE (H5)
+   local tA, tB, tOut
+   set the itemDelimiter to comma
+   put heCardRankVal(item 1 of pHoleList) into tA
+   put heCardRankVal(item 2 of pHoleList) into tB
+   if tA is tB then
+      return "a pair of " & heRankWord(tA, true)
+   end if
+   put heRankWord(max(tA, tB), false) & space & heRankWord(min(tA, tB), false) into tOut
+   if heCardSuitVal(item 1 of pHoleList) is heCardSuitVal(item 2 of pHoleList) then
+      put " suited" after tOut
+   end if
+   return tOut
+end heHoleWords
+
+function heBestFiveOf pCards
+   -- WHICH five of 5, 6 or 7 cards make the best hand, so the table can light
+   -- them. The first five found of the best rank; PURE (H5)
+   local tN, tA, tB, tC, tD, tE, tFive, tRank, tBest, tBestFive
+   set the itemDelimiter to comma
+   put the number of items of pCards into tN
+   if tN < 5 then
+      return pCards
+   end if
+   repeat with tA = 1 to tN - 4
+      repeat with tB = tA + 1 to tN - 3
+         repeat with tC = tB + 1 to tN - 2
+            repeat with tD = tC + 1 to tN - 1
+               repeat with tE = tD + 1 to tN
+                  put item tA of pCards & comma & item tB of pCards & comma & item tC of pCards \
+                        & comma & item tD of pCards & comma & item tE of pCards into tFive
+                  put heRank5(tFive) into tRank
+                  if tBest is empty or tRank > tBest then
+                     put tRank into tBest
+                     put tFive into tBestFive
+                  end if
+               end repeat
+            end repeat
+         end repeat
+      end repeat
+   end repeat
+   return tBestFive
+end heBestFiveOf
+
+function heErrWords pErr
+   -- why the engine refused a move, for the person who made it. PURE (H5)
+   switch pErr
+      case "act-out-of-phase"
+      case "act-out-of-turn"
+         return "It is not your turn yet."
+      case "check-facing-bet"
+         return "You cannot check: there is a bet to call."
+      case "call-nothing-to-call"
+         return "There is nothing to call. Check instead."
+      case "bet-facing-bet-use-raise"
+         return "There is already a bet, so this would be a raise."
+      case "raise-nothing-to-raise-use-bet"
+         return "Nobody has bet yet, so this would be a bet."
+      case "raise-not-above-bet"
+      case "raise-below-minimum"
+         return "That raise is too small."
+      case "raise-not-reopened"
+         return "The last raise was all-in and too small to raise again. Call or fold."
+      case "raise-beyond-stack"
+         return "That is more than you have."
+   end switch
+   return "That move is not allowed here (" & pErr & ")."
+end heErrWords
+
+--------------------------------------------------------------------------
+-- the table as it stands. heHudMark says "something changed"; the repaint
+-- follows at once, one for however many changes came together, and is the only
+-- writer of names, chips, bets, the pot, the dealer button and which buttons
+-- are on. Every control it reaches is checked for first, because the online
+-- fold and the self-test both run with no table on screen.
+--------------------------------------------------------------------------
+
 command heUISetStatus pTxt
    -- keep the last status text in the store as well as on the felt (v0.24.0).
    -- The field is the display; the copy is what lets a headless harness pin
@@ -17990,11 +19799,14 @@ command heUISetStatus pTxt
    if there is a field "heStatus" then
       set the text of field "heStatus" to pTxt
    end if
+   if there is a field "heLobbyMsg" then
+      -- the online panel lies over the status line
+      set the text of field "heLobbyMsg" to pTxt
+   end if
 end heUISetStatus
 
 command heUIPromptToAct
-   local tSeatNum, tLegalTxt, tLine, tHasCheck, tHasCall, tHasBet, tHasRaise
-   local tHasAllin, tCallAmt, tName, tMinTo, tMaxTo
+   local tSeatNum, tLegalTxt, tLine, tHasA, tCallAmt, tName, tMaxTo, tCanBet
    set the itemDelimiter to comma
    if gGame["phase"] is not "hand" then
       exit heUIPromptToAct
@@ -18015,76 +19827,68 @@ command heUIPromptToAct
       exit heUIPromptToAct
    end if
    put heBetLegal(gGame["state"], tSeatNum) into tLegalTxt
-   put false into tHasCheck
-   put false into tHasCall
-   put false into tHasBet
-   put false into tHasRaise
-   put false into tHasAllin
-   put heCallAmountFor(tSeatNum) into tCallAmt
    repeat for each line tLine in tLegalTxt
-      switch word 1 of tLine
-         case "check"
-            put true into tHasCheck
-            break
-         case "call"
-            put true into tHasCall
-            break
-         case "bet"
-            put true into tHasBet
-            break
-         case "raise"
-            put true into tHasRaise
-            break
-         case "allin"
-            put true into tHasAllin
-            break
-      end switch
+      put true into tHasA[word 1 of tLine]
    end repeat
-   heEnableBtn "heBtnCheck", tHasCheck
-   heEnableBtn "heBtnCall", tHasCall
-   heEnableBtn "heBtnBet", tHasBet
-   heEnableBtn "heBtnRaise", tHasRaise
-   heEnableBtn "heBtnAllin", tHasAllin
+   put heCallAmountFor(tSeatNum) into tCallAmt
+   put (tHasA["bet"] is true or tHasA["raise"] is true) into tCanBet
+   -- Check and Call share a place, and so do Bet and Raise: show the one that
+   -- can be pressed
+   heShowBtn "heBtnCall", (tHasA["call"] is true)
+   heShowBtn "heBtnCheck", (tHasA["call"] is not true)
+   heShowBtn "heBtnRaise", (tHasA["bet"] is not true)
+   heShowBtn "heBtnBet", (tHasA["bet"] is true)
    heEnableBtn "heBtnFold", true
-   if there is a button "heBtnCall" then
-      if tHasCall then
-         set the label of button "heBtnCall" to "Call " & tCallAmt
-      else
-         set the label of button "heBtnCall" to "Call"
-      end if
+   heEnableBtn "heBtnCheck", (tHasA["check"] is true)
+   heEnableBtn "heBtnCall", (tHasA["call"] is true)
+   heEnableBtn "heBtnBet", (tHasA["bet"] is true)
+   heEnableBtn "heBtnRaise", (tHasA["raise"] is true)
+   heEnableBtn "heBtnAllin", (tHasA["allin"] is true)
+   put gGame["state"]["streetBy"][tSeatNum] + gGame["state"]["stackBy"][tSeatNum] into tMaxTo
+   if tCallAmt >= gGame["state"]["stackBy"][tSeatNum] then
+      heBtnLabel "heBtnCall", "Call all-in " & tCallAmt
+   else
+      heBtnLabel "heBtnCall", "Call " & tCallAmt
    end if
-   -- seed the amount box with the minimum legal bet/raise-to, and arm the slider
-   -- between that minimum and all-in (streetBy + stackBy). No bet/raise -> hide it.
-   if (tHasBet or tHasRaise) and there is a field "heAmount" then
-      put heQuickAmount(tSeatNum, "min") into tMinTo
-      put gGame["state"]["streetBy"][tSeatNum] + gGame["state"]["stackBy"][tSeatNum] \
-            into tMaxTo
-      set the text of field "heAmount" to tMinTo
-      heBetSliderShow tMinTo, tMaxTo
+   -- the amount starts at the smallest legal bet or raise, and the slider runs
+   -- from there to all-in
+   if tCanBet then
+      heBetSliderShow heQuickAmount(tSeatNum, "min"), tMaxTo
    else
       heBetSliderHide
+      heBtnLabel "heBtnRaise", "Raise"
+      heBtnLabel "heBtnBet", "Bet"
    end if
-   put item tSeatNum of kHeSeatNames into tName
-   heUISetStatus tName & " to act  --  " & toUpper(gGame["state"]["street"]) \
-         & ".  Pot " & heCurrentPot() & ".  To call: " & tCallAmt
+   -- a new player at the screen starts with their cards hidden
+   if gPeekSeat is not tSeatNum then
+      put tSeatNum into gPeekSeat
+      put false into gPeekOn
+      heHoleViewRefresh
+   end if
+   put heSeatNameOf(tSeatNum) into tName
+   if tName is "You" then
+      put "Your turn. " into tLine
+   else
+      put tName & "'s turn. " into tLine
+   end if
+   if tCallAmt > 0 then
+      put "It is " & tCallAmt & " to call." after tLine
+   else if tCanBet then
+      put "Check or bet." after tLine
+   end if
+   heUISetStatus tLine
+   heHudMark
 end heUIPromptToAct
-
-command heEnableBtn pBtnName, pOn
-   if there is not a button pBtnName then
-      exit heEnableBtn
-   end if
-   set the disabled of button pBtnName to not pOn
-end heEnableBtn
 
 command heDisableActions
    local tBtn
    set the itemDelimiter to comma
-   repeat for each item tBtn in "heBtnFold,heBtnCheck,heBtnCall,heBtnBet,heBtnRaise,heBtnAllin,heBtnMin,heBtnHalf,heBtnPot"
+   repeat for each item tBtn in "heBtnFold,heBtnCheck,heBtnCall,heBtnBet,heBtnRaise,heBtnAllin"
       heEnableBtn tBtn, false
    end repeat
-   if there is a button "heBtnCall" then
-      set the label of button "heBtnCall" to "Call"
-   end if
+   heBtnLabel "heBtnCall", "Call"
+   heBtnLabel "heBtnBet", "Bet"
+   heBtnLabel "heBtnRaise", "Raise"
    heBetSliderHide
 end heDisableActions
 
@@ -18120,13 +19924,74 @@ function heCurrentPot
    return tPot
 end heCurrentPot
 
+function heHandByOf pSeatNum
+   -- what this seat has committed to the LIVE hand, so the HUD can show chips
+   -- BEHIND (bankroll - committed). Valid for every live phase; at "between" the
+   -- deltas are already in gGame["stacksBy"] and this must read 0.
+   if heHandLive() and gGame["state"]["handBy"][pSeatNum] is a number then
+      return gGame["state"]["handBy"][pSeatNum]
+   end if
+   return 0
+end heHandByOf
+
+function heBettingOver
+   -- the hand is still live but nobody can bet any more: every bet has gone
+   -- into the pot, and what nobody called has gone back
+   if not heHandLive() then
+      return false
+   end if
+   switch gGame["state"]["phase"]
+      case "runout"
+      case "showdown"
+      case "handdone"
+         return true
+   end switch
+   return false
+end heBettingOver
+
+function heMatchedOf pHandBy, pOcc, pSeatNum
+   -- how much of a seat's chips somebody else matched, the rest being
+   -- returned: heAwardedPot is the sum of these over the seats. PURE (H5)
+   local tSeat, tMost, tMine
+   set the itemDelimiter to comma
+   put 0 into tMost
+   repeat for each item tSeat in pOcc
+      if tSeat is not pSeatNum and pHandBy[tSeat] > tMost then
+         put pHandBy[tSeat] into tMost
+      end if
+   end repeat
+   put pHandBy[pSeatNum] into tMine
+   if tMine is not a number then
+      return 0
+   end if
+   return min(tMine, tMost)
+end heMatchedOf
+
 command heHudMark
    put true into gHudDirty
+   if gHudTickOn is true and gHudSoon is not true then
+      put true into gHudSoon
+      send "heHudSoon" to me in 1 milliseconds
+   end if
 end heHudMark
 
+on heHudSoon
+   -- the repaint heHudMark asked for. pin the stack: a `send ... in` tick has
+   -- no defaultStack guarantee, and every control this reaches is named
+   -- unqualified (OXT-ENGINE-NOTES 5.3)
+   set the defaultStack to the short name of this stack
+   put false into gHudSoon
+   if gHudDirty is true then
+      put false into gHudDirty
+      heHudRefresh
+   end if
+end heHudSoon
+
 on heHudTick
-   -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
-   -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   -- the slow beat under heHudSoon: it catches a repaint that was asked for
+   -- before the table was built. pin the stack: a `send ... in` tick has no
+   -- defaultStack guarantee, and every control this reaches is named
+   -- unqualified (OXT-ENGINE-NOTES 5.3)
    set the defaultStack to the short name of this stack
    if gHudTickOn is not true then
       exit heHudTick
@@ -18139,176 +20004,436 @@ on heHudTick
 end heHudTick
 
 command heHudRefresh
-   local tSeatNum, tPotAmt, tSpotTxt, tSpotX, tSpotY, tHandBy, tInHand, tStreetBy
-   local tActing, tSbSeat, tBbSeat, tBadge
-   if there is not a field "hePot" then
+   local tSeatNum, tPotAmt, tActing
+   if there is not a graphic "hePot" then
       exit heHudRefresh
    end if
    set the itemDelimiter to comma
-   put heCurrentPot() into tPotAmt
-   set the text of field "hePot" to "POT  " & tPotAmt
-   set the visible of graphic "hePotChip" to (tPotAmt > 0)
-   set the text of field "heHeader" to heHeaderTxt()
-   -- Deal is offered only from a settled table; during reveal/runout/showdown
-   -- beats it stays inert so a click cannot cut a paced sequence short -- and
-   -- never while online (the hotseat engine would corrupt the signed wire log;
-   -- heHandStart carries the same gate as the backstop)
-   heEnableBtn "heBtnDeal", ((gGame["phase"] is "idle" or gGame["phase"] is "between") \
-         and gGame["online"] is not "true")
-   -- 2e sit-out: our own seat's toggle -- live only online with a seat; its
-   -- face follows our sit-out state (Sit out <-> Return)
-   heEnableBtn "heBtnSitOut", (gGame["online"] is "true" and heNetMySeat() > 0)
-   if there is a button "heBtnSitOut" then
-      if gGame["online"] is "true" and gGame["sitOutBy"][heNetMySeat()] is "true" then
-         set the label of button "heBtnSitOut" to "Return"
-      else
-         set the label of button "heBtnSitOut" to "Sit out"
-      end if
+   lock screen
+   if the text of field "heHeader" is not heHeaderTxt() then
+      set the text of field "heHeader" to heHeaderTxt()
+   end if
+   if heBettingOver() then
+      put heAwardedPot(gGame["state"]["handBy"], gGame["state"]["occ"]) into tPotAmt
+   else
+      put heCurrentPot() into tPotAmt
+   end if
+   if tPotAmt > 0 then
+      heTagSet "hePot", "Pot " & tPotAmt, "16,40,30", kHeGoldColor
+   else
+      heTagSet "hePot", empty
+   end if
+   hePotPaint tPotAmt
+   put 0 into tActing
+   if heHandLive() then
+      -- toAct is already 0 in the reveal/runout/showdown beats, so no seat
+      -- glows during them
+      put gGame["state"]["toAct"] into tActing
+   end if
+   repeat with tSeatNum = 1 to kHeDefaultSeats
+      heSeatPaint tSeatNum, (tSeatNum is tActing and tActing > 0)
+   end repeat
+   heDealerPaint
+   heHudButtons
+   heHandTxtPaint
+   unlock screen
+end heHudRefresh
+
+command hePotPaint pPotAmt
+   -- the chips already in the middle: the pot without the bets still lying in
+   -- front of the seats
+   local tSeatNum, tPile
+   put pPotAmt into tPile
+   if tPile > 0 and not heBettingOver() then
+      set the itemDelimiter to comma
+      repeat for each item tSeatNum in gGame["state"]["occ"]
+         subtract gGame["state"]["streetBy"][tSeatNum] from tPile
+      end repeat
+   end if
+   if tPile is not gShownPile then
+      put tPile into gShownPile
+      heChipsShow "hePotChips", tPile
+   end if
+end hePotPaint
+
+command heHudButtons
+   -- which buttons there are now. Between hands the one that deals; in a hand
+   -- the moves, live only on this player's turn (heUIPromptToAct)
+   local tNm, tDeal, tPlay, tMine, tPeek
+   put ((gGame["phase"] is "idle" or gGame["phase"] is "between") and gGame["online"] is not "true") into tDeal
+   put (not tDeal) into tPlay
+   if gGame["online"] is "true" and gGame["gameOn"] is not "true" then
+      -- a table still waiting for its players: the same button leads back to
+      -- the panel its game is started from
+      put true into tDeal
+      put false into tPlay
+   end if
+   if gGame["online"] is "true" and gGame["over"] is "true" then
+      put true into tDeal
+      put false into tPlay
    end if
    if gGame["phase"] is not "hand" then
       heDisableActions
    end if
-
-   put 0 into tActing
-   put 0 into tSbSeat
-   put 0 into tBbSeat
-   if heHandLive() then
-      -- toAct is already 0 in the reveal/runout/showdown beats, so no seat glows
-      -- during them; the blind badges stay up for the whole hand, as they should
-      put gGame["state"]["toAct"] into tActing
-      put gGame["state"]["sbSeat"] into tSbSeat
-      put gGame["state"]["bbSeat"] into tBbSeat
+   set the itemDelimiter to comma
+   heShowBtn "heBtnDeal", tDeal
+   if gGame["online"] is "true" and gGame["over"] is "true" then
+      heBtnLabel "heBtnDeal", "Leave the table"
+   else if gGame["online"] is "true" then
+      heBtnLabel "heBtnDeal", "Open the table's page"
+   else if gGame["over"] is "true" then
+      heBtnLabel "heBtnDeal", "New game"
+   else if gGame["handNum"] > 0 then
+      heBtnLabel "heBtnDeal", "Next hand"
+   else
+      heBtnLabel "heBtnDeal", "Deal"
    end if
+   repeat for each item tNm in "heBtnFold,heBtnAllin,heBtnMin,heBtnHalf,heBtnPot,heBtnLess,heBtnMore"
+      heShowBtn tNm, tPlay
+   end repeat
+   if there is a field "heAmount" then
+      set the visible of field "heAmount" to tPlay
+   end if
+   if not tPlay then
+      repeat for each item tNm in "heBtnCheck,heBtnCall,heBtnBet,heBtnRaise"
+         heShowBtn tNm, false
+      end repeat
+   else
+      if heBtnHidden("heBtnCheck") and heBtnHidden("heBtnCall") then
+         heShowBtn "heBtnCheck", true
+      end if
+      if heBtnHidden("heBtnBet") and heBtnHidden("heBtnRaise") then
+         heShowBtn "heBtnBet", true
+      end if
+   end if
+   -- pass and play: this player's cards are theirs to look at
+   put heMyTurnSeat() into tMine
+   put (tMine > 0 and gGame["online"] is not "true" and gGame["bots"] is not "true" \
+         and gCfg["openCards"] is not "on") into tPeek
+   heShowBtn "heBtnPeek", tPeek
+   if gPeekOn is true then
+      heBtnLabel "heBtnPeek", "Hide cards"
+   else
+      heBtnLabel "heBtnPeek", "Show cards"
+   end if
+   -- 2e sit-out: our own seat's toggle, only online with a seat
+   put (gGame["online"] is "true" and heNetMySeat() > 0) into tNm
+   heShowBtn "heBtnSitOut", tNm
+   if tNm and gGame["sitOutBy"][heNetMySeat()] is "true" then
+      heBtnLabel "heBtnSitOut", "Sit in"
+   else
+      heBtnLabel "heBtnSitOut", "Sit out"
+   end if
+end heHudButtons
 
-   repeat with tSeatNum = 1 to kHeDefaultSeats
-      -- tables smaller than the 6-spot layout hide their unused seats entirely
-      if tSeatNum > gGame["numSeats"] then
-         heSeatChromeVisible tSeatNum, false
-         next repeat
-      end if
-      heSeatChromeVisible tSeatNum, true
-      put heHandByOf(tSeatNum) into tHandBy
-      -- chip TOTAL behind (always visible, even between hands)
-      if gGame["stacksBy"][tSeatNum] is a number then
-         set the text of field ("heSeatStack" & tSeatNum) to \
-               (gGame["stacksBy"][tSeatNum] - tHandBy)
-      end if
-      -- bet in front this street
-      put 0 into tStreetBy
-      if heHandLive() and gGame["state"]["streetBy"][tSeatNum] is a number then
-         put gGame["state"]["streetBy"][tSeatNum] into tStreetBy
-      end if
-      if tStreetBy > 0 then
-         set the text of field ("heSeatBet" & tSeatNum) to tStreetBy
-         set the visible of graphic ("heSeatChip" & tSeatNum) to true
+function heBtnHidden pBtnName
+   if there is a graphic pBtnName then
+      return not the visible of graphic pBtnName
+   end if
+   return false
+end heBtnHidden
+
+command heSeatPaint pSeatNum, pActing
+   -- one seat: its plate, name, chips, blind badge, bet and word. What it last
+   -- painted is in gSeatShown, so a repaint touches only what changed
+   local tOn, tIn, tStreet, tStack, tBadge, tDim, tEdge, tFill, tWide, tKey, tFolded, tNm, tShown
+   put (pSeatNum <= gGame["numSeats"] and gGame["stacksBy"][pSeatNum] is a number) into tOn
+   put 0 into tIn
+   put 0 into tStreet
+   put "false" into tFolded
+   if heHandLive() and gGame["state"]["handBy"][pSeatNum] is a number then
+      if heBettingOver() then
+         put heMatchedOf(gGame["state"]["handBy"], gGame["state"]["occ"], pSeatNum) into tIn
       else
-         set the text of field ("heSeatBet" & tSeatNum) to ""
-         set the visible of graphic ("heSeatChip" & tSeatNum) to false
+         put gGame["state"]["handBy"][pSeatNum] into tIn
+         put gGame["state"]["streetBy"][pSeatNum] + 0 into tStreet
       end if
-      -- role badge (D / SB / BB), acting highlight, folded / all-in state
-      put "" into tBadge
-      if tSeatNum is tSbSeat then
+   end if
+   -- who folded and who posted stay on show while the result is
+   put (heHandLive() or (gGame["phase"] is "between" and gGame["state"] is an array)) into tShown
+   if tShown then
+      put gGame["state"]["foldedBy"][pSeatNum] into tFolded
+   end if
+   put empty into tStack
+   if tOn then
+      put gGame["stacksBy"][pSeatNum] - tIn into tStack
+   end if
+   put empty into tBadge
+   if tShown then
+      if pSeatNum is gGame["state"]["sbSeat"] then
          put "SB" into tBadge
       end if
-      if tSeatNum is tBbSeat then
+      if pSeatNum is gGame["state"]["bbSeat"] then
          put "BB" into tBadge
       end if
-      set the text of field ("heSeatBadge" & tSeatNum) to tBadge
-      heSeatFace tSeatNum, (tSeatNum is tActing)
-   end repeat
-
-   -- dealer button disc
-   if gGame["buttonSeat"] > 0 then
-      set the itemDelimiter to ";"
-      put item gGame["buttonSeat"] of kHeSeatSpots into tSpotTxt
-      set the itemDelimiter to comma
-      put item 1 of tSpotTxt into tSpotX
-      put item 2 of tSpotTxt into tSpotY
-      set the loc of field "heDealerDisc" to (tSpotX - 92) & comma & (tSpotY + 24)
-      set the visible of field "heDealerDisc" to true
-   else
-      set the visible of field "heDealerDisc" to false
    end if
-end heHudRefresh
+   put (tFolded is "true" or (gGame["online"] is "true" and gGame["sitOutBy"][pSeatNum] is "true") \
+         or heSeatOut(pSeatNum)) into tDim
+   put kHePanelColor into tFill
+   put kHeEdgeColor into tEdge
+   put 2 into tWide
+   if pActing or (gSeatWon[pSeatNum] is true) then
+      put "44,52,62" into tFill
+      put kHeGoldColor into tEdge
+      put 4 into tWide
+   end if
+   put tOn & "|" & tStack & "|" & tBadge & "|" & tDim & "|" & tEdge & "|" & heSeatNameOf(pSeatNum) into tKey
+   if gSeatShown[pSeatNum] is not tKey then
+      put tKey into gSeatShown[pSeatNum]
+      put "hePlate" & hePlaceOf(pSeatNum) into tNm
+      set the visible of graphic tNm to tOn
+      set the backgroundColor of graphic tNm to tFill
+      set the foregroundColor of graphic tNm to tEdge
+      set the lineSize of graphic tNm to tWide
+      set the visible of graphic ("heSeatAv" & hePlaceOf(pSeatNum)) to tOn
+      set the visible of image ("heSeatAvImg" & hePlaceOf(pSeatNum)) to (tOn and gAvatarOn[hePlaceOf(pSeatNum)] is "true")
+      set the text of field ("heSeatName" & hePlaceOf(pSeatNum)) to heSeatNameOf(pSeatNum)
+      set the visible of field ("heSeatName" & hePlaceOf(pSeatNum)) to tOn
+      set the text of field ("heSeatStack" & hePlaceOf(pSeatNum)) to tStack
+      set the visible of field ("heSeatStack" & hePlaceOf(pSeatNum)) to tOn
+      heTagSet "heSeatBadge" & hePlaceOf(pSeatNum), tBadge, "70,80,92", kHeWhite
+      if tDim then
+         put 55 into tWide
+      else
+         put 0 into tWide
+      end if
+      set the blendLevel of graphic ("heSeatAv" & hePlaceOf(pSeatNum)) to tWide
+      set the blendLevel of image ("heSeatAvImg" & hePlaceOf(pSeatNum)) to tWide
+      set the blendLevel of field ("heSeatName" & hePlaceOf(pSeatNum)) to tWide
+      set the blendLevel of field ("heSeatStack" & hePlaceOf(pSeatNum)) to tWide
+   end if
+   heSeatWord pSeatNum, pActing, tFolded, tOn, tShown
+   heSeatBetPaint pSeatNum, tStreet, tIn
+end heSeatPaint
 
-command heSeatChromeVisible pSeatNum, pOn
-   -- show or hide a whole seat's persistent chrome, so a table configured for
-   -- fewer than the 6 layout spots does not display ghost seats
-   local tCtl
+function heSeatOut pSeatNum
+   -- no chips left, and not still playing for some in this hand
+   if gGame["stacksBy"][pSeatNum] is not 0 then
+      return false
+   end if
    set the itemDelimiter to comma
-   if there is a graphic ("hePanel" & pSeatNum) then
-      set the visible of graphic ("hePanel" & pSeatNum) to pOn
+   return not heHandLive() or pSeatNum is not among the items of gGame["state"]["occ"]
+end heSeatOut
+
+command heSeatWord pSeatNum, pActing, pFoldedTxt, pOn, pShown
+   -- the pill under a plate: the result of the hand first, then what the seat
+   -- is (folded, all in, sitting out, out of time), then what it last did
+   local tTxt, tFill, tInk, tAllin
+   put "24,30,36" into tFill
+   put kHeWhite into tInk
+   put empty into tTxt
+   if pOn then
+      if gSeatResult[pSeatNum] is not empty then
+         put gSeatResult[pSeatNum] into tTxt
+         if gSeatWon[pSeatNum] is true then
+            put kHeGoldColor into tFill
+            put kHeInk into tInk
+         end if
+      else if heSeatOut(pSeatNum) then
+         put "Out" into tTxt
+         put kHeSoft into tInk
+      else
+         put "false" into tAllin
+         if pShown then
+            put gGame["state"]["allinBy"][pSeatNum] into tAllin
+         end if
+         put heSeatFaceLabel(pSeatNum, pActing, pFoldedTxt, tAllin) into tTxt
+         switch tTxt
+            case empty
+               put gSeatSaid[pSeatNum] into tTxt
+               break
+            case "FOLDED"
+               put "Folded" into tTxt
+               put kHeSoft into tInk
+               break
+            case "ALL-IN"
+               put "All-in" into tTxt
+               put "170,52,58" into tFill
+               break
+            case "SIT OUT"
+               put "Sitting out" into tTxt
+               put kHeSoft into tInk
+               break
+            default
+               put kHeGoldColor into tFill      -- the clock, online
+               put kHeInk into tInk
+         end switch
+      end if
    end if
-   repeat for each item tCtl in "heSeatName,heSeatStack,heSeatBadge,heSeatState,heSeatBet"
-      if there is a field (tCtl & pSeatNum) then
-         set the visible of field (tCtl & pSeatNum) to pOn
+   heTagSet "heSeatState" & hePlaceOf(pSeatNum), tTxt, tFill, tInk
+end heSeatWord
+
+command heSeatBetPaint pSeatNum, pStreet, pIn
+   -- the chips in front of a seat. New chips slide out from the seat; when the
+   -- street closes they slide on into the pot. A bet that closed the street was
+   -- never shown lying there, so what went in since the last look goes too
+   local tWas, tWasIn, tPile, tNm, tHome, tMid
+   put gShownBet[pSeatNum] + 0 into tWas
+   put gShownIn[pSeatNum] + 0 into tWasIn
+   if pStreet is tWas and pIn is tWasIn then
+      exit heSeatBetPaint
+   end if
+   put pStreet into gShownBet[pSeatNum]
+   put pIn into gShownIn[pSeatNum]
+   put "heSeatChip" & hePlaceOf(pSeatNum) into tNm
+   heAnimDrop tNm
+   put the uHeHome of image tNm into tHome
+   set the itemDelimiter to comma
+   put ((item 1 of tHome + item 3 of tHome) div 2) & comma & ((item 2 of tHome + item 4 of tHome) div 2) into tMid
+   if pStreet > 0 then
+      heChipsShow tNm, pStreet
+      set the text of field ("heSeatBet" & hePlaceOf(pSeatNum)) to pStreet
+      set the visible of field ("heSeatBet" & hePlaceOf(pSeatNum)) to true
+      if pStreet > tWas and heMotionOn() then
+         set the visible of image tNm to false
+         heAnimSlide tNm, the loc of graphic ("hePlate" & hePlaceOf(pSeatNum)), tMid, 0, kHeMoveChipMs, ""
+      end if
+      exit heSeatBetPaint
+   end if
+   set the visible of field ("heSeatBet" & hePlaceOf(pSeatNum)) to false
+   put pIn - tWasIn + tWas into tPile
+   if tPile > 0 and heHandLive() and heMotionOn() then
+      heChipsShow tNm, tPile
+      heAnimSlide tNm, tMid, kHePotSpot, 0, kHeMoveChipMs, "gone"
+   else
+      set the visible of image tNm to false
+   end if
+end heSeatBetPaint
+
+command heChipsShow pName, pAmount
+   -- a pile of chips where it was built, at its amount
+   local tArt
+   if there is not an image pName then
+      exit heChipsShow
+   end if
+   put heChipArt(heChipPile(pAmount)) into tArt
+   if tArt is empty then
+      set the visible of image pName to false
+      exit heChipsShow
+   end if
+   set the text of image pName to tArt
+   set the rect of image pName to the uHeHome of image pName
+   set the blendLevel of image pName to 0
+   set the visible of image pName to true
+end heChipsShow
+
+command heDealerPaint
+   -- the dealer button: it slides to the next dealer
+   local tSeat, tSpot
+   put gGame["buttonSeat"] into tSeat
+   if tSeat is not a number or tSeat < 1 or gGame["handNum"] is not a number or gGame["handNum"] < 1 then
+      -- no dealer until there has been a hand (an open online table)
+      set the visible of graphic "heDealerDisc" to false
+      put 0 into gShownDealer
+      exit heDealerPaint
+   end if
+   if tSeat is gShownDealer then
+      exit heDealerPaint
+   end if
+   set the itemDelimiter to ";"
+   put item hePlaceOf(tSeat) of kHeDealerSpots into tSpot
+   heAnimDrop "heDealerDisc"
+   if gShownDealer > 0 and heMotionOn() then
+      heAnimSlide "heDealerDisc", the loc of graphic "heDealerDisc", tSpot, 0, kHeMovePotMs, ""
+   else
+      set the loc of graphic "heDealerDisc" to tSpot
+   end if
+   set the visible of graphic "heDealerDisc" to true
+   put tSeat into gShownDealer
+end heDealerPaint
+
+command heHandTxtPaint
+   -- what this player's own cards make with the board so far. Beside the cards
+   -- for the bottom seat, else on the line under the status
+   local tSeat, tHole, tBoard, tTxt, tNm
+   put heOwnHandSeat() into tSeat
+   if tSeat > 0 and gSlotNow["heHole" & hePlaceOf(tSeat) & "b"] is a number then
+      put heHoleOf(tSeat) into tHole
+      put heBoardShown() into tBoard
+      if tHole is not empty then
+         if tBoard is empty then
+            put heHoleWords(tHole) into tTxt
+         else
+            put heHandWords(heBotBestOf(tHole & comma & tBoard)) into tTxt
+         end if
+         put toUpper(char 1 of tTxt) into char 1 of tTxt
+      end if
+   end if
+   if there is a field "heHandTxt" then
+      if hePlaceOf(tSeat) is 1 then
+         set the text of field "heHandTxt" to tTxt
+         put gHintTxt into tTxt
+      else
+         set the text of field "heHandTxt" to empty
+         if tTxt is empty then
+            put gHintTxt into tTxt
+         end if
+      end if
+      set the text of field "heHint" to tTxt
+   end if
+end heHandTxtPaint
+
+function heOwnHandSeat
+   -- whose cards this window may name now, or 0
+   local tSeat
+   if gGame["phase"] is "idle" then
+      return 0
+   end if
+   if gGame["online"] is "true" then
+      return heNetMySeat()
+   end if
+   if gGame["bots"] is "true" then
+      return 1
+   end if
+   put heMyTurnSeat() into tSeat
+   if tSeat > 0 and (gPeekOn is true or gCfg["openCards"] is "on") then
+      return tSeat
+   end if
+   return 0
+end heOwnHandSeat
+
+function heHoleOf pSeatNum
+   -- a seat's two cards, for its own eyes, once they are there to be seen
+   if gAnim is an array and gAnim["heHole" & hePlaceOf(pSeatNum) & "b"] is an array then
+      return empty
+   end if
+   if gGame["online"] is "true" then
+      return gGame["oDeal"]["myHoles"]
+   end if
+   set the itemDelimiter to comma
+   if pSeatNum is not among the items of gGame["occ"] then
+      return empty
+   end if
+   return gGame["deal"]["holesBy"][pSeatNum]
+end heHoleOf
+
+function heBoardShown
+   -- the board cards that are face up on this table, in order
+   local tPos, tOut
+   repeat with tPos = 1 to 5
+      if gSlotNow["heBoard" & tPos] is not empty then
+         put gSlotNow["heBoard" & tPos] & comma after tOut
       end if
    end repeat
-   -- seat portrait: the disc always follows the seat; the image vs initial follows the
-   -- cached gAvatarOn (set by heSeatAvatarRender) so this hot path never reloads a file
-   if there is a graphic ("heSeatAv" & pSeatNum) then
-      set the visible of graphic ("heSeatAv" & pSeatNum) to pOn
-   end if
-   if there is a field ("heSeatAvTx" & pSeatNum) then
-      set the visible of field ("heSeatAvTx" & pSeatNum) to (pOn and gAvatarOn[pSeatNum] is not "true")
-   end if
-   if there is an image ("heSeatAvImg" & pSeatNum) then
-      set the visible of image ("heSeatAvImg" & pSeatNum) to (pOn and gAvatarOn[pSeatNum] is "true")
-   end if
-   if not pOn then
-      -- unseated: also drop the bet chip and any hole cards
-      if there is a graphic ("heSeatChip" & pSeatNum) then
-         set the visible of graphic ("heSeatChip" & pSeatNum) to false
-      end if
-      if there is a field ("heHole" & pSeatNum & "a") then
-         set the visible of field ("heHole" & pSeatNum & "a") to false
-         set the visible of field ("heHole" & pSeatNum & "b") to false
-      end if
-   end if
-end heSeatChromeVisible
+   delete char -1 of tOut
+   return tOut
+end heBoardShown
 
-command heSeatFace pSeatNum, pActing
-   -- panel colour + state label: acting (gold), folded (dim), all-in (gold text)
-   local tState, tFolded, tAllin, tCurTxt, tLabelTxt
-   put "false" into tFolded
-   put "false" into tAllin
-   if heHandLive() then
-      put gGame["state"] into tState
-      put tState["foldedBy"][pSeatNum] into tFolded
-      put tState["allinBy"][pSeatNum] into tAllin
+command heSeatsRename
+   -- the names and initials follow who is at the table, and which place each
+   -- seat is drawn at follows who is looking. Call it with a bare table: a card
+   -- already lying there would stay at the place its seat has left
+   local tPlace
+   put empty into gSeatShown
+   put 0 into gShownDealer
+   put 1 into gViewSeat
+   if gGame["online"] is "true" and heNetMySeat() > 0 then
+      put heNetMySeat() into gViewSeat
    end if
-   if pActing then
-      set the backgroundColor of graphic ("hePanel" & pSeatNum) to kHePanelActive
-      set the foregroundColor of graphic ("hePanel" & pSeatNum) to kHeGlowColor
-   else
-      set the backgroundColor of graphic ("hePanel" & pSeatNum) to kHePanelColor
-      set the foregroundColor of graphic ("hePanel" & pSeatNum) to kHePanelColor
-   end if
-   if there is not a field ("heSeatState" & pSeatNum) then
-      exit heSeatFace
-   end if
-   -- a showdown WINNER badge outranks the folded/all-in state and must survive the
-   -- repaints that follow: heUIShowdownReveal writes it, then the very next 4 Hz
-   -- HUD tick used to wipe it (pre-v0.14.1 this handler cleared the state field
-   -- outside phase "hand"), so the winner flashed for at most one tick. It stays
-   -- up through the showdown hold and the between-hands result pause, and
-   -- heUIClearCards clears it when the next hand is dealt.
-   put the text of field ("heSeatState" & pSeatNum) into tCurTxt
-   if tCurTxt is "WINNER" and (gGame["phase"] is "showdown" or gGame["phase"] is "between") then
-      exit heSeatFace
-   end if
-   -- the label decision is pure (heSeatFaceLabel); this half only paints it.
-   -- The two dim labels are the seat's "not playing" states; everything the
-   -- plate says about a LIVE seat is gold (an empty label paints no text, so
-   -- its colour never shows).
-   put heSeatFaceLabel(pSeatNum, pActing, tFolded, tAllin) into tLabelTxt
-   set the text of field ("heSeatState" & pSeatNum) to tLabelTxt
-   if tLabelTxt is "FOLDED" or tLabelTxt is "SIT OUT" then
-      set the textColor of field ("heSeatState" & pSeatNum) to "150,150,150"
-   else
-      set the textColor of field ("heSeatState" & pSeatNum) to kHeGoldColor
-   end if
-end heSeatFace
+   repeat with tPlace = 1 to kHeDefaultSeats
+      heSeatAvatarRender tPlace
+   end repeat
+end heSeatsRename
 
 function heSeatFaceLabel pSeatNum, pActing, pFoldedTxt, pAllinTxt
    -- WHICH state label a seat plate shows, decided in one place with no UI
@@ -18342,15 +20467,20 @@ function heSeatFaceLabel pSeatNum, pActing, pFoldedTxt, pAllinTxt
 end heSeatFaceLabel
 
 function heHeaderTxt
-   local tTxt
-   put "holde-em " & kHeVersion into tTxt
+   -- the top line: the hand, the street and the stakes
+   local tTxt, tStreet
    if gGame["handNum"] > 0 then
-      put "     Hand " & gGame["handNum"] after tTxt
+      put "Hand " & gGame["handNum"] & "     " into tTxt
    end if
    if heHandLive() then
-      put "     " & toUpper(gGame["state"]["street"]) after tTxt
+      put gGame["state"]["street"] into tStreet
+      if tStreet is "preflop" then
+         put "Before the flop     " after tTxt
+      else
+         put toUpper(char 1 of tStreet) & char 2 to -1 of tStreet & "     " after tTxt
+      end if
    end if
-   put "     Blinds " & gGame["sb"] & "/" & gGame["bb"] after tTxt
+   put "Blinds " & gGame["sb"] & "/" & gGame["bb"] after tTxt
    if gGame["ante"] > 0 then
       put "     Ante " & gGame["ante"] after tTxt
    end if
@@ -18360,138 +20490,139 @@ function heHeaderTxt
    return tTxt
 end heHeaderTxt
 
-function heHandByOf pSeatNum
-   -- what this seat has committed to the LIVE hand, so the HUD can show chips
-   -- BEHIND (bankroll - committed). Valid for every live phase; at "between" the
-   -- deltas are already in gGame["stacksBy"] and this must read 0.
-   if heHandLive() and gGame["state"]["handBy"][pSeatNum] is a number then
-      return gGame["state"]["handBy"][pSeatNum]
-   end if
-   return 0
-end heHandByOf
+--------------------------------------------------------------------------
+-- a hand on the table: the deal, the moves, the board, the showdown and the
+-- pot. Each is told once, when it happens in the game.
+--------------------------------------------------------------------------
 
-command heUIHandStart
-   local tSeatNum, tDealA
-   heUIClearCards
-   put gGame["deal"] into tDealA
+function heSeatFaceUp pSeatNum
+   -- may this window show that seat's cards now? Any that have been turned up
+   -- for everyone; your own, always; and at a table of people sharing a
+   -- screen, those of the player who is looking at theirs
+   if gSeatOpen[pSeatNum] is true then
+      return true
+   end if
+   if gGame["bots"] is "true" then
+      return pSeatNum is 1
+   end if
+   if gGame["online"] is "true" then
+      return pSeatNum is heNetMySeat()
+   end if
+   if gCfg["openCards"] is "on" then
+      return true
+   end if
+   return gPeekOn is true and pSeatNum is gPeekSeat
+end heSeatFaceUp
+
+command heHoleViewRefresh
+   -- turn cards over, or back, to match who may see what (pass and play)
+   local tSeatNum, tPair
+   if gGame["online"] is "true" or not heHandLive() then
+      exit heHoleViewRefresh
+   end if
    set the itemDelimiter to comma
    repeat for each item tSeatNum in gGame["occ"]
-      -- v0.25.7: a computer opponent's cards are dealt face down
-      if heBotSeat(tSeatNum) then
-         heUIShowHoleBack tSeatNum
-      else
-         heUIShowHole tSeatNum, tDealA["holesBy"][tSeatNum]
+      if gSlotNow["heHole" & hePlaceOf(tSeatNum) & "a"] is empty then
+         next repeat      -- folded: the cards are gone
       end if
+      if heSeatFaceUp(tSeatNum) then
+         put gGame["deal"]["holesBy"][tSeatNum] into tPair
+      else
+         put "back,back" into tPair
+      end if
+      heSlotSet "heHole" & hePlaceOf(tSeatNum) & "a", item 1 of tPair, "turn", 0
+      heSlotSet "heHole" & hePlaceOf(tSeatNum) & "b", item 2 of tPair, "turn", 0
    end repeat
+end heHoleViewRefresh
+
+command heUIHandStart
+   -- two cards to each seat, one at a time, left of the button first
+   heUIClearCards
+   put empty into gPeekSeat
+   put false into gPeekOn
+   heUIDealHoles gGame["occ"], gGame["buttonSeat"], gGame["deal"]["holesBy"]
    heSndPlay "deal"
-   heUISetStatus "Hand " & gGame["handNum"] & " dealt -- blinds " & gGame["sb"] & "/" & gGame["bb"] & " posted."
+   heUISetStatus "Hand " & gGame["handNum"] & "."
 end heUIHandStart
 
+command heUIDealHoles pOccList, pButton, pHolesBy
+   -- pHolesBy is empty online, where only the cards sealed to this seat are
+   -- ever known here: they turn over when they arrive (heUIShowHole)
+   local tOrder, tRound, tSeatNum, tDelay, tPair, tWhat, tHalf
+   set the itemDelimiter to comma
+   put heRotateAfter(pOccList, pButton) into tOrder
+   put 0 into tDelay
+   repeat with tRound = 1 to 2
+      put item tRound of "a,b" into tHalf
+      repeat for each item tSeatNum in tOrder
+         put "back" into tWhat
+         if pHolesBy is an array and heSeatFaceUp(tSeatNum) then
+            put pHolesBy[tSeatNum] into tPair
+            put item tRound of tPair into tWhat
+         end if
+         heSlotSet "heHole" & hePlaceOf(tSeatNum) & tHalf, tWhat, "deal", tDelay
+         add kHeMoveDealGapMs to tDelay
+      end repeat
+   end repeat
+end heUIDealHoles
+
 command heUIShowHole pSeatNum, pIdxPair
-   local tSlotName, tPair
+   -- a seat's cards face up: your own when they arrive, anyone's at a showdown
+   local tPair
    set the itemDelimiter to comma
    put pIdxPair into tPair
-   put "heHole" & pSeatNum & "a" into tSlotName
-   heUIShowCardIn tSlotName, item 1 of tPair
-   put "heHole" & pSeatNum & "b" into tSlotName
-   heUIShowCardIn tSlotName, item 2 of tPair
+   put true into gSeatOpen[pSeatNum]
+   heSlotSet "heHole" & hePlaceOf(pSeatNum) & "a", item 1 of tPair, "turn", 0
+   heSlotSet "heHole" & hePlaceOf(pSeatNum) & "b", item 2 of tPair, "turn", kHeMoveDealGapMs
 end heUIShowHole
 
-command heUIShowCardIn pSlotName, pIdx
-   local tSpr, tShowErr
-   -- kit mode: swap this slot's pooled sprite to the card's Kenney frame and show it,
-   -- hiding the flat field beneath. Guarded so a kit hiccup falls back to the flat
-   -- glyph card and never breaks the deal.
-   if gUIMode is "kit" and gCardSpr[pSlotName] is not empty then
-      try
-         put gCardSpr[pSlotName] into tSpr
-         b2kSpriteSetFrame tSpr, heKenneyFrame(pIdx) & gKitSuffix
-         set the visible of tSpr to true
-         if gBackSpr[pSlotName] is not empty then
-            set the visible of gBackSpr[pSlotName] to false
-         end if
-         if there is a field pSlotName then
-            set the visible of field pSlotName to false
-         end if
-         exit heUIShowCardIn
-      catch tShowErr
-      end try
-   end if
-   if there is not a field pSlotName then
-      exit heUIShowCardIn
-   end if
-   set the text of field pSlotName to heCardFace(pIdx)
-   if heCardSuitVal(pIdx) is 2 or heCardSuitVal(pIdx) is 3 then
-      set the textColor of field pSlotName to kHeRed
-   else
-      set the textColor of field pSlotName to kHeInk
-   end if
-   set the backgroundColor of field pSlotName to kHeWhite
-   set the visible of field pSlotName to true
-end heUIShowCardIn
+command heUISeatActed pSeatNum, pVerb, pAmount
+   -- an ACCEPTED move, whoever made it: its sound, its word under the seat, and
+   -- a fold's cards
+   heSndVerb pVerb
+   switch pVerb
+      case "fold"
+         heUIMuckHole pSeatNum
+         break
+      case "check"
+         put "Check" into gSeatSaid[pSeatNum]
+         break
+      case "call"
+         put "Call " & pAmount into gSeatSaid[pSeatNum]
+         break
+      case "bet"
+         put "Bet " & pAmount into gSeatSaid[pSeatNum]
+         break
+      case "raise"
+         put "Raise to " & pAmount into gSeatSaid[pSeatNum]
+         break
+   end switch
+end heUISeatActed
 
-command heUIShowCardBack pSlotName
-   -- v0.25.7: a card dealt FACE DOWN (a computer opponent's hole card). Kit
-   -- mode shows the pooled back sprite; without it (no Kit, no backs sheet, or
-   -- a sprite call that throws) the slot's flat field shows a blank card in
-   -- the back's red, with any face sprite over it hidden.
-   local tShowErr
-   if gUIMode is "kit" and gBackSpr[pSlotName] is not empty then
-      try
-         if gCardSpr[pSlotName] is not empty then
-            set the visible of gCardSpr[pSlotName] to false
-         end if
-         set the visible of gBackSpr[pSlotName] to true
-         if there is a field pSlotName then
-            set the visible of field pSlotName to false
-         end if
-         exit heUIShowCardBack
-      catch tShowErr
-      end try
-   end if
-   if gCardSpr[pSlotName] is not empty then
-      try
-         set the visible of gCardSpr[pSlotName] to false
-      catch tShowErr
-      end try
-   end if
-   if there is not a field pSlotName then
-      exit heUIShowCardBack
-   end if
-   set the text of field pSlotName to empty
-   set the backgroundColor of field pSlotName to kHeCardBackColor
-   set the visible of field pSlotName to true
-end heUIShowCardBack
-
-command heUIShowHoleBack pSeatNum
-   heUIShowCardBack "heHole" & pSeatNum & "a"
-   heUIShowCardBack "heHole" & pSeatNum & "b"
-end heUIShowHoleBack
-
-command heUIHideHole pSeatNum
-   -- v0.25.7: a computer opponent's fold mucks its cards: both hole slots go
-   -- blank, face sprite, back sprite and flat field alike
-   local tSlotName, tHalf, tHideErr
+command heUIMuckHole pSeatNum
+   -- folded cards slide to the middle and are gone; your own stay, dimmed, so
+   -- you can see what you gave up
+   local tHalf, tNm
    set the itemDelimiter to comma
    repeat for each item tHalf in "a,b"
-      put "heHole" & pSeatNum & tHalf into tSlotName
-      try
-         if gCardSpr[tSlotName] is not empty then
-            set the visible of gCardSpr[tSlotName] to false
+      put "heHole" & hePlaceOf(pSeatNum) & tHalf into tNm
+      if (gGame["bots"] is "true" and pSeatNum is 1) \
+            or (gGame["online"] is "true" and pSeatNum is heNetMySeat()) then
+         if there is an image tNm then
+            heAnimEnd tNm
+            heAnimEnd tNm
+            set the blendLevel of image tNm to 60
          end if
-         if gBackSpr[tSlotName] is not empty then
-            set the visible of gBackSpr[tSlotName] to false
-         end if
-      catch tHideErr
-      end try
-      if there is a field tSlotName then
-         set the visible of field tSlotName to false
+      else
+         heSlotSet tNm, empty, "muck", 0
       end if
    end repeat
-end heUIHideHole
+end heUIMuckHole
 
 command heUIShowBoardStreet pStreetName, pIdxList
-   local tIdx, tPos
+   -- online this is told again for every street already out, so only a card
+   -- that is new to its place is dealt
+   local tIdx, tPos, tDelay, tNew
    set the itemDelimiter to comma
    switch pStreetName
       case "flop"
@@ -18504,35 +20635,94 @@ command heUIShowBoardStreet pStreetName, pIdxList
          put 5 into tPos
          break
    end switch
+   put 0 into tDelay
+   put false into tNew
    repeat for each item tIdx in pIdxList
-      heUIShowCardIn "heBoard" & tPos, tIdx
+      if gSlotNow["heBoard" & tPos] is not tIdx then
+         put true into tNew
+         heSlotSet "heBoard" & tPos, tIdx, "deal", tDelay
+         add kHeMoveFlipMs to tDelay
+      end if
       add 1 to tPos
    end repeat
-   heSndPlay "board"
+   if tNew then
+      put empty into gSeatSaid      -- a new street, a fresh round of words
+      heSndPlay "board"
+      heHudMark
+   end if
 end heUIShowBoardStreet
 
 command heUIShowdownReveal pInHandList, pRanksA
-   local tSeatNum, tTxt, tName, tBest, tOrder
+   -- the hands still in are face up: each seat's own hand is named under it
+   local tSeatNum, tTxt
    set the itemDelimiter to comma
-   put heShowdownOrderOf(gGame["state"]) into tOrder
-   -- best rank among those who showed -> winner highlight
-   put empty into tBest
    repeat for each item tSeatNum in pInHandList
-      if tBest is empty or pRanksA[tSeatNum] > tBest then
-         put pRanksA[tSeatNum] into tBest
+      put heHandWords(pRanksA[tSeatNum]) into tTxt
+      if tTxt begins with "a " then
+         delete char 1 to 2 of tTxt
+      else if tTxt begins with "an " then
+         delete char 1 to 3 of tTxt
       end if
+      put toUpper(char 1 of tTxt) into char 1 of tTxt
+      put tTxt into gSeatResult[tSeatNum]
    end repeat
-   put "Showdown -- " into tTxt
-   repeat for each item tSeatNum in tOrder
-      put item tSeatNum of kHeSeatNames into tName
-      put tName & " (" & heHandLabel(pRanksA[tSeatNum]) & ")   " after tTxt
-      if pRanksA[tSeatNum] is tBest and there is a field ("heSeatState" & tSeatNum) then
-         set the text of field ("heSeatState" & tSeatNum) to "WINNER"
-         set the textColor of field ("heSeatState" & tSeatNum) to kHeGoldColor
-      end if
-   end repeat
-   heUISetStatus tTxt
+   heUISetStatus "Showdown."
+   heHudMark
 end heUIShowdownReveal
+
+command heUISettleShow pDeltasA, pOccList, pRanksA, pPot, pBoardList, pHolesBy
+   -- the hand is paid: the winners' plates light, their best five cards stay
+   -- bright while the rest dim, and the pot slides over in as many piles
+   local tSeatNum, tWinners, tShare, tFive, tNm, tPos, tHalf, tPair
+   set the itemDelimiter to comma
+   repeat for each item tSeatNum in pOccList
+      if pDeltasA[tSeatNum] > 0 then
+         put tSeatNum & comma after tWinners
+      end if
+   end repeat
+   if tWinners is empty then
+      exit heUISettleShow
+   end if
+   delete char -1 of tWinners
+   repeat for each item tSeatNum in tWinners
+      put true into gSeatWon[tSeatNum]
+      if pRanksA[tSeatNum] is empty then
+         put "Wins " & pPot into gSeatResult[tSeatNum]
+      else if pHolesBy is an array and pHolesBy[tSeatNum] is not empty then
+         put pHolesBy[tSeatNum] into tPair
+         put heBestFiveOf(tPair & comma & pBoardList) & comma after tFive
+      end if
+      put "heWinChip" & hePlaceOf(tSeatNum) into tNm
+      if there is an image tNm and heMotionOn() then
+         put pPot div the number of items of tWinners into tShare
+         heChipsShow tNm, max(1, tShare)
+         heAnimSlide tNm, kHePotSpot, the loc of graphic ("hePlate" & hePlaceOf(tSeatNum)), 0, kHeMovePotMs, "gone"
+      end if
+   end repeat
+   if tFive is empty or there is not an image "heBoard1" then
+      exit heUISettleShow
+   end if
+   repeat with tPos = 1 to 5
+      heSlotDim "heBoard" & tPos, tFive
+   end repeat
+   repeat for each item tSeatNum in pOccList
+      repeat for each item tHalf in "a,b"
+         heSlotDim "heHole" & hePlaceOf(tSeatNum) & tHalf, tFive
+      end repeat
+   end repeat
+end heUISettleShow
+
+command heSlotDim pSlotName, pBrightList
+   -- a card outside the winning five steps back
+   set the itemDelimiter to comma
+   if there is an image pSlotName and gSlotNow[pSlotName] is a number then
+      if gSlotNow[pSlotName] is not among the items of pBrightList then
+         heAnimEnd pSlotName
+         heAnimEnd pSlotName
+         set the blendLevel of image pSlotName to 60
+      end if
+   end if
+end heSlotDim
 
 function heHandLabel pPacked
    -- turn a packed rank into a human category name for the status line
@@ -18561,78 +20751,36 @@ function heHandLabel pPacked
 end heHandLabel
 
 command heUIClearCards
-   local tSeatNum, tPos, tSlot, tSpr
-   -- kit mode: hide every pooled card sprite between hands
-   if gUIMode is "kit" then
-      repeat for each key tSlot in gCardSpr
-         put gCardSpr[tSlot] into tSpr
-         set the visible of tSpr to false
-      end repeat
-      repeat for each key tSlot in gBackSpr
-         put gBackSpr[tSlot] into tSpr
-         set the visible of tSpr to false
-      end repeat
-   end if
+   -- a bare table: no cards, bets, words or lights. A no-op with no table. It
+   -- hides what is there rather than what gSlotNow remembers, because a stack
+   -- saved in the middle of a hand reopens with its cards still showing
+   local tSeatNum, tPos, tHalf
+   heAnimStop
+   put empty into gSeatOpen
+   put empty into gSeatSaid
+   put empty into gSeatResult
+   put empty into gSeatWon
+   put empty into gSeatShown
+   put empty into gShownBet
+   put empty into gShownIn
+   set the itemDelimiter to comma
    repeat with tSeatNum = 1 to kHeDefaultSeats
-      if there is a field ("heHole" & tSeatNum & "a") then
-         set the visible of field ("heHole" & tSeatNum & "a") to false
-         set the visible of field ("heHole" & tSeatNum & "b") to false
+      repeat for each item tHalf in "a,b"
+         heSlotPaint "heHole" & hePlaceOf(tSeatNum) & tHalf, empty
+      end repeat
+      if there is an image ("heSeatChip" & hePlaceOf(tSeatNum)) then
+         set the visible of image ("heSeatChip" & hePlaceOf(tSeatNum)) to false
+         set the visible of field ("heSeatBet" & hePlaceOf(tSeatNum)) to false
+         set the visible of image ("heWinChip" & hePlaceOf(tSeatNum)) to false
       end if
-      if there is a field ("heSeatState" & tSeatNum) then
-         set the text of field ("heSeatState" & tSeatNum) to ""
-      end if
-      if there is a field ("heSeatBet" & tSeatNum) then
-         set the text of field ("heSeatBet" & tSeatNum) to ""
-         set the visible of graphic ("heSeatChip" & tSeatNum) to false
-      end if
-      if there is a field ("heSeatBadge" & tSeatNum) then
-         set the text of field ("heSeatBadge" & tSeatNum) to ""
-      end if
-      if there is a graphic ("hePanel" & tSeatNum) then
-         set the backgroundColor of graphic ("hePanel" & tSeatNum) to kHePanelColor
-         set the foregroundColor of graphic ("hePanel" & tSeatNum) to kHePanelColor
-      end if
+      heTagSet "heSeatState" & hePlaceOf(tSeatNum), empty
    end repeat
    repeat with tPos = 1 to 5
-      if there is a field ("heBoard" & tPos) then
-         set the visible of field ("heBoard" & tPos) to false
-      end if
+      heSlotPaint "heBoard" & tPos, empty
    end repeat
+   put empty into gSlotNow
+   heHudMark
 end heUIClearCards
-
-on b2kFrame
-   if gAnimBusy > 0 then
-      -- reserved: deal-slide / flip chaining bookkeeping (OXT pass)
-   end if
-end b2kFrame
-
--- CARD-FLIP CHAINING IS NOT WIRED, and what stood here never wired it. This
--- file used to define `on b2kSpriteOnFinish pSpriteId` as a RECEIVER, holding
--- a per-sprite context lock (gFlipCtxA) for gotcha 19's double-fire guard.
--- b2kSpriteOnFinish is the Kit's SETTER: `b2kSpriteOnFinish pCtrl, pMessage`
--- records which message THIS game wants when a non-looping animation ends,
--- and the Kit then dispatches THAT REGISTERED NAME
--- (`dispatch sSprMsg[tRef] to sFrameObj with tRef, tAnim`) -- never the
--- literal "b2kSpriteOnFinish". So the handler could not fire whatever else
--- was true: it was dead the day it was written, it shadowed the setter for
--- any future caller, and in the suite paste (Kit + this stack as one script
--- layer) the two definitions collide outright.
--- REMOVED 2026-08-16 rather than renamed, because a renamed receiver would
--- still be dead in both directions: nothing here plays a non-looping
--- animation (b2kSpritePlay is called NOWHERE -- the pooled card slots swap
--- faces with b2kSpriteSetFrame), and nothing calls b2kFrameTarget, so the
--- Kit holds no object to dispatch a finish TO. Registering a message now
--- would only move the dead code, so the wiring is written down instead of
--- half-built. All three parts are required together, and the OXT pass owes
--- all three:
---   1. b2kFrameTarget me                          -- once, in heKitTryInit
---   2. b2kSpriteOnFinish tSpr, "heCardFlipDone"   -- per pooled sprite, at
---      pool time (the SETTER, called; not defined)
---   3. on heCardFlipDone pSpriteRef, pAnimName    -- the receiver, gated on
---      its own per-sprite context lock: gotcha 19 is real, a finish message
---      goes to whoever started the animation, and a stale one must not
---      double-fire a flip sequence. gAnimBusy/b2kFrame above is the other
---      half of that bookkeeping.
 
 --------------------------------------------------------------------------
 -- self-test harness (folded in -- run heRunSelftest in the message box).
@@ -18790,6 +20938,8 @@ command heTestRunAllSections
    -- The RUN, with no delivery attached: reset the counters, print the banner,
    -- drive every section under its guard. Factored out of heRunSelftest so the
    -- interactive report and the folded one execute one list, not two.
+   local tSlots
+   put gSlotNow into tSlots
    put empty into gRpt
    put 0 into gPassN
    put 0 into gFailN
@@ -18824,8 +20974,27 @@ command heTestRunAllSections
    heRunSection "heTestLeafRun2"
    heRunSection "heTestLeafRun3"
    heRunSection "heTestBotRun"
+   heRunSection "heTestTableRun"
    heRunSection "heProbeSodium"
+   heTestTableBack tSlots
 end heTestRunAllSections
+
+command heTestTableBack pSlots
+   -- the sections drive the same handlers a game does, so on a table that is on
+   -- screen they leave cards and words behind. Clear them, and lay out again what
+   -- was there before (pSlots, a copy of gSlotNow). In a paste, with no table,
+   -- there is nothing to clear and nothing to lay
+   local tSlot
+   heUIClearCards
+   heSeatsRename
+   heUISetStatus gGame["statusTxt"]
+   if heHandLive() then
+      repeat for each key tSlot in pSlots
+         heSlotSet tSlot, pSlots[tSlot], "now", 0
+      end repeat
+      heUIPromptToAct
+   end if
+end heTestTableBack
 
 command heTestSweepNetTimers
    -- Cancel the network timers the harness itself armed. Several sections drive
@@ -18863,39 +21032,24 @@ command heReportShow pTxt
    -- overlay) and reused after; deliberately NOT part of heBuildTable, so it
    -- needs no kUIVersion bump and never exists until a report does.
    if there is not a field "heReportFld" then
-      create graphic "heReportBg"
-      set the style of graphic "heReportBg" to "roundrect"
-      set the roundRadius of graphic "heReportBg" to 16
-      set the rect of graphic "heReportBg" to "112,60,912,620"
-      set the backgroundColor of graphic "heReportBg" to "20,26,24"
-      set the borderColor of graphic "heReportBg" to kHeGoldColor
-      set the borderWidth of graphic "heReportBg" to 2
-      set the opaque of graphic "heReportBg" to true
-      create field "heReportFld"
-      set the rect of field "heReportFld" to "124,72,900,572"
-      set the lockText of field "heReportFld" to true
+      put empty into gBuildIn
+      hePanelGround "heReportBg", "112,40,912,620"
+      heMakeText "heReportFld", "128,56,896,572", 11
       set the vScrollbar of field "heReportFld" to true
-      set the textSize of field "heReportFld" to 11
-      set the opaque of field "heReportFld" to true
-      set the backgroundColor of field "heReportFld" to "14,18,16"
-      set the textColor of field "heReportFld" to kHeWhite
-      set the borderWidth of field "heReportFld" to 0
-      create button "heBtnReportClose"
-      set the rect of button "heBtnReportClose" to "812,580,900,612"
-      set the label of button "heBtnReportClose" to "Close"
+      heMakeBtn "heBtnReportClose", "796,580,896,610", "Close", "dark", 13
    end if
    set the text of field "heReportFld" to pTxt
    set the scroll of field "heReportFld" to 0
    show graphic "heReportBg"
    show field "heReportFld"
-   show button "heBtnReportClose"
+   show graphic "heBtnReportClose"
 end heReportShow
 
 command heReportHide
    if there is a field "heReportFld" then
       hide graphic "heReportBg"
       hide field "heReportFld"
-      hide button "heBtnReportClose"
+      hide graphic "heBtnReportClose"
    end if
 end heReportHide
 
@@ -19488,8 +21642,8 @@ command heTestNetSim
    put the number of lines of gGame["log"] into tSeqBefore
    heNetStartGame
    heTAssert "mixed: the host's Start seats nobody and deals no hand (1 joined)", \
-         (the number of lines of gGame["log"]) & "/" & gGame["gameOn"] & "/" & (gGame["statusTxt"] contains "have 1"), \
-         tSeqBefore & "//true"
+         (the number of lines of gGame["log"]) & "/" & gGame["gameOn"] & "/" & (gGame["statusTxt"] contains "two players") \
+         & "/" & (gGame["netLog"] contains "have 1"), tSeqBefore & "//true/true"
    -- heNetNameVersion itself: after the table's first naming, a later
    -- mismatch is one short feed line that still says which protocol, whose
    -- key and what this table speaks -- and it leaves the status line alone
@@ -22366,7 +24520,7 @@ command heTestLivenessRun
    heTContains "redial: the elected successor stays on the status line", \
          gGame["statusTxt"], "elected host"
    heTAssert "redial: the exhausted stand-down never clobbers that message", \
-         (gGame["statusTxt"] contains "Hotseat still works"), "false"
+         (gGame["statusTxt"] contains "You can still play the computer"), "false"
    heTContains "redial: the tor line says the election concluded", \
          gGame["oxFailTxt"], "election concluded"
 
@@ -22522,6 +24676,7 @@ command heTestHelpersRun
    -- array read. Reads the live store, so it snapshots and restores it.
    put gGame into tSaved
    put "hand" into gGame["phase"]
+   put empty into gGame["state"]      -- a game may be on the table
    put 25 into gGame["state"]["handBy"][2]
    heTAssert "helpers: heHandByOf reports a live seat's committed chips", \
          heHandByOf(2), 25
@@ -23000,7 +25155,7 @@ command heTestLeafRun
    put "true" into gGame["online"]
    heHandStart
    heTAssert "leaf: heHandStart refuses the hotseat deal while online", gGame["handNum"], 7
-   heTContains "leaf: ...and says why on the status line", gGame["statusTxt"], "hotseat"
+   heTContains "leaf: ...and says why on the status line", gGame["statusTxt"], "the host deals"
    put tSaved into gGame
 end heTestLeafRun
 
@@ -23066,10 +25221,10 @@ command heTestLeafRun2
    heTAssert "leaf2: heDeltaOfTxt of malformed text is 0", heDeltaOfTxt("junk", 3), 0
    heTAssert "leaf2: heTempPath is the fixed scratch name", heTempPath(), "he_rendezvous"
    heTAssert "leaf2: heLogField picks a tab field", heLogField("a" & tab & "b" & tab & "c", 2), "b"
-   heTAssert "leaf2: heTransportLabel onion", heTransportLabel("onion"), "Host over: Tor"
-   heTAssert "leaf2: heTransportLabel default is DHT", heTransportLabel("dht"), "Host over: DHT"
-   heTAssert "leaf2: heHostModeLabel oracle", heHostModeLabel("oracle"), "Host: ORACLE"
-   heTAssert "leaf2: heHostModeLabel default is playing", heHostModeLabel("x"), "Host: playing"
+   heTAssert "leaf2: heTransportLabel onion", heTransportLabel("onion"), "Connect over Tor"
+   heTAssert "leaf2: heTransportLabel default is direct", heTransportLabel("dht"), "Connect directly"
+   heTAssert "leaf2: heHostModeLabel oracle", heHostModeLabel("oracle"), "Host only deals"
+   heTAssert "leaf2: heHostModeLabel default is playing", heHostModeLabel("x"), "Host plays"
 
    -- heDrawUniform: value+offset packing, rejection sampling, exhaustion
    heTAssert "leaf2: heDrawUniform draws 1 from a zero word", heDrawUniform("00000000", 1, 5), "1,9"
@@ -23190,7 +25345,7 @@ command heTestBotRun
    -- several stack depths and every style of roll, must be one heBetApply
    -- ACCEPTS, and every hand must reach a showdown or a fold-win.
    -- Cards: index = (rank - 2) * 4 + suit, suits c d h s = 1..4.
-   local tStateA, tWords, tDeltasA, tRanksA, tSavedBots
+   local tStateA, tWords, tDeltasA, tRanksA, tSavedBots, tSavedOnline
    put return & "-- 25. computer opponents: scores, legal moves, whole hands; the result in words" & return after gRpt
    set the itemDelimiter to comma
    -- preflop scores: AA 91, 22 55, AKs 74 (60 + suited 8 + connected 6), 72o 14
@@ -23229,18 +25384,23 @@ command heTestBotRun
    heTAssert "bot: a size reaching the stack goes all-in", heBotSizeOf(tStateA, 1, "pot", "raise", 1), "allin,1"
    -- which seats are bots: every seat but You (1), and only in a computer game
    put gGame["bots"] into tSavedBots
+   put gGame["online"] into tSavedOnline
    put "true" into gGame["bots"]
+   put "true" into gGame["online"]
+   heTAssert "bot: nobody at an online table is a bot", heBotSeat(2), "false"
+   put "false" into gGame["online"]
    heTAssert "bot: seat 2 is a bot in a computer game", heBotSeat(2), "true"
    heTAssert "bot: seat 1 is You, never a bot", heBotSeat(1), "false"
    put empty into gGame["bots"]
    heTAssert "bot: no bots in a game with people", heBotSeat(2), "false"
    put tSavedBots into gGame["bots"]
+   put tSavedOnline into gGame["online"]
    -- the result line in words
    put -2 into tDeltasA[1]
    put -2 into tDeltasA[2]
    put 4 into tDeltasA[3]
    put "011413120900" into tRanksA[3]
-   heTAssert "words: one winner, with the hand", heSettleWordsOf(tDeltasA, "1,2,3", tRanksA, 6), "Boris wins 6 with a pair."
+   heTAssert "words: one winner, with the hand", heSettleWordsOf(tDeltasA, "1,2,3", tRanksA, 6), "Boris wins 6 with a pair of aces."
    put 4 into tDeltasA[1]
    put -4 into tDeltasA[3]
    put empty into tRanksA
@@ -23252,6 +25412,318 @@ command heTestBotRun
    heTAssert "words: a flush reads a flush", heHandLabelWords("flush"), "a flush"
    heTAssert "words: two pair stays", heHandLabelWords("two pair"), "two pair"
 end heTestBotRun
+
+command heTestTableRun
+   -- v0.26.0: what the table on screen is worked out from. Everything here is
+   -- a value in and a value out, or reads a synthetic gGame that is put back:
+   -- no control, no timer, no sound. What it LOOKS like is an engine pass's to
+   -- say; that the numbers and words behind it are right is said here.
+   local tSaved, tA, tSeat, tSum, tTxt, tWas, tFrac, tOk
+   put return & "-- 26. the table on screen: bet slider, chips, words, art, history" & return after gRpt
+   set the itemDelimiter to comma
+
+   -- the bet slider: its ends are the legal ends, its scale is squared, and
+   -- what lies between is a whole number of big blinds
+   heTAssert "table: slider at rest is the smallest bet", heSliderValueOf(0, 4, 400, 2), 4
+   heTAssert "table: slider at its end is the whole stack", heSliderValueOf(1, 5, 399, 2), 399
+   heTAssert "table: slider past either end is that end", \
+         heSliderValueOf(-3, 4, 400, 2) & "/" & heSliderValueOf(7, 4, 400, 2), "4/400"
+   heTAssert "table: half way along is a quarter of the range", heSliderValueOf(0.5, 0, 400, 2), 100
+   heTAssert "table: a quarter along, to the nearest big blind", heSliderValueOf(0.25, 4, 400, 2), 28
+   heTAssert "table: no room to raise is one amount", heSliderValueOf(0.7, 50, 50, 2), 50
+   heTAssert "table: where an amount lies undoes what a place means", heSliderFracOf(100, 0, 400), 0.5
+   heTAssert "table: the knob stays on its track", heSliderFracOf(-9, 4, 400) & "/" & heSliderFracOf(999, 4, 400), "0/1"
+   put true into tOk
+   put 0 into tWas
+   repeat with tFrac = 0 to 40
+      put heSliderValueOf(tFrac / 40, 7, 1234, 10) into tA
+      if tA < tWas or tA < 7 or tA > 1234 or tA is not an integer then
+         put false into tOk
+      end if
+      put tA into tWas
+   end repeat
+   heTAssert "table: along the track the bet only grows, whole and in range", tOk, true
+   heTAssert "table: heClampTo below, above, inside, not a number", \
+         heClampTo(1, 2, 9) & heClampTo(12, 2, 9) & heClampTo(5, 2, 9) & heClampTo("x", 2, 9), "2952"
+
+   -- chips: every pile is worth its amount until ten chips are not enough
+   heTAssert "table: 236 in chips", heChipPile(236), "100,100,25,5,5,1"
+   heTAssert "table: nothing is no chips", heChipPile(0) & heChipPile("x") & heChipPile(-5), empty
+   put true into tOk
+   repeat for each item tA in "1,2,3,4,5,9,24,30,99,136,400,655,2400"
+      put 0 into tSum
+      repeat for each item tSeat in heChipPile(tA)
+         add tSeat to tSum
+      end repeat
+      if tSum is not tA and the number of items of heChipPile(tA) is not 10 then
+         put false into tOk
+      end if
+      if tSum > tA or the number of items of heChipPile(tA) > 10 then
+         put false into tOk
+      end if
+   end repeat
+   heTAssert "table: a pile adds up to its amount, or is a full ten", tOk, true
+   heTAssert "table: a chip's colours by its worth", heChipColors(5), "196,50,54/144,32,38"
+   heTAssert "table: 500 and 5 are told apart", heChipColors(500), "134,78,176/96,52,130"
+
+   -- online the table is turned so that you sit at the bottom: seats and
+   -- places are two orders of the same six, whoever is looking
+   put gViewSeat into tWas
+   put true into tOk
+   repeat with tSum = 1 to 6
+      put tSum into gViewSeat
+      if hePlaceOf(tSum) is not 1 or heSeatAt(1) is not tSum then
+         put false into tOk
+      end if
+      repeat with tSeat = 1 to 6
+         if heSeatAt(hePlaceOf(tSeat)) is not tSeat then
+            put false into tOk
+         end if
+      end repeat
+   end repeat
+   heTAssert "table: whoever looks sits at the bottom, and every seat has its own place", tOk, true
+   put 3 into gViewSeat
+   heTAssert "table: the seats go round in the same order", \
+         hePlaceOf(3) & hePlaceOf(4) & hePlaceOf(5) & hePlaceOf(6) & hePlaceOf(1) & hePlaceOf(2), "123456"
+   put empty into gViewSeat
+   heTAssert "table: not turned, seat 4 is at place 4", hePlaceOf(4) & heSeatAt(4), "44"
+   put tWas into gViewSeat
+
+   -- what the table is showing, and whose cards this window may name: the
+   -- bottom place's at a table with the computer, this seat's own online,
+   -- nobody's at a shared screen until they ask for them
+   put gGame into tSaved
+   put gSlotNow into tTxt
+   put gPeekOn into tWas
+   put empty into gSlotNow
+   put 51 into gSlotNow["heBoard1"]
+   put 7 into gSlotNow["heBoard2"]
+   heTAssert "table: the board that is face up, in order", heBoardShown(), "51,7"
+   put tTxt into gSlotNow
+   put empty into gGame
+   put "hand" into gGame["phase"]
+   put "true" into gGame["bots"]
+   heTAssert "table: with the computer your cards are seat 1's", heOwnHandSeat(), 1
+   put "false" into gGame["bots"]
+   put 2 into gGame["state"]["toAct"]
+   put false into gPeekOn
+   heTAssert "table: pass and play names nobody's cards until asked", heOwnHandSeat(), 0
+   put true into gPeekOn
+   heTAssert "table: ...and then those of whoever is to act", heOwnHandSeat(), 2
+   put tWas into gPeekOn
+   put "idle" into gGame["phase"]
+   heTAssert "table: between games there are none to name", heOwnHandSeat(), 0
+   put kKatCommit1 into gGame["idPubHex"]
+   put "true" into gGame["online"]
+   put "between" into gGame["phase"]
+   put 4 into gGame["seatByPub"][kKatCommit1]
+   put "3,9" into gGame["oDeal"]["myHoles"]
+   heTAssert "table: online your cards are your own seat's", heOwnHandSeat() & "/" & heHoleOf(4), "4/3,9"
+   -- an open table that has not started says who has come
+   put "false" into gGame["isHost"]
+   heNetGatherNote kKatCommit1
+   heTContains "table: a player who has joined is told what comes next", gGame["statusTxt"], "when the host starts it"
+   put "true" into gGame["isHost"]
+   put "true" into gGame["gameOn"]
+   put empty into gGame["statusTxt"]
+   heNetGatherNote kKatCommit1
+   heTAssert "table: ...and nobody is told once the game is on", gGame["statusTxt"], empty
+   put tSaved into gGame
+   -- how long a computer player waits for its cards to land
+   put gAnim into tTxt
+   put empty into gAnim
+   heTAssert "table: nothing moving is no wait", heAnimLeftMs(), 0
+   put the milliseconds into gAnim["heTestSlot"]["t0"]
+   put 5000 into gAnim["heTestSlot"]["ms"]
+   put heAnimLeftMs() into tSum
+   heTAssert "table: a move under way is waited for", (tSum > 3000 and tSum <= 5000), true
+   put tTxt into gAnim
+   put gGame["speed"] into tWas
+   put "fast" into gGame["speed"]
+   put heMotionMs(400) into tSum
+   put "slow" into gGame["speed"]
+   heTAssert "table: a fast game moves its cards faster than a slow one", (tSum > 0 and tSum < heMotionMs(400)), true
+   put tWas into gGame["speed"]
+   put gCfg["motion"] into tWas
+   put "off" into gCfg["motion"]
+   heTAssert "table: moving cards can be turned off", heMotionOn(), false
+   put tWas into gCfg["motion"]
+   -- the settings a saved copy keeps
+   put "fast" into tA["speed"]
+   put "off" into tA["sounds"]
+   put "on" into tA["autoDeal"]
+   put "off" into tA["motion"]
+   put "four" into tA["cards"]
+   put "on" into tA["openCards"]
+   put heLookText(tA) into tTxt
+   heTAssert "table: the settings kept are a line each", line 5 of tTxt & "/" & the number of lines of (tTxt), "cards=four/6"
+   put "normal" into tA["speed"]
+   put "plain" into tA["cards"]
+   put 9 into tA["bb"]
+   put heLookInto(tA, tTxt) into tA
+   heTAssert "table: ...and come back, the stakes left alone", tA["speed"] & "/" & tA["cards"] & "/" & tA["bb"], "fast/four/9"
+   put heLookInto(tA, "speed=warp" & return & "cards" & return & "bb=1" & return & "motion=on") into tA
+   heTAssert "table: ...and a value or a key it does not have changes nothing", \
+         tA["speed"] & "/" & tA["cards"] & "/" & tA["bb"] & "/" & tA["motion"], "fast/four/9/on"
+   put empty into tA
+   -- what an online table is refused for before a game is ended for it
+   heTAssert "table: an online table is refused for SodiumXT exactly when it is missing", \
+         (heOnlineNeeds("onion") is empty), heHasSodium()
+
+   -- the matched part of each bet, which the awarded pot is the sum of
+   put 392 into tA[1]
+   put 2008 into tA[2]
+   put 40 into tA[3]
+   heTAssert "table: an uncalled bet goes back", \
+         heMatchedOf(tA, "1,2,3", 1) & "/" & heMatchedOf(tA, "1,2,3", 2) & "/" & heMatchedOf(tA, "1,2,3", 3), "392/392/40"
+   heTAssert "table: the matched parts are the awarded pot", \
+         heMatchedOf(tA, "1,2,3", 1) + heMatchedOf(tA, "1,2,3", 2) + heMatchedOf(tA, "1,2,3", 3), \
+         heAwardedPot(tA, "1,2,3")
+
+   -- hands in words, one of each kind, off real cards
+   heTAssert "words: royal flush", heHandWords(heRank5(heTIdxOf("Ah Kh Qh Jh Th"))), "a royal flush"
+   heTAssert "words: straight flush", heHandWords(heRank5(heTIdxOf("9h 8h 7h 6h 5h"))), "a nine-high straight flush"
+   heTAssert "words: four of a kind", heHandWords(heRank5(heTIdxOf("6c 6d 6h 6s 2d"))), "four sixes"
+   heTAssert "words: full house", heHandWords(heRank5(heTIdxOf("Jc Jd Jh 8s 8c"))), "a full house, jacks full of eights"
+   heTAssert "words: flush", heHandWords(heRank5(heTIdxOf("As Ts 8s 6s 3s"))), "an ace-high flush"
+   heTAssert "words: straight", heHandWords(heRank5(heTIdxOf("Ac 2d 3h 4s 5d"))), "a five-high straight"
+   heTAssert "words: three of a kind", heHandWords(heRank5(heTIdxOf("7c 7d 7h Ks 2c"))), "three sevens"
+   heTAssert "words: two pair, high first", heHandWords(heRank5(heTIdxOf("4c 4d Kh Ks 2c"))), "two pair, kings and fours"
+   heTAssert "words: a pair", heHandWords(heRank5(heTIdxOf("Tc Td 9s 6h 3d"))), "a pair of tens"
+   heTAssert "words: high card", heHandWords(heRank5(heTIdxOf("Kh Js 8d 5c 2s"))), "king high"
+   heTAssert "words: a rank it cannot read falls back to the plain name", heHandWords("0199"), "a pair"
+   heTAssert "words: two cards", heHoleWords(heTIdxOf("Kd Ad")), "ace king suited"
+   heTAssert "words: two cards, a pair", heHoleWords(heTIdxOf("9d 9c")), "a pair of nines"
+   heTAssert "words: heRankWord ends", heRankWord(2, false) & space & heRankWord(14, true), "two aces"
+   heTAssert "words: heAn", heAn("eight") & "/" & heAn("ten"), "an eight/a ten"
+
+   -- which five of seven are lit
+   put heTIdxOf("As 9c 9d 2s 7s Ks 4s") into tA
+   heTAssert "table: the lit five are the best five", heRank5(heBestFiveOf(tA)), heEval7(tA)
+   heTAssert "table: ...and are five of the seven (the flush)", heTNamesOf(heBestFiveOf(tA)), "As,2s,7s,Ks,4s"
+
+   -- names, and the seats they belong to
+   put gGame into tSaved
+   put empty into gGame
+   heTAssert "words: names at a shared screen", heSeatNameOf(1) & "/" & heSeatNameOf(6), "Player 1/Player 6"
+   put "true" into gGame["bots"]
+   heTAssert "words: names against the computer", heSeatNames(), kHeSeatNames
+   heTAssert "words: a list of names", \
+         heNamesList("1", kHeSeatNames) & "/" & heNamesList("1,3", kHeSeatNames) & "/" & heNamesList("2,3,6", kHeSeatNames), \
+         "You/You and Boris/Ada, Boris and Eve"
+   -- whose turn it is at this window, and whose cards it may show
+   put gSeatOpen into tWas
+   put empty into gSeatOpen      -- the netplay sections turned cards up
+   put "hand" into gGame["phase"]
+   put 1 into gGame["state"]["toAct"]
+   heTAssert "table: the person's turn", heMyTurnSeat(), 1
+   put 3 into gGame["state"]["toAct"]
+   heTAssert "table: a computer opponent's turn is not", heMyTurnSeat(), 0
+   heTAssert "table: only the person's cards are up", heSeatFaceUp(1) & "/" & heSeatFaceUp(3), "true/false"
+   put tWas into gSeatOpen
+   put "false" into gGame["bots"]
+   heTAssert "table: at a shared screen it is whoever is up", heMyTurnSeat(), 3
+   put "reveal" into gGame["phase"]
+   heTAssert "table: nobody acts between streets", heMyTurnSeat(), 0
+   -- a hand whose betting is over, and a seat with nothing left
+   put "runout" into gGame["phase"]
+   put "runout" into gGame["state"]["phase"]
+   put "1,2" into gGame["state"]["occ"]
+   put 0 into gGame["stacksBy"][2]
+   put 0 into gGame["stacksBy"][4]
+   put 90 into gGame["stacksBy"][1]
+   heTAssert "table: betting is over in a run-out", heBettingOver(), true
+   heTAssert "table: no chips but still in the hand is not out", heSeatOut(2) & "/" & heSeatOut(4) & "/" & heSeatOut(1), "false/true/false"
+   put 5 into gGame["handNum"]
+   heTAssert "table: a game is running", heGameRunning(), true
+   put "true" into gGame["over"]
+   heTAssert "table: a finished one is not", heGameRunning(), false
+   put tSaved into gGame
+
+   -- the end of a game
+   heTAssert "words: the game goes on", heGameOverWords("true", "1,4", kHeSeatNames), empty
+   heTAssert "words: you are out", line 1 of heGameOverWords("true", "2,4", kHeSeatNames), "You are out of chips"
+   heTAssert "words: you win", line 1 of heGameOverWords("true", "1", kHeSeatNames), "You win the game"
+   heTAssert "words: at a shared screen", line 1 of heGameOverWords("false", "2", "Player 1,Player 2"), "Player 2 wins the game"
+   heTAssert "words: seat 1 out, two people left", heGameOverWords("false", "2,3", "Player 1,Player 2,Player 3"), empty
+
+   -- a refused move is explained, and a code nobody has met is still shown
+   heTAssert "words: checking a bet", heErrWords("check-facing-bet"), "You cannot check: there is a bet to call."
+   heTContains "words: an unknown refusal keeps its code", heErrWords("brand-new"), "brand-new"
+
+   -- settings: stepping, choosing, refusing
+   heTAssert "settings: step up from a usual value", heStepIn("50,100,200", 100, 1), 200
+   heTAssert "settings: step up from between", heStepIn("50,100,200", 120, 1), 200
+   heTAssert "settings: step down from between", heStepIn("50,100,200", 120, -1), 100
+   heTAssert "settings: steps stop at the ends", heStepIn("50,100,200", 900, 1) & "/" & heStepIn("50,100,200", 7, -1), "200/50"
+   heTAssert "settings: stepping what is not a number starts the list", heStepIn("50,100,200", "x", 1), 50
+   heTAssert "settings: every number has usual values", \
+         (heStepIn(heSettingsUsual("heSetStack"), 400, 1) > 400) & "/" & heStepIn(heSettingsUsual("heSetSeats"), 6, 1), "true/6"
+   heTAssert "settings: a choice goes round", heNextOf("a,b,c", "b") & heNextOf("a,b,c", "c") & heNextOf("a,b,c", "z"), "caa"
+   heTAssert "settings: good ones are not refused", heSettingsRefusal(400, 1, 2, 0, 6, 8, "off"), empty
+   heTAssert "settings: an interval nobody uses is not read", heSettingsRefusal(400, 1, 2, 0, 6, "x", "off"), empty
+   heTContains "settings: chips", heSettingsRefusal("2.5", 1, 2, 0, 6, 8, "off"), "Starting chips"
+   heTContains "settings: small blind", heSettingsRefusal(400, "x", 2, 0, 6, 8, "off"), "small blind"
+   heTContains "settings: big blind", heSettingsRefusal(400, 0, 0, 0, 6, 8, "off"), "big blind"
+   heTContains "settings: ante", heSettingsRefusal(400, 1, 2, -1, 6, 8, "off"), "ante"
+   heTContains "settings: too many players", heSettingsRefusal(400, 1, 2, 0, 9, 8, "off"), "players"
+   heTContains "settings: blinds the wrong way round", heSettingsRefusal(400, 5, 2, 0, 6, 8, "off"), "smaller than the small"
+   heTContains "settings: a blind no stack can post", heSettingsRefusal(10, 5, 20, 0, 6, 8, "off"), "more than the starting"
+   heTContains "settings: blinds that rise need to know when", heSettingsRefusal(400, 1, 2, 0, 6, 0, "hands"), "How often"
+   heTAssert "settings: the words on the choices", heSettingsNextLabel("off") & "/" & heSettingsMotionLabel("off") \
+         & "/" & heSettingsCardsLabel("four") & "/" & heSettingsPeekLabel("on") & "/" & heSettingsLevelLabel("hands") \
+         & "/" & heSettingsIntervalLabel("time") & "/" & heSettingsSoundsLabel("off") & "/" & heSettingsSpeedLabel("fast"), \
+         "When I press Deal/Off/Four colours/Cards stay open/Rise with hands/Minutes to rise/Off/Fast"
+
+   -- art: outlines, inks, and the classic sheet's list
+   heTAssert "art: an outline at its own size is itself", \
+         line 1 of heSuitPoints(3, 0, 0, 400), word 1 of kHeSuitHeart
+   heTAssert "art: ...every point of it", the number of lines of heSuitPoints(1, 5, 5, 60), the number of words of kHeSuitClub
+   put true into tOk
+   repeat with tSeat = 1 to 4
+      repeat for each line tA in heSuitPoints(tSeat, 100, 200, 50)
+         if item 1 of tA < 100 or item 1 of tA > 150 or item 2 of tA < 200 or item 2 of tA > 250 then
+            put false into tOk
+         end if
+      end repeat
+   end repeat
+   heTAssert "art: scaled outlines stay in their box", tOk, true
+   heTAssert "art: hearts are red in both decks, clubs change", \
+         (heSuitInk(3, "plain") is heSuitInk(3, "four")) & "/" & (heSuitInk(1, "plain") is heSuitInk(1, "four")), "true/false"
+   put "<TextureAtlas>" & return & "  <SubTexture name=" & quote & "cardClubs10.png" & quote & " x=" & quote & "560" & quote \
+         & " y=" & quote & "760" & quote & " width=" & quote & "140" & quote & " height=" & quote & "190" & quote & "/>" into tTxt
+   heTAssert "art: a sheet's list is read", heAtlasFrames(tTxt), "cardClubs10,560,760,140,190"
+   heTAssert "art: a word's pill is wider than a letter's", heTextHalfWidth("Check", 12) & "/" & heTextHalfWidth("D", 12), "26/12"
+   heTAssert "art: a move starts, slows and ends", heEase(-1) & "/" & heEase(0.5) & "/" & heEase(2), "0/0.875/1"
+   heTAssert "art: each kind of button has its own four colours", \
+         (heBtnPalette("red") is kHeBtnRed) & (heBtnPalette("blue") is kHeBtnBlue) & (heBtnPalette("gold") is kHeBtnGold) \
+         & (heBtnPalette("green") is kHeBtnGreen) & (heBtnPalette("x") is kHeBtnDark), "truetruetruetruetrue"
+
+   -- history, read out of the fold's own lines
+   put "hand 7: board Kd 3c 6c; pot 80; winner seat 6; showdown 1=4h 2c one pair, 6=Tc Kh one pair;" \
+         & " deltas 1:-40|6:40; settle-verified" into tTxt
+   put heHistWords(tTxt, kHeSeatNames) into tA
+   heTAssert "history: who won what", line 1 of tA, "Hand 7" & tab & "Eve wins 80"
+   heTAssert "history: the board", line 2 of tA, \
+         tab & "Board" & tab & "K" & heSuitGlyph(2) & " 3" & heSuitGlyph(1) & " 6" & heSuitGlyph(1)
+   heTAssert "history: a hand that was shown", line 4 of tA, \
+         tab & "Eve" & tab & "10" & heSuitGlyph(1) & " K" & heSuitGlyph(3) & tab & "one pair"
+   put "hand 1: pot 6; winner seat 1; deltas 1:4; settle-verified" & return \
+         & "hand 2: pot 9; winner seat 2,3; deltas 2:1; settle-MISMATCH" into tTxt
+   put heHistWords(tTxt, kHeSeatNames) into tA
+   heTAssert "history: the latest hand is first, and a mismatch shouts", line 1 of tA, \
+         "Hand 2" & tab & "Ada and Boris split 9  (DOES NOT MATCH THE RECORD)"
+   heTAssert "history: you win, not you wins", line -1 of tA, "Hand 1" & tab & "You win 6"
+   heTAssert "history: a card that is not one is left out", heCardsWords("As xx"), "A" & heSuitGlyph(4)
+   heTContains "history: all shuffles good", heShuffleWords("3/3 deals verified"), "Every shuffle matches"
+   heTContains "history: a bad one is counted", heShuffleWords("2/3 deals verified"), "1 of 3 shuffles DO NOT"
+   heTContains "history: the practice shuffle has nothing to check", \
+         heShuffleWords("no Level 0 deals in this transcript (practice PRNG deal)."), "practice shuffle"
+   heTContains "history: no extension to check with", heShuffleWords("deal audit needs SodiumXT (x)."), "needs the SodiumXT"
+   heTContains "history: a red sign is red", heSuitsHtml("A" & heSuitGlyph(3)), "&#9829;</font></p>"
+   heTAssert "history: text is not taken for markup", heSuitsHtml("a<b&c"), "<p>a&lt;b&amp;c</p>"
+   heTContains "help: a card in its colour", heCardsHtml("As"), "#E6EAEE" & quote & ">A&#9824;"
+end heTestTableRun
 
 function heTBotDeal
    -- a fixed deal for the bot hands: two cards per seat from 23 up, the

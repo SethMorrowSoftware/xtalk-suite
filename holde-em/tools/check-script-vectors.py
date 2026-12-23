@@ -210,7 +210,8 @@ SECTIONS = [
     ("heTestLeafRun", 39, 0),
     ("heTestLeafRun2", 83, 0),
     ("heTestLeafRun3", 50, 0),          # every leg pure or gGame-only: nothing skips
-    ("heTestBotRun", 31, 0),            # v0.25.7 computer opponents: pure, nothing skips
+    ("heTestBotRun", 32, 0),            # v0.25.7 computer opponents: pure, nothing skips
+    ("heTestTableRun", 106, 0),         # v0.26.0 the table on screen: values in, values out
 ]
 TOTAL_FLOOR = 600
 
@@ -351,6 +352,32 @@ class HeInterp(DB.DemoInterp):
             self.assign(m.group(3), _t(sk), env)
             return i + 1
         return super()._exec_stmt(body, i, env)
+
+
+def _with_he_builtins(base):
+    """The engine functions v0.26.0's screen arithmetic uses and the family
+    interpreter does not model, for this stack only: each is one line of
+    ordinary arithmetic on numbers the interpreter has already vetted.
+    `round` is the engine's (half away from zero), not Python's."""
+    def call(ip, name, args):
+        low = name.lower()
+        if low not in ip.handlers:
+            if low == "sqrt":
+                return LCS._n(args[0]) ** 0.5
+            if low == "round" and len(args) == 1:
+                v = LCS._n(args[0])
+                return int(v + (0.5 if v >= 0 else -0.5))
+            if low == "abs":
+                return abs(LCS._n(args[0]))
+            if low == "max":
+                return max(LCS._n(a) for a in args)
+            if low == "min":
+                return min(LCS._n(a) for a in args)
+        return base(ip, name, args)
+    return call
+
+
+LCS._builtin_or_handler = _with_he_builtins(LCS._builtin_or_handler)
 
 
 # --------------------------------------------------------------------------
