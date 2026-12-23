@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <clocale>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
@@ -661,17 +662,65 @@ std::vector<std::pair<std::string, std::string>> records(const char *s) {
     return v;
 }
 
-double number(const std::string &name, const std::string &v, double lo, double hi) {
-    char *end = nullptr;
-    double d = std::strtod(v.c_str(), &end);
-    while (end && *end == ' ') end++;
-    if (v.empty() || end == nullptr || *end != '\0' || !std::isfinite(d))
-        refuse("the option " + name + " is not a number: " + v);
-    if (d < lo || d > hi) {
-        char buf[160];
-        std::snprintf(buf, sizeof buf, "the option %s is %g, outside %g to %g", name.c_str(), d, lo, hi);
-        refuse(buf);
+/* Numbers cross the ABI as text with a "." for the decimal point, whatever the
+ * process's locale says. strtod and printf follow LC_NUMERIC, and an engine
+ * built on GTK may leave the user's in place: under a German one "0.8" stops
+ * at the "." (so temperature 0.8 was "not a number") and an embedding was
+ * written "0,12,0,34", twice the items it holds. So the point is swapped on
+ * the way in and on the way out, and under the "C" locale nothing changes. */
+std::string decimal_point() {
+    const struct lconv *lc = std::localeconv();
+    return (lc && lc->decimal_point && lc->decimal_point[0]) ? lc->decimal_point : ".";
+}
+
+/* strtod over text that writes its point as ".": true and the number when it
+ * read at least a digit, with *rest the offset in `text` where it stopped. The
+ * locale's own point is never read as one: "0,8" stops at the comma in every
+ * locale, as it does in "C". */
+bool read_number(const std::string &text, double *out, size_t *rest) {
+    const std::string point = decimal_point();
+    if (point == ".") {
+        char *end = nullptr;
+        *out = std::strtod(text.c_str(), &end);
+        *rest = (size_t)(end - text.c_str());
+        return end != text.c_str();
     }
+    std::string local = text.substr(0, text.find(point));
+    size_t dot = local.find('.');
+    if (dot != std::string::npos) local.replace(dot, 1, point);
+    char *end = nullptr;
+    *out = std::strtod(local.c_str(), &end);
+    size_t used = (size_t)(end - local.c_str());
+    /* back to an offset in the caller's text: past the point, the two differ
+     * by the point's length less the one of "." */
+    if (dot != std::string::npos && used > dot) used -= point.size() - 1;
+    *rest = used;
+    return end != local.c_str();
+}
+
+/* snprintf of one double with `format`, the point written as ".". */
+std::string write_number(const char *format, double d) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, format, d);
+    std::string s = buf;
+    const std::string point = decimal_point();
+    if (point != ".") {
+        size_t at = s.find(point);
+        if (at != std::string::npos) s.replace(at, point.size(), ".");
+    }
+    return s;
+}
+
+double number(const std::string &name, const std::string &v, double lo, double hi) {
+    double d = 0;
+    size_t end = 0;
+    bool read = read_number(v, &d, &end);
+    while (end < v.size() && v[end] == ' ') end++;
+    if (!read || end != v.size() || !std::isfinite(d))
+        refuse("the option " + name + " is not a number: " + v);
+    if (d < lo || d > hi)
+        refuse("the option " + name + " is " + write_number("%g", d) + ", outside " + write_number("%g", lo) +
+               " to " + write_number("%g", hi));
     return d;
 }
 
@@ -704,25 +753,24 @@ Options parse_options(const char *s) {
     return o;
 }
 
-std::string fmt_float(double d) {
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%.7g", d);
-    return buf;
-}
+std::string fmt_float(double d) { return write_number("%.7g", d); }
 
 std::vector<double> parse_vector(const char *s) {
     std::vector<double> v;
     if (!s) return v;
     const char *p = s;
     while (*p) {
-        char *end = nullptr;
-        double d = std::strtod(p, &end);
-        if (end == p || !std::isfinite(d)) refuse("a vector is numbers separated by commas");
+        /* one item at a time, so that no locale's point can join two */
+        const char *comma = std::strchr(p, ',');
+        const std::string item = comma ? std::string(p, (size_t)(comma - p)) : std::string(p);
+        double d = 0;
+        size_t end = 0;
+        if (!read_number(item, &d, &end) || !std::isfinite(d)) refuse("a vector is numbers separated by commas");
+        while (end < item.size() && item[end] == ' ') end++;
+        if (end != item.size()) refuse("a vector is numbers separated by commas");
         v.push_back(d);
-        p = end;
-        while (*p == ' ') p++;
+        p += item.size();
         if (*p == ',') p++;
-        else if (*p) refuse("a vector is numbers separated by commas");
     }
     return v;
 }
