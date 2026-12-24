@@ -34,6 +34,7 @@ KIND_MAP = {
     "board": ["cardPlace1.wav", "cardPlace2.wav"],
     "fold": ["cardShove1.wav"],
     "check": ["chipLay1.wav"],
+    "clock": ["chipLay1.wav"],
     "chips": ["chipsHandle1.wav", "chipsHandle2.wav"],
     "allin": ["chipsCollide1.wav"],
     "win": ["chipsStack1.wav"],

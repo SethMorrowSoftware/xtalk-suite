@@ -2,13 +2,13 @@
 
 `playingCards.png` + `playingCards.xml` are the 52-card face spritesheet, and
 `playingCardBacks.png` + `playingCardBacks.xml` are the card-back spritesheet (15
-designs: blue/green/red x5), both from the **Kenney Playing Cards Pack**, used for
-the OXT (Box2Dxt "kit" mode) card rendering. The stack draws face-down cards with
-one chosen back (`kHeCardBackFrame`, default `cardBack_red2`).
+designs: blue/green/red x5), both from the **Kenney Playing Cards Pack**. They are the
+game's optional **Classic** deck (Settings, Cards); without them it draws its own cards.
+The Classic deck's face-down cards show one chosen back (`kHeCardBackFrame`, default
+`cardBack_red2`).
 
 Kenney's card/boardgame collection contains cards, card backs, jokers and dice, but
-**no poker chips** — chips are drawn procedurally (a colored disc), or a dedicated
-CC0 chip pack can be added later if photographic chips are wanted.
+**no poker chips** — the stack draws its chips itself, whichever deck is chosen.
 
 - **Author:** Kenney (kenney.nl)
 - **License:** **CC0 1.0 Universal** (public domain dedication) — no attribution
@@ -30,10 +30,15 @@ The stack maps its internal card ids to these frame names in `heKenneyFrame`
 (`src/holdem.livecodescript`), and `tools/atlas-kat.py` pins in CI that all 52 cards
 resolve to frames that actually exist in this atlas.
 
+`heAtlasFrames` reads the rects from the `.xml`, and `heArtCutClassic` cuts each card out
+of the `.png` once, when the Classic deck is first chosen. The cut pictures are kept in the
+stack (the custom property `uHeArt`), so a saved copy shows the Classic deck with no folder
+beside it.
+
 ## Where to put this folder (OXT)
 
-Put the whole `assets/cards/` folder **next to the saved stack file** — i.e. so the
-layout on disk is:
+Put the whole `assets/cards/` folder **next to the saved stack file**, or one folder up, so
+the layout on disk is:
 
 ```
 holdem.livecode            <- your saved stack
@@ -45,18 +50,14 @@ assets/
     playingCardBacks.xml
 ```
 
-`heKitTryInit` derives the atlas path from the stack's own folder
-(`heStackFolder` -> `<that folder>/assets/cards/...`), so with the Box2Dxt Kit
-installed it is found automatically — nothing to configure.
+`heAtlasPath` looks there (`heStackFolder` -> `<that folder>/assets/cards/...`): nothing to
+configure, and no extension is needed.
 
-Two caveats: (1) the stack must be **saved to a file** for this to work; a stack
-pasted into the message box and never saved has no folder to be relative to, so set
-`uHeAtlasPath` / `uHeBacksPath` by hand (or just save the stack once). (2) To keep
-the assets somewhere else, set those two custom properties to the explicit file
-paths and they override the default. `b2kSheetLoadAtlas` takes the **`.png`** (its
-sibling `.xml` is found automatically), so point them at the PNG — a `.xml` value is
-also accepted and swapped to its `.png`.
+Two caveats: (1) the stack must be **saved to a file** for this to work; a stack pasted into
+a new window and never saved has no folder to be relative to, so set `uHeAtlasPath` /
+`uHeBacksPath` by hand (or just save the stack once). (2) To keep the assets somewhere else,
+set those two custom properties to the `.png` files' paths; each `.xml` must be beside its
+`.png`.
 
-Run **`heProbeKit`** in the message box to see exactly what the stack resolved: Kit
-presence, the atlas path and whether it exists, loaded frame counts, and the pooled
-sprite count.
+Run **`heProbeCards`** in the message box to see what the stack resolved: which deck is
+drawn, the atlas path and whether it exists.

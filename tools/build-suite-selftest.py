@@ -84,7 +84,7 @@ code, rename() touches 45, and every one is either a message name armed by
 test label naming a handler (which rename() rewrites on purpose). No KAT vector,
 wire body, domain tag or hex pin changes. Its row therefore uses only drop_extra
 (its stack chrome - preOpenStack, which would resize the suite's window to
-1024x640, and the bet slider's five scrollbar messages) plus one rewrite, for
+1024x640, and the mouse and keyboard messages its table answers) plus one rewrite, for
 the pending-message sweep; the row itself carries the reasoning for both.
 Three are not, and each is handled explicitly rather than fudged:
   torrentxt  synchronous, but TorrentXT allows exactly ONE session per process.
@@ -658,7 +658,7 @@ MEMBERS = [
         "holdem", "holde-em", "returned",
         "holde-em/src/holdem.livecodescript", "he1",
         "heSelfTest", "holde-em: the full he* self-test",
-        "21 sections over the whole game, driven through heSelfTest - the QUIET "
+        "26 sections over the whole game, driven through heSelfTest - the QUIET "
         "entry point (report returned as a value, no control built, no "
         "clipboard, no overlay), not the interactive heRunSelftest. The "
         "7-card evaluator and the betting engine and side-pot settlement; the "
@@ -707,26 +707,30 @@ MEMBERS = [
             "-- >>> BEGIN EMBEDDED LIBRARIES (tools/sync-demo-embeds.py) >>>",
             "-- <<< END EMBEDDED LIBRARIES <<<"),),
         drop_extra=(
-            # The engine hooks and the bet slider's scrollbar messages - the ones
+            # The engine hooks and the table's mouse and keyboard messages - the ones
             # DROP_HANDLERS does not already cover. They are here rather than in
             # that global set because drop_extra is ASSERTED: a rename in
             # holde-em fails this build instead of quietly leaving its window
             # code in the suite paste.
             #
-            # preOpenStack is the loud one. Its two lines are `set the rect of
-            # this stack to kHeStackRect` and `set the title of this stack` - so
+            # preOpenStack is the loud one. It sets the rect, the place and the
+            # title of this stack - so
             # left in, the suite's window would silently become a 1024x640 stack
             # titled "holde-em 0.24.1" the moment this paste's stack opened.
             "preOpenStack",
-            # The five scrollbar messages belong to the bet slider. Each one
-            # guards on `the short name of the target is "heBetSlider"` and
-            # otherwise passes, so they are inert here - but inert BECAUSE no
-            # control in the suite window happens to carry that name, which is
-            # luck rather than a property. An unhandled message passes on by
-            # itself, so dropping them is behaviour-identical and stops relying
-            # on the coincidence.
-            "scrollbarDrag", "scrollbarLineInc", "scrollbarLineDec",
-            "scrollbarPageInc", "scrollbarPageDec",
+            # The rest are what a person at the table does (v0.26.0: every
+            # button is a graphic, so the stack answers the mouse and the
+            # keyboard itself; mouseUp goes with DROP_HANDLERS). Each one acts
+            # only on a control whose name begins with "heBtn", "heSeatAv" or
+            # "heSlide", or on the field "heAmount", and otherwise passes, so
+            # they would be inert here - but inert BECAUSE no control in the
+            # suite window happens to carry such a name, which is luck rather
+            # than a property. rawKeyDown is the one that would matter: F, C, R
+            # and Space are moves at the table. An unhandled message passes on
+            # by itself, so dropping them is behaviour-identical and stops
+            # relying on the coincidence.
+            "mouseEnter", "mouseLeave", "mouseDown", "mouseDoubleDown",
+            "mouseDoubleUp", "mouseRelease", "textChanged", "rawKeyDown",
         ),
         rewrites=(
             # THE PENDING-MESSAGE SWEEP, widened - and it had to change at all
