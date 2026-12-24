@@ -19,7 +19,7 @@
 #      used a block allocator it did not have yet. That throws, in a
 #      destructor, so no catch (the shim's guard() included) can stop it: the
 #      process ends. Any refusal that early did it, on every platform; the
-#      option block_allocator_memory=100000TB is one.
+#      option block_allocator_memory=100000TB is one, on the 64-bit ones.
 #
 # DuckDB 2.0 has 1 and 3 in its own source and reads the cgroup files in a way
 # that cannot throw. A pin bump to it should delete these edits.
