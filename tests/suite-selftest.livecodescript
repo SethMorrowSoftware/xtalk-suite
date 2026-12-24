@@ -794,7 +794,7 @@ local rs1sSkip
 local rs1sRsTestSession
 
 -- ---- holde-em: the full he* self-test ----
-constant he1kHeVersion = "0.28.0"
+constant he1kHeVersion = "0.28.1"
 constant he1kHeHarnessV = "52"
 constant he1kUIVersion = "18"
 constant he1kHeRankChars = "23456789TJQKA"
@@ -38071,7 +38071,6 @@ command he1heNetWebStop
    put he1gWeb into he1tA
    put "bye" into he1tA["op"]
    put "m=" & he1heWebWrap(he1heWebRequest(he1tA, empty)) into he1tForm
-   put he1gWeb["url"] & return & he1tForm into he1gWebBye
    put "false" into he1gWeb["on"]
    add 1 to he1gWebRun
    he1heNetWebPage
@@ -38079,17 +38078,30 @@ command he1heNetWebStop
       get he1heJs("fetch('" & he1gWeb["url"] & "',{method:'POST',keepalive:true,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'" \
             & he1tForm & "'}).catch(function(){});''")
    else
+      -- a line each: the tries left, the address, the form
+      put 40 & tab & he1tA["url"] & tab & he1tForm & return after he1gWebBye
       send "he1heNetWebBye" to me in 0 milliseconds
    end if
 end he1heNetWebStop
 
 on he1heNetWebBye
-   local he1tUrl, he1tForm
-   put line 1 of he1gWebBye into he1tUrl
-   put line 2 of he1gWebBye into he1tForm
-   put empty into he1gWebBye
-   if he1tUrl is not empty then
-      post he1tForm to URL he1tUrl
+   -- the desktop's goodbye. The engine's internet library carries one request
+   -- at a time and refuses a second at once, so a goodbye that meets the
+   -- table's last request on its way is said again when that is through
+   local he1tLine, he1tErr
+   put line 1 of he1gWebBye into he1tLine
+   delete line 1 of he1gWebBye
+   if he1tLine is empty then
+      exit he1heNetWebBye
+   end if
+   set the itemDelimiter to tab
+   post (item 3 of he1tLine) to URL (item 2 of he1tLine)
+   put the result into he1tErr
+   if (he1tErr contains "not completed" or he1tErr contains "currently loading") and item 1 of he1tLine > 1 then
+      put (item 1 of he1tLine - 1) & tab & item 2 of he1tLine & tab & item 3 of he1tLine & return after he1gWebBye
+   end if
+   if he1gWebBye is not empty then
+      send "he1heNetWebBye" to me in 500 milliseconds
    end if
 end he1heNetWebBye
 

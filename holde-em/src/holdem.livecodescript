@@ -8,6 +8,18 @@ message box (interactive -- report panel, clipboard, msg) and heSelfTest()
 (quiet -- returns the report as a value and touches nothing). No second
 stack, no required extensions to be playable.
 
+v0.28.1 -- TWO FIXES FROM A REVIEW (2026-12-24). No wire changed; kHeHarnessV
+stays 52 (neither can be asked of a harness: one needs a key held, the other a
+server) and kUIVersion 18. kHeVersion 0.28.0 -> 0.28.1.
+  * A KEY WITH CONTROL, COMMAND OR ALT HELD IS NOT THE GAME'S. Control-C in the
+    amount box called, and Control-R (in a browser: load the page again) raised.
+  * A HOST WHO CLOSES THE WINDOW SAYS GOODBYE to a web table's server. closeStack
+    cancelled the message that would have, so the players waited for the silence
+    to be noticed. And a goodbye that met the table's last request on its way was
+    refused by the engine's internet library and lost; it is said again.
+  Tried on OXT-Beyond 0.2.9, Linux, and the keys in Chromium, as a Mac's too
+  (the page told it was one).
+
 v0.28.0 -- A TABLE IN A WEB BROWSER (2026-12-23). NO WIRE CHANGED: kHeEnvV
 stays 3, and a DHT or onion table of this version and one of v0.27.0 can play
 each other. kHeVersion 0.27.0 -> 0.28.0; kHeHarnessV 51 -> 52 (section 29, the
@@ -4967,7 +4979,7 @@ end oxProcessId
 -- declaration silently evaluates to nothing at runtime)
 --------------------------------------------------------------------------
 
-constant kHeVersion = "0.28.0"
+constant kHeVersion = "0.28.1"
 constant kHeHarnessV = "52"
 constant kUIVersion = "18"
 
@@ -5352,7 +5364,7 @@ local gHasDleqChk      -- cached ABI-9 DLEQ/batch probe (same pattern:
 -- v0.28.0, the web transport: gWeb = this table at the server (heNetStartWeb),
 -- gWebL[peer] = one link each (heLinkNew), gWebDc[handle] = whose direct
 -- connection that is, gWebRun = a number no earlier request has, gWebBye = the
--- goodbye still to be sent, gWebDcUsed = DataChannelXT has been woken
+-- goodbyes still to be sent, gWebDcUsed = DataChannelXT has been woken
 local gWeb, gWebL, gWebDc, gWebRun, gWebBye, gWebDcUsed
 local gHudDirty        -- HUD repaints only on change, max 4 Hz (playbook)
 local gHudTickOn
@@ -5607,7 +5619,7 @@ on openStack
 end openStack
 
 on closeStack
-   local tMsgLine, tShutErr
+   local tMsgLine, tShutErr, tWaitMs
    put false into gHudTickOn
    put false into gHudSoon
    put false into gAnimOn
@@ -5642,6 +5654,14 @@ on closeStack
          cancel item 1 of tMsgLine
       end if
    end repeat
+   -- a web table's goodbye was one of them, and nobody may be here to say it
+   -- later: say it now, and do not let a server that is down hold the window
+   if gWebBye is not empty then
+      put the socketTimeoutInterval into tWaitMs
+      set the socketTimeoutInterval to 3000
+      heNetWebBye
+      set the socketTimeoutInterval to tWaitMs
+   end if
    pass closeStack
 end closeStack
 
@@ -11024,7 +11044,6 @@ command heNetWebStop
    put gWeb into tA
    put "bye" into tA["op"]
    put "m=" & heWebWrap(heWebRequest(tA, empty)) into tForm
-   put gWeb["url"] & return & tForm into gWebBye
    put "false" into gWeb["on"]
    add 1 to gWebRun
    heNetWebPage
@@ -11032,17 +11051,30 @@ command heNetWebStop
       get heJs("fetch('" & gWeb["url"] & "',{method:'POST',keepalive:true,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'" \
             & tForm & "'}).catch(function(){});''")
    else
+      -- a line each: the tries left, the address, the form
+      put 40 & tab & tA["url"] & tab & tForm & return after gWebBye
       send "heNetWebBye" to me in 0 milliseconds
    end if
 end heNetWebStop
 
 on heNetWebBye
-   local tUrl, tForm
-   put line 1 of gWebBye into tUrl
-   put line 2 of gWebBye into tForm
-   put empty into gWebBye
-   if tUrl is not empty then
-      post tForm to URL tUrl
+   -- the desktop's goodbye. The engine's internet library carries one request
+   -- at a time and refuses a second at once, so a goodbye that meets the
+   -- table's last request on its way is said again when that is through
+   local tLine, tErr
+   put line 1 of gWebBye into tLine
+   delete line 1 of gWebBye
+   if tLine is empty then
+      exit heNetWebBye
+   end if
+   set the itemDelimiter to tab
+   post (item 3 of tLine) to URL (item 2 of tLine)
+   put the result into tErr
+   if (tErr contains "not completed" or tErr contains "currently loading") and item 1 of tLine > 1 then
+      put (item 1 of tLine - 1) & tab & item 2 of tLine & tab & item 3 of tLine & return after gWebBye
+   end if
+   if gWebBye is not empty then
+      send "heNetWebBye" to me in 500 milliseconds
    end if
 end heNetWebBye
 
@@ -21791,11 +21823,18 @@ on rawKeyDown pCode
    if tField is not empty and tField is not "heAmount" then
       pass rawKeyDown
    end if
+   -- with Control, Command or Alt held a key is the system's or the browser's:
+   -- Control-C copies and Control-R loads the page again, and neither may bet.
+   -- As they were when the key was pressed (event...), not as they are by now;
+   -- a page is not told of Alt that way, so that one is asked for both ways
+   if the eventControlKey is down or the eventCommandKey is down \
+         or the eventOptionKey is down or the optionKey is down then
+      pass rawKeyDown
+   end if
    if heKeyDid(pCode) then
       exit rawKeyDown
    end if
-   if tField is "heAmount" and pCode >= 32 and pCode < 127 and not (pCode >= 48 and pCode <= 57) \
-         and the controlKey is up and the commandKey is up then
+   if tField is "heAmount" and pCode >= 32 and pCode < 127 and not (pCode >= 48 and pCode <= 57) then
       exit rawKeyDown      -- an amount is digits
    end if
    pass rawKeyDown

@@ -15,7 +15,11 @@ RANK (a straight flush scored as a straight), a SETTLEMENT (the odd chip
 vanishing, which breaks chip conservation), and the DEAL (a shuffle that
 never swaps). Each anchor must occur exactly once, so a rename in the shipped
 script fails this test rather than silently turning a fixture into a no-op.
+
+The runs share nothing (each has its own copy and its own sandbox), so they go
+side by side, one a core: each is the whole gate, which takes minutes.
 """
+import concurrent.futures
 import os
 import subprocess
 import sys
@@ -63,17 +67,32 @@ def main():
     tmp = tempfile.mkdtemp(prefix="holdem-vectors-fixtures-")
     failed = 0
     try:
-        for label, anchor, replacement, must_name in FIXTURES:
+        runs = []           # (label, the section to name or None for the clean copy, path)
+        for number, (label, anchor, replacement, must_name) in enumerate(FIXTURES):
             if shipped.count(anchor) != 1:
                 print("FAIL  %s - the anchor occurs %d times in the shipped stack, "
                       "so the fixture cannot apply" % (label, shipped.count(anchor)))
                 failed += 1
                 continue
-            path = os.path.join(tmp, "mutated.livecodescript")
+            path = os.path.join(tmp, "mutated-%d.livecodescript" % number)
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(shipped.replace(anchor, replacement))
-            rc, out = run_gate(path)
-            if rc == 0:
+            runs.append((label, must_name, path))
+        path = os.path.join(tmp, "clean.livecodescript")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(shipped)
+        runs.append(("the untouched copy", None, path))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+            results = list(pool.map(run_gate, [run[2] for run in runs]))
+        for (label, must_name, path), (rc, out) in zip(runs, results):
+            if must_name is None:
+                if rc != 0:
+                    failed += 1
+                    print("FAIL  the untouched copy does not pass, so nothing above was "
+                          "discrimination\n      " + "\n      ".join(out.strip().split("\n")[-6:]))
+                else:
+                    print("PASS  the untouched copy passes")
+            elif rc == 0:
                 failed += 1
                 print("FAIL  %s - the gate passed a stack carrying it" % label)
             elif ("%s:" % must_name) not in out and ("%s " % must_name) not in out:
@@ -82,16 +101,6 @@ def main():
                       % (label, must_name, out.strip().split("\n")[-1]))
             else:
                 print("PASS  %s" % label)
-        path = os.path.join(tmp, "clean.livecodescript")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(shipped)
-        rc, out = run_gate(path)
-        if rc != 0:
-            failed += 1
-            print("FAIL  the untouched copy does not pass, so nothing above was "
-                  "discrimination\n      " + "\n      ".join(out.strip().split("\n")[-6:]))
-        else:
-            print("PASS  the untouched copy passes")
     finally:
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)

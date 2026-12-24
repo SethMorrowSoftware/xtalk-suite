@@ -124,6 +124,11 @@ dead-button rule.
 
 ## Status
 
+**v0.28.1 (harness 52), 2026-12-24.** Two fixes to v0.28.0: a key pressed with Control,
+Command or Alt held no longer plays (Control-C called), and a host who closes the desktop
+window tells a web table's server, so the players hear it at once. Run the same day on the
+same Linux machine, the self-test at **1230/0/5** again.
+
 **v0.28.0 (harness 52), 2026-12-24.** The web version, and tables between browsers and
 desktop copies. The wire is v0.27.0's (table protocol 3), so the two play together over the
 older transports. Run on OXT-Beyond 0.2.9 on Linux: the self-test read **1230/0/5**, section
