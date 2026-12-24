@@ -84,6 +84,13 @@ for rel in evaluator-kat.py betting-kat.py shuffle-kat.py protocol-kat.py \
   python3 "tools/$rel"
 done
 
+# The table server of the web version (web/table.php), run for real on PHP's
+# own server: repeats, orders, crowds and refusals. PHP is a dependency of
+# nothing else here, so without one it says SKIP and passes; GitHub's runners
+# carry one (added with v0.28.0).
+echo "== holde-em: tools/test-web-table.py =="
+python3 tools/test-web-table.py
+
 # The execution gate is believed only once it has been shown to FAIL: the
 # fixture driver edits one defect at a time into a copy of the shipped
 # script, drives the REAL gate over it and requires a failure, then drives

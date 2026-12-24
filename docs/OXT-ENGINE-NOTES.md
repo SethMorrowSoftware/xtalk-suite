@@ -1228,6 +1228,21 @@ yet refuses the `else if` form (work plan, suite-wide).
 `else if b then` block, is an error when that else is MEANT for the
 single-line `if`: that is an ordinary chain and compiles.
 
+### 3.7 `pass` throws "can't find handler" in a handler that was CALLED, and the caller stops there
+**OBSERVED 2026-12-23** (OXT-Beyond 0.2.9, engine 9.7.1 build 25923, Linux):
+`Handler: can't find handler` (EE-0573), hint = the called handler's name.
+holde-em's `on mouseDoubleDown` called `mouseDown` as a command to treat a fast
+second click as a click; `mouseDown` ends in `pass mouseDown`, and nothing
+further up handles a `mouseDown`. A probe of two handlers, `aa` calling `bb`,
+which ends in `pass bb`: `bb`'s own statements ran, `aa` threw `573,4,1,bb` at
+the call, and its next line never ran.
+**Rule:** a message handler that ends in `pass` is never called by name. What two
+of them share goes in a command with no `pass` in it, and each message handler
+ends in its own. **Gate:** none.
+**Does NOT mean:** `pass` with nobody above is an error when the ENGINE sent the
+message, or `send` or `dispatch` did: the same probe's `send "cc"` ran quietly,
+and `dispatch "cc"` answered `passed`.
+
 ## 4. The FFI boundary (LCB <-> C)
 
 Marshalling bets placed before any engine existed; all **OBSERVED**, dated by

@@ -288,9 +288,10 @@ GENESIS = bytes(32)
 # number is now what every entry point refuses another version by. EVERY
 # chain head, signature and settle/receipt value pinned from an envelope
 # moved with it, re-derived here (--print-pinned) and in the harness
-# (--gen-xtalk), never by hand. source_env_version() reads the stack's own
+# (--gen-xtalk), never by hand. v0.27.0 moved it 2 -> 3 the same way (the
+# void, away and short-settle wires). source_env_version() reads the stack's own
 # constant so a bump there without a re-derivation here fails loudly.
-ENV_V = 2
+ENV_V = 3
 
 
 def source_env_version():
@@ -1351,6 +1352,10 @@ def compute_all():
     # a tagged invite by format, this build refuses an untagged one by name
     out["invite_tag"] = "p%d:" % ENV_V
 
+    # a web table's name at its server (spec 10): a hash of the invite's code,
+    # so that a name in the server's log is not an invite
+    out["web_room"] = H(("HOLDEM-WEBROOM-v1|" + out["table"]).encode("utf-8")).hex()
+
     # Host-trust fixture: a ckpt over the transcript head, and a TWO-hand
     # settlement-receipt chain that all three players sign.
     out["ckpt_sig"] = ckpt_sig(heads[5], ID_SEEDS[1])   # player 2 checkpoints head 6
@@ -1377,9 +1382,10 @@ def compute_all():
     # auto-sit-out) -- a documented consensus change (this pin and
     # lobby_head2 regenerated; kHeHarnessV bumped; a pre-liveness client
     # ignores keys it does not read, so the wire stays compatible).
-    # heLobbyCfgBody mirrors this string exactly.
+    # heLobbyCfgBody mirrors this string exactly. v0.27.0: bank= went from 60
+    # to 30, and act= is the host's choice of 15, 30 or 60, 30 unless it chose.
     out["lobby_cfg_body"] = ("v=1,level=0,sb=1,bb=2,ante=0,stack=400,"
-                             "seats=6,button=1,act=30,bank=60,miss=2")
+                             "seats=6,button=1,act=30,bank=30,miss=2")
     lw1 = make_wire(ENV_V, TABLE, 0, ID_SEEDS[0], "cfg", out["lobby_cfg_body"],
                     1, GENESIS, HOST_SEED)
     lh1 = chain_next(lw1)
@@ -1540,6 +1546,28 @@ def compute_all():
     w25 = make_wire(ENV_V, TABLE, 1, ID_SEEDS[1], "act", out["act_body"],
                     25, h24, HOST_SEED)
     out["act_head25"] = chain_next(w25).hex()
+
+    # -- v0.27.0 (protocol 3): the host's three words for a player who has
+    # lost the connection, in the formats heNetWaitTick and heNetAwayLost
+    # build. void names the step the open hand is waiting for and the seats
+    # that owe it, and ends the hand with no chip moved; away deals one seat
+    # out between hands; a settle with short=1 pays a hand everybody but one
+    # folded when a seed was never revealed. Pinned as the seq 26..28
+    # extension: additive, no earlier pin moves but by the protocol number.
+    out["void_body"] = "step=commit,seats=2|3"
+    w26 = make_wire(ENV_V, TABLE, 1, HOST_SEED, "void", out["void_body"],
+                    26, chain_next(w25), HOST_SEED)
+    h26 = chain_next(w26)
+    out["void_head26"] = h26.hex()
+    out["away_body"] = "seat=3"
+    w27 = make_wire(ENV_V, TABLE, 1, HOST_SEED, "away", out["away_body"],
+                    27, h26, HOST_SEED)
+    h27 = chain_next(w27)
+    out["away_head27"] = h27.hex()
+    out["short_settle_body"] = "deltas=1:2|2:-2|3:0,short=1"
+    w28 = make_wire(ENV_V, TABLE, 1, HOST_SEED, "settle", out["short_settle_body"],
+                    28, h27, HOST_SEED)
+    out["short_settle_head28"] = chain_next(w28).hex()
     # the vocabulary itself, pinned: a type added to (or renamed in) the
     # dispatcher moves this value LOUDLY, beside the coverage assertion in
     # main() that requires the new type's wire
@@ -1582,7 +1610,7 @@ def compute_all():
     # the hand at its dealLevel gate ("unsupported deal level") instead of
     # mis-folding an oracle table as a playing one.
     out["lobby_cfg_body_oracle"] = ("v=1,level=1,sb=1,bb=2,ante=0,stack=400,"
-                                    "seats=6,button=1,act=30,bank=60,miss=2")
+                                    "seats=6,button=1,act=30,bank=30,miss=2")
 
     # -- ristretto255 (Workstream U shipped in SodiumXT at ABI 8, 2026-08-15).
     # These values are computed by the INDEPENDENT reference below and pinned
@@ -1960,17 +1988,17 @@ PINNED = {
  "l2v_dleq_outcome": "void|void:dleq-mismatch:2:1|named=2|bets-return|reveal-required",
  "l2v_dleq_missing": "void|void:proof-missing:1|named=1|bets-return|reveal-required",
  "l2v_audit_ck": "named=1|void:audit-ck-mismatch",
- "admit_sig": "e9eb87d7b9c05fd7f139c0fdc40a2a35509a96c312860e95578afbcfee611d5734bf4cf0fa9b37d2d280d311bb755fb4eb53d9d0889cd701e51ed096d7e97405",
+ "admit_sig": "7ed47160640733cb5336aa300b2dc81cf57190861440239087382214ea9a0fe71aced9c1104b622d7b53410e373648b3f8420f500b1004efd3603c06ccd6dc03",
  "burns": "Jd,9d,3d",
  # 2e street ckpt + show/muck wires (spec 6 as-built bodies), pinned as the
  # seq 7..9 extension of the six-envelope transcript -- additive, so no
  # earlier chain-head pin moved.
- "ckpt_body": "street=flop,head=a4b93b207e9b04429ff1067c997719b8eaccb3d79fd149e52b50f0437e4a1b7a,sig=3703e93fdc7353f4edb5e29880496d1d8a0bd64ea023fc9265ace0069331ea1a907024f408cf7ca139b303068ce4c635ca4b2e01bc6bc6efdd85cd3d845e9e03",
- "ckpt_head7": "f2b8365acfac83ff8ba41a5e7ab4d8c7bda648dc04b6fc864f1ebec7ad1c1eed",
+ "ckpt_body": "street=flop,head=19b1cfbb10f7a0e318b297a0a700ab6aa8a16e525ab68a875226625ebc74d51c,sig=3de74ed9f4ade1e74583509051f45001414b39ecd2cee5fe6fdfb10341310be6a6c0bd0727922d24361d397c3c8fc1e99d02be3d86751a39cf022208e373a70a",
+ "ckpt_head7": "c2972a8a19391ece24677d179366dae42c64034f2c5e0f777d552b57fe78efe0",
  "show_body": "seat=2",
- "show_head8": "af5dec0a160e639654643d93c74fb716a054ecad1dba2a0fa4a751cfcf9f9d60",
+ "show_head8": "6a7db6d1747465d09feaa8fc25e421a6ad6659cd3639626bb588dffefb5faf93",
  "muck_body": "seat=3",
- "muck_head9": "ffb4bc6383777776121354e1587ede1d9977b2b5c40f0141b02eddf45329eb16",
+ "muck_head9": "4f41eaff8f7c7bd731b755fa7d0ddebec7227f123cf071c018dac15606eed2cd",
  # 2e liveness wires (spec 8.1/9 as-built, v0.23.0), the seq 10..13
  # extension: host-authored timeout act/bid (seat=/timeout=1/bank= on the
  # EXISTING wires, never a new kind), a seat's own stand (sit-out) and
@@ -1980,13 +2008,13 @@ PINNED = {
  # sit-out mark (n=): these bodies, every head from 10 on, and head 24
  # moved with it, re-derived by compute_all, not typed.
  "timeout_act_body": "verb=fold,amount=0,seat=3,timeout=1,bank=1,turn=1",
- "timeout_head10": "e425447b123c948d9a34d5965445ff0376eab35b24884f0418eef6c13b20b79d",
+ "timeout_head10": "601def3a735269d8dcb9b8c0032c8a5787f3f1c3b0bc7b828421f454545ed140",
  "stand_body": "seat=2,n=1",
- "stand_head11": "d79040f87c573d1e53cb6961669c2b345e27feb5c9088700311d470c3c24d2ec",
+ "stand_head11": "f8f1508c2707124c9edb8e09393a0b3b607448affe1ff3c5dc3eb18cf2523d87",
  "sitback_body": "seat=2,n=2",
- "sitback_head12": "5c9c0bd7f7d98ecdfe19e530c986c0776c45c3b26c7131ee59f0e4f4bf69a521",
+ "sitback_head12": "5aa84d76c8e74283f66631c9d39a7b36b27ed88c28538cb8a4638ef752b56046",
  "timeout_bid_body": "amount=2,seat=3,timeout=1,bank=1",
- "timeout_bid_head13": "2465c1732f91ed124a8345f6fba55d47c6f8cf268eb620477ca12d4b4a8ed30e",
+ "timeout_bid_head13": "c239cdb5cb3e249abe0ee00f55490515d8511672f33ea865b540f67263ac3103",
  # the deal-delivery wires (backlog A6, 2026-08-23): bodies hand-built from
  # the shipped builders' documented formats, pinned as the seq 14..24
  # extension of the same transcript (additive; the sealed blobs are
@@ -2004,15 +2032,15 @@ PINNED = {
  "board_body": "street=flop,cards=4h|2c|6d",
  "seedreveal_body": "pos=2,seed=f7badd5dc86a8a5dce0984ef43bcb7ec228398e08a854a8a8c455ff895dc8a49",
  "settle_body": "deltas=1:-4|2:8|3:-4",
- "receipt_body": "head=7e2d450ff3847f945f11e5b2d6cbc5b0914636036ac69b9a536f8a76ce172a8b,sig=3640f54f2307bb559ab19eae6fa13812c04c6fab3ed98d64746496a2f0811597ed789ad5e2dd70a7e1db7fc054207aa6d6e5b2eac538dd0125016337c58eae00",
+ "receipt_body": "head=197f4850348fa1031a009e200ad23f3e36a721926d010b6cc9ed4cd9ed9c54c4,sig=03653a321581d99c33544ea6bb442539d839eb4662fb1554cf548303be5ea8dc7adf04fd448f2c14434ef0df3c08e3d8bcb655a3dff6d2ecbb8af512fbe5d408",
  "audit_body": "result=pass",
- "deal_wires_head24": "29acfd4be34f8d91487fafc7dea4ad68591fa92f76dc5b7b52bc90443ee248f7",
+ "deal_wires_head24": "3d72d21a02c2b96b04df9aa5ec802d8ee9169d1474434fe33cf41c14bc95f591",
  # v0.25.6: a player's own act as heNetBoundBody builds it (turn-bound),
  # the seq 25 extension chained from head 24 -- additive
  "act_body": "verb=check,amount=0,turn=2",
- "act_head25": "46b51c6b53dbb6d4fc15c679410798441447a82dc47893bfe389fc41389d7bf9",
- "wire_vocabulary": "act,audit,bidAnte,bidBB,bidSB,board,cfg,ckpt,dealLevel,handStart,holeDeliver,join,muck,receipt,roster,seedCommit,seedReveal,seedSeal,settle,show,sit,stand",
- "hello_trim_frame": "h\t833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10\tplayer\t6f3021481a2ffb3f0668f0bc1eb0de41f77dee2dd14870f150d55157a57614422daf386edbcc5ab68171fc8a111ab1a90821600dcc6ae0bc0332f624d9a72109\t2\t42",
+ "act_head25": "8747bf9f7e862de7a081017171a0dfd5a1ece0e9f0ec1e59ef53b4fa0cccf62e",
+ "wire_vocabulary": "act,audit,away,bidAnte,bidBB,bidSB,board,cfg,ckpt,dealLevel,handStart,holeDeliver,join,muck,receipt,roster,seedCommit,seedReveal,seedSeal,settle,show,sit,stand,void",
+ "hello_trim_frame": "h\t833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10\tplayer\t833c67d438fd2c656969304c9c07de948a288305579d5680922740eb99753c04153348a28d4bfaed47ea3d4be08412c63f5c6b472f468487889d0e85593beb01\t3\t42",
  # spec 9 host election: the deterministic successor (lowest live pubkey)
  "elected_host": "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10",
  # ...and the same election with that lowest key SITTING OUT: a sat-out seat
@@ -2022,16 +2050,16 @@ PINNED = {
  # oracle table's signed cfg (level=1 IS the oracle marker, spec 7.2)
  "onion_service_seed": "77061b1432063cb55aff898386cfe8948a1655627114891d10e6a5cb5af729e2",
  "oracle_service_seed": "6e027a075cd69ea09e20004167c54c12491c5538f105c138a0bafe49d956e5d0",
- "lobby_cfg_body_oracle": "v=1,level=1,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=60,miss=2",
+ "lobby_cfg_body_oracle": "v=1,level=1,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=30,miss=2",
  "chain_heads": [
-  "bae5a7eca2b7dc1f1a0936d98c6eb45e718e97103fb7e2b10085c0bcd32e2168",
-  "82cace455f7be55027b526960144850452cbfa7634c54dcd6eddc3416d5cebb5",
-  "131ff8912afd65417a1eabd3b74315a94c7ca66a7f251c5ac8a452ef1c0beff9",
-  "3a9b8a67fd1a5cf2b85578e77e8e9b76e9210033f6f6d2492dda104ac7746bbd",
-  "4336f703fcb4f61235a62880e8d2754de69bd3251d53bbd88cc3948beb81800a",
-  "a4b93b207e9b04429ff1067c997719b8eaccb3d79fd149e52b50f0437e4a1b7a"
+  "8eccaed6816fb702bc1f43fb019ac8a81d7415b47c6b22d0e0408f0e9c6825d5",
+  "6d4b3aed83b6cfb08083d674acfee194676a342486910db671e18fe4f6e09795",
+  "ca7f92b7f8354a0337596f978840a17acaf9c6f2a2182e96d2b84542f91bee61",
+  "bfb3db1baaffc86afa9c2acf5253396689e5079e2e26174a97d39fd338dce7f4",
+  "798ff2f36bff737b7f452e561257e0d3ab7d4ca1e0a7f92267e9633ee9979614",
+  "19b1cfbb10f7a0e318b297a0a700ab6aa8a16e525ab68a875226625ebc74d51c"
  ],
- "ckpt_sig": "3703e93fdc7353f4edb5e29880496d1d8a0bd64ea023fc9265ace0069331ea1a907024f408cf7ca139b303068ce4c635ca4b2e01bc6bc6efdd85cd3d845e9e03",
+ "ckpt_sig": "3de74ed9f4ade1e74583509051f45001414b39ecd2cee5fe6fdfb10341310be6a6c0bd0727922d24361d397c3c8fc1e99d02be3d86751a39cf022208e373a70a",
  "commits": [
   "7623721b5a6372fa974ed62f558fce9992259eb2a834ece7bcea66bce970c0e3",
   "83726c97707155ba2e81f0e5f673dd9e10dfde06e1c8f643bdd8539403aace51",
@@ -2050,9 +2078,9 @@ PINNED = {
   "e848bf12b0bf2708b52c20053ef674e603e7f3a3c7092533dc92e1b0828960cd"
  ],
  "deck": "Ks,4d,3c,Tc,9h,8c,Jd,4h,2c,6d,9d,Th,3d,9s,5s,3h,Qc,2h,9c,8h,7c,Js,7s,2d,6s,Ac,8s,As,Kh,2s,Ah,5h,Jh,Jc,4c,7h,6c,8d,Ad,Kd,Qs,Kc,6h,Qd,7d,5d,Qh,Ts,5c,3s,4s,Td",
- "env0_content": "2\te52675650d7ad48c7129185efdaec1e2b89cc410d8e4c8e085bcd652187b27d3\t0\tb6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566\tcfg\t763d312c6c6576656c3d302c73623d312c62623d322c73656174733d332c627574746f6e3d31",
- "env0_sender_sig": "a34e4dc460d9d60f30a4a9e2306297a20a9c88e59249297c8f52ad68a3962cd791f290c9ad1b704274397346037abc716bb9e87ef4dd72ce27013c8af227450d",
- "env0_wire": "2\te52675650d7ad48c7129185efdaec1e2b89cc410d8e4c8e085bcd652187b27d3\t0\tb6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566\tcfg\t763d312c6c6576656c3d302c73623d312c62623d322c73656174733d332c627574746f6e3d31\ta34e4dc460d9d60f30a4a9e2306297a20a9c88e59249297c8f52ad68a3962cd791f290c9ad1b704274397346037abc716bb9e87ef4dd72ce27013c8af227450d\t1\t0000000000000000000000000000000000000000000000000000000000000000\t7b75f3cd72661661b3a52e5dab43e23b6c63000fa32ba0461a4fcc9a048adca4b41aa8be76673cba1b537f011b6b64d50eb4bbf32f8ec2a6ee4683c112c9eb04",
+ "env0_content": "3\te52675650d7ad48c7129185efdaec1e2b89cc410d8e4c8e085bcd652187b27d3\t0\tb6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566\tcfg\t763d312c6c6576656c3d302c73623d312c62623d322c73656174733d332c627574746f6e3d31",
+ "env0_sender_sig": "461984083b67bb06d3c9acc3e192d70fba8f57b3419b71aaf3f4d59ff9deba5b019bad4bf339eca3d0e1af9ed90435cec3727b7f62ec92ad94286a0d132ad204",
+ "env0_wire": "3\te52675650d7ad48c7129185efdaec1e2b89cc410d8e4c8e085bcd652187b27d3\t0\tb6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566\tcfg\t763d312c6c6576656c3d302c73623d312c62623d322c73656174733d332c627574746f6e3d31\t461984083b67bb06d3c9acc3e192d70fba8f57b3419b71aaf3f4d59ff9deba5b019bad4bf339eca3d0e1af9ed90435cec3727b7f62ec92ad94286a0d132ad204\t1\t0000000000000000000000000000000000000000000000000000000000000000\t51da187d9bde65aeccb1ada9fbe28d752ffdba9212a83975883b6f163785d227a70dc56b258b377d8af132d3eae7612fb95be40814f0653c5bbb180bc0f4d200",
  "flop": "4h,2c,6d",
  "holes": {
   "1": "3c,8c",
@@ -2070,19 +2098,19 @@ PINNED = {
  ],
  # v0.23.0: the 2e timer lengths joined the cfg body (act/bank/miss), a
  # documented consensus change -- this pin and lobby_head2 regenerated.
- "lobby_cfg_body": "v=1,level=0,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=60,miss=2",
- "lobby_head2": "bde6814ab6b254ea5f8d525195abd0d416f6f9df73eaefc9899bfe838dd54080",
- "receipt_head1": "7e2d450ff3847f945f11e5b2d6cbc5b0914636036ac69b9a536f8a76ce172a8b",
- "receipt_head2": "a25ab8169bc14ce961a2c9e3a642374bf2c8524bfe44f7edeb7a4fc1691bd792",
+ "lobby_cfg_body": "v=1,level=0,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=30,miss=2",
+ "lobby_head2": "a330031214d260d6c8d57960f53b11526113113c41a1a08de170e185fe15be22",
+ "receipt_head1": "197f4850348fa1031a009e200ad23f3e36a721926d010b6cc9ed4cd9ed9c54c4",
+ "receipt_head2": "fd649cdb42103a1d31be279a1048dcf3996f331cf2ec92bcbf72ee5dd48109de",
  "receipt_sigs": [
-  "5479c0d5cc1fe94a167f1da6fac629f81910b7bdbe1d8b455513922a5b693718e172d8cdde54d6e60fffd42331a02ba6641da64f85db94fb38df688f328c2b03",
-  "f83353b2e0d27f8164751bd2fad3450d1ef8714e0b211242cf5d15ae9ffea4ecb40fec8485b449b438df716db910e8e056b86b0a3ac1f2762dbde8aa435ad200",
-  "e76118539b47872dcfd9c71ccf99b9ae964b642a2ae3d02716e54bade2bbf3ba0e7a6875e729874fb608b36e7e0296eadd51886c06413ce5e8e546fe035e3c08"
+  "9fdd5baf43839013d55cff591fefdf43fde4fdf8106c37d6e9b387cd6ef23748a81642c550fd7682173a751cfada59e57d08804fe731bbe2d3a0fef29ec0d503",
+  "ae5a7c8d552be4701c6060b4e7a4f7ae9cd91be46a4014a898e10ddcef5280aa49a01b03a3bfab7ab9af145db992af19fd9af1b10491e14a852b30b763e0b800",
+  "b199c7b7caa30bc7834efec290e8a943273efa1e3b464dcc385b9604430188356f5de9bac6c6b4e87e68f6a6e245ab190e12087a91bfcd0600062584c1c02809"
  ],
  "river": "9s",
  "roster_body": "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10:player,b6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566:host",
  "seeds_xor": "73e2b09387940cf29398389f4d4fef74987ffac3c369b68cb522ded044cb00b8",
- "settle_hash": "f12114fd4229876fe54432a20d69395b9fcda8a65f75715cd9c24b6c9d27aba9",
+ "settle_hash": "c19a0bcdca0d1e35334cd37edfdad49a859bf80591596712261ec7a36e3d89f5",
  "settle_hash2": "5e716ce9022f4c47d99e081b52be3a8bb5f9f1f56d3def18577c2f7ac9de8df5",
  "stream_block0": "22a256dd9846bb3d40d24d3d5441cdf5415e9fb3532ba99f4f4812630941108d",
  "stream_key": "e4d91a49ee23982afb804fd386cbd3d2df6370ae0a743b0f461325b94818e40f",
@@ -2092,13 +2120,21 @@ PINNED = {
  "turn": "Th",
  # v0.25.6 (2026-09-26), the TABLE PROTOCOL 1 -> 2 (kHeEnvV): every envelope-derived
  # value above moved with it and was re-derived by compute_all, not typed.
+ # v0.27.0: the void, away and short-settle wires (protocol 3)
+ "void_body": "step=commit,seats=2|3",
+ "void_head26": "936263d1183ebfdb3b9d065a415c8530b26afbe06f149aa3fcf3a93797c414ed",
+ "away_body": "seat=3",
+ "away_head27": "41b9c4613fbb6f936c87a4eada9d94554077bbee4f4a3ff1ad727dbb0dc5ab0b",
+ "short_settle_body": "deltas=1:2|2:-2|3:0,short=1",
+ "short_settle_head28": "00d5e0d39ba013baf05e8f17a77a400520f443765dd64d6b7cd24c81077ad228",
  # admit_sig_v1 is the same claim as protocol 1 signed it (holde-em 0.25.5's
  # token), which this build must recognise and refuse by name; env_version is
  # the stack's own kHeEnvV, read from the source; invite_tag heads every
  # invite.
  "admit_sig_v1": "17cf45eeecf27a3e9b63e1e0ff47ae1ea337430cb135fb499944a60681fcd1e949a7a88f532b2f888c0ea32364e93e9aa2f569419f27e8034b695a4ee94d5e0b",
- "env_version": "2",
- "invite_tag": "p2:"
+ "env_version": "3",
+ "invite_tag": "p3:",
+ "web_room": "e55082add29d34e11a75910b9afe80e567f135ab1fa422e21dab33e0af901320"
 }
 
 
@@ -2142,6 +2178,7 @@ def main():
         print('constant kKatAdmitSig = "%s"' % got["admit_sig"])
         print('constant kKatAdmitSigV1 = "%s"' % got["admit_sig_v1"])
         print('constant kKatInviteTag = "%s"' % got["invite_tag"])
+        print('constant kKatWebRoom = "%s"' % got["web_room"])
         print('constant kKatIdPub2 = "%s"' % got["id_pubs"][1])
         print('constant kKatLobbyCfgBody = "%s"' % got["lobby_cfg_body"])
         print('constant kKatRosterBody = "%s"' % got["roster_body"])
@@ -2166,6 +2203,13 @@ def main():
         print('constant kKatTimeoutBidBody = "%s"' % got["timeout_bid_body"])
         print('constant kKatTimeoutBidHead13 = "%s"' % got["timeout_bid_head13"])
         print('constant kKatActBody = "%s"' % got["act_body"])
+        print('constant kKatActHead25 = "%s"' % got["act_head25"])
+        print('constant kKatVoidBody = "%s"' % got["void_body"])
+        print('constant kKatVoidHead26 = "%s"' % got["void_head26"])
+        print('constant kKatAwayBody = "%s"' % got["away_body"])
+        print('constant kKatAwayHead27 = "%s"' % got["away_head27"])
+        print('constant kKatShortSettleBody = "%s"' % got["short_settle_body"])
+        print('constant kKatShortSettleHead28 = "%s"' % got["short_settle_head28"])
         # the hello frame carries tabs, so it travels as hex of its UTF-8
         # bytes (the kKatEnv0ContentHex convention)
         print('constant kKatHelloTrimHex = "%s"' % got["hello_trim_frame"].encode("utf-8").hex())

@@ -554,19 +554,44 @@ HOLDEM_WORKLIST = {
          "heNetTxTo", "heOnionPeer", "heOnionStatus", "heOnionStreamEvt",
          "heProbeTorrent", "heTableCreate", "heTableJoin"],
     ),
-    # b2k physics/atlas (b2kSheetFrames, b2kSpriteSetFrame, b2kSheetPersist),
-    # `import`/`play audioClip`, or `the filename of this stack`. The Kit ones
-    # are hard-blocked rather than merely awkward: check 7d refuses to let the
-    # fold reach heKitTryInit at all, because a second b2k world would collide
-    # with the one box2dxt's folded harness hand-steps in the same paste.
+    # The web transport (spec 10, v0.28.0). Section 29 plays a whole meeting
+    # through heNetWebReply, heNetWebHello, heNetWebIn and heNetSendAction, so
+    # most of these RUN there; they are here because no test names them, and
+    # because the leg that matters in each is past a real server, a real
+    # WebRTC peer or a page, which the harness has none of. What does have
+    # them: tools/test-web-table.py for the server, and a browser for the page.
+    "web-transport": (
+        "sends to or collects from the table server, works a datachannelxt "
+        "peer, or asks the page it is in; section 29 runs the parts that need "
+        "none of the three, through their callers",
+        ["heInBrowser", "heJs", "heNetStartWeb", "heNetWebAgain",
+         "heNetWebAnswered", "heNetWebArrive", "heNetWebBlob", "heNetWebBye",
+         "heNetWebCollect", "heNetWebDial", "heNetWebDrain", "heNetWebDrop",
+         "heNetWebDropAll", "heNetWebEvent", "heNetWebFail", "heNetWebGo",
+         "heNetWebGone", "heNetWebLine", "heNetWebLinks", "heNetWebNewPeer",
+         "heNetWebOffer", "heNetWebOver", "heNetWebPage", "heNetWebPost",
+         "heNetWebPut", "heNetWebRefused", "heNetWebResend", "heNetWebSay",
+         "heNetWebStop", "heNetWebTick", "heNetWebTurn", "heNetWebTx",
+         "heWebFonts"],
+    ),
+    # Drawing the cards and chips (graphics in a hidden group, `export
+    # snapshot`), `import`/`play audioClip`, or `the filename of this stack`.
+    # The drawing is hard-blocked rather than merely awkward: check 7d refuses
+    # to let the fold reach heArtInit or heArtBench at all, because they build
+    # their groups on whatever card the paste is running on. (Until v0.26.0
+    # this was the Box2Dxt Kit's sprites, blocked for the b2k world they
+    # started.) What the drawing is worked out FROM is pure, and pinned in
+    # section 26: heSuitPoints, heSuitInk, heChipPile, heChipColors,
+    # heAtlasFrames.
     "engine-media": (
-        "its own body drives the b2k Kit, an audioClip, or the stack's file "
-        "on disk - and the Kit half is forbidden outright by check 7d",
-        ["heHasKit", "heKitCarriedPath", "heKitLayerSprites", "heKitReload",
-         "heKitSourceWidth", "heKitSpriteResync", "heKitSweepStaleSprites", "heKitTryInit",
-         "heProbeKit", "heProbeSounds", "heSndPlay", "heSndTryInit",
-         "heStackFolder", "heUIHideHole", "heUIShowCardBack",
-         "heUIShowCardIn", "heUIShowHoleBack"],
+        "its own body draws or cuts card art, plays an audioClip, or reads "
+        "the stack's file on disk - and the drawing is forbidden outright by "
+        "check 7d",
+        ["heArtBack", "heArtBench", "heArtChip", "heArtCut",
+         "heArtCutClassic", "heArtDraw", "heArtFace", "heArtInit",
+         "heArtShot", "heAssetFolder", "heAtlasPath", "heCardsReload",
+         "heChipArt", "heProbeCards", "heProbeSounds", "heSndPlay",
+         "heSndTryInit", "heStackFolder"],
     ),
     # Bodies that create, delete, or read/write a property of a control on the
     # card. Testing them needs holde-em's own table built, and check 7d refuses
@@ -577,25 +602,47 @@ HOLDEM_WORKLIST = {
         "its own body builds or mutates a control on the card; check 7d "
         "forbids the folded harness from building holde-em's table to have "
         "one",
-        ["heBetSliderFromThumb", "heBetSliderHide", "heBetSliderShow",
-         "heBetSliderSync", "heBuildHistory", "heBuildLobby",
-         "heBuildSettings", "heBuildTable", "heDisableActions",
-         "heEnableBtn", "heHistRefresh", "heHistSetVisible", "heHistVisible",
-         "heHostModeCycle", "heHudRefresh", "heLobbyRefresh",
-         "heLobbySetVisible", "heLobbyVisible", "heMakeActionButton",
-         "heMakeAvatar", "heMakeCardSlot", "heMakeLabel", "heMakeSettingRow",
-         "heRehydrateChrome", "heSeatAvatarRender", "heSeatChromeVisible",
-         "heSeatFace", "heSettingsApply", "heSettingsCycle",
+        ["heAnimEnd", "heAnimPlace", "heAnimStep", "heBetSet",
+         "heBetSliderHide", "heBetSliderShow", "heBtnFace", "heBtnHidden",
+         "heBtnLabel", "heBtnOff", "heBuildBars", "heBuildBoard",
+         "heBuildDialog", "heBuildFelt", "heBuildHelp", "heBuildHistory",
+         "heBuildHome", "heBuildLobby", "heBuildSeats", "heBuildSettings",
+         "heBuildTable", "heChipsShow", "heDealerPaint", "heDialogShow",
+         "heDisableActions", "heEnableBtn", "heGraphicText",
+         "heHandTxtPaint", "heHelpFill", "heHistRefresh", "heHomeShow",
+         "heHostModeCycle", "heHudButtons", "heHudRefresh", "heIsBtn",
+         "heLeftAlign", "heLobbyRefresh", "heLobbyVisible", "heMakeAvatar",
+         "heMakeBox", "heMakeBtn", "heMakeChips", "heMakeChoice",
+         "heMakeEntry", "heMakeLabel", "heMakeSettingRow", "heMakeSlot",
+         "heMakeTag", "heMakeText", "heNewGraphic", "heNewPanel",
+         "hePanelGround", "hePanelShow", "hePotPaint", "hePressed",
+         "heRehydrateChrome", "heSeatAvatarRender", "heSeatBetPaint",
+         "heSeatPaint", "heSettingsApply", "heSettingsCycle",
          "heSettingsIntervalRefresh", "heSettingsIntervalStash",
-         "heSettingsRefresh", "heSettingsSetVisible", "heSettingsVisible",
-         "heTableLogoRender", "heTransportCycle", "heUIClearCards",
-         "heUIPromptToAct", "heUISetStatus", "heUIShowdownReveal",
+         "heSettingsRefresh", "heSettingsStep", "heShade", "heShadow",
+         "heShowBtn", "heSlotDim", "heSlotPaint", "heStyleLabel",
+         "heTableLogoRender", "heTagSet", "heTransportCycle",
+         "heUIMuckHole", "heUISettleShow", "heUIShowdownReveal",
          "heWipeChrome",
+         # what a press does. Each of these reads or writes the panel, the
+         # question box or the buttons before it does anything else
+         "heAskThen", "heClick", "heDealPressed", "heDialogAnswer",
+         "heEscape", "heGameOverNow", "heHelpShow", "heKeyDid",
+         "heLeaveTable", "hePanelClose", "hePanelOpen", "heReleased",
+         "heTableClick", "heTableFresh",
          # v0.25.7's computer opponents: a bot's turn greys the action row and
          # arms a timer that acts at the table; a computer game opens by
          # building the table and dealing (its moves, heBotChoiceOf, are pure
-         # and pinned in section 25)
-         "heBotSchedule", "heBotTick", "heBotsStart"],
+         # and pinned in section 25). A shared-screen game opens the same way
+         "heBotSchedule", "heBotTick", "heBotsStart", "heHotseatStart",
+         # timers: each acts on what is on screen, and no harness may arm one
+         "heAnimTick", "heHudSoon", "heNetOverTick", "heNetSettleTick",
+         "heSliderDrag",
+         # v0.27.0's turn clock on screen (what it shows is heClockOf, pinned in
+         # section 27), its lobby button, and the word at a parked table, which
+         # only a timer says (the words are heNetParkWords, pinned in 28)
+         "heActSecsCycle", "heClockBar", "heClockHide", "heClockOwn",
+         "heClockPaint", "heClockShow", "heNetParkTick"],
     ),
     # THE REAL DEBT, and the only category with no excuse attached to it: 129
     # handlers whose bodies are arithmetic, list work, string work or state
@@ -625,9 +672,9 @@ HOLDEM_WORKLIST = {
         "and none does. This is the debt, not an exemption",
         ["heActionDo", "heApplyCfg", "heApplyLevel", "heAuditDealLog",
          "heBetAfterAction", "heBetCloseStreet", "heBetFirstInHandAfter",
-         "heCancelPacedSteps", "heCfgBody", "heCfgDefaults", "heCfgEnsure",
+         "heCancelPacedSteps", "heCfgBody", "heCfgDefaults",
          "heDealBoard", "heEngineDo", "heFreshPrngState", "heHandSettle",
-         "heHistHide", "heHistShow",
+         "heHistShow",
          "heHudMark", "heHudTick", "heIdentitySeedHex",
          "heIdentitySetup", "heLevel0Deck", "heLobbyHide", "heLobbyShow",
          "heNetApplySettle", "heNetAuditHand",
@@ -643,11 +690,24 @@ HOLDEM_WORKLIST = {
          "heNetShowSeat", "heNetShowdownShow", "heNetWeDeal", "heNetXlatFlush", "heNetXlatFrom", "heNextHandTick",
          "heQuickAmount", "heReactToNotes",
          "heReadableErr", "heRevealStep", "heRunoutStep", "heScheduleReveal", "heScheduleRunout",
-         "heScheduleShowdown", "heSeatAvatarPick", "heSettingsHide", "heSettingsIntervalLabel", "heSettingsLevelLabel",
-         "heSettingsShow", "heSettingsSoundsLabel", "heSettingsSpeedLabel",
+         "heScheduleShowdown", "heSeatAvatarPick", "heSettingsShow",
          "heSettleStep", "heSndFilesFor", "heSndReload", "heSndVerb",
          "heSpeedPace", "heStreamBlocksHex", "heTableLogoPick", "heTableNew", "heUIHandStart",
-         "heUIShowBoardStreet", "heUIShowHole", "heVerifyDetached"],
+         "heUIShowBoardStreet", "heUIShowHole", "heVerifyDetached",
+         # v0.26.0: the moves' own bookkeeping (gAnim, gSlotNow, gSeatSaid),
+         # and what the settings and the panels do past their controls
+         "heAnimAdd", "heAnimDrop", "heAnimSlide", "heAnimStop",
+         "heAnimTurn", "heBetStep", "heCfgFill", "heHoleViewRefresh",
+         "heNetSettleShow", "hePlayerActs", "heSeatWord",
+         "heSettingsApplyNow", "heSettingsLabels", "heSitOutToggle",
+         "heSlotsRepaint", "heUIDealHoles", "heUISeatActed",
+         # v0.27.0, players who lose the connection: section 28 runs every one
+         # of these through the clock tick, the fold or the router that calls
+         # it, and pins what came of it, but by those names, not by these
+         "heNetAwayLost", "heNetHostBack", "heNetHostHeard", "heNetLostSet",
+         "heNetNextHandArm", "heNetRevealForOthers", "heNetSayAgain",
+         "heNetSeatsGone", "heNetVoidHand", "heNetWaitTick",
+         "heNetXlatStall", "heNetXlatVerified"],
     ),
 }
 
