@@ -1,80 +1,51 @@
 script "No Cloud Quick Share"
 
--- nocloudquickshare.livecodescript - No Cloud Quick Share: peer-to-peer file
--- sharing with no server, no account, and no size limit, in a single OpenXTalk
--- stack. A wider, shorter, self-explanatory UI that fits a 720p screen: a
--- two-column dashboard with a plain-English 3-way "how to share" choice
--- (Share code / Private-Tor / Web link) on the left and Receive / Transfers /
--- Activity on the right. Drag a file onto the window, get a short code, send the
--- code to a friend; they paste it in and the file transfers straight from your
--- machine to theirs. No server, no upload, no size limit - it is plain
--- peer-to-peer BitTorrent with the DHT finding the peers, wrapped in a one-card
--- stack. Built on the TorrentXT and SodiumXT OpenXTalk extensions, plus OnionXT
--- for the Tor path - which is pure script and rides INSIDE this stack script
--- (embedded between the sentinel lines below since 2026-08-24), so it is
--- never something to install.
+-- nocloudquickshare.livecodescript - No Cloud Quick Share: files straight from one
+-- computer to another, with no account and no size limit, in one OpenXTalk stack.
+-- The same script is the desktop app and, saved as a web standalone, the page at
+-- the other end of its links (web/).
+--
+-- FOUR WAYS TO SEND, one window (qsMethodWords says each in a sentence):
+--   Link      https://<a site>/<a folder>/#q1-...  Whoever opens it needs nothing
+--             but a browser. The file goes straight between the two computers over a
+--             WebRTC data channel (DataChannelXT), sealed with a key that is made
+--             from the part after the "#" and never leaves the two ends. They meet
+--             at one PHP file on that site (web/share.php). See THE LINK.
+--   Code      BitTorrent (TorrentXT): the code is the torrent's info-hash, the DHT
+--             introduces the two copies of this app. Best for very big files. With
+--             a passphrase only ciphertext, under a neutral .enc name, is shared,
+--             and the code (BTXQS1:) carries the real name and the salt.
+--   Private   an onion stream through the Tor network (OnionXT, which is carried in
+--             this script): neither side learns the other's address.
+--   Web page  this computer becomes a small web server for people on its network.
+-- docs/what-it-hides.md says what each of them shows to whom.
 --
 -- HOW TO USE: open OXT, make a one-card stack, paste THIS into the STACK script
--- (Object > Stack Script), then close+reopen. It builds its own UI and starts a
--- No Cloud Quick Share session. Needs only the loaded org.openxtalk.library.torrent.
+-- (Object > Stack Script), save, then close and reopen. It builds its own window.
+-- OXT-Beyond 0.2.9 and newer has every extension it uses built in: SodiumXT
+-- (links, passphrases, Tor), DataChannelXT (the direct way of a link), TorrentXT
+-- (codes), BarcodeXT (the square for a phone's camera). Each is optional: what is
+-- missing is named in the window, and the rest goes on working.
 --
--- SAVING AS A STANDALONE: the stack is standalone-ready - the UI self-builds in
--- preOpenStack every launch (nothing needs to persist in the stackfile), every
--- handler declares its variables (strict/explicitVariables-clean), and quitting
--- is caught by shutdownRequest so the session always shuts down properly. In
--- the standalone builder: (1) include the org.openxtalk.library.torrent
--- extension - plus org.openxtalk.library.sodium (SodiumXT) for the passphrase
--- features, the LAN editor password and the Tor path; SodiumXT is OPTIONAL and
--- the app fails closed with a clear message when it is absent. OnionXT is NOT
--- in the builder and needs no ticking: it is not a packaged extension, and
--- this script carries it, so the Tor path ships with the stack. What the Tor
--- path still needs at runtime is SodiumXT plus a LOCAL Tor daemon on the
--- user's machine (system tor, or Tor Browser running) - a user install, not
--- a builder inclusion; (2) include the Internet library (libURL) - used only
--- for the public-IP lookup on the web link path, and harmless if left out
--- (the lookup is try-guarded); (3) include the JSON Library if end-users
--- should add their own endpoints with a .qsroutes.json (without it that one
--- feature is off and everything else works; docs/building-a-standalone.md);
--- (4) no other inclusions, externals, or resources are needed. Downloads
--- land in Documents/No Cloud Quick Share on every platform.
+-- SAVING AS A STANDALONE: every handler declares its variables, the window builds
+-- itself in preOpenStack, and quitting is caught by shutdownRequest. Tick the four
+-- extensions above; docs/building-a-standalone.md has the rest, web/ the page for
+-- browsers. What Private needs at run time is a Tor on the user's machine (the tor
+-- daemon, or Tor Browser running). Received files land in Documents/No Cloud Quick
+-- Share unless the settings say otherwise.
 --
--- THE DEMO (two machines, both running this stack):
---   1. On machine A, drag a file onto the drop area (or click it to choose one).
---      A 40-character SHARE CODE appears. Click Copy and send it to machine B.
---   2. On machine B, paste the code into "Receive a file" and click Download.
---   3. The file transfers A -> B while A keeps this window open. Watch the
---      Transfers list fill in on both ends.
--- The code is the torrent's content address (its info-hash): it both names the
--- file and lets the DHT introduce the two machines, so no tracker or server is
--- needed. Keep the sending window open until your friend has the whole file.
+-- PASSPHRASES: the key is made with Argon2id (sxPwHash) from the passphrase and a
+-- salt. It is checked against a small sealed text before anything is downloaded, so
+-- a wrong one is caught at once.
 --
--- OPTIONAL ENCRYPTION: type a passphrase before dropping a file and it is
--- encrypted end-to-end with SodiumXT (libsodium): the key is derived with Argon2id
--- and the file is sealed with crypto_secretstream. Only the CIPHERTEXT (under a
--- neutral .enc name) ever hits the swarm; the real filename and the salt ride
--- inside the (now longer) share code, and the passphrase - which you give your
--- friend separately - is what unlocks the bytes. The receiver types the same
--- passphrase; it is checked UP FRONT against a small authenticator in the code,
--- so a wrong passphrase is caught immediately and nothing is downloaded. On a
--- correct passphrase the file downloads, unlocks automatically, and the encrypted
--- .enc copy is cleaned up so only the real file is left. The encryption features
--- REQUIRE the SodiumXT extension (org.openxtalk.library.sodium); plain sharing
--- works without it.
+-- ONE THREAD: script only ever runs in ticks. A 250 ms poll drains TorrentXT, a
+-- tick of 4 to 250 ms runs the links while there are any, a 1 s tick repaints the
+-- transfers. Codes move on libtorrent's own threads and never through script; a link's
+-- bytes do go through it, 48 KB at a time.
 --
--- Single-thread playbook: a 250 ms poll drains events and a 1 s loop repaints the
--- Transfers list. The heavy bytes move on libtorrent's own threads, never script.
-
--- HONESTY (the suite convention): the VERIFY markers through this file are
--- the live per-site record; additionally the whole UI was unified onto the
--- suite kit on 2026-08-14 (chrome, tokens, builders), so the stack as a
--- whole needs an OXT re-pass even where a site was previously observed.
---
--- THE LOOK is the suite UI kit, carried verbatim between the marker lines
--- (master: tools/ui-kit.livecodescript; the drift gate holds every copy
--- byte-identical). The kit's v2 card look was ABSORBED FROM THIS FILE, so
--- adoption here is mostly renames; what stays adopter-owned is what the kit
--- deliberately does not carry (the drop zone, the badge, the method radios).
--- Change the look in the master, never here.
+-- HONESTY (the suite convention): what has run on an engine, when and where, is the
+-- ledger in CLAUDE.md section 4. The VERIFY markers through this file are the
+-- per-site record of what has not.
 
 -- ---- stack-local state -------------------------------------------------------
 
@@ -3001,16 +2972,30 @@ local sXferName         -- array: info-hash -> real name to SHOW locally (swarm 
 local sTempEnc          -- array: info-hash -> temp .enc path we made (cleaned on close)
 -- "My Shares" management: the swarm already holds ANY number of concurrent code
 -- shares (each btAddTorrentFile lands in the session table); the only limit was the
--- single qsCode field, so an older share's code was lost the moment a newer one
+-- single code on screen, so an older share's code was lost the moment a newer one
 -- replaced it. sShareCodeByHandle keeps every live code share's code against its
 -- torrent handle, so the Transfers list can re-copy or stop each one individually.
 local sShareCodeByHandle -- array: torrent handle -> the share code we minted for it
--- The Transfers list is the one actionable surface: each visible row (a download, a
--- code seed, a Tor stream, a web/folder page) is tagged with a stable identity so a
--- selection survives the 2-4 Hz repaint and Stop/Copy act on the right item.
-local sXferRow          -- array: list line number -> "type|key" identity for that row
-local sXferSel          -- the currently selected row identity ("type|key"), or empty
-local sLastXferRows     -- last text set into the qsXfers list (only retype it on a change)
+-- The Transfers list shows everything that is live: a row (a link, a download, a code
+-- seed, a Tor stream, a web page) has a stable identity, "type|key", so that its
+-- buttons act on the right thing however the list moves.
+local sRows             -- array: 1..n, newest first -> what a row shows (see qsRow)
+local sRowSeen          -- array: identity -> when it was first seen, as a count
+local sRowSerial
+local sMade             -- array: identity -> what the page of a share says (qsMade)
+-- The window: which page, which sheet, what is being typed about (qsStartUi)
+local sUi
+-- A download by code: the folder it arrives in, and where it ended up.
+local sCodeStage, sCodeSaved
+local sUpAt             -- array: handle -> what it had sent, and when that last grew
+-- What this copy remembers (qsLoadPrefs): "look", "folder", "home", "relay".
+local sPref
+-- The web link: its ends (this copy's half of each link), the people at the other
+-- end of each, the request that is out (see THE LINK).
+local sQl, sQp, sQn, sQlDc, sQlBuf, sQlByes, sQlSerial, sQlRun, sQlOn, sQlClockMs, sQlDirect, sQlWhy
+-- The drawing (see THE LOOK).
+local sQuC, sQuFace, sQuMono, sQuNarrow, sQuRole, sQuKind, sQuAll, sQuOn, sQuVis
+local sQuWas, sQuH, sQuW, sQuBtn, sQuPts, sQuHot, sQuDown, sQuFocus, sQuList, sQuDrag
 -- Clipboard auto-detect: when the window opens or comes to the front and the
 -- clipboard holds something code-shaped, the Receive box is pre-filled (never
 -- overwriting user input). Each clipboard value is offered exactly ONCE, so a
@@ -3030,7 +3015,9 @@ local sHasOnion         -- "true" if the embedded OnionXT answers AND SodiumXT w
 local sTorReady         -- "true" if Tor is bootstrapped + ready (LIVE cache; re-checked at use)
 local sTorSend          -- "true" while the "Send privately over Tor" toggle is armed
 local sWebServe         -- "true" while the "Also offer a Tor Browser download link" checkbox is on
-local sOnionTriedTB     -- "true" once we have retried the Tor Browser control port pair
+local sOnionTB          -- "true" while the ports in use are those of Tor Browser
+local sOnionTryMs       -- when Tor was last looked for
+local sOnionTries       -- how often to look before somebody asks for it
 local sActiveShare      -- array: the one live anon share (service, path, name, enc, salt, verify, ...)
 local sOnionXfers       -- array: stream handle -> {name,dir,enc,total,got,state} for the transfers view
 -- per send-stream state (keyed by the stream handle)
@@ -3208,7 +3195,7 @@ constant kUserBodyMax = 65536          -- cap on one inline route body (64 KB)
 constant kRenderMax = 524288           -- cap on one templated body's RENDERED size (512 KB):
                                        -- a token-heavy body x a huge reflected value must not
                                        -- build an unbounded string (memory-amplification guard)
-constant kAnonSizeWarn = 268435456     -- 256 MiB: warn (never block) above this, anon path
+constant kAnonSizeWarn = 268435456     -- 256 MiB: ask (never block) above this, anon path
 constant kTorSocksPort = "9050"        -- system/standalone tor
 constant kTorControlPort = "9051"
 constant kTorSocksPortTB = "9150"      -- Tor Browser
@@ -3216,481 +3203,870 @@ constant kTorControlPortTB = "9151"
 
 -- The user-facing release version: shown in the OS title bar and the startup
 -- log line, so a bug report always says which build it came from.
-constant kQsAppVersion = "1.0.0"
+constant kQsAppVersion = "2.0.0"
 
--- Bump when the generated UI changes; qsBuild rebuilds the controls on a mismatch
--- so updating the script in a SAVED stack picks up the new layout (passphrase
--- fields and all) instead of keeping the old controls around.
-constant kQsUiVersion = "ncqs-kit2-1"
+-- Bump when the set of controls changes; qsBuild makes them afresh on a mismatch, so
+-- updating the script in a SAVED stack picks up the new window instead of keeping
+-- the old controls around.
+constant kQsUiVersion = "ncqs-3"
+constant kQsWinWidth = 1040
+constant kQsWinHeight = 640
+constant kQsRows = 8           -- the most rows of transfers that are drawn at once
 
--- ---- UI design tokens ----------------------------------------------------------
--- One palette for every generated control, so the whole surface shifts together
--- (and a re-theme is a constants edit, not a hunt through qsBuild). Neutral grays
--- carry the chrome; ONE accent blue carries brand + interaction; the Tor chip gets
--- three semantic states (unavailable / connecting / ready). All literal RGB
--- strings - OXT constants must be literal and declared before first use.
-constant kClrAccent = "43,108,196"      -- accent (step badges, drag-over border)
-constant kClrDropBg = "247,249,252"     -- drop zone fill, idle
-constant kClrDropHot = "232,241,255"    -- drop zone fill, hover / drag-over
-constant kClrDropLine = "170,182,202"   -- drop zone dashed border, idle
+-- The web link (qlShare and what follows it).
+constant kQlHome = "https://openxtalk.org/quickshare/"
+constant kQlMark = "#q1-"
+constant kQlLetters = "0123456789abcdefghjkmnpqrstvwxyz"
+-- Who is asked "what is my address, seen from outside?" when a direct
+-- connection is made. They see that a connection is being set up, not to whom.
+constant kQlIce1 = "stun:stun.l.google.com:19302"
+constant kQlIce2 = "stun:stun.cloudflare.com:3478"
+constant kQlMaxFiles = 5000
+constant kQlMaxList = 45000
+constant kQlChunk = 49152      -- a piece on the direct way; a message holds 60000 at most
+constant kQlBlock = 983040     -- 20 of them: a read, a write, and a piece at the server
+constant kQlWindow = 7864320   -- 8 blocks: what may be on its way at once
+constant kQlBuffer = 2097152
+constant kQlGatherMs = 2500
+constant kQlDialMs = 20000
+constant kQlNetMs = 45000
+constant kQlTries = 2
+-- in a browser: where bytes change hands with the page's own script
+constant kQlPageUp = "/tmp/nc-up"
+constant kQlPageDown = "/tmp/nc-down"
+constant kQlPageList = "/tmp/nc-list"
 
--- ==== SUITE UI KIT v2 BEGIN (verbatim copy; master: tools/ui-kit.livecodescript; gate: tools/check-ui-kit-drift.py) ====
--- The family look as one carried block: the kit owns colors, chrome, and
--- control construction; the adopting demo owns layout (explicit rects) and
--- logic. Builders are idempotent (create-if-missing), so a rebuild on
--- reopen is safe. Do not edit this block in place: change the master and
--- re-carry it.
-constant kUiBg = "240,242,246"
-constant kUiCard = "255,255,255"
-constant kUiCardLine = "225,229,236"
-constant kUiAccent = "44,90,160"
-constant kUiAccentText = "255,255,255"
-constant kUiAccentSub = "199,216,241"
-constant kUiInk = "28,34,46"
-constant kUiInkSoft = "95,104,118"
-constant kUiMuted = "138,146,158"
-constant kUiOk = "23,128,63"
-constant kUiWarn = "150,110,40"
-constant kUiBad = "176,58,46"
-constant kUiFieldLine = "203,210,222"
-constant kUiCodeBg = "244,246,250"
-constant kUiCodeLine = "210,217,229"
+-- ==== THE LOOK ================================================================
+-- This app draws its own window instead of wearing the suite's UI kit, because it
+-- has to fit a phone held upright as well as a desk, in light and in dark, and the
+-- kit is a fixed desktop card (tools/check-ui-kit-drift.py carries the exemption).
+--
+-- HOW IT WORKS. Every control is made once, by name, in qsBuild (quText, quButton,
+-- quField, quShape). After that a PAINT (qsPaint) says for each control it needs
+-- what it shows and where (quPut...); whatever a paint does not mention is hidden.
+-- So there is one description of each page, it is right at any window size, and
+-- nothing has to remember what was on screen before. A control whose description
+-- did not change since the last paint is not touched, which keeps a paint cheap.
 
--- The platform's own terminal face for codes, keys, tables and logs, so
--- the monospace surfaces look native instead of typewriter-Courier. A
--- missing face substitutes the engine default - a soft, safe failure.
-function uiMonoFont
-   if the platform is "MacOS" then
-      return "Menlo"
-   else if the platform is "Win32" then
-      return "Consolas"
-   end if
-   return "DejaVu Sans Mono"
-end uiMonoFont
-
--- The window chrome every adopter shares: stack size, page ground, the
--- title band, and the one status line under it (write it with uiStatus).
--- pBandH is optional (default 30); a taller band leaves room for an
--- adopter's tagline or status pill, placed by the adopter.
-command uiChrome pTitle, pWidth, pHeight, pBandH
-   local tFH
-   if pBandH is empty then
-      put 30 into pBandH
-   end if
-   set the width of this stack to pWidth
-   set the height of this stack to pHeight
-   -- The page ground has NO text colour, on purpose: every control on the
-   -- card inherits one, and a native push button's face is the theme's -
-   -- dark in the dark appearance - so kUiInk here would put dark words on
-   -- it. Each builder below that puts words on a colour of the kit's sets
-   -- their colour itself (tools/check-ui-kit-text-colour.py holds that).
-   set the backgroundColor of this card to kUiBg
-   set the title of this stack to pTitle
-   uiGfx "uiBand", "0,0," & pWidth & "," & pBandH
-   set the style of graphic "uiBand" to "rectangle"
-   set the filled of graphic "uiBand" to true
-   set the backgroundColor of graphic "uiBand" to kUiAccent
-   set the lineSize of graphic "uiBand" to 0
-   uiLabel "uiTitle", "  " & pTitle, "0,0," & pWidth & "," & pBandH, 15
-   set the foregroundColor of field "uiTitle" to kUiAccentText
-   set the textStyle of field "uiTitle" to "bold"
-   -- center the title on the band midline by MEASURED height (never guess
-   -- font metrics - the family's OXT passes clipped hand-sized labels)
-   put the formattedHeight of field "uiTitle" into tFH
-   if tFH > 0 and tFH < pBandH then
-      set the height of field "uiTitle" to tFH
-      set the top of field "uiTitle" to ((pBandH - tFH) div 2)
-   end if
-   uiLabel "uiStatus", empty, "16," & (pBandH + 4) & "," & (pWidth - 16) & "," & (pBandH + 22), 11
-end uiChrome
-
--- The status line, colored by what it reports: "ok", "warn", "bad", or
--- anything else for neutral/muted. Demos route probe results through this
--- so a stack that cannot run says so in red, at the top, immediately.
-command uiStatus pText, pKind
-   -- PIN THE STACK, THEN CHECK THE FIELD EXISTS. Both halves were missing and
-   -- both are load-bearing on a TIMER-driven call.
-   --
-   -- An unqualified `field "uiStatus"` resolves against the DEFAULTSTACK, not
-   -- against the stack whose script is running. Inside openStack those are the
-   -- same thing, which is why every demo's startup status line always worked.
-   -- A handler arriving from `send ... in` has no such guarantee: with a second
-   -- stack in front, the write lands in the wrong stack or resolves to nothing.
-   --
-   -- THE PIN RESTS ON THE DOCUMENTED RESOLUTION RULE, NOT ON A THROW WE SAW.
-   -- This comment used to cite enet-lan-chat's once-a-second dashboard throwing
-   -- "Chunk: error in object expression" REPEATEDLY on 2026-08-18, and dht-chat
-   -- hiding the same fault behind a guard. Neither half held up: that throw was
-   -- the ARGUMENT at the call site (`the number of keys of sPeers`, which does
-   -- not parse - OXT-ENGINE-NOTES 1.7) and never reached uiStatus at all, and
-   -- the guard credited to the kit was dht-chat's own wxSetStatus wrapper - the
-   -- master had no existence check until the same commit that added this pin.
-   -- What a guarded call site WOULD do if the defaultStack diverged is fail
-   -- silently, which is the argument for a gate rather than for more guards.
-   -- See OXT-ENGINE-NOTES 5.3, now classed DOCUMENTED.
-   --
-   -- The pin is holde-em's idiom, engine-proven there, and its comment names
-   -- this exact hazard. The existence check stays as well: a demo may call the
-   -- status line before its chrome is built, and a cosmetic line must never
-   -- take down a poll chain.
-   set the defaultStack to the short name of this stack
-   if there is no field "uiStatus" then
-      exit uiStatus
-   end if
-   put pText into field "uiStatus"
-   if pKind is "ok" then
-      set the foregroundColor of field "uiStatus" to kUiOk
-   else if pKind is "warn" then
-      set the foregroundColor of field "uiStatus" to kUiWarn
-   else if pKind is "bad" then
-      set the foregroundColor of field "uiStatus" to kUiBad
+-- The colours, light and dark, by what they are for.
+command quTheme pDark
+   if pDark then
+      put "17,20,27" into sQuC["page"]
+      put "27,31,40" into sQuC["card"]
+      put "45,51,64" into sQuC["line"]
+      put "237,240,246" into sQuC["ink"]
+      put "170,179,196" into sQuC["soft"]
+      put "124,134,153" into sQuC["faint"]
+      put "64,124,255" into sQuC["accent"]
+      put "92,144,255" into sQuC["accentHot"]
+      put "46,102,224" into sQuC["accentDown"]
+      put "132,172,255" into sQuC["accentInk"]
+      put "32,43,71" into sQuC["accentSoft"]
+      put "21,24,32" into sQuC["well"]
+      put "37,42,53" into sQuC["hot"]
+      put "48,54,67" into sQuC["down"]
+      put "58,66,82" into sQuC["edge"]
+      put "84,205,142" into sQuC["ok"]
+      put "24,51,41" into sQuC["okSoft"]
+      put "242,184,86" into sQuC["warn"]
+      put "56,45,24" into sQuC["warnSoft"]
+      put "255,122,122" into sQuC["bad"]
+      put "62,33,37" into sQuC["badSoft"]
+      put "78,92,124" into sQuC["dash"]
+      put "240,243,250" into sQuC["toast"]
+      put "24,28,38" into sQuC["toastInk"]
+      put "0,0,0" into sQuC["scrim"]
    else
-      set the foregroundColor of field "uiStatus" to kUiInkSoft
+      put "243,245,250" into sQuC["page"]
+      put "255,255,255" into sQuC["card"]
+      put "226,231,240" into sQuC["line"]
+      put "22,28,41" into sQuC["ink"]
+      put "84,95,114" into sQuC["soft"]
+      put "126,137,156" into sQuC["faint"]
+      put "36,99,235" into sQuC["accent"]
+      put "58,117,245" into sQuC["accentHot"]
+      put "27,82,205" into sQuC["accentDown"]
+      put "30,86,214" into sQuC["accentInk"]
+      put "233,240,255" into sQuC["accentSoft"]
+      put "247,249,252" into sQuC["well"]
+      put "240,243,249" into sQuC["hot"]
+      put "228,233,243" into sQuC["down"]
+      put "210,218,231" into sQuC["edge"]
+      put "17,128,74" into sQuC["ok"]
+      put "228,246,237" into sQuC["okSoft"]
+      put "156,94,0" into sQuC["warn"]
+      put "255,244,221" into sQuC["warnSoft"]
+      put "200,42,42" into sQuC["bad"]
+      put "253,235,235" into sQuC["badSoft"]
+      put "170,186,214" into sQuC["dash"]
+      put "30,36,50" into sQuC["toast"]
+      put "255,255,255" into sQuC["toastInk"]
+      put "20,26,40" into sQuC["scrim"]
    end if
-end uiStatus
+   put "255,255,255" into sQuC["white"]
+   put empty into sQuWas          -- every colour is new, so every control is
+end quTheme
 
--- A static caption at a FIXED rect (idempotent, borderless, transparent).
--- Use uiWrap instead when the text may wrap or the exact height matters.
-command uiLabel pName, pText, pRect, pSize
-   if there is no field pName then
-      create field
-      set the name of the last field to pName
+-- The first of these that this computer has. In the browser the page brings
+-- Arimo with it, and a name the engine does not know would fall back to a font
+-- it draws badly.
+function quFaceOf pNames
+   local tHave, tName
+   put fontNames() into tHave
+   set the caseSensitive to false
+   repeat for each item tName in pNames
+      if tName is among the lines of tHave then
+         return tName
+      end if
+   end repeat
+   return empty
+end quFaceOf
+
+command quFonts
+   set the itemDelimiter to comma
+   if qsInBrowser() then
+      put "Arimo" into sQuFace
+      put "Arimo" into sQuMono
+      exit quFonts
    end if
-   set the rect of field pName to pRect
-   set the lockText of field pName to true
-   set the borderWidth of field pName to 0
-   set the opaque of field pName to false
-   set the threeD of field pName to false
-   set the textSize of field pName to pSize
-   set the foregroundColor of field pName to kUiInk
-   put pText into field pName
-end uiLabel
+   put quFaceOf("Segoe UI,Helvetica Neue,Inter,Noto Sans,Open Sans,Ubuntu,Cantarell,DejaVu Sans,Liberation Sans,Arial,Helvetica") into sQuFace
+   put quFaceOf("Consolas,Menlo,DejaVu Sans Mono,Noto Sans Mono,Liberation Mono,Ubuntu Mono,Courier New,Courier") into sQuMono
+end quFonts
 
--- A caption FIT to its measured text height (top pinned). The fit does
--- double duty: it prevents clipping (hand-sized rects clipped text on a
--- real Windows pass), and it makes `the height of field` equal the TEXT
--- height, which midline centering relies on. GUARD: only resize on a sane
--- measurement - a 0/blank formattedHeight (possible before the window is
--- fully realized) would collapse the label. Empty labels are skipped
--- (they receive their text later).
-command uiWrap pName, pText, pRect, pSize
-   local tOldDelim, tTop, tFH
-   uiLabel pName, pText, pRect, pSize
-   if pText is not empty then
-      put the itemDelimiter into tOldDelim
-      set the itemDelimiter to comma
-      put item 2 of pRect into tTop
-      set the itemDelimiter to tOldDelim
-      put the formattedHeight of field pName into tFH
-      if tFH > 0 then
-         set the height of field pName to tFH
-         set the top of field pName to tTop
+-- Sizes by what the text is; a phone's are a little bigger, for a thumb's distance.
+function quSize pRole
+   local tMore
+   put 0 into tMore
+   if sQuNarrow then
+      put 1 into tMore
+   end if
+   switch pRole
+      case "title"
+         return 20 + tMore
+      case "head"
+         return 15 + tMore
+      case "small"
+         return 11 + tMore
+      case "tiny"
+         return 10 + tMore
+      case "mono"
+         return 12 + tMore
+      default
+         return 13 + tMore
+   end switch
+end quSize
+
+-- ---- making controls ------------------------------------------------------------
+command quText pName, pRole
+   if there is not a field pName then
+      create invisible field pName
+      set the lockText of field pName to true
+      set the traversalOn of field pName to false
+      set the opaque of field pName to false
+      set the borderWidth of field pName to 0
+      set the threeD of field pName to false
+      set the showFocusBorder of field pName to false
+      set the margins of field pName to "4,7,4,7"
+      set the fixedLineHeight of field pName to false
+      set the autoHilite of field pName to false
+      set the dontWrap of field pName to false
+   end if
+   put pRole into sQuRole[pName]
+   put "x" into sQuAll["field" && pName]
+end quText
+
+-- A shape: a rounded box, a line of text's underline, an icon.
+command quShape pName
+   if there is not a graphic pName then
+      create invisible graphic pName
+      set the style of graphic pName to "roundRect"
+      set the filled of graphic pName to true
+      set the lineSize of graphic pName to 0
+      set the traversalOn of graphic pName to false
+      set the showFocusBorder of graphic pName to false
+   end if
+   put "x" into sQuAll["graphic" && pName]
+end quShape
+
+command quIcon pName
+   local tErr
+   if there is not a graphic pName then
+      create invisible graphic pName
+      set the style of graphic pName to "polygon"
+      set the filled of graphic pName to false
+      set the lineSize of graphic pName to 2
+      set the antialiased of graphic pName to true
+      set the traversalOn of graphic pName to false
+      set the showFocusBorder of graphic pName to false
+      try
+         set the capStyle of graphic pName to "round"
+         set the joinStyle of graphic pName to "round"
+      catch tErr
+      end try
+   end if
+   put "x" into sQuAll["graphic" && pName]
+end quIcon
+
+command quImage pName
+   if there is not an image pName then
+      create invisible image pName
+      set the borderWidth of image pName to 0
+      set the traversalOn of image pName to false
+      set the showFocusBorder of image pName to false
+   end if
+   put "x" into sQuAll["image" && pName]
+end quImage
+
+-- A button is four things: its box, its icon, its words, and, on top of all of
+-- them and never drawn, the graphic with the button's own name, which is what the
+-- mouse finds. pKind: main, plain, quiet, bad, tab, tile, row, scrim, or switch: on
+-- or off, a track with a knob in it.
+command quButton pName, pKind
+   quShape pName & "B"
+   if pKind is "switch" then
+      quShape pName & "K"
+   end if
+   quIcon pName & "I"
+   quText pName & "T", "body"
+   if there is not a graphic pName then
+      create invisible graphic pName
+      set the style of graphic pName to "rectangle"
+      set the filled of graphic pName to true
+      set the lineSize of graphic pName to 0
+      set the traversalOn of graphic pName to false
+      set the showFocusBorder of graphic pName to false
+      set the blendLevel of graphic pName to 100
+   end if
+   put pKind into sQuKind[pName]
+   put "x" into sQuAll["graphic" && pName]
+end quButton
+
+-- Somewhere to type: a box that lights up when it has the keyboard, the field, and
+-- under it the words that show while it is empty.
+command quField pName, pRole
+   quShape pName & "B"
+   quText pName & "H", "body"
+   if there is not a field pName then
+      create invisible field pName
+      set the opaque of field pName to false
+      set the borderWidth of field pName to 0
+      set the threeD of field pName to false
+      set the showFocusBorder of field pName to false
+      set the margins of field pName to "4,7,4,7"
+      set the fixedLineHeight of field pName to false
+      set the traversalOn of field pName to true
+      set the dontWrap of field pName to true
+   end if
+   put pRole into sQuRole[pName]
+   put "x" into sQuAll["field" && pName]
+end quField
+
+-- More text than fits: the wheel, a finger, or the thin mark at its right edge
+-- moves it (quRoll).
+command quList pName
+   if there is not a field pName then
+      create invisible field pName
+      set the lockText of field pName to true
+      set the traversalOn of field pName to true
+      set the opaque of field pName to false
+      set the borderWidth of field pName to 0
+      set the threeD of field pName to false
+      set the showFocusBorder of field pName to false
+      set the margins of field pName to "4,7,4,7"
+      set the fixedLineHeight of field pName to false
+      set the dontWrap of field pName to false
+      set the vScrollbar of field pName to false
+   end if
+   quShape pName & "S"
+   put "small" into sQuRole[pName]
+   put "x" into sQuAll["field" && pName]
+end quList
+
+-- ---- painting ----------------------------------------------------------------------
+command quBegin
+   put empty into sQuOn
+end quBegin
+
+-- Everything this paint did not mention goes away.
+command quEnd
+   local tWhat
+   repeat for each key tWhat in sQuAll
+      if sQuOn[tWhat] is empty and sQuVis[tWhat] is not "no" then
+         quHide tWhat
+      end if
+   end repeat
+end quEnd
+
+command quHide pWhat
+   put "no" into sQuVis[pWhat]
+   if word 1 of pWhat is "field" then
+      if word 2 of pWhat is word 2 of the focusedObject then
+         focus on nothing
+      end if
+      set the visible of field (word 2 of pWhat) to false
+   else if word 1 of pWhat is "image" then
+      set the visible of image (word 2 of pWhat) to false
+   else
+      set the visible of graphic (word 2 of pWhat) to false
+   end if
+end quHide
+
+command quShow pWhat
+   put "x" into sQuOn[pWhat]
+   if sQuVis[pWhat] is "yes" then
+      exit quShow
+   end if
+   put "yes" into sQuVis[pWhat]
+   if word 1 of pWhat is "field" then
+      set the visible of field (word 2 of pWhat) to true
+   else if word 1 of pWhat is "image" then
+      set the visible of image (word 2 of pWhat) to true
+   else
+      set the visible of graphic (word 2 of pWhat) to true
+   end if
+end quShow
+
+-- Words, wrapped to a width. pInk is a colour's name; pHow may hold "bold",
+-- "center", "right", "one" (one line, cut short with three dots).
+command quPutText pName, pWords, pInk, pHow, pL, pT, pW
+   local tSig, tH, tRole, tFont
+   put sQuRole[pName] into tRole
+   put pWords & numToChar(1) & pInk & "|" & pHow & "|" & pW & "|" & sQuNarrow into tSig
+   if sQuWas[pName] is not tSig then
+      put tSig into sQuWas[pName]
+      put sQuFace into tFont
+      if tRole is "mono" then
+         put sQuMono into tFont
+      end if
+      set the textFont of field pName to tFont
+      set the textSize of field pName to quSize(tRole)
+      if pHow contains "bold" or tRole is "title" or tRole is "head" then
+         set the textStyle of field pName to "bold"
+      else
+         set the textStyle of field pName to "plain"
+      end if
+      set the foregroundColor of field pName to sQuC[pInk]
+      if pHow contains "center" then
+         set the textAlign of field pName to "center"
+      else if pHow contains "right" then
+         set the textAlign of field pName to "right"
+      else
+         set the textAlign of field pName to "left"
+      end if
+      set the width of field pName to pW + 4
+      if pHow contains "one" then
+         set the dontWrap of field pName to true
+         quCut pName, pWords, pW + 4
+      else
+         set the dontWrap of field pName to false
+         set the text of field pName to pWords
+      end if
+      put the formattedHeight of field pName into tH
+      put tH into sQuH[pName]
+      set the height of field pName to tH
+   end if
+   set the topLeft of field pName to (pL - 2) & comma & pT
+   quShow "field" && pName
+end quPutText
+
+-- The same, for whoever puts something under it: the height the words took.
+function quTextIn pName, pWords, pInk, pHow, pL, pT, pW
+   quPutText pName, pWords, pInk, pHow, pL, pT, pW
+   return sQuH[pName]
+end quTextIn
+
+-- As much of the words as fits one line, and three dots for the rest.
+command quCut pName, pWords, pW
+   local tLo, tHi, tMid
+   set the text of field pName to pWords
+   if the formattedWidth of field pName <= pW then
+      exit quCut
+   end if
+   put 0 into tLo
+   put the number of chars of pWords into tHi
+   repeat while tLo < tHi
+      put (tLo + tHi + 1) div 2 into tMid
+      set the text of field pName to char 1 to tMid of pWords & "..."
+      if the formattedWidth of field pName <= pW then
+         put tMid into tLo
+      else
+         put tMid - 1 into tHi
+      end if
+   end repeat
+   set the text of field pName to char 1 to tLo of pWords & "..."
+end quCut
+
+-- How wide some words are in that control's type.
+function quWide pName, pWords, pBold
+   local tSize, tKey
+   put quSize(sQuRole[pName]) into tSize
+   put qsHexKey(pWords) & tSize & pBold into tKey
+   if sQuW[tKey] is empty then
+      set the textFont of field pName to sQuFace
+      set the textSize of field pName to tSize
+      if pBold then
+         set the textStyle of field pName to "bold"
+      else
+         set the textStyle of field pName to "plain"
+      end if
+      set the dontWrap of field pName to true
+      set the text of field pName to pWords
+      put the formattedWidth of field pName into sQuW[tKey]
+      put empty into sQuWas[pName]
+   end if
+   return sQuW[tKey]
+end quWide
+
+-- A box. pFill and pEdge are colours' names, or empty for none.
+command quPutBox pName, pFill, pEdge, pRound, pL, pT, pR, pB
+   local tSig
+   put pFill & "|" & pEdge & "|" & pRound into tSig
+   if sQuWas[pName] is not tSig then
+      put tSig into sQuWas[pName]
+      set the roundRadius of graphic pName to pRound
+      if pFill is empty then
+         set the filled of graphic pName to false
+      else
+         set the filled of graphic pName to true
+         set the backgroundColor of graphic pName to sQuC[pFill]
+      end if
+      if pEdge is empty then
+         set the lineSize of graphic pName to 0
+      else
+         set the lineSize of graphic pName to 1
+         set the foregroundColor of graphic pName to sQuC[pEdge]
       end if
    end if
-end uiWrap
+   set the rect of graphic pName to round(pL) & comma & round(pT) & comma & round(pR) & comma & round(pB)
+   quShow "graphic" && pName
+end quPutBox
 
--- A small, muted caption (hints, toggle descriptions, empty states).
-command uiCap pName, pText, pRect
-   uiWrap pName, pText, pRect, 10
-   set the foregroundColor of field pName to kUiMuted
-end uiCap
-
--- A numbered bold section header with a hairline divider placed below the
--- label's ACTUAL (fit-to-text) bottom, so it tracks the real header
--- height on any platform's line metrics.
-command uiSection pName, pText, pRect
-   local tOldDelim, tL, tR, tB
-   uiWrap pName, pText, pRect, 13
-   set the textStyle of field pName to "bold"
-   put the itemDelimiter into tOldDelim
-   set the itemDelimiter to comma
-   put item 1 of pRect into tL
-   put item 3 of pRect into tR
-   set the itemDelimiter to tOldDelim
-   put the bottom of field pName into tB
-   uiGfx (pName & "Line"), (tL & comma & (tB + 1) & comma & tR & comma & (tB + 2))
-   set the style of graphic (pName & "Line") to "rectangle"
-   set the filled of graphic (pName & "Line") to true
-   set the backgroundColor of graphic (pName & "Line") to kUiCardLine
-   set the lineSize of graphic (pName & "Line") to 0
-end uiSection
-
--- A one-line entry field, mono and flat ("modern input" chrome instead of
--- the engine's sunken-3D default), because hex, addresses and paths are
--- what this suite's demos edit.
-command uiInput pName, pRect
-   if there is no field pName then
-      create field
-      set the name of the last field to pName
+command quPutIcon pName, pIcon, pInk, pSize, pL, pT
+   local tSig, tPoints
+   put pIcon & "|" & pInk & "|" & pSize & "|" & round(pL) & "|" & round(pT) into tSig
+   if sQuWas[pName] is not tSig then
+      put tSig into sQuWas[pName]
+      set the foregroundColor of graphic pName to sQuC[pInk]
+      set the points of graphic pName to quPoints(pIcon, pSize, round(pL), round(pT))
    end if
-   set the rect of field pName to pRect
-   set the lockText of field pName to false
-   set the traversalOn of field pName to true
-   set the threeD of field pName to false
-   set the borderWidth of field pName to 1
-   set the borderColor of field pName to kUiFieldLine
-   set the opaque of field pName to true
-   -- SAY THE TEXT COLOUR. Left unset it is the system theme's, and a dark
-   -- theme's is white: white words on the white this builder paints (seen on
-   -- Windows, 2026-11-20, in a log and under two checkboxes).
-   set the foregroundColor of field pName to kUiInk
-   set the backgroundColor of field pName to kUiCard
-   -- 4-item margins form ONLY: OXT ignored the single-number form on a
-   -- real engine pass
-   set the margins of field pName to "6,6,6,6"
-   set the textSize of field pName to 11
-   set the textFont of field pName to uiMonoFont()
-end uiInput
+   quShow "graphic" && pName
+end quPutIcon
 
--- A read-only output/log area: mono, flat, scrolling, hairline-bordered.
-command uiArea pName, pRect
-   if there is no field pName then
-      create field
-      set the name of the last field to pName
+-- The state of a button ("on": this tab, this choice; "off": it cannot be pressed
+-- now) and where it goes. Everything about it is kept, so that the mouse passing
+-- over can paint it again alone.
+command quPutButton pName, pWords, pIcon, pState, pL, pT, pR, pB
+   local tA
+   put pWords into tA["words"]
+   put pIcon into tA["icon"]
+   put pState into tA["state"]
+   put round(pL) into tA["l"]
+   put round(pT) into tA["t"]
+   put round(pR) into tA["r"]
+   put round(pB) into tA["b"]
+   put tA into sQuBtn[pName]
+   quDrawButton pName
+   quShow "graphic" && pName & "B"
+   quShow "graphic" && pName
+end quPutButton
+
+command quDrawButton pName
+   local tA, tFill, tEdge, tInk, tRound, tKind, tW, tX, tY, tH, tIcon, tBold, tSize, tSig
+   put sQuBtn[pName] into tA
+   put sQuKind[pName] into tKind
+   if tKind is "switch" then
+      exit quDrawButton              -- its look is its state, whatever the mouse does
    end if
-   set the rect of field pName to pRect
-   set the lockText of field pName to true
-   set the traversalOn of field pName to false
-   set the threeD of field pName to false
-   set the borderWidth of field pName to 1
-   set the borderColor of field pName to kUiCardLine
-   set the opaque of field pName to true
-   set the backgroundColor of field pName to kUiCard
-   -- and its words, for uiInput's reason: never the theme's
-   set the foregroundColor of field pName to kUiInk
-   set the margins of field pName to "6,6,6,6"
-   set the vScrollbar of field pName to true
-   set the textSize of field pName to 10
-   set the textFont of field pName to uiMonoFont()
-end uiArea
-
--- A row-selectable table: uiArea plus list behavior and tab stops
--- ("230,340"-style comma lists). Pair it with a uiLabel header carrying
--- the same tabStops, set by the adopter.
-command uiTable pName, pRect, pTabStops
-   uiArea pName, pRect
-   set the listBehavior of field pName to true
-   if pTabStops is not empty then
-      set the tabStops of field pName to pTabStops
+   if tKind is "scrim" then
+      quPutBox pName & "B", "scrim", empty, 0, tA["l"], tA["t"], tA["r"], tA["b"]
+      set the blendLevel of graphic (pName & "B") to 55
+      set the rect of graphic pName to tA["l"] & comma & tA["t"] & comma & tA["r"] & comma & tA["b"]
+      exit quDrawButton
    end if
-end uiTable
-
-command uiButton pName, pLabel, pRect
-   if there is no button pName then
-      create button
-      set the name of the last button to pName
+   put empty into tEdge
+   put 9 into tRound
+   put 18 into tSize
+   put "bold" into tBold
+   switch tKind
+      case "main"
+         put "accent" into tFill
+         put "white" into tInk
+         if sQuHot is pName then
+            put "accentHot" into tFill
+         end if
+         if sQuDown is pName then
+            put "accentDown" into tFill
+         end if
+         if tA["state"] is "off" then
+            put "down" into tFill
+            put "faint" into tInk
+         end if
+         break
+      case "plain"
+         put "card" into tFill
+         put "edge" into tEdge
+         put "ink" into tInk
+         if sQuHot is pName then
+            put "hot" into tFill
+         end if
+         if sQuDown is pName then
+            put "down" into tFill
+         end if
+         if tA["state"] is "off" then
+            put "faint" into tInk
+         end if
+         break
+      case "bad"
+         put "card" into tFill
+         put "edge" into tEdge
+         put "bad" into tInk
+         if sQuHot is pName then
+            put "badSoft" into tFill
+         end if
+         break
+      case "tab"
+         put empty into tFill
+         put "soft" into tInk
+         if sQuHot is pName then
+            put "ink" into tInk
+         end if
+         if tA["state"] is "on" then
+            put "card" into tFill
+            put "line" into tEdge
+            put "ink" into tInk
+         end if
+         break
+      case "tile"
+         put "card" into tFill
+         put "edge" into tEdge
+         put "soft" into tInk
+         if sQuHot is pName then
+            put "hot" into tFill
+         end if
+         if tA["state"] is "on" then
+            put "accentSoft" into tFill
+            put "accent" into tEdge
+            put "accentInk" into tInk
+         end if
+         if tA["state"] is "off" then
+            put "faint" into tInk
+         end if
+         break
+      case "row"
+         put empty into tFill
+         put "ink" into tInk
+         put 12 into tRound
+         if sQuHot is pName then
+            put "hot" into tFill
+         end if
+         break
+      default
+         -- quiet: no box until the mouse is over it
+         put empty into tFill
+         put "soft" into tInk
+         if sQuHot is pName then
+            put "hot" into tFill
+            put "ink" into tInk
+         end if
+         if sQuDown is pName then
+            put "down" into tFill
+         end if
+         if tA["state"] is "on" then
+            put "accentInk" into tInk
+         end if
+         if tA["state"] is "off" then
+            put "faint" into tInk
+            put empty into tFill
+         end if
+   end switch
+   quPutBox pName & "B", tFill, tEdge, tRound, tA["l"], tA["t"], tA["r"], tA["b"]
+   put "white" into tIcon
+   if tInk is not "white" then
+      put tInk into tIcon
    end if
-   set the rect of button pName to pRect
-   set the label of button pName to pLabel
-end uiButton
-
--- A script-managed checkbox: autoHilite OFF because the family drives
--- toggle state from script locals (a mode the environment cannot honour
--- must never stay silently armed - the quickshare pill lesson), so the
--- hilite is set explicitly by the adopter's state machine.
-command uiCheckbox pName, pLabel, pRect
-   uiButton pName, pLabel, pRect
-   set the style of button pName to "checkbox"
-   set the autoHilite of button pName to false
-   -- its label sits on the adopter's card, which the kit paints white: the
-   -- theme's text colour (white, under a dark theme) must not reach it
-   set the foregroundColor of button pName to kUiInk
-end uiCheckbox
-
--- Create-or-reuse a named graphic: the chrome layer (cards, pills,
--- dividers, drop targets). Created BEFORE the controls that sit on it, so
--- it stays behind them in z-order. roundRect + antialiased by default;
--- callers restyle.
-command uiGfx pName, pRect
-   if there is no graphic pName then
-      create graphic
-      set the name of the last graphic to pName
-   end if
-   set the rect of graphic pName to pRect
-   set the style of graphic pName to "roundRect"
-   set the antialiased of graphic pName to true
-end uiGfx
-
--- A dashboard card: a rounded, hairline-bordered, softly shadowed panel
--- placed BEHIND a group of controls. It only groups visually; clicks on
--- it fall through to the adopter's `default: pass mouseUp`.
-command uiPanel pName, pRect
-   local tShadow, tErr
-   uiGfx pName, pRect
-   set the roundRadius of graphic pName to 14
-   set the filled of graphic pName to true
-   set the backgroundColor of graphic pName to kUiCard
-   set the lineSize of graphic pName to 1
-   -- a graphic strokes its outline in the foregroundColor; borderColor is
-   -- set too so whichever the engine honours, the hairline lands
-   set the foregroundColor of graphic pName to kUiCardLine
-   set the borderColor of graphic pName to kUiCardLine
-   -- soft drop shadow is an LC-9-era feature, so it is a PURE
-   -- enhancement: an engine without it just skips it (the try) and the
-   -- hairline still separates the card from the page
-   try
-      put "90,98,114" into tShadow["color"]
-      put 30 into tShadow["opacity"]
-      put 10 into tShadow["size"]
-      put 0 into tShadow["spread"]
-      put 2 into tShadow["distance"]
-      put 90 into tShadow["angle"]
-      set the dropShadow of graphic pName to tShadow
-   catch tErr
-   end try
-end uiPanel
-
--- A status pill: rounded chip + centered label, colored by state kind -
--- "ok" green, "wait" amber, "bad" red, anything else the muted on-band
--- blue. The adopter repaints it from ONE place so its handlers cannot
--- disagree about the colors (the nocloud Tor-pill discipline).
-command uiPill pName, pText, pRect, pKind
-   local tOldDelim, tTop, tBot, tFH
-   put the itemDelimiter into tOldDelim
-   set the itemDelimiter to comma
-   put item 2 of pRect into tTop
-   put item 4 of pRect into tBot
-   set the itemDelimiter to tOldDelim
-   uiGfx (pName & "Bg"), pRect
-   set the roundRadius of graphic (pName & "Bg") to (tBot - tTop)
-   set the filled of graphic (pName & "Bg") to true
-   set the lineSize of graphic (pName & "Bg") to 0
-   if pKind is "ok" then
-      set the backgroundColor of graphic (pName & "Bg") to "205,240,214"
-   else if pKind is "wait" then
-      set the backgroundColor of graphic (pName & "Bg") to "250,240,199"
-   else if pKind is "bad" then
-      set the backgroundColor of graphic (pName & "Bg") to "243,215,213"
+   put tA["b"] - tA["t"] into tH
+   if tA["words"] is empty and tA["icon"] is empty then
+      get empty
+   else if tA["words"] is empty then
+      quPutIcon pName & "I", tA["icon"], tIcon, tSize, tA["l"] + (tA["r"] - tA["l"] - tSize) / 2, tA["t"] + (tH - tSize) / 2
    else
-      set the backgroundColor of graphic (pName & "Bg") to "31,64,116"
+      put quWide(pName & "T", tA["words"], true) into tW
+      if tA["icon"] is empty then
+         put tA["l"] + max(4, (tA["r"] - tA["l"] - tW) / 2) into tX
+      else
+         put tA["l"] + max(4, (tA["r"] - tA["l"] - tW - tSize - 8) / 2) into tX
+         quPutIcon pName & "I", tA["icon"], tIcon, tSize, tX, tA["t"] + (tH - tSize) / 2
+         add tSize + 8 to tX
+      end if
+      quPutText pName & "T", tA["words"], tInk, "bold one", round(tX), -200, min(tW - 4, tA["r"] - tX - 2)
+      set the top of field (pName & "T") to round(tA["t"] + (tH - sQuH[pName & "T"]) / 2)
    end if
-   uiLabel pName, pText, pRect, 10
-   set the textAlign of field pName to "center"
-   if pKind is "ok" then
-      set the foregroundColor of field pName to "22,101,52"
-   else if pKind is "wait" then
-      set the foregroundColor of field pName to "133,98,14"
-   else if pKind is "bad" then
-      set the foregroundColor of field pName to "135,44,38"
+   set the rect of graphic pName to tA["l"] & comma & tA["t"] & comma & tA["r"] & comma & tA["b"]
+end quDrawButton
+
+-- A box to type in. pHint shows while it is empty.
+command quPutField pName, pHint, pInk, pL, pT, pR, pB
+   local tSig, tH, tEdge, tTop, tFont
+   put "edge" into tEdge
+   if sQuFocus is pName then
+      put "accent" into tEdge
+   end if
+   quPutBox pName & "B", "well", tEdge, 9, pL, pT, pR, pB
+   put pInk & "|" & sQuNarrow & "|" & (pR - pL) into tSig
+   if sQuWas[pName] is not tSig then
+      put tSig into sQuWas[pName]
+      put sQuFace into tFont
+      if sQuRole[pName] is "mono" then
+         put sQuMono into tFont
+      end if
+      set the textFont of field pName to tFont
+      set the textSize of field pName to quSize(sQuRole[pName])
+      set the foregroundColor of field pName to sQuC[pInk]
+      set the hiliteColor of field pName to sQuC["accent"]
+   end if
+   set the width of field pName to pR - pL - 24
+   quPutText pName & "H", pHint, "faint", "one", pL + 14, -200, pR - pL - 28
+   put sQuH[pName & "H"] into tH
+   put round((pT + pB - tH) / 2) into tTop
+   set the rect of field pName to (pL + 12) & comma & tTop & comma & (pR - 12) & comma & (tTop + tH)
+   if field pName is empty then
+      set the top of field (pName & "H") to tTop
+   end if
+   quShow "field" && pName
+end quPutField
+
+command quPutSwitch pName, pWords, pOn, pL, pT, pR
+   local tTrack, tH
+   put "edge" into tTrack
+   if pOn then
+      put "accent" into tTrack
+   end if
+   quPutBox pName & "B", tTrack, empty, 22, pL, pT + 5, pL + 40, pT + 27
+   if pOn then
+      quPutBox pName & "K", "white", empty, 18, pL + 20, pT + 7, pL + 38, pT + 25
    else
-      set the foregroundColor of field pName to kUiAccentSub
+      quPutBox pName & "K", "white", empty, 18, pL + 2, pT + 7, pL + 20, pT + 25
    end if
-   -- center the label on the chip midline by measured height
-   put the formattedHeight of field pName into tFH
-   if tFH > 0 and tFH < (tBot - tTop) then
-      set the height of field pName to tFH
-      set the top of field pName to (tTop + ((tBot - tTop - tFH) div 2))
-   end if
-end uiPill
+   put quTextIn(pName & "T", pWords, "ink", "one", pL + 52, -200, pR - pL - 54) into tH
+   set the top of field (pName & "T") to round(pT + 16 - tH / 2)
+   put "x" into sQuBtn[pName]["state"]
+   set the rect of graphic pName to round(pL) & comma & round(pT) & comma & round(min(pR, pL + 60 + the formattedWidth of field (pName & "T"))) & comma & round(pT + 32)
+   quShow "graphic" && pName
+end quPutSwitch
 
--- Click-to-copy feedback: flash the button's label to "Copied!" for
--- 1200 ms, then restore the real label (stashed in uRealLabel).
-command uiCopyFlash pBtn
-   if there is no button pBtn then
-      exit uiCopyFlash
+-- A bar that fills up. pPart in percent; empty for "going, but nobody knows how far".
+command quPutBar pTrack, pFill, pPart, pL, pT, pR
+   local tPart
+   put pPart into tPart
+   if tPart is not a number then
+      put 0 into tPart
    end if
-   if the uRealLabel of button pBtn is empty then
-      set the uRealLabel of button pBtn to the label of button pBtn
+   quPutBox pTrack, "down", empty, 6, pL, pT, pR, pT + 6
+   if tPart > 0 then
+      quPutBox pFill, "accent", empty, 6, pL, pT, pL + max(6, (pR - pL) * min(100, tPart) / 100), pT + 6
    end if
-   set the label of button pBtn to "Copied!"
-   send ("uiCopyFlashReset" && quote & pBtn & quote) to me in 1200 milliseconds
-end uiCopyFlash
+end quPutBar
 
-command uiCopyFlashReset pBtn
-   -- Pinned for the same reason uiStatus is: this one arrives 1200ms later by
-   -- `send`, so the defaultStack is whatever is current THEN, not the stack
-   -- that flashed the button. Its existence guard means the failure is silent
-   -- rather than loud - the label just never comes back, or comes back on
-   -- another stack's button - which is why it needed finding rather than
-   -- reporting itself.
-   set the defaultStack to the short name of this stack
-   if there is no button pBtn then
-      exit uiCopyFlashReset
+-- pText empty: the field keeps what it holds. pTab: where a second column starts.
+command quPutList pName, pText, pL, pT, pR, pB, pTab
+   local tSig
+   put sQuNarrow & "|" & pTab into tSig
+   if sQuWas[pName] is not tSig then
+      put tSig into sQuWas[pName]
+      set the textFont of field pName to sQuFace
+      set the textSize of field pName to quSize("small")
+      set the foregroundColor of field pName to sQuC["soft"]
+      set the hiliteColor of field pName to sQuC["accent"]
+      if pTab is not empty then
+         set the tabStops of field pName to round(pTab)
+         set the dontWrap of field pName to true
+      end if
    end if
-   if the uRealLabel of button pBtn is not empty then
-      set the label of button pBtn to the uRealLabel of button pBtn
+   if pText is not empty and field pName is not pText then
+      put pText into field pName
    end if
-end uiCopyFlashReset
+   set the rect of field pName to round(pL) & comma & round(pT) & comma & round(pR - 10) & comma & round(pB)
+   quShow "field" && pName
+   put round(pL) & comma & round(pT) & comma & round(pR) & comma & round(pB) into sQuList[pName]
+   quListMark pName
+end quPutList
 
--- The honesty/custody footer every demo carries: what the stack is, what
--- it is not, and its engine-evidence state.
-command uiFooter pText, pRect
-   uiWrap "uiFooter", pText, pRect, 11
-   set the textStyle of field "uiFooter" to "italic"
-   set the foregroundColor of field "uiFooter" to kUiMuted
-end uiFooter
--- ---- contextual menus -------------------------------------------------------
---
--- A RIGHT-CLICK MENU, as one hidden popup button per menu.
---
--- The engine's contextual menu is a BUTTON whose style is "menu" and whose
--- menuMode is "popup": its text is the item list, one per line, `popup`
--- shows it at a point, and choosing an item sends `menuPick` with the item's
--- LABEL. The button needs no script - with no handler of its own the message
--- walks the hierarchy and arrives at the card and then the stack, which is
--- where an adopter's router already lives.
---
--- OPT-IN, AND THAT IS DELIBERATE. This block is carried byte-identical by
--- every demo in the suite, so a kit that BUILT a menu would change eighteen
--- stacks to serve one. Nothing here runs unless an adopter calls
--- uiContextMenu, and a demo that never does is unchanged in behaviour.
---
--- NONE OF THIS HAS RUN ON AN ENGINE. `popup`, `menuMode` and `menuPick` are
--- documented LiveCode and OpenXTalk is a fork of it, but this suite has never
--- exercised a menu and the headless runners model no mouse button at all - so
--- an adopter's right-click handler belongs in a `try`, and losing the menu
--- must never cost the ordinary click. uiPopupMenu answers whether it worked
--- rather than throwing, so the caller can decide.
-
-command uiContextMenu pName, pItems
-   -- One hidden popup button, created once and refilled on every call so a
-   -- menu can change with the screen it belongs to. The rect is small and
-   -- inside the window because a stack's controls are measured by
-   -- tools/check-stack-size.py whether they are visible or not.
-   if there is no button pName then
-      -- THE KIT'S OWN IDIOM, and not `create button pName`. Every other
-      -- builder in this block creates the control unnamed and then names the
-      -- last one, which is the spelling the family's headless runners model
-      -- and the one every adopter has already been through an engine with.
-      create button
-      set the name of the last button to pName
+-- The mark that shows where in the list one is; there is none when all of it fits.
+command quListMark pName
+   local tAll, tSee, tLong, tAt, tWas, tR, tT
+   put the formattedHeight of field pName into tAll
+   put the height of field pName into tSee
+   if tAll <= tSee + 2 then
+      set the vScroll of field pName to 0
+      quHide "graphic" && pName & "S"
+      put empty into sQuOn["graphic" && pName & "S"]
+      exit quListMark
    end if
-   set the style of button pName to "menu"
-   set the menuMode of button pName to "popup"
-   set the text of button pName to pItems
-   set the rect of button pName to "2,2,18,18"
-   set the visible of button pName to false
-end uiContextMenu
+   put max(28, tSee * tSee / tAll) into tLong
+   put (tSee - tLong) * min(1, the vScroll of field pName / (tAll - tSee)) into tAt
+   put the itemDelimiter into tWas
+   set the itemDelimiter to comma
+   put item 3 of sQuList[pName] into tR
+   put item 2 of sQuList[pName] into tT
+   set the itemDelimiter to tWas
+   quPutBox pName & "S", "dash", empty, 6, tR - 8, tT + tAt, tR - 2, tT + tAt + tLong
+end quListMark
 
-function uiPopupMenu pName
-   -- WHICH menu, recorded before it opens. menuPick carries the item's label
-   -- and nothing else, so an adopter with two menus would otherwise have to
-   -- keep every label in the stack globally unique - a constraint that is
-   -- invisible until the day two screens both want "Copy".
-   --
-   -- Answers true or false rather than throwing: on an engine without popup
-   -- menus the right thing is for the click to do nothing, not for the
-   -- adopter's mouseDown to die.
-   local tError
-   if there is no button pName then
-      return false
+command quRoll pName, pTo
+   set the vScroll of field pName to round(max(0, min(pTo, the formattedHeight of field pName - the height of field pName)))
+   quListMark pName
+end quRoll
+
+-- The list that is on screen under a point, or empty.
+function quListAt pLoc
+   local tName
+   repeat for each key tName in sQuList
+      if sQuVis["field" && tName] is "yes" and pLoc is within sQuList[tName] then
+         return tName
+      end if
+   end repeat
+   return empty
+end quListAt
+
+-- A list is being moved: by its mark, or by a finger on its text.
+command quDragStart pName, pMark
+   put pName into sQuDrag["list"]
+   put pMark into sQuDrag["mark"]
+   put the mouseV into sQuDrag["y"]
+   put the vScroll of field pName into sQuDrag["at"]
+end quDragStart
+
+command quDragMove
+   local tName, tAll, tSee, tBy
+   put sQuDrag["list"] into tName
+   if tName is empty then
+      exit quDragMove
    end if
-   set the uUiMenu of this stack to pName
-   try
-      popup button pName at the clickLoc
-   catch tError
-      set the uUiMenu of this stack to empty
-      return false
-   end try
-   return true
-end uiPopupMenu
+   put the mouseV - sQuDrag["y"] into tBy
+   if sQuDrag["mark"] is true then
+      put the formattedHeight of field tName into tAll
+      put the height of field tName into tSee
+      put tBy * (tAll - tSee) / max(1, tSee - max(28, tSee * tSee / tAll)) into tBy
+   else
+      put 0 - tBy into tBy
+   end if
+   quRoll tName, sQuDrag["at"] + tBy
+end quDragMove
 
-function uiMenuSource
-   -- The name of the menu the last menuPick came from.
-   return the uUiMenu of this stack
-end uiMenuSource
+-- ---- the icons ---------------------------------------------------------------------
+-- Drawn on a square of 20 by 20: lines ("x,y x,y ..."), circles ("o x,y,r") and
+-- parts of circles ("a x,y,r,from,to", in degrees from the right, the way a clock
+-- runs), one shape to a semicolon.
+function quIconPath pIcon
+   switch pIcon
+      case "up"
+         return "10,16 10,4;4,10 10,4 16,10"
+      case "down"
+         return "10,4 10,16;4,10 10,16 16,10"
+      case "upload"
+         return "10,13 10,3;6,7 10,3 14,7;3,12 3,17 17,17 17,12"
+      case "download"
+         return "10,3 10,13;6,9 10,13 14,9;3,12 3,17 17,17 17,12"
+      case "link"
+         return "8,12 12,8;9,6 11,4 13,3 15,3 17,5 17,7 16,9 14,11;11,14 9,16 7,17 5,17 3,15 3,13 4,11 6,9"
+      case "code"
+         return "3,7 17,7;3,13 17,13;8,3 6,17;14,3 12,17"
+      case "shield"
+         return "10,2 16,5 16,10 14,14 10,18 6,14 4,10 4,5 10,2;7,10 9,12 13,8"
+      case "screen"
+         return "2,4 18,4 18,14 2,14 2,4;7,18 13,18;10,14 10,18"
+      case "copy"
+         return "7,7 17,7 17,17 7,17 7,7;4,13 3,13 3,3 13,3 13,4"
+      case "folder"
+         return "2,16 2,4 8,4 10,7 18,7 18,16 2,16"
+      case "file"
+         return "4,2 12,2 16,6 16,18 4,18 4,2;12,2 12,6 16,6"
+      case "files"
+         return "7,2 13,2 17,6 17,14 7,14 7,2;13,2 13,6 17,6;4,6 4,18 13,18"
+      case "close"
+         return "5,5 15,15;15,5 5,15"
+      case "check"
+         return "4,10 8,14 16,6"
+      case "lock"
+         return "4,9 16,9 16,17 4,17 4,9;7,9 7,6;a 10,6,3,180,360;13,6 13,9"
+      case "settings"
+         return "3,6 5,6;o 7,6,2;9,6 17,6;3,14 11,14;o 13,14,2;15,14 17,14"
+      case "help"
+         return "o 10,10,8;a 10,8,2,180,390;12,9 10,11 10,12;10,14 10,15"
+      case "log"
+         return "3,5 17,5;3,10 17,10;3,15 11,15"
+      case "share"
+         return "o 15,5,2;o 5,10,2;o 15,15,2;7,9 13,6;7,11 13,14"
+      case "paste"
+         return "6,4 4,4 4,18 16,18 16,4 14,4;7,2 13,2 13,6 7,6 7,2"
+      case "again"
+         return "a 10,10,7,300,600;17,3 17,8 12,8"
+      case "back"
+         return "12,4 6,10 12,16"
+      case "plane"
+         return "2,10 18,2 14,18 9,12 2,10;9,12 18,2"
+      case "dot"
+         return "o 10,10,3"
+      case "edit"
+         return "3,17 4,13 13,4 16,7 7,16 3,17"
+      case "globe"
+         return "o 10,10,8;2,10 18,10;10,2 7,6 7,14 10,18 13,14 13,6 10,2"
+      case "wait"
+         return "o 10,10,8;10,5 10,10 13,12"
+      default
+         return "5,10 15,10"
+   end switch
+end quIconPath
 
--- ==== SUITE UI KIT v2 END ====
+function quPoints pIcon, pSize, pL, pT
+   local tOut, tPart, tPair, tX, tY, tR, tA, tB, tStep, tScale, tKey, tAng, tPts
+   put pIcon & "|" & pSize into tKey
+   if sQuPts[tKey] is empty then
+      put pSize / 20 into tScale
+      put empty into tOut
+      set the itemDelimiter to ";"
+      repeat for each item tPart in quIconPath(pIcon)
+         set the itemDelimiter to comma
+         if word 1 of tPart is "o" or word 1 of tPart is "a" then
+            put word 2 of tPart into tPair
+            put item 1 of tPair into tX
+            put item 2 of tPair into tY
+            put item 3 of tPair into tR
+            put 0 into tA
+            put 360 into tB
+            if word 1 of tPart is "a" then
+               put item 4 of tPair into tA
+               put item 5 of tPair into tB
+            end if
+            put max(6, round((tB - tA) / 15)) into tStep
+            repeat with tAng = 0 to tStep
+               put (tA + (tB - tA) * tAng / tStep) * pi / 180 into tPts
+               put round((tX + tR * cos(tPts)) * tScale) & comma & round((tY + tR * sin(tPts)) * tScale) & return after tOut
+            end repeat
+         else
+            repeat for each word tPair in tPart
+               put round((item 1 of tPair) * tScale) & comma & round((item 2 of tPair) * tScale) & return after tOut
+            end repeat
+         end if
+         put return after tOut
+         set the itemDelimiter to ";"
+      end repeat
+      delete char -2 to -1 of tOut
+      put tOut into sQuPts[tKey]
+   end if
+   put empty into tOut
+   set the itemDelimiter to comma
+   repeat for each line tPair in sQuPts[tKey]
+      if tPair is empty then
+         put return after tOut
+      else
+         put (item 1 of tPair + pL) & comma & (item 2 of tPair + pT) & return after tOut
+      end if
+   end repeat
+   delete char -1 of tOut
+   return tOut
+end quPoints
+-- ==== end of THE LOOK ============================================================
 
 -- ---- lifecycle ---------------------------------------------------------------
 -- Build in preOpenStack, BEFORE the window is shown, so a first open (or a
@@ -3702,10 +4078,12 @@ end uiMenuSource
 -- poll/refresh loops against a UI that was never built. qsBuild is idempotent,
 -- so preOpenStack builds it flash-free and qsStart's call is then a no-op.
 on preOpenStack
+   qsWebFonts
    qsBuild
 end preOpenStack
 
 on openStack
+   qsWebWindow
    qsStart
    -- LAST, not first: the check reads the state qsStart establishes.
    qsScRun
@@ -3726,20 +4104,32 @@ on shutdownRequest
 end shutdownRequest
 
 on resumeStack
-   -- the window came back to the front: a share code may be waiting on the
+   -- the window came back to the front: a link or a code may be waiting on the
    -- clipboard (the classic receive flow is copy in chat -> switch to the app)
    qsClipboardSuggest
    pass resumeStack
 end resumeStack
 
+on resizeStack
+   qsPaint
+   pass resizeStack
+end resizeStack
+
+-- The system changed between light and dark.
+on systemAppearanceChanged
+   qsLook
+   qsPaint
+   pass systemAppearanceChanged
+end systemAppearanceChanged
+
 -- ---- OS file drag-and-drop ---------------------------------------------------
 -- These bubble up from whatever control is under the pointer to this stack
--- script, so a drop anywhere on the window works. Click-to-choose (the drop
--- area is also a button) is the guaranteed fallback if a platform does not
--- deliver OS file drops.
+-- script, so a drop anywhere on the window works. The two Choose buttons are the
+-- guaranteed way if a platform does not deliver OS file drops. (In a browser the
+-- page takes the drop itself: web/index.html.)
 on dragEnter
    set the acceptDrop to true
-   qsDropPaint "hot"
+   qsDragPaint true
 end dragEnter
 
 on dragMove
@@ -3747,31 +4137,331 @@ on dragMove
 end dragMove
 
 on dragLeave
-   qsDropPaint "idle"
+   qsDragPaint false
 end dragLeave
 
 on dragDrop
    local tFiles
-   qsDropPaint "idle"
    put the dragData["files"] into tFiles
    if tFiles is empty then
       -- some platforms/drops deliver a lone path as "text" rather than "files"
       put the dragData["text"] into tFiles
    end if
+   put false into sUi["drag"]
    if tFiles is empty then
       -- NEVER swallow a drop silently: OS file-drop delivery is occasionally flaky,
-      -- so say so and point at the always-reliable click fallback.
-      qsLog "That drop did not register - drag delivery can be unreliable from a file window. Use the Choose a file / Choose a folder buttons instead (they always work)."
+      -- so say so and point at the way that always works.
+      qsSay "That drop did not come through. Use the Choose buttons instead.", "bad"
       exit dragDrop
    end if
-   -- one item at a time keeps the demo simple; the first dropped item wins
-   qsShareFile (line 1 of tFiles)
+   if qsLooksLikeLink(tFiles) or qsLooksLikeCode(tFiles) then
+      qsTakeText tFiles          -- a link dragged in from somewhere
+      exit dragDrop
+   end if
+   qsShareFiles tFiles
 end dragDrop
 
-on mouseUp
-   switch the short name of the target
-      case "qsDrop"
-         qsChooseFile      -- clicking the drag zone is a shortcut to the file picker
+command qsDragPaint pOn
+   if sUi["drag"] is not pOn then
+      put pOn into sUi["drag"]
+      if pOn then
+         put "send" into sUi["page"]
+         put empty into sUi["made"]
+         put empty into sUi["sheet"]
+      end if
+      qsPaint
+   end if
+end qsDragPaint
+
+-- ---- the mouse ------------------------------------------------------------------
+-- Everything that can be pressed is a graphic nobody sees with the button's own
+-- name (quButton), so these see one name whatever part of it the mouse is on.
+on mouseEnter
+   local tName
+   put the short name of the target into tName
+   if sQuBtn[tName] is an array and not sUi["touch"] then
+      put tName into sQuHot
+      quDrawButton tName
+      if sQuBtn[tName]["state"] is not "off" then
+         set the lockCursor to true
+         set the cursor to hand
+      end if
+   end if
+   pass mouseEnter
+end mouseEnter
+
+on mouseLeave
+   qsCoolDown
+   pass mouseLeave
+end mouseLeave
+
+command qsCoolDown
+   local tWas
+   put sQuHot into tWas
+   put empty into sQuHot
+   put empty into sQuDown
+   set the lockCursor to false
+   if tWas is not empty and sQuBtn[tWas] is an array and sQuVis["graphic" && tWas] is "yes" then
+      quDrawButton tWas
+   end if
+end qsCoolDown
+
+on mouseDown pButton
+   local tName
+   put the short name of the target into tName
+   if sQuBtn[tName] is an array and pButton is not 3 then
+      put tName into sQuDown
+      quDrawButton tName
+      exit mouseDown
+   end if
+   if quListAt(the mouseLoc) is not empty and (sUi["touch"] or tName is (quListAt(the mouseLoc) & "S")) then
+      quDragStart quListAt(the mouseLoc), (tName is (quListAt(the mouseLoc) & "S"))
+      exit mouseDown
+   end if
+   if sUi["sheet"] is empty and sQuFocus is not empty and there is not a field sQuFocus then
+      put empty into sQuFocus
+   end if
+   if word 1 of the target is not "field" then
+      focus on nothing
+   end if
+   pass mouseDown
+end mouseDown
+
+on mouseMove pX, pY
+   if sQuDrag["list"] is not empty then
+      quDragMove
+   end if
+   pass mouseMove
+end mouseMove
+
+on mouseUp pButton
+   local tName, tWas
+   put empty into sQuDrag
+   put the short name of the target into tName
+   put sQuDown into tWas
+   put empty into sQuDown
+   if sQuBtn[tName] is not an array or pButton is 3 then
+      pass mouseUp
+   end if
+   if tName is not tWas then
+      exit mouseUp
+   end if
+   if sQuBtn[tName]["state"] is "off" then
+      quDrawButton tName
+      exit mouseUp
+   end if
+   if sUi["touch"] then
+      put empty into sQuHot
+   end if
+   quDrawButton tName
+   qsPress tName
+end mouseUp
+
+on mouseRelease
+   local tWas
+   put empty into sQuDrag
+   put sQuDown into tWas
+   put empty into sQuDown
+   if tWas is not empty and sQuBtn[tWas] is an array then
+      quDrawButton tWas
+   end if
+   pass mouseRelease
+end mouseRelease
+
+on mouseDoubleUp
+   mouseUp 1
+end mouseDoubleUp
+
+-- ---- the keyboard ------------------------------------------------------------------
+on focusIn
+   qsFocusPaint the short name of the target
+   pass focusIn
+end focusIn
+
+on openField
+   qsFocusPaint the short name of the target
+   pass openField
+end openField
+
+on closeField
+   qsFocusPaint empty
+   pass closeField
+end closeField
+
+on exitField
+   qsFocusPaint empty
+   pass exitField
+end exitField
+
+on focusOut
+   qsFocusPaint empty
+   pass focusOut
+end focusOut
+
+command qsFocusPaint pName
+   local tWas
+   put sQuFocus into tWas
+   put pName into sQuFocus
+   if tWas is not empty and there is a graphic (tWas & "B") then
+      set the foregroundColor of graphic (tWas & "B") to sQuC["edge"]
+      put empty into sQuWas[tWas & "B"]
+   end if
+   if pName is not empty and there is a graphic (pName & "B") then
+      set the foregroundColor of graphic (pName & "B") to sQuC["accent"]
+      put empty into sQuWas[pName & "B"]
+   end if
+end qsFocusPaint
+
+-- Typing changes what a page shows: a code that is locked asks for its passphrase.
+on textChanged
+   if the short name of the target is "qsRecvCode" then
+      put empty into sUi["why"]
+   end if
+   qsPaint
+   pass textChanged
+end textChanged
+
+-- Return ACTS instead of putting a new line into a one-line field (a stray new
+-- line would silently become part of a passphrase, and its key would never match).
+on returnInField
+   qsEnterKey the short name of the target
+end returnInField
+
+on enterInField
+   qsEnterKey the short name of the target
+end enterInField
+
+command qsEnterKey pName
+   switch pName
+      case "qsRecvCode"
+         qsPress "qsGet"
+         break
+      case "qsRecvPass"
+         if sUi["got"] is not empty then
+            qsPress "qsUnlock"
+         else
+            qsPress "qsGet"
+         end if
+         break
+      case "qsHomeField"
+         qsPress "qsHomeCheck"
+         break
+   end switch
+end qsEnterKey
+
+on tabKey
+   local tErr
+   try
+      if the shiftKey is down then
+         focus on nothing
+      else
+         pass tabKey
+      end if
+   catch tErr
+   end try
+end tabKey
+
+on returnKey
+   if sUi["sheet"] is "ask" then
+      qsPress "qsAskYes"
+   else
+      pass returnKey
+   end if
+end returnKey
+
+on escapeKey
+   if sUi["sheet"] is not empty then
+      qsSheet empty
+   else
+      focus on nothing
+   end if
+end escapeKey
+
+-- Paste with nothing chosen to paste into: a link, most likely.
+on pasteKey
+   local tText, tErr
+   if word 1 of the focusedObject is "field" and word 2 of the focusedObject is not empty and sQuFocus is not empty then
+      pass pasteKey
+   end if
+   try
+      put qsTrim(the clipboardData["text"]) into tText
+   catch tErr
+      put empty into tText
+   end try
+   if tText is not empty then
+      qsTakeText tText
+   end if
+end pasteKey
+
+-- The wheel, over whatever can be moved.
+on rawKeyDown pCode
+   local tList, tBy
+   if pCode is 65308 or pCode is 65309 then
+      put 1 into tBy
+      if pCode is 65308 then
+         put -1 into tBy
+      end if
+      put quListAt(the mouseLoc) into tList
+      if tList is not empty then
+         quRoll tList, the vScroll of field tList + 42 * tBy
+         exit rawKeyDown
+      end if
+      if sUi["sheet"] is empty and qsOverRows() then
+         qsScrollRows tBy
+         exit rawKeyDown
+      end if
+   end if
+   pass rawKeyDown
+end rawKeyDown
+
+function qsOverRows
+   if sUi["rowsRect"] is empty then
+      return false
+   end if
+   return (the mouseLoc is within sUi["rowsRect"])
+end qsOverRows
+
+command qsScrollRows pBy
+   local tWas
+   put sUi["rowTop"] into tWas
+   put max(1, min(sUi["rowTop"] + pBy, max(1, sUi["rowN"] - sUi["rowFit"] + 1))) into sUi["rowTop"]
+   if sUi["rowTop"] is not tWas then
+      qsPaint
+   end if
+end qsScrollRows
+
+-- ---- what each button does ---------------------------------------------------------
+command qsPress pName
+   local tRow, tAct
+   if char 1 to 3 of pName is "qsR" and char 4 of pName is an integer then
+      put sRows[sUi["rowTop"] + char 4 of pName - 1]["id"] into tRow
+      put char 5 to -1 of pName into tAct
+      if tRow is not empty then
+         qsRowDo tRow, tAct
+      end if
+      exit qsPress
+   end if
+   switch pName
+      case "qsTabSend"
+         qsGoPage "send"
+         break
+      case "qsTabGet"
+         qsGoPage "get"
+         break
+      case "qsTabMoves"
+         qsGoPage "moves"
+         break
+      case "qsMethodLink"
+         qsSetMethod "link"
+         break
+      case "qsMethodCode"
+         qsSetMethod "code"
+         break
+      case "qsMethodTor"
+         qsSetMethod "tor"
+         break
+      case "qsMethodWeb"
+         qsSetMethod "web"
          break
       case "qsChooseFile"
          qsChooseFile
@@ -3779,28 +4469,12 @@ on mouseUp
       case "qsChooseFolder"
          qsChooseFolder
          break
-      case "qsCopy"
-         qsCopyCode
-         break
-      case "qsCode"
-         qsCopyCode        -- the code box itself is click-to-copy (tooltip says so)
-         break
-      case "qsGet"
-         qsGetFile
-         break
-      -- each radio's grey caption is click-through to the same choice, so the
-      -- whole two-line "option" reads (and behaves) as one control
-      case "qsMethodCode"
-      case "qsMethodCodeD"
-         qsSetMethod "code"
-         break
-      case "qsMethodTor"
-      case "qsMethodTorD"
-         qsSetMethod "tor"
-         break
-      case "qsMethodWeb"
-      case "qsMethodWebD"
-         qsSetMethod "web"
+      case "qsLockSwitch"
+         put (not (sUi["lock"] is true)) into sUi["lock"]
+         if sUi["lock"] and field "qsSendPass" is empty then
+            qsSuggestPass
+         end if
+         qsPaint
          break
       case "qsPassSuggest"
          qsSuggestPass
@@ -3811,527 +4485,1434 @@ on mouseUp
       case "qsEditToggle"
          qsToggleEdit
          break
-      case "qsWebCopy"
-         qsCopyWebLink
+      case "qsCopy"
+         qsCopyMade "code", "qsCopy"
          break
-      case "qsWebLink"
-         qsCopyWebLink     -- the link box is click-to-copy too
+      case "qsShareOut"
+         qsShareOut
          break
-      case "qsXfers"
-         qsXferClick
+      case "qsCopyAlt"
+         qsCopyMade "alt", "qsCopyAlt"
          break
-      case "qsXferCopy"
-         qsCopySelected
+      case "qsCopyPass"
+         qsCopyMade "pass", "qsCopyPass"
          break
-      case "qsXferStop"
-         qsStopSelected
+      case "qsMore"
+         put empty into sUi["made"]
+         qsPaint
          break
-      case "qsXferFolder"
+      case "qsMadeStop"
+         qsRowDo sUi["made"], "Stop"
+         break
+      case "qsGet"
+         qsGetFile
+         break
+      case "qsPaste"
+         qsPasteIn
+         break
+      case "qsUnlock"
+         qsUnlockOffer
+         break
+      case "qsTake"
+         qlWant sUi["got"]
+         qsPaint
+         break
+      case "qsLeave"
+         qsLeaveOffer
+         break
+      case "qsShow"
+         qsShowFile sQl[sUi["got"]]["saved"]
+         break
+      case "qsSaveAgain"
+         get qsJs("window.nc.again('" & sUi["got"] & "');''")
+         break
+      case "qsRowsFolder"
+      case "qsFolderOpen"
          qsOpenSaveFolder
          break
-      default
-         pass mouseUp
+      case "qsRowsUp"
+         qsScrollRows -1
+         break
+      case "qsRowsDown"
+         qsScrollRows 1
+         break
+      case "qsSettings"
+         qsSheet "settings"
+         break
+      case "qsHelp"
+         qsSheet "help"
+         break
+      case "qsActivity"
+      case "qsActivity2"
+         qsSheet "log"
+         break
+      case "qsScrim"
+      case "qsSheetX"
+         qsSheet empty
+         break
+      case "qsFolderSet"
+      case "qsFolderSet2"
+         qsChooseSaveFolder
+         break
+      case "qsLookAuto"
+         qsSetLook "auto"
+         break
+      case "qsLookLight"
+         qsSetLook "light"
+         break
+      case "qsLookDark"
+         qsSetLook "dark"
+         break
+      case "qsRelaySwitch"
+         if sPref["relay"] is "false" then
+            put "true" into sPref["relay"]
+         else
+            put "false" into sPref["relay"]
+         end if
+         qsSavePrefs
+         qsPaint
+         break
+      case "qsHomeCheck"
+         qsCheckHome
+         break
+      case "qsLogCopy"
+         set the clipboardData["text"] to field "qsLog"
+         qsSay "The activity log is on the clipboard.", "ok"
+         break
+      case "qsAskYes"
+         qsAskDone
+         break
+      case "qsAskNo"
+         qsSheet empty
+         break
    end switch
-end mouseUp
+end qsPress
 
--- Hover affordance for the drop zone (it doubles as a "choose a file" button, so
--- it should light up like one). During an OS drag these do not fire - the drag*
--- handlers above own that state.
-on mouseEnter
-   if the short name of the target is "qsDrop" then
-      qsDropPaint "hover"
-   end if
-   pass mouseEnter
-end mouseEnter
+command qsGoPage pPage
+   put pPage into sUi["page"]
+   qsPaint
+end qsGoPage
 
-on mouseLeave
-   if the short name of the target is "qsDrop" then
-      qsDropPaint "idle"
-   end if
-   pass mouseLeave
-end mouseLeave
-
--- Return/Enter in the single-line inputs ACTS instead of inserting a newline: in
--- either Receive field it clicks Download for you (paste -> Enter, done); in a
--- passphrase field it is swallowed (a stray newline would silently become part
--- of the passphrase and the derived keys would never match).
-on returnInField
-   switch the short name of the target
-      case "qsRecvCode"
-      case "qsRecvPass"
-         qsGetFile
-         break
-      case "qsSendPass"
-      case "qsEditPass"
-         break
-      default
-         pass returnInField
-   end switch
-end returnInField
-
-on enterInField
-   switch the short name of the target
-      case "qsRecvCode"
-      case "qsRecvPass"
-         qsGetFile
-         break
-      case "qsSendPass"
-      case "qsEditPass"
-         break
-      default
-         pass enterInField
-   end switch
-end enterInField
-
--- ---- self-building UI (idempotent; rebuilds on a UI-version bump) ------------
+-- ---- building it (once; again when kQsUiVersion moved on) ----------------------------
 command qsBuild
-   -- a normal re-open with a matching version + the passphrase fields present is
-   -- a fast no-op; a script update that changed the layout rebuilds from scratch.
-   if the uUiVersion of this stack is kQsUiVersion and there is a field "qsSendPass" \
-         and there is a graphic "qsDropBg" then
+   local tI
+   -- the look and its bookkeeping are this session's, the controls the stack's
+   if sQuFace is empty then
+      quFonts
+      qsLoadPrefs
+      qsStartUi
+      qsLook
+   end if
+   if sUi["built"] is kQsUiVersion then
       exit qsBuild
    end if
-   qsClearGeneratedUI
    lock screen
-   -- Wide, short, two-column dashboard sized to fit a 720p screen (window 1100x640;
-   -- the OS title bar adds ~30px, still well under 720). LEFT = Send (a plain-English
-   -- 3-way choice, drop area, output, and a tucked-away More options block); RIGHT =
-   -- Receive, Transfers, and Activity stacked. Cards (rounded, hairline-bordered,
-   -- softly shadowed graphics created BEFORE the controls that sit on them) group
-   -- each step so it reads at a glance. Every color comes from the kClr* tokens
-   -- above; every rect sits on a consistent grid (20px card inset, ~12px between
-   -- groups) - labels get margins 0 so a rect places its text exactly.
-   -- the kit band (56px: room for the tagline + Tor chip overlays below);
-   -- the chrome also creates the ONE status line, which this dashboard parks
-   -- in the bottom-left strip where its connection state has always lived
-   uiChrome ("No Cloud Quick Share " & kQsAppVersion), 1100, 640, 56
-   -- fixed-size dashboard: the layout is hand-placed, so a free resize would only
-   -- tear it (VERIFY on-engine: property honoured by the window manager)
-   set the resizable of this stack to false
-   set the rect of field "uiStatus" to "20,604,700,634"
-   uiWrap "qsTagline", "Send & receive files - by code, over Tor, or a web link.", "240,4,830,52", 10
-   set the foregroundColor of field "qsTagline" to kUiAccentSub
-   set the top of field "qsTagline" to (28 - ((the height of field "qsTagline") div 2))
-   -- the Tor chip: the kit pill, repainted by qsOnionPill as the daemon state moves
-   uiPill "qsTorPill", "Tor: off", "870,14,1080,42", empty
-
-   -- =============== LEFT: SEND ===============
-   uiPanel "qsSendPanel", "20,72,620,596"
-   qsBadge "qsStep1", "40,90,66,116", "1"
-   qsHdr "qsSendHdr", "Send a file or folder", "76,86,440,114"
-   -- Signal that a sensible default is already picked (so no up-front decision is
-   -- demanded), and keep the jargon out of the labels (it lives in the grey
-   -- captions + tooltips).
-   uiWrap "qsMethodCap", "How to share - Share code suits most people (change anytime):", "40,124,600,144", 10
-   set the textStyle of field "qsMethodCap" to "bold"
-   set the foregroundColor of field "qsMethodCap" to kUiInkSoft
-   -- The send method: three mutually-exclusive RADIOS (autoHilite off; managed via
-   -- sTorSend/sWebShare by qsSetMethod/qsSyncMethod), on an equal 3-column grid.
-   -- Each caption is click-through to the same choice (mouseUp cases above).
-   uiButton "qsMethodCode", "Share code", "40,148,220,168"
-   set the style of button "qsMethodCode" to "radioButton"
-   set the autoHilite of button "qsMethodCode" to false
-   uiCap "qsMethodCodeD", "Resumable. Needs the app.", "59,170,224,186"
-   uiButton "qsMethodTor", "Private - Tor", "230,148,410,168"
-   set the style of button "qsMethodTor" to "radioButton"
-   set the autoHilite of button "qsMethodTor" to false
-   uiCap "qsMethodTorD", "Hides both IP addresses.", "249,170,414,186"
-   uiButton "qsMethodWeb", "Web link", "420,148,600,168"
-   set the style of button "qsMethodWeb" to "radioButton"
-   set the autoHilite of button "qsMethodWeb" to false
-   uiCap "qsMethodWebD", "Any browser. Not encrypted.", "439,170,600,186"
-   -- optional end-to-end encryption: a passphrase set BEFORE dropping (needs
-   -- SodiumXT), plus a Suggest button that mints a strong one from the CSPRNG
-   uiWrap "qsSendPassCap", "Encrypt (optional):", "40,193,164,215", 10
-   qsField "qsSendPass", "172,194,516,222", false
-   uiButton "qsPassSuggest", "Suggest", "524,194,600,222"
-   -- the drag zone: the hero action, so it gets the most visual weight - a dashed
-   -- rounded target (qsDropBg) with a transparent click/drop overlay field on top
-   -- (qsDrop keeps the name every existing handler targets). Drag delivery is
-   -- OS/source-dependent - it can be unreliable from a file-manager window - so
-   -- the two explicit picker buttons below are the always-works path, and a click
-   -- on the zone itself opens the file picker as a shortcut.
-   uiGfx "qsDropBg", "40,234,600,330"
-   set the roundRadius of graphic "qsDropBg" to 12
-   set the filled of graphic "qsDropBg" to true
-   set the lineSize of graphic "qsDropBg" to 2
-   set the dashes of graphic "qsDropBg" to "6,4"   -- VERIFY on-engine: dashed outline
-   qsDropPaint "idle"
-   qsField "qsDrop", "40,234,600,330", true
-   set the opaque of field "qsDrop" to false
-   set the borderWidth of field "qsDrop" to 0
-   set the textAlign of field "qsDrop" to "center"
-   set the textSize of field "qsDrop" to 13
-   set the foregroundColor of field "qsDrop" to kUiInk
-   set the margins of field "qsDrop" to "8,30,8,8"   -- top margin centers the 2 lines
-   -- the zone's two-line message is method-aware, painted by qsDropHint (via the
-   -- qsSyncMethod call below), so a drop always says what it is about to do
-   -- always-reliable pickers: separate file / folder choosers open the native dialog
-   -- directly (no guessing), so sharing a FOLDER is one obvious click even when a drag
-   -- will not register.
-   uiButton "qsChooseFile", "Choose a file...", "40,340,314,368"
-   uiButton "qsChooseFolder", "Choose a folder...", "326,340,600,368"
-   -- the resulting code / link, with a Copy button, then a plain-English status line
-   uiWrap "qsCodeCap", "Share this with your friend", "40,382,440,404", 12
-   set the textStyle of field "qsCodeCap" to "bold"
-   qsField "qsCode", "40,410,512,446", true
-   set the textFont of field "qsCode" to uiMonoFont()
-   set the textSize of field "qsCode" to 12
-   set the margins of field "qsCode" to "8,8,8,8"
-   set the backgroundColor of field "qsCode" to kUiCodeBg
-   set the borderColor of field "qsCode" to kUiCodeLine
-   -- a long locked/Tor code never wraps into an unreadable clipped block: it shows
-   -- one clean line and Copy (or a click) always carries the FULL text
-   set the dontWrap of field "qsCode" to true
-   uiButton "qsCopy", "Copy", "520,410,600,446"
-   uiWrap "qsSharing", "", "40,452,600,506", 10
-   set the foregroundColor of field "qsSharing" to kUiInkSoft
-   put "Nothing is shared yet - pick a method above, then drop a file." into field "qsSharing"
-   -- MORE OPTIONS: a quiet labelled divider; qsSyncMethod reveals + lays out only
-   -- the advanced row(s) that apply to the chosen method (Share code shows none)
-   uiCap "qsMoreCap", "MORE OPTIONS", "40,510,132,528"
-   set the textSize of field "qsMoreCap" to 9
-   set the textStyle of field "qsMoreCap" to "bold"
-   uiGfx "qsMoreLine", "138,520,600,521"
-   set the style of graphic "qsMoreLine" to "rectangle"
-   set the filled of graphic "qsMoreLine" to true
-   set the backgroundColor of graphic "qsMoreLine" to kUiCardLine
-   set the lineSize of graphic "qsMoreLine" to 0
-   uiButton "qsWebCheck", "Also offer a Tor Browser download link", "40,530,520,550"
-   set the style of button "qsWebCheck" to "checkbox"
-   set the autoHilite of button "qsWebCheck" to false
-   qsField "qsWebLink", "40,558,512,584", true
-   set the textFont of field "qsWebLink" to uiMonoFont()
-   set the textSize of field "qsWebLink" to 10
-   set the backgroundColor of field "qsWebLink" to kUiCodeBg
-   set the borderColor of field "qsWebLink" to kUiCodeLine
-   set the dontWrap of field "qsWebLink" to true
-   uiButton "qsWebCopy", "Copy", "520,556,600,584"
-   uiButton "qsEditToggle", "Enable web editing", "40,560,304,582"
-   set the style of button "qsEditToggle" to "checkbox"
-   set the autoHilite of button "qsEditToggle" to false
-   uiWrap "qsEditPassCap", "Password:", "310,557,376,583", 10
-   qsField "qsEditPass", "380,558,520,584", false
-   uiWrap "qsEditHint", "LAN only", "526,557,600,583", 9
-   set the foregroundColor of field "qsEditHint" to kUiWarn
-   set the textAlign of field "qsEditHint" to "right"
-
-   -- =============== RIGHT: RECEIVE ===============
-   uiPanel "qsRecvPanel", "640,72,1080,244"
-   qsBadge "qsStep2", "656,90,682,116", "2"
-   qsHdr "qsRecvSec", "Receive a file", "692,86,940,114"
-   uiWrap "qsRecvCap", "Paste the code your friend sent you:", "656,122,1064,142", 10
-   set the foregroundColor of field "qsRecvCap" to kUiInkSoft
-   qsField "qsRecvCode", "656,146,948,180", false
-   set the textFont of field "qsRecvCode" to uiMonoFont()
-   set the textSize of field "qsRecvCode" to 11
-   set the margins of field "qsRecvCode" to "8,8,8,8"
-   set the dontWrap of field "qsRecvCode" to true
-   uiButton "qsGet", "Download", "956,146,1064,180"
-   -- Enter in either Receive field also clicks Download (returnInField above); the
-   -- default ring marks Download as the primary action of the whole right column
-   set the default of button "qsGet" to true
-   uiWrap "qsRecvPassCap", "Passphrase (only if the file is locked):", "656,186,1064,206", 10
-   set the foregroundColor of field "qsRecvPassCap" to kUiInkSoft
-   qsField "qsRecvPass", "656,212,1064,236", false
-   -- =============== RIGHT: TRANSFERS & SHARES ===============
-   -- One actionable list of everything live: downloads, code seeds, and Tor/web pages.
-   -- Click a row to select it, then Copy code (re-fetch that share's code) or Stop it.
-   -- Multiple code shares run at once - each is its own selectable, stoppable row.
-   uiPanel "qsXferPanel", "640,256,1080,474"
-   qsHdr "qsXferSec", "Transfers & shares", "656,268,940,292"
-   -- the head's default left margin (8) lands within 1px of the list body's text
-   -- origin (1px border + 6px margin), so the columns line up without magic
-   uiWrap "qsXferHead", "Name" & tab & "Direction" & tab & "Progress", "655,298,1064,316", 9
-   set the tabStops of field "qsXferHead" to "230,340"
-   set the textFont of field "qsXferHead" to uiMonoFont()
-   set the foregroundColor of field "qsXferHead" to kUiMuted
-   qsList "qsXfers", "656,318,1064,404", false
-   set the tabStops of field "qsXfers" to "230,340"
-   set the textFont of field "qsXfers" to uiMonoFont()
-   set the textSize of field "qsXfers" to 10
-   put empty into sLastXferRows   -- freshly (re)built list: force the next refresh to paint
-   -- the live detail strip: peers/seeds/rates/ratio for the SELECTED row, fed
-   -- by qsRefreshXfers from status data the repaint loop already fetches
-   uiWrap "qsXferInfo", "", "656,408,1064,430", 9
-   set the textFont of field "qsXferInfo" to uiMonoFont()
-   set the foregroundColor of field "qsXferInfo" to kUiInkSoft
-   put "Click a row above for live details." into field "qsXferInfo"
-   -- per-row management: pick a row, then act on THAT share/transfer
-   uiCap "qsXferHint", "Selected:", "656,438,728,460"
-   uiButton "qsXferCopy", "Copy code", "734,434,838,462"
-   uiButton "qsXferStop", "Stop", "846,434,918,462"
-   uiButton "qsXferFolder", "Open folder", "926,434,1064,462"
-   -- =============== RIGHT: ACTIVITY ===============
-   uiPanel "qsActPanel", "640,486,1080,596"
-   qsHdr "qsActSec", "Activity", "656,494,940,518"
-   qsList "qsLog", "656,524,1064,584", true
-   set the textSize of field "qsLog" to 9
-   set the foregroundColor of field "qsLog" to kUiInkSoft
-   -- slim status strip along the very bottom: the kit status line (re-rected
-   -- above) carries connection state on the left; live rates on the right
-   uiWrap "qsRates", "", "700,604,1080,634", 10
-   set the foregroundColor of field "qsRates" to kUiInkSoft
-   set the textAlign of field "qsRates" to "right"
+   -- (making a control tells every script about it, which takes far longer than
+   -- making it)
+   lock messages
+   if the uUiVersion of this stack is not kQsUiVersion then
+      qsClearGeneratedUI
+      set the title of this stack to "No Cloud Quick Share"
+      set the resizable of this stack to true
+      set the minWidth of this stack to 360
+      set the minHeight of this stack to 540
+      if not qsInBrowser() then
+         set the width of this stack to kQsWinWidth
+         set the height of this stack to kQsWinHeight
+         set the loc of this stack to the screenLoc
+      end if
+   end if
+   -- the header
+   quShape "qsLogoB"
+   quIcon "qsLogo"
+   quText "qsName", "head"
+   quShape "qsChipB"
+   quShape "qsChipI"
+   quText "qsChipT", "small"
+   quButton "qsActivity", "quiet"
+   quButton "qsHelp", "quiet"
+   quButton "qsSettings", "quiet"
+   -- the two cards, and the tabs
+   quShape "qsCard"
+   quShape "qsTabsB"
+   quButton "qsTabSend", "tab"
+   quButton "qsTabGet", "tab"
+   quButton "qsTabMoves", "tab"
+   -- SEND: how, and what
+   quButton "qsMethodLink", "tile"
+   quButton "qsMethodCode", "tile"
+   quButton "qsMethodTor", "tile"
+   quButton "qsMethodWeb", "tile"
+   quText "qsMethodSay", "small"
+   quShape "qsDrop"
+   quShape "qsDropRing"
+   quIcon "qsDropIcon"
+   quText "qsDropHead", "head"
+   quText "qsDropSay", "small"
+   quButton "qsChooseFile", "main"
+   quButton "qsChooseFolder", "plain"
+   quButton "qsLockSwitch", "switch"
+   quField "qsSendPass", "body"
+   quButton "qsPassSuggest", "plain"
+   quText "qsLockSay", "small"
+   quButton "qsWebCheck", "switch"
+   quButton "qsEditToggle", "switch"
+   quField "qsEditPass", "body"
+   -- SEND: it is ready
+   quShape "qsMadeTile"
+   quIcon "qsMadeIcon"
+   quText "qsMadeName", "strong"
+   quText "qsMadeSize", "small"
+   quText "qsMadeHead", "title"
+   quShape "qsCodeB"
+   quText "qsCode", "mono"
+   quButton "qsCopy", "main"
+   quButton "qsShareOut", "plain"
+   quShape "qsQrB"
+   quImage "qsQr"
+   quText "qsMadeSay", "body"
+   quShape "qsMadeDot"
+   quText "qsMadeWho", "strong"
+   quShape "qsMadeBar"
+   quShape "qsMadeFill"
+   quText "qsMadeNote", "small"
+   quShape "qsMadePassB"
+   quIcon "qsMadePassI"
+   quText "qsMadePass", "small"
+   quButton "qsCopyPass", "plain"
+   quText "qsMadeAlt", "small"
+   quButton "qsCopyAlt", "plain"
+   quButton "qsMore", "plain"
+   quButton "qsMadeStop", "bad"
+   -- RECEIVE: what
+   quText "qsGetHead", "title"
+   quText "qsGetSay", "body"
+   quField "qsRecvCode", "body"
+   quButton "qsPaste", "plain"
+   quButton "qsGet", "main"
+   quText "qsGetWhy", "small"
+   quIcon "qsSaveIcon"
+   quText "qsSaveSay", "small"
+   quButton "qsFolderSet", "plain"
+   -- RECEIVE: this
+   quShape "qsOfferTile"
+   quIcon "qsOfferIcon"
+   quText "qsOfferHead", "title"
+   quText "qsOfferName", "strong"
+   quText "qsOfferSay", "body"
+   quShape "qsOfferBar"
+   quShape "qsOfferFill"
+   quText "qsOfferNote", "small"
+   quShape "qsOfferListB"
+   quList "qsOfferList"
+   quField "qsRecvPass", "body"
+   quButton "qsUnlock", "main"
+   quButton "qsTake", "main"
+   quButton "qsShow", "main"
+   quButton "qsSaveAgain", "main"
+   quButton "qsLeave", "plain"
+   -- the transfers
+   quShape "qsRowsCard"
+   quText "qsRowsHead", "head"
+   quButton "qsRowsFolder", "quiet"
+   quText "qsRowsMore", "small"
+   quButton "qsRowsUp", "quiet"
+   quButton "qsRowsDown", "quiet"
+   quShape "qsNoneRing"
+   quIcon "qsNoneIcon"
+   quText "qsNoneHead", "strong"
+   quText "qsNoneSay", "small"
+   repeat with tI = 1 to kQsRows
+      quButton "qsR" & tI & "Go", "row"
+      quShape "qsR" & tI & "C"
+      quIcon "qsR" & tI & "A"
+      quText "qsR" & tI & "N", "strong"
+      quText "qsR" & tI & "S", "small"
+      quShape "qsR" & tI & "P"
+      quShape "qsR" & tI & "F"
+      quButton "qsR" & tI & "Copy", "quiet"
+      quButton "qsR" & tI & "Show", "quiet"
+      quButton "qsR" & tI & "Stop", "quiet"
+   end repeat
+   -- the foot
+   quText "uiStatus", "small"
+   quText "qsRates", "small"
+   -- over everything: the sheets, and the word of the moment
+   quButton "qsScrim", "scrim"
+   quShape "qsSheetB"
+   quText "qsSheetTitle", "title"
+   quButton "qsSheetX", "quiet"
+   quText "qsSetA", "strong"
+   quText "qsSetA2", "small"
+   quButton "qsFolderOpen", "plain"
+   quButton "qsFolderSet2", "plain"
+   quText "qsSetB", "strong"
+   quShape "qsLookB"
+   quButton "qsLookAuto", "tab"
+   quButton "qsLookLight", "tab"
+   quButton "qsLookDark", "tab"
+   quText "qsSetC", "strong"
+   quText "qsSetC2", "small"
+   quField "qsHomeField", "body"
+   quButton "qsHomeCheck", "plain"
+   quButton "qsRelaySwitch", "switch"
+   quButton "qsActivity2", "plain"
+   quText "qsVersion", "small"
+   repeat with tI = 1 to 5
+      quText "qsHelpH" & tI, "strong"
+      quText "qsHelpT" & tI, "small"
+   end repeat
+   quShape "qsLogB"
+   quList "qsLog"
+   quButton "qsLogCopy", "plain"
+   quText "qsAskSay", "body"
+   quButton "qsAskYes", "main"
+   quButton "qsAskNo", "plain"
+   quShape "qsToastB"
+   quIcon "qsToastI"
+   quText "qsToast", "body"
    qsAddTips
-   qsOnionPill
-   qsSyncMethod
+   put kQsUiVersion into sUi["built"]
    set the uUiVersion of this stack to kQsUiVersion
+   -- the page colour, and the controls a saved stack kept from last time
+   set the backgroundColor of this stack to sQuC["page"]
+   repeat for each key tI in sQuAll
+      quHide tI
+   end repeat
+   qsPaint
+   unlock messages
    unlock screen
 end qsBuild
 
--- Delete every generated control (named "qs...") top-down so a kQsUiVersion bump
--- can rebuild the UI from scratch in a saved stack without leaving stale controls
--- behind. Controls the user added (not named "qs...") are left untouched.
+command qsStartUi
+   put "send" into sUi["page"]
+   put "link" into sUi["method"]
+   put empty into sUi["sheet"]
+   put empty into sUi["made"]
+   put empty into sUi["got"]
+   put false into sUi["lock"]
+   put false into sUi["drag"]
+   put 1 into sUi["rowTop"]
+   put 0 into sUi["rowN"]
+   put 1 into sUi["rowFit"]
+   put (qsInBrowser() and qsJs("(navigator.maxTouchPoints>0&&matchMedia('(hover: none)').matches)?'yes':'no'") is "yes") into sUi["touch"]
+end qsStartUi
+
+-- Delete every generated control (named "qs...", and the status line) top-down so
+-- a kQsUiVersion bump can rebuild the UI from scratch in a saved stack without
+-- leaving stale controls behind. Controls the user added are left untouched.
 command qsClearGeneratedUI
-   local tI
-   lock screen
-   repeat with tI = the number of fields of this card down to 1
-      if the short name of field tI of this card begins with "qs" then
-         delete field tI of this card
+   local tI, tName
+   repeat with tI = the number of controls of this card down to 1
+      put the short name of control tI of this card into tName
+      if tName begins with "qs" or tName begins with "ui" then
+         delete control tI of this card
       end if
    end repeat
-   repeat with tI = the number of buttons of this card down to 1
-      if the short name of button tI of this card begins with "qs" then
-         delete button tI of this card
-      end if
-   end repeat
-   -- the chrome layer (cards, chips, the drop target) is graphics since ui-2027-02
-   repeat with tI = the number of graphics of this card down to 1
-      if the short name of graphic tI of this card begins with "qs" then
-         delete graphic tI of this card
-      end if
-   end repeat
-   unlock screen
 end qsClearGeneratedUI
 
--- A small filled circle holding a step number ("1" Send, "2" Receive), so the two
--- entry points pop without shouting: accent disc + centered white digit on top.
-command qsBadge pName, pRect, pDigit
-   local tL, tT, tR, tB
-   set the itemDelimiter to comma
-   put item 1 of pRect into tL
-   put item 2 of pRect into tT
-   put item 3 of pRect into tR
-   put item 4 of pRect into tB
-   uiGfx (pName & "Bg"), pRect
-   set the roundRadius of graphic (pName & "Bg") to (tB - tT)   -- radius caps = circle
-   set the filled of graphic (pName & "Bg") to true
-   set the backgroundColor of graphic (pName & "Bg") to kClrAccent
-   set the lineSize of graphic (pName & "Bg") to 0
-   -- the digit field auto-sizes in uiWrap; center it on the disc by MEASURED
-   -- height (pass 1 clipped the digit clean off by trusting guessed metrics)
-   uiWrap pName, pDigit, pRect, 11
-   set the textStyle of field pName to "bold"
-   set the foregroundColor of field pName to kUiAccentText
-   set the textAlign of field pName to "center"
-   set the top of field pName to (tT + (((tB - tT) - the height of field pName) div 2))
-end qsBadge
+-- What a hovering mouse is told, for the buttons whose words are not enough.
+command qsAddTips
+   local tI
+   set the tooltip of graphic "qsActivity" to "What has happened so far"
+   set the tooltip of graphic "qsHelp" to "How it works"
+   set the tooltip of graphic "qsSettings" to "Settings"
+   set the tooltip of graphic "qsPassSuggest" to "Make up a strong passphrase"
+   set the tooltip of graphic "qsRowsFolder" to "Open the folder your received files are in"
+   set the tooltip of graphic "qsMethodLink" to "Anyone with a web browser can open it"
+   set the tooltip of graphic "qsMethodCode" to "Straight to another copy of this app, over BitTorrent"
+   set the tooltip of graphic "qsMethodTor" to "Over Tor: neither side sees the other's address"
+   set the tooltip of graphic "qsMethodWeb" to "This computer serves the files to a browser itself"
+   set the tooltip of graphic "qsEditToggle" to "Anyone on your own network who knows the password can then change the files, at the link with /_edit behind it"
+   repeat with tI = 1 to kQsRows
+      set the tooltip of graphic ("qsR" & tI & "Copy") to "Copy its link or code"
+      set the tooltip of graphic ("qsR" & tI & "Show") to "Show it in its folder"
+      set the tooltip of graphic ("qsR" & tI & "Stop") to "Stop it, or take it off the list"
+   end repeat
+end qsAddTips
 
--- A bold, dark section header sitting on a card (e.g. "Send a file or folder").
-command qsHdr pName, pText, pRect
-   uiWrap pName, pText, pRect, 14
-   set the textStyle of field pName to "bold"
-end qsHdr
-
-command qsField pName, pRect, pLocked
-   uiInput pName, pRect
-   set the lockText of field pName to pLocked
-   set the traversalOn of field pName to (not pLocked)
-end qsField
-
-command qsList pName, pRect, pIsLog
-   uiArea pName, pRect
-   if pIsLog then
-      set the listBehavior of field pName to false
-   else
-      set the listBehavior of field pName to true
+-- ---- the paint -------------------------------------------------------------------------
+-- Something changed: paint soon, once, however many things changed.
+command qsTouched
+   if sUi["due"] is not true then
+      put true into sUi["due"]
+      send "qsPaintDue" to me in 30 milliseconds
    end if
-end qsList
+end qsTouched
 
--- Paint the drop target for its three states - "idle", "hover" (pointer over it)
--- and "hot" (an OS drag is over the window) - in ONE place, so the drag handlers,
--- the hover handlers and the build cannot disagree about the colors.
-command qsDropPaint pMode
-   if there is no graphic "qsDropBg" then
-      exit qsDropPaint
-   end if
-   if pMode is "hot" then
-      set the backgroundColor of graphic "qsDropBg" to kClrDropHot
-      set the foregroundColor of graphic "qsDropBg" to kClrAccent
-      set the borderColor of graphic "qsDropBg" to kClrAccent
-   else if pMode is "hover" then
-      set the backgroundColor of graphic "qsDropBg" to kClrDropHot
-      set the foregroundColor of graphic "qsDropBg" to kClrDropLine
-      set the borderColor of graphic "qsDropBg" to kClrDropLine
-   else
-      set the backgroundColor of graphic "qsDropBg" to kClrDropBg
-      set the foregroundColor of graphic "qsDropBg" to kClrDropLine
-      set the borderColor of graphic "qsDropBg" to kClrDropLine
-   end if
-end qsDropPaint
-
--- Write the drop zone's two lines (headline + muted detail). A wholesale
--- `set the text` resets chunk styling, so line 2's smaller/muted look is
--- re-applied here every time - the ONE place drop-zone text is ever written.
-command qsDropText pLine1, pLine2
-   if there is no field "qsDrop" then
-      exit qsDropText
-   end if
-   set the text of field "qsDrop" to (pLine1 & return & pLine2)
-   set the textSize of line 2 of field "qsDrop" to 10
-   set the foregroundColor of line 2 of field "qsDrop" to kUiMuted
-end qsDropText
-
--- The method-aware idle hint: the hero control narrates what a drop WILL do
--- under the currently selected method. Repainted by qsSyncMethod on every
--- method change, and by a short timer after a share preview (qsShareFile).
-command qsDropHint
+on qsPaintDue
    -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
    -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
    set the defaultStack to the short name of this stack
-   if sTorSend is "true" then
-      qsDropText "Drag & drop to send privately over Tor", \
-         "both IP addresses stay hidden - or click to browse (the buttons below always work)"
-   else if sWebShare is "true" then
-      qsDropText "Drag & drop to share as a web link", \
-         "opens in any browser, no app needed - or click to browse (the buttons below always work)"
-   else
-      qsDropText "Drag & drop a file or folder here", \
-         "you get a short code to send - or click to browse (the buttons below always work)"
-   end if
-end qsDropHint
+   put false into sUi["due"]
+   qsRefreshXfers
+end qsPaintDue
 
-command qsAddTips
-   set the tooltip of field "qsSendPass" to "Leave blank to share normally. Type a passphrase to ENCRYPT the file; tell your friend the passphrase separately."
-   set the tooltip of button "qsPassSuggest" to "Fill in a strong random passphrase (16 characters, no confusable letters). Send it to your friend separately from the code - a phone call or a different app is ideal."
-   set the tooltip of field "qsDrop" to "Drag a file or folder here from your desktop or a file window. If a drag will not register (it can be unreliable from a file window), use the Choose buttons below - they always work."
-   set the tooltip of button "qsChooseFile" to "Open a dialog to pick a file to share, using the method selected above. Always works, even when a drag will not register."
-   set the tooltip of button "qsChooseFolder" to "Open a dialog to pick a FOLDER to share. Over a web link or Tor it becomes a browsable page; as a share code the whole folder is sent. Always works, even when a drag will not register."
-   set the tooltip of field "qsCode" to "Your file's share code. Click the code (or the Copy button) to copy it, then send it to your friend."
-   set the tooltip of button "qsCopy" to "Copy the share code to the clipboard."
-   set the tooltip of field "qsRecvCode" to "Paste the code a friend gave you here."
-   set the tooltip of field "qsRecvPass" to "If your friend locked the file, type the passphrase they gave you here BEFORE clicking Download."
-   set the tooltip of button "qsGet" to "Download the file for that code into your No Cloud Quick Share folder."
-   set the tooltip of field "qsXfers" to "Everything live: downloads, the files you are sharing by code (each is its own row - you can run many at once), and any Tor or web page. Click a row to select it, then Copy code or Stop."
-   set the tooltip of button "qsXferCopy" to "Copy the share code for the selected row back to the clipboard - handy when several shares are running and you need an older one's code again. For a download row this copies a magnet link (works in any torrent client)."
-   set the tooltip of button "qsXferStop" to "Stop the selected item: stop sharing a file (peers can no longer download it), or cancel a download in progress. Your original files are never deleted."
-   set the tooltip of button "qsXferFolder" to "Open your No Cloud Quick Share download folder in the file manager - every received file lands there."
-   set the tooltip of field "qsXferInfo" to "Live details for the selected row: connected peers and seeds, transfer rates, upload ratio, and bytes done."
-   set the tooltip of button "qsMethodCode" to "The classic way: a normal peer-to-peer BitTorrent share. Give your friend the code; the transfer resumes if interrupted. Your IP is visible to peers."
-   set the tooltip of button "qsMethodTor" to "Send over Tor: both IP addresses are hidden and NO torrent is created (best for small, sensitive files). Add a passphrase to also encrypt and authenticate. Drag a FOLDER to serve it as a browsable Tor web page - open the link in Tor Browser."
-   set the tooltip of button "qsMethodWeb" to "Serve the file or folder over the plain web: the recipient just opens a link in any browser, no app needed. The router port is opened automatically (UPnP) and the link carries a secret token. Fast, but your IP is visible and the download is not encrypted - use Tor for privacy."
-   set the tooltip of button "qsWebCheck" to "Only for a PLAINTEXT file shared over Tor: also let anyone with Tor Browser download it at a web link (both IPs stay hidden; the file is not encrypted and the sender is not verified). Leave the passphrase empty to use this."
-   set the tooltip of field "qsWebLink" to "The browser download link for this share. Click the link (or Copy) to copy it; open it in the recipient's browser."
-   set the tooltip of button "qsWebCopy" to "Copy the web download link to the clipboard."
-   set the tooltip of button "qsEditToggle" to "Make the web-shared FOLDER editable from a browser - but ONLY from a device on your own local network (never over the internet or Tor). Set an edit password first. Visit the shared link with /_edit added on the end to open the editor. Needs SodiumXT (org.openxtalk.library.sodium)."
-   set the tooltip of field "qsEditPass" to "A password you choose to unlock the live editor. Anyone on your LAN who opens the /_edit page must type it before they can change files. Needs SodiumXT installed."
-   set the tooltip of field "qsEditHint" to "The live editor only answers devices on your local network; internet and Tor visitors can view the site but never reach the editor."
-   set the tooltip of field "qsTorPill" to "Status of your local Tor connection. 'ready' means anonymous sends and receives will work. If it says 'not running', start Tor (or Tor Browser) on this computer - control port 9051 or 9151 - and it connects by itself."
-   -- the radio captions are click-through to the same choice, so they share the
-   -- radio's tooltip (one source of truth, no drift)
-   set the tooltip of field "qsMethodCodeD" to the tooltip of button "qsMethodCode"
-   set the tooltip of field "qsMethodTorD" to the tooltip of button "qsMethodTor"
-   set the tooltip of field "qsMethodWebD" to the tooltip of button "qsMethodWeb"
-end qsAddTips
+command qsPaint
+   local tW, tH, tL, tB, tMid, tFoot, tWide, tErr, tWas, tBad
+   if sUi["built"] is not kQsUiVersion or sUi["painting"] is true then
+      exit qsPaint
+   end if
+   put the itemDelimiter into tWas
+   set the itemDelimiter to comma
+   put true into sUi["painting"]
+   put the width of this stack into tW
+   put the height of this stack into tH
+   put (tW < 600) into sQuNarrow
+   put (tW >= 840) into tWide
+   lock screen
+   try
+      quBegin
+      qsPaintHeader tW, tWide
+      if tWide then
+         put max(24, (tW - 1180) div 2) into tL
+         put 42 into tFoot
+         put tH - tFoot into tB
+         if tH > 860 then
+            put 860 - tFoot into tB
+         end if
+         put tL + round((tW - 2 * tL) * 0.57) into tMid
+         qsPaintMain tL, 72, tMid - 10, tB, true
+         qsPaintRows tMid + 10, 72, tW - tL, tB, true
+         qsPaintFoot tL, tH - tFoot + 9, tW - tL
+      else
+         put 12 into tL
+         if not sQuNarrow then
+            put max(16, (tW - 640) div 2) into tL
+         end if
+         put tH - 12 into tB
+         if tH > 900 then
+            put 888 into tB
+         end if
+         qsPaintMain tL, 60, tW - tL, tB, false
+      end if
+      if sUi["sheet"] is not empty then
+         qsPaintSheet tW, tH
+      end if
+      qsPaintToast tW, tH
+      quEnd
+   catch tErr
+      put tErr into tBad
+   end try
+   put false into sUi["painting"]
+   unlock screen
+   set the itemDelimiter to tWas
+   if tBad is not empty and tBad is not sUi["bad"] then
+      put tBad into sUi["bad"]        -- said once, however often it is painted
+      qsLog "The window could not be drawn:" && tBad
+   end if
+end qsPaint
+
+command qsPaintHeader pW, pWide
+   local tL, tR, tT, tName, tState, tInk, tH, tTextW
+   if pWide then
+      put max(24, (pW - 1180) div 2) into tL
+      put 20 into tT
+   else
+      put 14 into tL
+      if not sQuNarrow then
+         put max(18, (pW - 640) div 2 + 2) into tL
+      end if
+      put 13 into tT
+   end if
+   put pW - tL into tR
+   quPutBox "qsLogoB", "accent", empty, 10, tL, tT, tL + 34, tT + 34
+   quPutIcon "qsLogo", "plane", "white", 20, tL + 6, tT + 7
+   put "No Cloud Quick Share" into tName
+   if pW < 350 then
+      put "Quick Share" into tName
+   end if
+   put quTextIn("qsName", tName, "ink", "one", tL + 46, -200, 230) into tH
+   set the top of field "qsName" to tT + (34 - tH) div 2
+   quPutButton "qsSettings", empty, "settings", empty, tR - 34, tT, tR, tT + 34
+   quPutButton "qsHelp", empty, "help", empty, tR - 72, tT, tR - 38, tT + 34
+   if pWide then
+      quPutButton "qsActivity", empty, "log", empty, tR - 110, tT, tR - 76, tT + 34
+      -- the one thing that may need the user's attention: what is switched off
+      qsHealth tState, tInk
+      if tState is not empty then
+         put quWide("qsChipT", tState, false) into tTextW
+         quPutBox "qsChipB", tInk & "Soft", empty, 26, tR - 122 - tTextW - 34, tT + 4, tR - 122, tT + 30
+         quPutBox "qsChipI", tInk, empty, 8, tR - 122 - tTextW - 24, tT + 13, tR - 122 - tTextW - 16, tT + 21
+         put quTextIn("qsChipT", tState, tInk, "one", tR - 122 - tTextW - 11, -200, tTextW) into tH
+         set the top of field "qsChipT" to tT + 17 - tH div 2
+      end if
+   end if
+end qsPaintHeader
+
+-- What is missing, in a few words, or empty when nothing is.
+command qsHealth @pWords, @pInk
+   put empty into pWords
+   put "warn" into pInk
+   if sCanEncrypt is "false" then
+      put "SodiumXT is missing" into pWords
+   else if not qsInBrowser() and sSession is 0 then
+      put "TorrentXT is missing" into pWords
+   end if
+end qsHealth
+
+command qsPaintMain pL, pT, pR, pB, pWide
+   local tTop, tN, tX, tStep, tCount
+   quPutBox "qsCard", "card", "line", 16, pL, pT, pR, pB
+   -- the tabs
+   put 2 into tN
+   if not pWide then
+      put 3 into tN
+   end if
+   put pT + 14 into tTop
+   quPutBox "qsTabsB", "page", empty, 11, pL + 14, tTop, pR - 14, tTop + 42
+   put (pR - pL - 34) / tN into tStep
+   put pL + 17 into tX
+   qsTab "qsTabSend", "Send", "up", "send", tX, tTop + 3, tX + tStep, tTop + 39
+   qsTab "qsTabGet", "Receive", "down", "get", tX + tStep, tTop + 3, tX + 2 * tStep, tTop + 39
+   if not pWide then
+      put empty into tCount
+      if sUi["rowN"] > 0 then
+         put " (" & sUi["rowN"] & ")" into tCount
+      end if
+      if sQuNarrow and pR - pL < 400 then
+         qsTab "qsTabMoves", "Files" & tCount, "log", "moves", tX + 2 * tStep, tTop + 3, pR - 17, tTop + 39
+      else
+         qsTab "qsTabMoves", "Transfers" & tCount, "log", "moves", tX + 2 * tStep, tTop + 3, pR - 17, tTop + 39
+      end if
+   end if
+   put pT + 72 into tTop
+   if sUi["page"] is "moves" and not pWide then
+      qsPaintRows pL, tTop - 6, pR, pB, false
+   else if sUi["page"] is "get" then
+      if sUi["got"] is not empty and sQl[sUi["got"]] is an array then
+         qsPaintOffer pL + 22, tTop, pR - 22, pB - 20
+      else
+         put empty into sUi["got"]
+         qsPaintGet pL + 22, tTop, pR - 22, pB - 20
+      end if
+   else
+      if sUi["made"] is not empty and sMade[sUi["made"]] is an array then
+         qsPaintMade pL + 22, tTop, pR - 22, pB - 20
+      else
+         put empty into sUi["made"]
+         qsPaintSend pL + 22, tTop, pR - 22, pB - 20
+      end if
+   end if
+end qsPaintMain
+
+command qsTab pName, pWords, pIcon, pPage, pL, pT, pR, pB
+   local tState
+   put empty into tState
+   if sUi["page"] is pPage or (pPage is "send" and sUi["page"] is "moves" and the width of this stack >= 840) then
+      put "on" into tState
+   end if
+   if sQuNarrow and pR - pL < 130 then
+      put empty into pIcon
+   end if
+   quPutButton pName, pWords, pIcon, tState, pL, pT, pR, pB
+end qsTab
+
+-- ---- the page that sends ------------------------------------------------------------------
+command qsPaintSend pL, pT, pR, pB
+   local tY, tW, tStep, tX, tHow, tH, tBottom, tMid, tName, tFold, tDrop, tNeed, tRound, tSay
+   put pT into tY
+   put pR - pL into tW
+   put sUi["method"] into tHow
+   -- in a browser there is one way, so there is nothing to choose
+   if not qsInBrowser() then
+      put (tW - 24) / 4 into tStep
+      if tStep >= 92 then
+         put pL into tX
+         repeat for each item tName in "Link,Code,Tor,Web"
+            qsMethodTile tName, tHow, tX, tY, tX + tStep, tY + 42
+            add tStep + 8 to tX
+         end repeat
+         add 42 to tY
+      else
+         put (tW - 8) / 2 into tStep
+         qsMethodTile "Link", tHow, pL, tY, pL + tStep, tY + 38
+         qsMethodTile "Code", tHow, pR - tStep, tY, pR, tY + 38
+         qsMethodTile "Tor", tHow, pL, tY + 46, pL + tStep, tY + 84
+         qsMethodTile "Web", tHow, pR - tStep, tY + 46, pR, tY + 84
+         add 84 to tY
+      end if
+      add 10 to tY
+      add quTextIn("qsMethodSay", qsMethodWords(tHow), "soft", empty, pL, tY, tW) + 12 to tY
+   end if
+   -- from the bottom up: what can be asked for with this way of sending
+   put pB into tBottom
+   if tHow is "web" and not qsInBrowser() then
+      qsPaintEdit pL, tBottom, pR
+      subtract the result from tBottom
+   else
+      if tHow is "tor" then
+         quPutSwitch "qsWebCheck", "Also make a link for people with Tor Browser", (sWebServe is "true"), pL, tBottom - 32, pR
+         subtract 40 from tBottom
+      end if
+      qsPaintLock pL, tBottom, pR
+      subtract the result from tBottom
+   end if
+   -- what is left is for dropping things on
+   put "well" into tDrop
+   put "dash" into tRound
+   if sUi["drag"] then
+      put "accentSoft" into tDrop
+      put "accent" into tRound
+   end if
+   quPutBox "qsDrop", tDrop, empty, 14, pL, tY, pR, tBottom
+   set the lineSize of graphic "qsDrop" to 2
+   set the dashes of graphic "qsDrop" to "7,6"
+   set the foregroundColor of graphic "qsDrop" to sQuC[tRound]
+   put (pL + pR) / 2 into tMid
+   put true into tFold
+   if qsInBrowser() then
+      put (sUi["pageFolders"] is "yes") into tFold
+   end if
+   put 38 + 14 + 24 into tNeed
+   if tBottom - tY > 215 then
+      add 72 to tNeed
+   end if
+   if tBottom - tY > 165 then
+      add 22 to tNeed
+   end if
+   if tFold and tW < 330 then
+      add 46 to tNeed
+   end if
+   put round((tY + tBottom - tNeed) / 2) into tY
+   if tBottom - pT > 0 and tNeed > 130 then
+      quPutBox "qsDropRing", "accentSoft", empty, 56, tMid - 28, tY, tMid + 28, tY + 56
+      quPutIcon "qsDropIcon", "upload", "accentInk", 28, tMid - 14, tY + 13
+      add 68 to tY
+   end if
+   put "Drop files or folders here" into tHow
+   if sUi["drag"] then
+      put "Let go to send" into tHow
+   else if sUi["touch"] then
+      put "Send photos, videos, anything" into tHow
+   end if
+   add quTextIn("qsDropHead", tHow, "ink", "center", pL + 8, tY, tW - 16) + 2 to tY
+   if tNeed > 90 then
+      put "Any size, any number. No copy stays on a server." into tSay
+      if sUi["method"] is not "link" and not qsInBrowser() then
+         put "One file or one folder at a time, of any size." into tSay
+      end if
+      quPutText "qsDropSay", tSay, "faint", "center one", pL + 8, tY, tW - 16
+      add 20 to tY
+   end if
+   add 10 to tY
+   if not tFold then
+      quPutButton "qsChooseFile", "Choose files", "files", empty, tMid - 90, tY, tMid + 90, tY + 42
+   else if tW < 330 then
+      quPutButton "qsChooseFile", "Choose files", "files", empty, tMid - 95, tY, tMid + 95, tY + 38
+      quPutButton "qsChooseFolder", "Choose a folder", "folder", empty, tMid - 95, tY + 46, tMid + 95, tY + 84
+   else
+      quPutButton "qsChooseFile", "Choose files", "files", empty, tMid - 156, tY, tMid - 5, tY + 38
+      quPutButton "qsChooseFolder", "Choose a folder", "folder", empty, tMid + 5, tY, tMid + 156, tY + 38
+   end if
+end qsPaintSend
+
+command qsMethodTile pName, pHow, pL, pT, pR, pB
+   local tIcon, tWords, tState, tKey
+   switch pName
+      case "Link"
+         put "link" into tIcon
+         put "Link" into tWords
+         put "link" into tKey
+         break
+      case "Code"
+         put "code" into tIcon
+         put "Code" into tWords
+         put "code" into tKey
+         break
+      case "Tor"
+         put "shield" into tIcon
+         put "Private" into tWords
+         put "tor" into tKey
+         break
+      default
+         put "screen" into tIcon
+         put "Web page" into tWords
+         put "web" into tKey
+   end switch
+   put empty into tState
+   if pHow is tKey then
+      put "on" into tState
+   end if
+   quPutButton "qsMethod" & pName, tWords, tIcon, tState, pL, pT, pR, pB
+end qsMethodTile
+
+function qsMethodWords pHow
+   switch pHow
+      case "code"
+         if sSession is 0 or sSession is empty then
+            return "This needs TorrentXT, which did not start. See Activity for the reason."
+         end if
+         return "For someone who has this app too. Best for very big files: it carries on where it stopped, even days later. It uses the BitTorrent network."
+      case "tor"
+         return "Neither of you sees the other's address: the file goes through the Tor network, slowly. You both need this app, and Tor running." && qsTorWords()
+      case "web"
+         if sSession is 0 or sSession is empty then
+            return "This needs TorrentXT, which did not start. See Activity for the reason."
+         end if
+         return "This computer turns into a small web page with your files on it. Best for people on the same network. It is not encrypted."
+      default
+         return "Anyone can open the link in a web browser, with nothing to install. The files go straight from you to them, encrypted."
+   end switch
+end qsMethodWords
+
+-- The passphrase row. Returns its height.
+command qsPaintLock pL, pB, pR
+   local tY, tOn
+   if sCanEncrypt is "false" then
+      put pB - 34 into tY
+      quPutText "qsLockSay", "To send links and locked files, install SodiumXT. " & qsEncryptAdvice(), "warn", empty, pL, tY, pR - pL
+      return 44
+   end if
+   put (sUi["lock"] is true) into tOn
+   if tOn and pR - pL >= 480 then
+      quPutSwitch "qsLockSwitch", "Lock with a passphrase", tOn, pL, pB - 37, pL + 230
+      quPutField "qsSendPass", "Passphrase", "ink", pL + 234, pB - 40, pR - 46, pB
+      quPutButton "qsPassSuggest", empty, "again", empty, pR - 40, pB - 40, pR, pB
+      return 54
+   end if
+   if tOn then
+      quPutSwitch "qsLockSwitch", "Lock with a passphrase", tOn, pL, pB - 82, pR
+      quPutField "qsSendPass", "Passphrase", "ink", pL, pB - 42, pR - 48, pB
+      quPutButton "qsPassSuggest", empty, "again", empty, pR - 42, pB - 42, pR, pB
+      return 94
+   end if
+   quPutSwitch "qsLockSwitch", "Lock with a passphrase", tOn, pL, pB - 32, pR
+   return 44
+end qsPaintLock
+
+-- The web page's own row: letting people on this network change the files.
+command qsPaintEdit pL, pB, pR
+   local tX
+   if sCanEncrypt is "false" then
+      return 0
+   end if
+   if pR - pL >= 480 then
+      quPutSwitch "qsEditToggle", "People on my network may edit it", (sEditOn is "true"), pL, pB - 37, pL + 280
+      quPutField "qsEditPass", "Password to edit", "ink", pL + 290, pB - 40, pR, pB
+      return 54
+   end if
+   quPutSwitch "qsEditToggle", "People on my network may edit it", (sEditOn is "true"), pL, pB - 82, pR
+   quPutField "qsEditPass", "Password to edit", "ink", pL, pB - 42, pR, pB
+   return 94
+end qsPaintEdit
+
+-- ---- the page for something that is being shared ---------------------------------------------
+command qsPaintMade pL, pT, pR, pB
+   local tA, tY, tW, tH, tX, tQr, tRow, tInk, tSay, tEnd, tCopy, tBottom, tTextL
+   put sMade[sUi["made"]] into tA
+   put qsRowOf(sUi["made"]) into tRow
+   put pT into tY
+   put pR - pL into tW
+   -- what it is
+   quPutBox "qsMadeTile", "accentSoft", empty, 11, pL, tY, pL + 42, tY + 42
+   quPutIcon "qsMadeIcon", tA["icon"], "accentInk", 22, pL + 10, tY + 10
+   quPutText "qsMadeName", tA["name"], "ink", "bold one", pL + 54, tY + 1, tW - 54
+   quPutText "qsMadeSize", tA["what"], "soft", "one", pL + 54, tY + 22, tW - 54
+   add 56 to tY
+   add quTextIn("qsMadeHead", tA["head"], "ink", empty, pL, tY, tW) + 8 to tY
+   put pB - 40 into tBottom
+   if tA["code"] is not empty then
+      put "Copy " & tA["word"] into tCopy
+      -- the code, and the button that is the point of this page
+      if tW >= 440 then
+         quPutBox "qsCodeB", "well", "edge", 9, pL, tY, pR - 138, tY + 44
+         put quTextIn("qsCode", tA["code"], "accentInk", "one", pL + 12, -200, tW - 162) into tH
+         set the top of field "qsCode" to tY + 22 - tH div 2
+         quPutButton "qsCopy", qsFlash("qsCopy", tCopy), qsFlashIcon("qsCopy", "copy"), empty, pR - 130, tY, pR, tY + 44
+         add 58 to tY
+      else
+         quPutBox "qsCodeB", "well", "edge", 9, pL, tY, pR, tY + 40
+         put quTextIn("qsCode", tA["code"], "accentInk", "one", pL + 10, -200, tW - 20) into tH
+         set the top of field "qsCode" to tY + 20 - tH div 2
+         add 50 to tY
+         if sUi["pageShare"] is "yes" then
+            quPutButton "qsShareOut", "Send it", "share", empty, pL, tY, pL + tW / 2 - 4, tY + 44
+            quPutButton "qsCopy", qsFlash("qsCopy", tCopy), qsFlashIcon("qsCopy", "copy"), empty, pL + tW / 2 + 4, tY, pR, tY + 44
+         else
+            quPutButton "qsCopy", qsFlash("qsCopy", tCopy), qsFlashIcon("qsCopy", "copy"), empty, pL, tY, pR, tY + 44
+         end if
+         add 56 to tY
+      end if
+   end if
+   -- its passphrase, when it has one
+   if tA["pass"] is not empty and tBottom - tY > 60 then
+      quPutBox "qsMadePassB", "warnSoft", empty, 9, pL, tY, pR, tY + 40
+      quPutIcon "qsMadePassI", "lock", "warn", 18, pL + 10, tY + 11
+      put "Passphrase: " & tA["pass"] into tSay
+      if tW < 440 then
+         put tA["pass"] into tSay
+      end if
+      put quTextIn("qsMadePass", tSay, "warn", "bold one", pL + 36, -200, tW - 122) into tH
+      set the top of field "qsMadePass" to tY + 20 - tH div 2
+      quPutButton "qsCopyPass", qsFlash("qsCopyPass", "Copy"), empty, empty, pR - 76, tY + 5, pR - 5, tY + 35
+      add 50 to tY
+   end if
+   -- another way to the same thing (a web page's address on this network)
+   if tA["alt"] is not empty and tBottom - tY > 60 then
+      put quTextIn("qsMadeAlt", tA["altSay"] && tA["alt"], "soft", "one", pL, -200, tW - 90) into tH
+      set the top of field "qsMadeAlt" to tY + 16 - tH div 2
+      quPutButton "qsCopyAlt", qsFlash("qsCopyAlt", "Copy"), empty, empty, pR - 76, tY + 1, pR, tY + 31
+      add 40 to tY
+   end if
+   -- a square for a phone's camera, where there is room for one
+   put 0 into tQr
+   put pL into tTextL
+   if tA["qr"] is not empty and tBottom - tY >= 170 then
+      put min(164, tBottom - tY - 14) into tQr
+      if tW < 440 and tBottom - tY < 300 then
+         put 0 into tQr
+      end if
+   end if
+   if tQr > 0 then
+      put tQr into tQr
+      if tW >= 440 then
+         quPutBox "qsQrB", "white", "edge", 12, pL, tY, pL + tQr, tY + tQr
+         qsPutQr tA["qr"], pL, tY, tQr
+         put pL + tQr + 20 into tTextL
+      else
+         put pL + (tW - tQr) div 2 into tX
+         quPutBox "qsQrB", "white", "edge", 12, tX, tY, tX + tQr, tY + tQr
+         qsPutQr tA["qr"], tX, tY, tQr
+         add tQr + 12 to tY
+      end if
+   end if
+   -- who has it
+   put "faint" into tInk
+   if tRow["ink"] is not empty then
+      put tRow["ink"] into tInk
+   end if
+   quPutBox "qsMadeDot", tInk, empty, 10, tTextL + 1, tY + 4, tTextL + 11, tY + 14
+   put quTextIn("qsMadeWho", tRow["status"], "ink", "bold", tTextL + 18, tY, pR - tTextL - 18) into tH
+   add tH + 6 to tY
+   if tRow["pct"] is not empty and tRow["pct"] < 100 then
+      quPutBar "qsMadeBar", "qsMadeFill", tRow["pct"], tTextL, tY, pR
+      add 16 to tY
+   end if
+   if tBottom - tY > 40 then
+      put tA["note"] into tSay
+      if tQr > 0 then
+         put " A phone's camera can read the square." after tSay
+      end if
+      quPutText "qsMadeNote", tSay, "soft", empty, tTextL, tY, pR - tTextL
+   end if
+   if tW < 440 then
+      quPutButton "qsMore", "Send more", "up", empty, pL, pB - 40, pL + 136, pB
+   else
+      quPutButton "qsMore", "Send something else", "up", empty, pL, pB - 40, pL + 210, pB
+   end if
+   if tW < 380 then
+      quPutButton "qsMadeStop", "Stop", "close", empty, pR - 96, pB - 40, pR, pB
+   else
+      quPutButton "qsMadeStop", "Stop sharing", "close", empty, pR - 142, pB - 40, pR, pB
+   end if
+end qsPaintMade
+
+-- "Copied" on the button itself for a moment, where the eye is.
+function qsFlash pName, pWords
+   if sUi["flash"] is pName and the milliseconds < sUi["flashMs"] then
+      return "Copied"
+   end if
+   return pWords
+end qsFlash
+
+function qsFlashIcon pName, pIcon
+   if sUi["flash"] is pName and the milliseconds < sUi["flashMs"] then
+      return "check"
+   end if
+   return pIcon
+end qsFlashIcon
+
+-- ---- the page that receives ---------------------------------------------------------------------
+command qsPaintGet pL, pT, pR, pB
+   local tY, tW, tCode, tH, tLocked
+   put pT + 6 into tY
+   put pR - pL into tW
+   put qsTrim(field "qsRecvCode") into tCode
+   add quTextIn("qsGetHead", "Receive files", "ink", empty, pL, tY, tW) + 4 to tY
+   if qsInBrowser() then
+      add quTextIn("qsGetSay", "Paste the link you were sent.", "soft", empty, pL, tY, tW) + 14 to tY
+   else
+      add quTextIn("qsGetSay", "Paste the link or the code you were sent.", "soft", empty, pL, tY, tW) + 14 to tY
+   end if
+   quPutField "qsRecvCode", qsGetHint(), "ink", pL, tY, pR - 100, tY + 46
+   quPutButton "qsPaste", "Paste", empty, empty, pR - 92, tY, pR, tY + 46
+   add 58 to tY
+   put qsCodeLocked(tCode) into tLocked
+   if tLocked then
+      quPutField "qsRecvPass", "The passphrase you were given", "ink", pL, tY, pR, tY + 46
+      add 58 to tY
+   end if
+   if sUi["why"] is not empty then
+      add quTextIn("qsGetWhy", sUi["why"], "bad", empty, pL, tY - 2, tW) + 8 to tY
+   end if
+   if tCode is empty then
+      quPutButton "qsGet", "Continue", empty, "off", pL, tY, pL + min(tW, 170), tY + 44
+   else
+      quPutButton "qsGet", "Continue", "down", empty, pL, tY, pL + min(tW, 170), tY + 44
+   end if
+   if not qsInBrowser() then
+      quPutIcon "qsSaveIcon", "folder", "faint", 18, pL, pB - 28
+      quPutText "qsSaveSay", "Files are saved in " & qsShortPath(qsSaveFolder()), "soft", "one", pL + 26, pB - 28, tW - 120
+      quPutButton "qsFolderSet", "Change", empty, empty, pR - 84, pB - 36, pR, pB - 2
+   end if
+end qsPaintGet
+
+function qsGetHint
+   if qsInBrowser() then
+      return "https://..."
+   end if
+   return "Link or code"
+end qsGetHint
+
+-- What came of a link: who is there, what they offer, how it goes.
+command qsPaintOffer pL, pT, pR, pB
+   local tE, tA, tY, tW, tState, tHead, tSay, tIcon, tInk, tRow, tH, tBottom, tList, tLine
+   put sUi["got"] into tE
+   put sQl[tE] into tA
+   put tA["state"] into tState
+   put pT + 4 into tY
+   put pR - pL into tW
+   put pB - 44 into tBottom
+   put "accent" into tInk
+   put "wait" into tIcon
+   put empty into tSay
+   switch tState
+      case "reach"
+         put "Looking for the sender" into tHead
+         put "This takes a second or two." into tSay
+         break
+      case "absent"
+         put "The sender is not there yet" into tHead
+         put "They have to keep their window open while you download. Leave this open: it goes on by itself when they are back." into tSay
+         put "warn" into tInk
+         break
+      case "unmet"
+         put "Cannot reach " & qsHost(tA["url"]) into tHead
+         put "Check your internet connection. This keeps trying." into tSay
+         put "warn" into tInk
+         break
+      case "locked"
+         put "This is locked" into tHead
+         put "Type the passphrase the sender gave you." into tSay
+         put "lock" into tIcon
+         break
+      case "ready"
+         put tA["title"] into tHead
+         put qsWhatOf(tA) into tSay
+         put qsKindIcon(tA["count"]) into tIcon
+         break
+      case "run"
+         put tA["title"] into tHead
+         put "download" into tIcon
+         break
+      case "done"
+         put "You have it" into tHead
+         put qsWhat(tA["count"], tA["total"]) into tSay
+         put "check" into tIcon
+         put "ok" into tInk
+         break
+      default
+         put "That did not work" into tHead
+         put qsWhyWords(tE) into tSay
+         put "close" into tIcon
+         put "bad" into tInk
+   end switch
+   put qsRowOf("link|" & tE) into tRow
+   quPutBox "qsOfferTile", tInk & "Soft", empty, 12, pL, tY, pL + 52, tY + 52
+   if tInk is "accent" then
+      quPutIcon "qsOfferIcon", tIcon, "accentInk", 26, pL + 13, tY + 13
+   else
+      quPutIcon "qsOfferIcon", tIcon, tInk, 26, pL + 13, tY + 13
+   end if
+   if tState is "ready" or tState is "run" or tState is "locked" then
+      put quTextIn("qsOfferHead", tHead, "ink", "one", pL + 66, tY, tW - 66) into tH
+      if tState is "run" then
+         put qsWhatOf(tA) into tSay
+      end if
+      add 2 + quTextIn("qsOfferSay", tSay, "soft", empty, pL + 66, tY + tH + 2, tW - 66) to tH
+      add max(72, tH + 16) to tY
+   else
+      add 66 to tY
+      add quTextIn("qsOfferHead", tHead, "ink", empty, pL, tY, tW) + 4 to tY
+      if tSay is not empty then
+         add quTextIn("qsOfferSay", tSay, "soft", empty, pL, tY, tW) + 14 to tY
+      end if
+   end if
+   if tState is "run" then
+      add quTextIn("qsOfferName", tRow["status"], "ink", "bold", pL, tY, tW) + 8 to tY
+      quPutBar "qsOfferBar", "qsOfferFill", tRow["pct"], pL, tY, pR
+      add 18 to tY
+      add quTextIn("qsOfferNote", qsRouteWords(tE), "soft", empty, pL, tY, tW) + 10 to tY
+   end if
+   if tState is "locked" then
+      quPutField "qsRecvPass", "Passphrase", "ink", pL, tY, pR, tY + 46
+      add 56 to tY
+      if sUi["why"] is not empty then
+         add quTextIn("qsGetWhy", sUi["why"], "bad", empty, pL, tY - 2, tW) + 6 to tY
+      end if
+      quPutButton "qsUnlock", "Unlock", "lock", empty, pL, tY, pL + 150, tY + 44
+   end if
+   if tState is "done" and tA["saved"] is not empty then
+      add quTextIn("qsOfferNote", "Saved as " & qsShortPath(tA["saved"]), "soft", empty, pL, tY - 8, tW) + 6 to tY
+   end if
+   if tState is "done" and qsInBrowser() then
+      if tA["count"] > 1 then
+         add quTextIn("qsOfferNote", "They are in your browser's downloads, together in one zip file.", "soft", empty, pL, tY - 8, tW) + 6 to tY
+      else
+         add quTextIn("qsOfferNote", "It is in your browser's downloads.", "soft", empty, pL, tY - 8, tW) + 6 to tY
+      end if
+   end if
+   if tState is "ready" then
+      quPutButton "qsTake", "Download", "download", empty, pL, tY, pL + min(tW, 180), tY + 46
+      add 60 to tY
+   end if
+   -- the files, by name, when there is more than one
+   if (tState is "ready" or tState is "run") and tA["count"] > 1 and tBottom - tY > 60 then
+      quPutBox "qsOfferListB", "well", "line", 10, pL, tY, pR, min(tBottom - 8, tY + 18 + tA["count"] * 15)
+      if sUi["listed"] is not tE then
+         put tE into sUi["listed"]
+         put empty into tList
+         repeat for each line tLine in line 1 to 500 of tA["lines"]
+            set the itemDelimiter to tab
+            put item 2 of tLine & tab & qsSize(item 1 of tLine) & return after tList
+         end repeat
+         if tA["count"] > 500 then
+            put "... and " & (tA["count"] - 500) & " more" & return after tList
+         end if
+         set the itemDelimiter to comma
+         put char 1 to -2 of tList into sUi["listText"]
+      end if
+      quPutList "qsOfferList", sUi["listText"], pL + 10, tY + 4, pR - 3, min(tBottom - 12, tY + 14 + tA["count"] * 15), pR - pL - 100
+   end if
+   -- the last row
+   if tState is "done" then
+      if qsInBrowser() then
+         quPutButton "qsSaveAgain", "Save it again", "download", empty, pL, tY + 4, pL + 170, tY + 48
+      else
+         quPutButton "qsShow", "Show it", "folder", empty, pL, tY + 4, pL + 140, tY + 48
+      end if
+      quPutButton "qsLeave", "Receive something else", empty, empty, pL, pB - 40, pL + min(tW, 210), pB
+   else if tState is "run" then
+      quPutButton "qsLeave", "Stop", "close", empty, pL, pB - 40, pL + 110, pB
+   else if tState is "fail" then
+      if tA["lines"] is not empty and (tA["why"] is "noway" or tA["why"] is "disk" or tA["why"] is "quiet") then
+         quPutButton "qsTake", "Try again", "again", empty, pL, tY, pL + 150, tY + 44
+      end if
+      quPutButton "qsLeave", "Back", "back", empty, pL, pB - 40, pL + 110, pB
+   else
+      quPutButton "qsLeave", "Cancel", empty, empty, pL, pB - 40, pL + 110, pB
+   end if
+end qsPaintOffer
+
+-- ---- the transfers ---------------------------------------------------------------------------------
+command qsPaintRows pL, pT, pR, pB, pWide
+   local tY, tN, tFit, tI, tTop, tH, tMid, tRowH, tFoot, tX
+   put sUi["rowN"] into tN
+   put 64 into tRowH
+   if pWide then
+      quPutBox "qsRowsCard", "card", "line", 16, pL, pT, pR, pB
+      put quTextIn("qsRowsHead", "Transfers", "ink", empty, pL + 20, pT + 19, 160) into tH
+      if not qsInBrowser() then
+         quPutButton "qsRowsFolder", empty, "folder", empty, pR - 48, pT + 12, pR - 14, pT + 46
+      end if
+      put pT + 58 into tY
+   else
+      put pT into tY
+   end if
+   if tN is 0 then
+      put (pL + pR) / 2 into tMid
+      put (tY + pB) / 2 - 80 into tTop
+      quPutBox "qsNoneRing", "page", empty, 56, tMid - 28, tTop, tMid + 28, tTop + 56
+      quPutIcon "qsNoneIcon", "files", "faint", 26, tMid - 13, tTop + 15
+      quPutText "qsNoneHead", "Nothing yet", "ink", "bold center", pL + 20, tTop + 70, pR - pL - 40
+      quPutText "qsNoneSay", "What you send and receive shows up here.", "faint", "center", pL + 24, tTop + 92, pR - pL - 48
+      put empty into sUi["rowsRect"]
+      exit qsPaintRows
+   end if
+   put max(1, min(kQsRows, (pB - 12 - tY) div tRowH)) into tFit
+   put empty into tFoot
+   if tFit < tN then
+      put max(1, min(kQsRows, (pB - 44 - tY) div tRowH)) into tFit
+      put pB - 40 into tFoot
+   end if
+   put tFit into sUi["rowFit"]
+   put max(1, min(sUi["rowTop"], tN - tFit + 1)) into sUi["rowTop"]
+   put round(pL) & comma & round(tY) & comma & round(pR) & comma & round(pB) into sUi["rowsRect"]
+   repeat with tI = 1 to min(tFit, tN)
+      qsPaintRow tI, sRows[sUi["rowTop"] + tI - 1], pL + 10, tY + (tI - 1) * tRowH, pR - 10
+   end repeat
+   if tFoot is not empty then
+      put quTextIn("qsRowsMore", sUi["rowTop"] & " to " & (sUi["rowTop"] + tFit - 1) & " of " & tN, "faint", empty, pL + 22, tFoot + 8, 160) into tH
+      quPutButton "qsRowsUp", empty, "up", qsOffIf(sUi["rowTop"] <= 1), pR - 84, tFoot, pR - 50, tFoot + 32
+      quPutButton "qsRowsDown", empty, "down", qsOffIf(sUi["rowTop"] + tFit > tN), pR - 48, tFoot, pR - 14, tFoot + 32
+   end if
+end qsPaintRows
+
+function qsOffIf pYes
+   if pYes then
+      return "off"
+   end if
+   return empty
+end qsOffIf
+
+command qsPaintRow pItem, pRow, pL, pT, pR
+   local tName, tX, tInk
+   put "qsR" & pItem into tName
+   quPutButton tName & "Go", empty, empty, empty, pL, pT + 2, pR, pT + 62
+   put pRow["ink"] into tInk
+   if tInk is "faint" or tInk is "accent" then
+      quPutBox tName & "C", "accentSoft", empty, 10, pL + 10, pT + 13, pL + 48, pT + 51
+      quPutIcon tName & "A", pRow["icon"], "accentInk", 20, pL + 19, pT + 22
+   else
+      quPutBox tName & "C", tInk & "Soft", empty, 10, pL + 10, pT + 13, pL + 48, pT + 51
+      quPutIcon tName & "A", pRow["icon"], tInk, 20, pL + 19, pT + 22
+   end if
+   put pR - 6 into tX
+   quPutButton tName & "Stop", empty, "close", empty, tX - 32, pT + 16, tX, pT + 48
+   subtract 34 from tX
+   if pRow["show"] is not empty then
+      quPutButton tName & "Show", empty, "folder", empty, tX - 32, pT + 16, tX, pT + 48
+      subtract 34 from tX
+   end if
+   if pRow["copy"] is not empty then
+      if sUi["flash"] is (tName & "Copy") and the milliseconds < sUi["flashMs"] then
+         quPutButton tName & "Copy", empty, "check", "on", tX - 32, pT + 16, tX, pT + 48
+      else
+         quPutButton tName & "Copy", empty, "copy", empty, tX - 32, pT + 16, tX, pT + 48
+      end if
+      subtract 34 from tX
+   end if
+   if pRow["pct"] is empty or pRow["pct"] >= 100 then
+      quPutText tName & "N", pRow["name"], "ink", "bold one", pL + 60, pT + 13, tX - pL - 64
+      quPutText tName & "S", pRow["status"], "soft", "one", pL + 60, pT + 33, tX - pL - 64
+   else
+      quPutText tName & "N", pRow["name"], "ink", "bold one", pL + 60, pT + 8, tX - pL - 64
+      quPutText tName & "S", pRow["status"], "soft", "one", pL + 60, pT + 27, tX - pL - 64
+      quPutBar tName & "P", tName & "F", pRow["pct"], pL + 60, pT + 49, tX - 4
+   end if
+end qsPaintRow
+
+command qsPaintFoot pL, pT, pR
+   quPutText "uiStatus", sUi["status"], sUi["statusInk"], "one", pL + 4, pT, (pR - pL) * 0.6
+   quPutText "qsRates", sUi["rates"], "faint", "right one", pL + (pR - pL) * 0.62, pT, (pR - pL) * 0.38 - 4
+end qsPaintFoot
+
+-- The one line at the foot. (The self-check writes it and reads it back.)
+command uiStatus pText, pKind
+   put pText into sUi["status"]
+   switch pKind
+      case "bad"
+         put "bad" into sUi["statusInk"]
+         break
+      case "ok"
+         put "ok" into sUi["statusInk"]
+         break
+      default
+         put "faint" into sUi["statusInk"]
+   end switch
+   if there is a field "uiStatus" then
+      put pText into field "uiStatus"
+      put empty into sQuWas["uiStatus"]
+   end if
+end uiStatus
+
+-- ---- the sheets ----------------------------------------------------------------------------------------
+command qsSheet pName
+   put pName into sUi["sheet"]
+   if pName is "settings" then
+      put qlHome() into field "qsHomeField"
+      put empty into sUi["homeSay"]
+   end if
+   if pName is empty then
+      put empty into sUi["askDo"]
+   end if
+   focus on nothing
+   qsPaint
+   if pName is "log" then
+      quRoll "qsLog", the formattedHeight of field "qsLog"
+   end if
+end qsSheet
+
+command qsPaintSheet pW, pH
+   local tW, tH, tL, tT, tR, tB, tY, tTitle, tI, tName, tIn, tHow, tX, tAt, tHead
+   put min(pW - 24, 560) into tW
+   put min(pH - 24, 600) into tH
+   put sUi["sheet"] into tName
+   if tName is "ask" then
+      put min(pW - 24, 440) into tW
+      put 210 into tH
+   else if tName is "settings" then
+      put min(tH, 500) into tH
+      if qsInBrowser() then
+         put min(tH, 250) into tH
+      end if
+   end if
+   if tName is "help" then
+      put 76 into tHead
+      repeat with tI = 1 to 5
+         add quTextIn("qsHelpH" & tI, qsHelpHead(tI), "ink", "bold", 0, -400, tW - 44) + 10 to tHead
+         add quTextIn("qsHelpT" & tI, qsHelpText(tI), "soft", empty, 0, -400, tW - 44) to tHead
+      end repeat
+      put min(tH, tHead + 14) into tH
+   end if
+   put (pW - tW) div 2 into tL
+   put (pH - tH) div 2 into tT
+   put tL + tW into tR
+   put tT + tH into tB
+   quPutButton "qsScrim", empty, empty, empty, 0, 0, pW, pH
+   quPutBox "qsSheetB", "card", "line", 18, tL, tT, tR, tB
+   switch tName
+      case "settings"
+         put "Settings" into tTitle
+         break
+      case "help"
+         put "How it works" into tTitle
+         break
+      case "log"
+         put "Activity" into tTitle
+         break
+      default
+         put sUi["askTitle"] into tTitle
+   end switch
+   put quTextIn("qsSheetTitle", tTitle, "ink", empty, tL + 22, tT + 18, tW - 90) into tHead
+   put tT + 28 + tHead into tY
+   if tName is not "ask" then
+      quPutButton "qsSheetX", empty, "close", empty, tR - 50, tT + 14, tR - 16, tT + 48
+   end if
+   add 22 to tL
+   subtract 22 from tR
+   put tR - tL into tIn
+   switch tName
+      case "settings"
+         qsPaintSettings tL, tY, tR, tB
+         break
+      case "help"
+         repeat with tI = 1 to 5
+            if tB - tY < 44 then
+               exit repeat
+            end if
+            add quTextIn("qsHelpH" & tI, qsHelpHead(tI), "ink", "bold", tL, tY, tIn) + 1 to tY
+            add quTextIn("qsHelpT" & tI, qsHelpText(tI), "soft", empty, tL, tY, tIn) + 9 to tY
+         end repeat
+         break
+      case "log"
+         quPutBox "qsLogB", "well", "line", 10, tL, tY, tR, tB - 66
+         quPutList "qsLog", empty, tL + 10, tY + 8, tR - 4, tB - 74, empty
+         quPutButton "qsLogCopy", "Copy all", "copy", empty, tL, tB - 54, tL + 130, tB - 16
+         quPutText "qsVersion", "Version " & kQsAppVersion, "faint", "right", tR - 160, tB - 44, 160
+         break
+      default
+         quPutText "qsAskSay", sUi["askSay"], "soft", empty, tL, tY + 2, tIn
+         put quWide("qsAskYesT", sUi["askYes"], true) + 44 into tX
+         quPutButton "qsAskYes", sUi["askYes"], empty, empty, tR - tX, tB - 58, tR, tB - 18
+         quPutButton "qsAskNo", "Cancel", empty, empty, tR - tX - 108, tB - 58, tR - tX - 10, tB - 18
+   end switch
+end qsPaintSheet
+
+command qsPaintSettings pL, pT, pR, pB
+   local tY, tW, tThird, tH, tSay
+   put pT + 4 into tY
+   put pR - pL into tW
+   if not qsInBrowser() then
+      add quTextIn("qsSetA", "Received files go to", "ink", "bold", pL, tY, tW) + 6 to tY
+      put quTextIn("qsSetA2", qsShortPath(qsSaveFolder()), "soft", "one", pL, -200, tW - 170) into tH
+      set the top of field "qsSetA2" to tY + 17 - tH div 2
+      quPutButton "qsFolderOpen", "Open", empty, empty, pR - 160, tY, pR - 90, tY + 34
+      quPutButton "qsFolderSet2", "Change", empty, empty, pR - 82, tY, pR, tY + 34
+      add 50 to tY
+   end if
+   add quTextIn("qsSetB", "Colours", "ink", "bold", pL, tY, tW) + 6 to tY
+   quPutBox "qsLookB", "page", empty, 10, pL, tY, pR, tY + 40
+   put (tW - 6) / 3 into tThird
+   qsLookTab "qsLookAuto", "System", "auto", pL + 3, tY + 3, pL + 3 + tThird, tY + 37
+   qsLookTab "qsLookLight", "Light", "light", pL + 3 + tThird, tY + 3, pL + 3 + 2 * tThird, tY + 37
+   qsLookTab "qsLookDark", "Dark", "dark", pL + 3 + 2 * tThird, tY + 3, pR - 3, tY + 37
+   add 56 to tY
+   if not qsInBrowser() then
+      add quTextIn("qsSetC", "The site your links are on", "ink", "bold", pL, tY, tW) + 6 to tY
+      quPutField "qsHomeField", kQlHome, "ink", pL, tY, pR - 92, tY + 40
+      quPutButton "qsHomeCheck", "Check", empty, empty, pR - 84, tY, pR, tY + 40
+      add 46 to tY
+      if sUi["homeSay"] is empty then
+         add quTextIn("qsSetC2", "The two sides find each other there. You can put the page on a site of your own: see the folder web in this project.", "faint", empty, pL, tY, tW) + 10 to tY
+      else
+         add quTextIn("qsSetC2", sUi["homeSay"], sUi["homeInk"], empty, pL, tY, tW) + 10 to tY
+      end if
+   end if
+   put "Small files may go through it, sealed" into tSay
+   if qsInBrowser() then
+      put "Small files may go through this site, sealed" into tSay
+      if sQuNarrow then
+         put "Allow small files through this site" into tSay
+      end if
+   end if
+   quPutSwitch "qsRelaySwitch", tSay, (sPref["relay"] is not "false"), pL, tY, pR
+   add 34 to tY
+   quPutButton "qsActivity2", "Activity", "log", empty, pL, pB - 56, pL + 130, pB - 18
+   quPutText "qsVersion", "Version " & kQsAppVersion, "faint", "right", pR - 160, pB - 46, 160
+end qsPaintSettings
+
+command qsLookTab pName, pWords, pKey, pL, pT, pR, pB
+   local tState
+   put empty into tState
+   if sPref["look"] is pKey or (pKey is "auto" and sPref["look"] is empty) then
+      put "on" into tState
+   end if
+   quPutButton pName, pWords, empty, tState, pL, pT, pR, pB
+end qsLookTab
+
+function qsHelpHead pItem
+   return item pItem of "Sending,Receiving,Is it private?,What does the web site do?,When it does not work"
+end qsHelpHead
+
+function qsHelpText pItem
+   switch pItem
+      case 1
+         return "Choose files and send the link to somebody. Keep this window open until they have them: the files are on your computer, nowhere else."
+      case 2
+         return "Open the link in a browser, or paste it here. The sender has to have their window open."
+      case 3
+         return "Everything is encrypted between the two of you. Whoever has the link can get the files, so send it only to people you mean. With a passphrase, the link alone is not enough. The other side can see your internet address, unless you use Private."
+      case 4
+         return "It helps the two sides find each other, and never sees a name or a file. Where a network allows no direct connection, a small file goes through it in sealed pieces, which are deleted at once."
+      default
+         return "Some office and hotel networks block direct connections. Try another network, or a phone's. If a transfer breaks off, it goes on by itself when both sides are back."
+   end switch
+end qsHelpText
+
+-- A question in the window instead of a dialog that stops everything. pDo is the
+-- command to send when the answer is yes.
+command qsAsk pTitle, pSay, pYes, pDo
+   put pTitle into sUi["askTitle"]
+   put pSay into sUi["askSay"]
+   put pYes into sUi["askYes"]
+   qsSheet "ask"
+   put pDo into sUi["askDo"]
+end qsAsk
+
+command qsAskDone
+   local tDo
+   put sUi["askDo"] into tDo
+   qsSheet empty
+   if tDo is not empty then
+      send tDo to me in 0 milliseconds
+   end if
+end qsAskDone
+
+-- ---- a word of the moment ------------------------------------------------------------------------------------
+-- For what somebody is waiting to hear; it goes into the activity log as well.
+command qsSay pText, pKind
+   qsLog pText
+   put pText into sUi["toast"]
+   put pKind into sUi["toastKind"]
+   put the milliseconds + max(3500, the number of chars of pText * 70) into sUi["toastMs"]
+   qsPaint
+   send "qsToastOver" to me in (max(3500, the number of chars of pText * 70) + 50) milliseconds
+end qsSay
+
+on qsToastOver
+   set the defaultStack to the short name of this stack
+   if sUi["toast"] is not empty and the milliseconds >= sUi["toastMs"] then
+      put empty into sUi["toast"]
+      qsPaint
+   end if
+end qsToastOver
+
+command qsPaintToast pW, pH
+   local tW, tH, tL, tT, tIcon, tInk
+   if sUi["toast"] is empty then
+      exit qsPaintToast
+   end if
+   put min(pW - 32, quWide("qsToast", sUi["toast"], false) + 62, 560) into tW
+   put (pW - tW) div 2 into tL
+   put quTextIn("qsToast", sUi["toast"], "toastInk", empty, tL + 42, -400, tW - 58) into tH
+   -- over the header, where it covers nothing that can be wanted right now
+   put 10 into tT
+   if pW >= 840 then
+      put max(8, 37 - (tH + 22) div 2) into tT
+   end if
+   put "check" into tIcon
+   if sUi["toastKind"] is "bad" then
+      put "help" into tIcon
+   end if
+   quPutBox "qsToastB", "toast", empty, 12, tL, tT, tL + tW, tT + tH + 22
+   quPutIcon "qsToastI", tIcon, "toastInk", 20, tL + 13, tT + 11 + (tH - 20) div 2
+   quPutText "qsToast", sUi["toast"], "toastInk", empty, tL + 42, tT + 11, tW - 58
+end qsPaintToast
 
 -- ---- session + loops ---------------------------------------------------------
 command qsStart
+   local tStartErr
    -- guarantee the UI exists before the loops touch it. On a real open
    -- preOpenStack already built it (this no-ops); on a stack-script recompile
    -- (openStack fires, preOpenStack does not) THIS is what builds it, so the
    -- poll/refresh loops never run against missing fields.
    qsBuild
    -- THE CAPABILITY PROBES RUN FIRST, BEFORE THE TORRENT SESSION, and the
-   -- ordering is a FIX (2026-08-24), not a tidy-up. They used to sit below
-   -- the btStartSession block - which `exit qsStart`s on failure - so a
-   -- TorrentXT session that would not start meant qsCanEncrypt() was never
-   -- called at all. sCanEncrypt stayed EMPTY, and empty is falsy, so every
-   -- SodiumXT-shaped caption in this app then lied in the same direction:
-   -- the encrypt row said "install SodiumXT" and the Tor chip said "Tor:
-   -- needs SodiumXT" on a machine with SodiumXT installed and working.
-   -- Reported twice from a real install; the first fix corrected how the
-   -- flag was COMPARED and could not help, because nothing ever assigned it.
-   --
-   -- libsodium, the engine's JSON decoder and OnionXT have nothing to do
-   -- with libtorrent, so nothing about them should depend on a session
-   -- starting. Probe order among the three still matters: qsHasOnion()
-   -- reads sCanEncrypt, so the crypto probe leads.
-   --
-   -- The likeliest reason the session fails is named in its own message and
-   -- is worth knowing here: libtorrent is ONE SESSION PER PROCESS, so a
-   -- second copy of this stack (or the torrent-quickshare demo) open in the
-   -- same engine takes the session, and this app comes up with no transport.
+   -- ordering is a FIX (2026-08-24), not a tidy-up: libsodium, the engine's JSON
+   -- decoder and OnionXT have nothing to do with libtorrent, so a session that
+   -- would not start must not leave them unprobed (sCanEncrypt stayed EMPTY, and
+   -- every caption then blamed SodiumXT on a machine that had it). Probe order
+   -- still matters: qsHasOnion() reads sCanEncrypt, so the crypto probe leads.
    put qsCanEncrypt() into sCanEncrypt
-   put qsHasOnion() into sHasOnion
-   put qsCanJson() into sHasJson
-
-   -- GUARDED (2026-09-09). btStartSession is a TorrentXT handler, not an
-   -- engine command, so with org.openxtalk.library.torrent absent - or an
-   -- ABI-skewed build that does not export it, whose recorded symptom in this
-   -- tree is a "can't find handler" on btRp1Enable - the engine raises and,
-   -- outside any try, that unwinds straight out of qsStart AND out of
-   -- openStack. Everything below was skipped: the status line, the sync
-   -- method, the onion pill, both poll arms, and back in openStack the carried
-   -- self-check boot record. The app came up as a built-but-dead window behind
-   -- a raw engine dialog, with no capability line to explain it.
-   --
-   -- The 2026-08-24 reordering above was written to stop exactly this class
-   -- ("a session failure cannot report itself as a missing extension"). It
-   -- fixed the ordering and left the call unguarded, so the HARDER failure -
-   -- TorrentXT absent rather than a session refused - still took the window.
-   --
-   -- THE CATCH MUST NOT FALL THROUGH to the branch below, and this is not
-   -- style: that branch calls btLastError(), which is itself a bt* handler, so
-   -- on the absent-extension path it would throw a SECOND time from inside the
-   -- recovery. Do not tidy these two into one.
-   local tStartErr
-   try
-      btStartSession
-      put the result into sSession
-   catch tStartErr
-      -- Handle it HERE and leave. Falling through to the branch below would
-      -- call btLastError(), which is another bt* handler and would throw a
-      -- second time on precisely this path. Same tail as that branch: paint
-      -- from the probes already taken, so the captions describe what IS
-      -- installed instead of defaulting to "missing".
-      put 0 into sSession
-      qsLog "TorrentXT did not load, so sharing and downloading are OFF:" && \
-            tStartErr
-      qsLog "This says nothing about your other extensions:" && \
-            qsCapabilityLine()
-      uiStatus "No transport: TorrentXT is not installed or did not load - see the log.", "bad"
-      qsSyncMethod
-      qsOnionPill
-      exit qsStart
-   end try
-   if sSession is 0 or sSession is empty then
-      qsLog "Could not start a session (is another No Cloud Quick Share stack open?):" && btLastError()
-      qsLog "Sharing and downloading are OFF until that is resolved. This is a TorrentXT problem and says nothing about your other extensions:" && qsCapabilityLine()
-      put 0 into sSession
-      uiStatus "No transport: TorrentXT would not start a session - see the log.", "bad"
-      -- paint the UI from the probes we DID take, so the captions describe
-      -- what is actually installed rather than defaulting to "missing"
-      qsSyncMethod
-      qsOnionPill
-      exit qsStart
-   end if
-   btSetBool sSession, "enable_dht", true
-   btSetBool sSession, "enable_lsd", true
-   -- UPnP + NAT-PMP: let libtorrent open a router port automatically for the clearweb
-   -- direct-link feature (btMapPort). On by default in libtorrent, but set explicitly
-   -- so the port mappers are certainly active.
-   btSetBool sSession, "enable_upnp", true
-   btSetBool sSession, "enable_natpmp", true
-   btDhtAddBootstrap sSession, "router.bittorrent.com", 6881
-   btDhtAddBootstrap sSession, "router.utorrent.com", 6881
-   btDhtAddBootstrap sSession, "dht.transmissionbt.com", 6881
-   put "true" into sPolling
-   -- the three capability probes ran ABOVE, before the session, so a session
-   -- failure cannot report itself as a missing extension (see the note there)
    put "false" into sTorSend
    put "false" into sWebServe
    put "false" into sWebShare
+   put "true" into sPolling
+   qsLog "No Cloud Quick Share " & kQsAppVersion & " started."
+   if sCanEncrypt is not "true" then
+      qsLog "Links and passphrases are off." && qsEncryptAdvice()
+   end if
+   if qsInBrowser() then
+      -- links only: a page can neither join a swarm, nor reach Tor, nor be a server
+      put 0 into sSession
+      put false into sHasOnion
+      put qsJs("window.nc.can('folders')") into sUi["pageFolders"]
+      put qsJs("window.nc.can('share')") into sUi["pageShare"]
+      qsRefreshXfers
+      get qsJs("window.nc.ready();''")
+      send "qsPageNews" to me in 0 milliseconds
+      send "qsDashOnce" to me in 500 milliseconds
+      exit qsStart
+   end if
+   put qsHasOnion() into sHasOnion
+   put qsCanJson() into sHasJson
+   -- GUARDED (2026-09-09). btStartSession is a TorrentXT handler, not an engine
+   -- command, so with org.openxtalk.library.torrent absent - or an ABI-skewed build -
+   -- the engine raises, and outside any try that unwound straight out of openStack.
+   -- THE CATCH MUST NOT FALL THROUGH to btLastError(), which is itself a bt* handler
+   -- and would throw a SECOND time on the absent-extension path.
+   --
+   -- The likeliest reason a session fails is worth knowing here: libtorrent is ONE
+   -- SESSION PER PROCESS, so a second copy of this stack (or the torrent-quickshare
+   -- demo) open in the same engine takes the session. Links do not need it.
+   put 0 into sSession
+   try
+      btStartSession
+      put the result into sSession
+      if sSession is 0 or sSession is empty then
+         put 0 into sSession
+         qsLog "TorrentXT would not start a session (is another file-sharing stack open?):" && btLastError()
+      end if
+   catch tStartErr
+      put 0 into sSession
+      qsLog "TorrentXT did not load, so sharing by code is off:" && line 1 of tStartErr
+   end try
+   if sSession is 0 then
+      qsLog "What this copy has:" && qsCapabilityLine()
+   else
+      btSetBool sSession, "enable_dht", true
+      btSetBool sSession, "enable_lsd", true
+      -- UPnP + NAT-PMP: let libtorrent open a router port automatically for the web
+      -- page's internet link (btMapPort). On by default in libtorrent, but set
+      -- explicitly so the port mappers are certainly active.
+      btSetBool sSession, "enable_upnp", true
+      btSetBool sSession, "enable_natpmp", true
+      btDhtAddBootstrap sSession, "router.bittorrent.com", 6881
+      btDhtAddBootstrap sSession, "router.utorrent.com", 6881
+      btDhtAddBootstrap sSession, "dht.transmissionbt.com", 6881
+   end if
    -- the built-in demo route: a hosted app (or curl) can GET /_qs/info for live
    -- share metadata as JSON - the pattern to copy for your own routes. Register
    -- more with qsHttpRoute "POST", "/api/thing", "myHandler" (handler in this
@@ -4358,28 +5939,15 @@ command qsStart
    qsHttpRoute "POST", "/_edit/api/delete", "qsEditDeleteRoute"
    if sHasOnion then
       qsOnionStart
-   else
-      qsOnionPill
-      -- the pill is a short chip, so the how-to-fix goes to the Activity log.
-      -- The SodiumXT case is already said by the encryption line just below;
-      -- the carried-copy case would otherwise be said nowhere.
-      if sCanEncrypt is "true" then
-         qsLog "Private / Tor is OFF:" && qsOnionOffReason()
-      end if
+   else if sCanEncrypt is "true" then
+      qsLog "Private sending is off:" && qsOnionOffReason()
    end if
-   if sCanEncrypt then
-      qsLog "No Cloud Quick Share " & kQsAppVersion & " ready. Drag a file to share it, or paste a code to download. Tip: type a passphrase first to ENCRYPT a file end-to-end."
-   else
-      qsLog "No Cloud Quick Share " & kQsAppVersion & " ready. Drag a file to share it, or paste a code to download. (Encryption is off: " & qsEncryptAdvice() & ")"
-   end if
-   -- repaint the method-driven UI now that sCanEncrypt + the method flags are known:
-   -- qsBuild ran qsSyncMethod BEFORE this point, when sCanEncrypt was still empty, so
-   -- without this the encrypt row would sit hidden + falsely captioned "install SodiumXT".
-   qsSyncMethod
+   qsSweep
    -- drop keyboard focus: without this the engine focuses the first traversal
-   -- control (the Share code radio) and draws a focus box around it at open
+   -- control and draws a caret in it at open
    focus on nothing
-   -- a share code may already be on the clipboard (copy in chat -> open the app)
+   qsRefreshXfers
+   -- a link or a code may already be on the clipboard (copy in chat -> open the app)
    qsClipboardSuggest
    send "qsPollOnce" to me in 0 milliseconds
    send "qsDashOnce" to me in 800 milliseconds
@@ -4388,6 +5956,10 @@ end qsStart
 command qsStop
    local tKey, tErr
    put "false" into sPolling
+   qlQuit
+   if qsInBrowser() then
+      exit qsStop
+   end if
    qsOnionStop
    qsStopClearweb
    if sSession is not empty and sSession is not 0 then
@@ -4408,14 +5980,18 @@ command qsStop
    put empty into sOnionXfers
    put empty into sUserRoutes          -- forget custom routes; a re-share reloads .qsroutes.json
    put empty into sUserRoutesLoaded
-   -- reset the My Shares bookkeeping too: torrent handle values restart at a fixed
+   -- reset the bookkeeping of the rows too: torrent handle values restart at a fixed
    -- number for a fresh session, so a stale handle->code entry left here would make a
    -- reopened session's first download look like a seed with someone else's code.
    put empty into sShareCodeByHandle
-   put empty into sXferRow
-   put empty into sXferSel
+   put empty into sRows
+   put empty into sRowSeen
+   put empty into sMade
    put empty into sStallSince
    put empty into sStallWarned
+   put empty into sUi["made"]
+   put empty into sUi["got"]
+   put 0 into sUi["rowN"]
 end qsStop
 
 command qsPollOnce
@@ -4437,26 +6013,264 @@ command qsPollOnce
 end qsPollOnce
 
 command qsDashOnce
+   local tKey, tMs, tErr
    -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
    -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
    set the defaultStack to the short name of this stack
    if sPolling is not "true" then
       exit qsDashOnce
    end if
-   qsRefreshXfers
-   send "qsDashOnce" to me in 1000 milliseconds
+   put 1000 into tMs
+   if sTorSend is "true" or sUi["torWanted"] is true then
+      qsOnionSeek true
+   end if
+   repeat for each key tKey in sQp
+      if sQp[tKey]["moving"] is true then
+         put 400 into tMs
+      end if
+   end repeat
+   try
+      qsRefreshXfers
+   catch tErr
+      qsLog "The window could not be drawn:" && line 1 of tErr
+   end try
+   send "qsDashOnce" to me in tMs milliseconds
 end qsDashOnce
 
--- ---- sending: turn a dropped/chosen file into a seeded torrent + a code ------
+-- ---- sending -----------------------------------------------------------------------
+-- Whatever was dropped or chosen (a path a line), by the way of sending chosen above.
+command qsShareFiles pPaths
+   local tPaths, tLine, tPass
+   put empty into tPaths
+   repeat for each line tLine in pPaths
+      if tLine is not empty then
+         put tLine & return after tPaths
+      end if
+   end repeat
+   delete char -1 of tPaths
+   if tPaths is empty then
+      exit qsShareFiles
+   end if
+   put "send" into sUi["page"]
+   put empty into tPass
+   if sUi["lock"] is true and sUi["method"] is not "web" then
+      put qsTrim(field "qsSendPass") into tPass
+      if tPass is empty then
+         qsSay "Type a passphrase first, or switch the lock off.", "bad"
+         exit qsShareFiles
+      end if
+   end if
+   if sUi["method"] is "link" then
+      qsShareLink tPaths, tPass
+      exit qsShareFiles
+   end if
+   if the number of lines of tPaths > 1 then
+      put tPaths into sUi["pending"]
+      qsAsk "One at a time, this way", "This way of sending takes one file or one folder at a time. A link takes as many as you like.", "Use a link", "qsLinkInstead"
+      exit qsShareFiles
+   end if
+   qsShareFile tPaths, tPass
+end qsShareFiles
+
+on qsLinkInstead
+   set the defaultStack to the short name of this stack
+   put "link" into sUi["method"]
+   qsShareFiles sUi["pending"]
+   put empty into sUi["pending"]
+end qsLinkInstead
+
+command qsShareLink pPaths, pPass
+   qsShareGathered qlGather(pPaths), pPass
+end qsShareLink
+
+command qsShareGathered pA, pPass
+   local tE, tM
+   if pA["err"] is not empty then
+      qsSay pA["err"], "bad"
+      exit qsShareGathered
+   end if
+   put qlShare(pA, pPass) into tE
+   if tE is empty then
+      qsSay sQlWhy, "bad"
+      exit qsShareGathered
+   end if
+   put pA["title"] into tM["name"]
+   put qsWhatOf(pA) into tM["what"]
+   put qsKindIcon(pA["count"]) into tM["icon"]
+   put "Your link is ready" into tM["head"]
+   put sQl[tE]["link"] into tM["code"]
+   put "link" into tM["word"]
+   put sQl[tE]["link"] into tM["qr"]
+   put pPass into tM["pass"]
+   put "Send it to them, and keep this window open until they have the files." into tM["note"]
+   if sUi["touch"] then
+      put "Send it to them. Keep this page open and in front until they have the files." into tM["note"]
+   end if
+   if pPass is not empty then
+      put "Tell them the passphrase in another way than the link." && tM["note"] into tM["note"]
+   end if
+   qsMade "link|" & tE, tM
+   qsLog "Sharing " & quote & pA["title"] & quote & " by link (" & tM["what"] & ")."
+   if sQuNarrow and not sUi["touch"] then
+      focus on nothing
+   end if
+end qsShareGathered
+
+-- Something is being shared: this is its page from now on.
+command qsMade pId, pA
+   put pA into sMade[pId]
+   put pId into sUi["made"]
+   put "send" into sUi["page"]
+   put empty into sUi["sheet"]
+   qsRefreshXfers
+end qsMade
+
+-- "12 files, 34 MB". PURE; pinned in the golden (say_what).
+function qsWhat pCount, pBytes
+   if pCount is 1 or pCount is empty then
+      return qsSize(pBytes)
+   end if
+   return pCount & " files, " & qsSize(pBytes)
+end qsWhat
+
+-- The same under a title that may say the count already.
+function qsWhatOf pA
+   if pA["title"] is (pA["count"] & " files") then
+      return qsSize(pA["total"])
+   end if
+   return qsWhat(pA["count"], pA["total"])
+end qsWhatOf
+
+function qsKindIcon pCount
+   if pCount is 1 then
+      return "file"
+   end if
+   return "files"
+end qsKindIcon
+
+-- A size in the units a file window shows: 1 MB is a million bytes. PURE; pinned
+-- in the golden (say_size).
+function qsSize pBytes
+   local tV, tI, tWas, tOut
+   if pBytes is not a number or pBytes < 1 then
+      return "0 bytes"
+   end if
+   if pBytes < 1000 then
+      if pBytes is 1 then
+         return "1 byte"
+      end if
+      return round(pBytes) & " bytes"
+   end if
+   put pBytes into tV
+   put 0 into tI
+   repeat while tV >= 999.5 and tI < 4
+      put tV / 1000 into tV
+      add 1 to tI
+   end repeat
+   put the itemDelimiter into tWas
+   set the itemDelimiter to comma
+   if tV < 9.95 then
+      put round(tV * 10) / 10 into tOut
+   else
+      put round(tV) into tOut
+   end if
+   put tOut && item tI of "KB,MB,GB,TB" into tOut
+   set the itemDelimiter to tWas
+   return tOut
+end qsSize
+
+-- How long still, in words. PURE; pinned in the golden (say_left).
+function qsLeft pSecs
+   if pSecs is not a number or pSecs < 0 or pSecs > 172800 then
+      return empty
+   end if
+   if pSecs < 5 then
+      return "a few seconds left"
+   end if
+   if pSecs < 90 then
+      return round(pSecs) & " s left"
+   end if
+   if pSecs < 5400 then
+      return round(pSecs / 60) & " min left"
+   end if
+   return round(pSecs / 3600) & " h left"
+end qsLeft
+
+-- "43%, 12 MB a second, 40 s left": what every moving row says. PURE; pinned.
+function qsMoving pDone, pTotal, pRate
+   local tOut
+   if pTotal is not a number or pTotal <= 0 then
+      return "Starting..."
+   end if
+   put trunc(pDone * 100 / pTotal) & "%" into tOut
+   if pRate is a number and pRate >= 1000 then
+      put ", " & qsSize(pRate) & " a second" after tOut
+      if qsLeft((pTotal - pDone) / pRate) is not empty then
+         put ", " & qsLeft((pTotal - pDone) / pRate) after tOut
+      end if
+   end if
+   return tOut
+end qsMoving
+
+-- "/home/me/Documents/No Cloud Quick Share" as "Documents/No Cloud Quick Share".
+function qsShortPath pPath
+   local tHome, tErr
+   try
+      put specialFolderPath("home") into tHome
+   catch tErr
+      put empty into tHome
+   end try
+   if tHome is not empty and pPath begins with (tHome & "/") then
+      return char (the number of chars of tHome + 2) to -1 of pPath
+   end if
+   return pPath
+end qsShortPath
+
+function qsHost pUrl
+   local tWas, tOut
+   put the itemDelimiter into tWas
+   set the itemDelimiter to "/"
+   put item 3 of pUrl into tOut
+   set the itemDelimiter to tWas
+   return tOut
+end qsHost
+
+-- The two buttons that always work. In a browser the page opens its own chooser,
+-- because it keeps the files (qlPageBlock); what was chosen comes back as news.
+command qsChooseFile
+   local tErr
+   if qsInBrowser() then
+      get qsJs("window.nc.pick(false);''")
+      exit qsChooseFile
+   end if
+   answer files "Choose the files to send:"
+   if it is not empty then
+      qsShareFiles it
+   end if
+end qsChooseFile
+
+command qsChooseFolder
+   if qsInBrowser() then
+      get qsJs("window.nc.pick(true);''")
+      exit qsChooseFolder
+   end if
+   answer folder "Choose the folder to send:"
+   if it is not empty then
+      qsShareFiles it
+   end if
+end qsChooseFolder
+
+-- ---- one file or folder, without a link --------------------------------------
 -- Without a passphrase this is the original flow: package the file and seed it,
 -- the code IS its info-hash. With a passphrase we encrypt the file to a temp .enc
 -- first and seed THAT (a neutral name, ciphertext bytes); the code then carries
 -- the hash plus the real filename so the receiver can name + unlock it.
-command qsShareFile pPath
-   local tData, tH, tHash, tParent, tName, tPass, tSz
+command qsShareFile pPath, pPass
+   local tData, tH, tHash, tParent, tName, tPass, tM
    local tEncPath, tEncParent, tErr, tSalt, tKey, tVerifier
-   if sSession is 0 then
-      qsLog "No session - reopen the stack."
+   put pPass into tPass
+   if (sSession is 0 or sSession is empty) and sUi["method"] is not "tor" then
+      qsSay "This way of sending needs TorrentXT, which did not start. Use a link.", "bad"
       exit qsShareFile
    end if
    if pPath is empty then
@@ -4468,7 +6282,7 @@ command qsShareFile pPath
       delete the last char of pPath
    end if
    if there is no file pPath and there is no folder pPath then
-      qsLog "Could not find that file:" && pPath
+      qsSay "That file is not there any more.", "bad"
       exit qsShareFile
    end if
    set the itemDelimiter to "/"
@@ -4477,26 +6291,10 @@ command qsShareFile pPath
    if tParent is empty then
       put "/" into tParent
    end if
-   put qsTrim(field "qsSendPass") into tPass
-   -- Narrate the pick in the drop zone AT ONCE: packaging/encrypting a big file
-   -- blocks the single engine thread with no other feedback. Text-only, and the
-   -- zone falls back to its method hint on a short timer, so no share branch
-   -- (with its many early exits) has to remember to restore it.
-   if there is a folder pPath then
-      qsDropText ("Sharing the folder: " & tName), \
-         "setting up - a big folder can take a moment"
-   else
-      put qsFileSize(pPath) into tSz
-      if tSz is a number and tSz > 0 then
-         qsDropText ("Sharing: " & tName & " (" & qsBytes(tSz) & ")"), \
-            "setting up - a big file can take a moment"
-      else
-         qsDropText ("Sharing: " & tName), "setting up..."
-      end if
-   end if
-   send "qsDropHint" to me in 6000 milliseconds
-   -- yield once so the preview can paint before the blocking work (VERIFY
-   -- on-engine that a zero wait flushes the screen; harmless if it does not)
+   put qsSharedRecord(pPath, tName) into tM
+   -- say so AT ONCE: packaging or encrypting a big file holds everything up. Drawn
+   -- before the work (VERIFY on-engine that a zero wait flushes the screen)
+   qsSay "Getting " & tName & " ready...", "ok"
    wait 0 milliseconds
    -- starting any NON-web share replaces a running clearweb server (so switching
    -- transports does not leave its listener + port mapping orphaned)
@@ -4505,32 +6303,36 @@ command qsShareFile pPath
    end if
    -- Direct web link (clearweb) branch: serve the file/folder over a plain LiveCode
    -- socket HTTP server the recipient opens in any browser. No torrent, no Tor. A
-   -- dropped passphrase does not apply (a browser cannot decrypt); the unguessable
-   -- link token is the access control.
+   -- passphrase does not apply (a browser cannot decrypt); the unguessable link
+   -- token is the access control.
    if sWebShare is "true" then
-      if tPass is not empty then
-         qsLog "A direct web link is served to a plain browser, which cannot decrypt - sharing UNENCRYPTED. Use Tor + a passphrase for a private, encrypted transfer."
+      if sCwActive is "true" then
+         qsStopClearweb                    -- one page at a time; it takes its record along
       end if
+      put tM into sMade["web|"]
       qsStartClearweb pPath, tName
       exit qsShareFile
    end if
-   -- FIRST-PRIORITY anonymous branch: with the Tor toggle on, the bytes ride an
+   -- FIRST-PRIORITY anonymous branch: with the Tor way chosen, the bytes ride an
    -- onion stream and NO torrent is created (mutual-exclusion invariant, section 3).
    if sTorSend is "true" then
       if not sHasOnion then
-         qsLog "Turn off 'Send privately over Tor', or fix this first:" && qsOnionOffReason()
+         qsSay "Private sending is off:" && qsOnionOffReason(), "bad"
          exit qsShareFile
       end if
       if not qsOnionReadyNow() then
-         qsLog "Tor is still connecting - watch the pill, then drop the file again."
+         qsSay qsTorWords(), "bad"
          exit qsShareFile
       end if
+      put tPass into tM["pass"]
+      put tM into sMade["tor|"]
       if there is a folder pPath then
          -- a FOLDER over Tor is served as a browsable web page (no encryption: a
-         -- browser cannot decrypt, so this is cleartext over the onion). A dropped
+         -- browser cannot decrypt, so this is cleartext over the onion). A
          -- passphrase does not apply to a folder share.
          if tPass is not empty then
-            qsLog "A folder is shared as a browsable Tor web page, which a browser cannot decrypt - sharing it UNENCRYPTED (both IPs still hidden). Drop a single file to encrypt."
+            put empty into sMade["tor|"]["pass"]
+            qsLog "A folder is shared as a browsable Tor web page, which a browser cannot decrypt - sharing it UNENCRYPTED (both IPs still hidden). Send a single file to encrypt."
          end if
          qsStartOnionFolder pPath, tName
          exit qsShareFile
@@ -4539,36 +6341,41 @@ command qsShareFile pPath
       exit qsShareFile
    end if
    if tPass is not empty and not sCanEncrypt then
-      qsLog "SodiumXT (org.openxtalk.library.sodium) is not installed - sharing WITHOUT a passphrase. Install it to encrypt."
-      put empty into tPass
+      qsSay "A passphrase needs SodiumXT. Nothing was shared.", "bad"
+      exit qsShareFile
    end if
+   put "Your code is ready" into tM["head"]
+   put "code" into tM["word"]
    if tPass is empty then
       -- plaintext share (original behaviour): seed the file as-is
-      qsLog "Packaging" && quote & tName & quote & "..."
       put btCreateTorrent(pPath, 0, 0, qsTracker()) into tData
       if tData is empty then
-         qsLog "Could not package that file:" && btLastError()
+         qsSay "That could not be packed:" && btLastError(), "bad"
          exit qsShareFile
       end if
       put btAddTorrentFile(sSession, tData, tParent) into tH
       if tH is 0 then
-         qsLog "Could not start sharing:" && btLastError()
+         qsSay "Sharing could not start:" && btLastError(), "bad"
          exit qsShareFile
       end if
       put btInfoHash(tH) into tHash
       if tHash is empty then
-         qsLog "Almost - the code is not ready yet. Drop the file again in a moment."
+         qsSay "Almost: the code is not ready yet. Try again in a moment.", "bad"
          exit qsShareFile
       end if
       put tHash into sShareCode
       put tHash into sShareCodeByHandle[tH]   -- retain THIS share's code (My Shares)
-      set the text of field "qsCode" to tHash
-      set the text of field "qsSharing" to ("Sharing " & quote & tName & quote & " (not encrypted) - keep this window open so your friend can download.")
-      qsLog "Got a code for" && quote & tName & quote & ". Click Copy and send it to your friend."
+      put tHash into tM["code"]
+      put "They paste it into their copy of this app. Keep this window open until they have it. A code without a passphrase is not encrypted." into tM["note"]
+      qsLog "Got a code for" && quote & tName & quote & "."
    else
       -- encrypted share: derive a key from the passphrase + a fresh random salt
       -- (the salt rides in the share code), encrypt to a temp .enc with SodiumXT,
       -- then seed the ciphertext.
+      if there is a folder pPath then
+         qsSay "A code can lock one file, not a folder. Use a link for that.", "bad"
+         exit qsShareFile
+      end if
       put qsTempEncPath() into tEncPath
       try
          put sxRandomBytes(16) into tSalt
@@ -4576,13 +6383,12 @@ command qsShareFile pPath
          -- a small authenticator so the receiver can check the passphrase up front
          put sxSecretBox(textEncode(kQsVerify, "ASCII"), tKey) into tVerifier
       catch tErr
-         qsLog "Could not prepare the encryption (is SodiumXT fully installed?):" && tErr
+         qsSay "The file could not be locked:" && line 1 of tErr, "bad"
          exit qsShareFile
       end try
-      qsLog "Encrypting" && quote & tName & quote & "- the app may pause briefly on a large file..."
       put qsEncryptFile(pPath, tEncPath, tKey) into tErr
       if tErr is not empty then
-         qsLog "Could not encrypt" && quote & tName & quote & ":" && tErr
+         qsSay "The file could not be locked:" && line 1 of tErr, "bad"
          exit qsShareFile
       end if
       set the itemDelimiter to "/"
@@ -4592,69 +6398,121 @@ command qsShareFile pPath
       end if
       put btCreateTorrent(tEncPath, 0, 0, qsTracker()) into tData
       if tData is empty then
-         qsLog "Could not package the encrypted file:" && btLastError()
+         qsSay "The locked file could not be packed:" && btLastError(), "bad"
          exit qsShareFile
       end if
       put btAddTorrentFile(sSession, tData, tEncParent) into tH
       if tH is 0 then
-         qsLog "Could not start sharing:" && btLastError()
+         qsSay "Sharing could not start:" && btLastError(), "bad"
          exit qsShareFile
       end if
       put btInfoHash(tH) into tHash
       if tHash is empty then
-         qsLog "Almost - the code is not ready yet. Drop the file again in a moment."
+         qsSay "Almost: the code is not ready yet. Try again in a moment.", "bad"
          exit qsShareFile
       end if
       put tName into sXferName[toLower(tHash)]    -- show the REAL name locally
       put tEncPath into sTempEnc[toLower(tHash)]  -- clean up on close
       put qsMakeCode(tHash, tName, tSalt, tVerifier) into sShareCode
       put sShareCode into sShareCodeByHandle[tH]   -- retain THIS share's code (My Shares)
-      set the text of field "qsCode" to sShareCode
-      set the text of field "qsSharing" to ("Sharing " & quote & tName & quote & " ENCRYPTED - send the code AND tell your friend the passphrase separately.")
-      qsLog "Encrypted" && quote & tName & quote & ". Send the code (Copy) AND the passphrase - your friend needs both."
+      put sShareCode into tM["code"]
+      put tPass into tM["pass"]
+      put "They paste it into their copy of this app. Tell them the passphrase in another way than the code. Keep this window open until they have it." into tM["note"]
+      qsLog "Encrypted" && quote & tName & quote & " and got a code for it."
    end if
+   put empty into sUi["toast"]
+   qsMade "torrent|" & tH, tM
 end qsShareFile
 
--- Always-reliable pickers behind the two "Choose..." buttons (and a click on the drag
--- zone). Separate file and folder choosers open the native dialog DIRECTLY - no "file or
--- folder?" prompt to wade through - so a user is never stuck when an OS drag will not
--- register (drag delivery is engine/source-dependent). Both run the SAME qsShareFile
--- path as a drop, honouring the currently selected share method.
-command qsChooseFile
-   answer file "Choose a file to share:"
-   if it is empty then
-      exit qsChooseFile
+-- What the page of a share says about the file itself.
+function qsSharedRecord pPath, pName
+   local tM, tSize
+   put pName into tM["name"]
+   if there is a folder pPath then
+      put "files" into tM["icon"]
+      put "A folder" into tM["what"]
+   else
+      put "file" into tM["icon"]
+      put qsFileSize(pPath) into tSize
+      put qsSize(tSize) into tM["what"]
    end if
-   qsShareFile it
-end qsChooseFile
+   return tM
+end qsSharedRecord
 
-command qsChooseFolder
-   answer folder "Choose a folder to share:"
-   if it is empty then
-      exit qsChooseFolder
+-- ---- copying -----------------------------------------------------------------------
+-- Puts text on the clipboard, and says so on the button that was pressed.
+command qsCopyText pText, pButton
+   local tErr
+   if qsInBrowser() then
+      get qsJs("window.nc.copy('" & qlWrap(textEncode(pText, "UTF-8")) & "');''")
+   else
+      try
+         set the clipboardData["text"] to pText
+      catch tErr
+         qsSay "The clipboard is in use by another app. Try again.", "bad"
+         exit qsCopyText
+      end try
    end if
-   qsShareFile it
-end qsChooseFolder
+   put pText into sClipSuggested          -- never offered back to be received
+   put pButton into sUi["flash"]
+   put the milliseconds + 1600 into sUi["flashMs"]
+   qsPaint
+   send "qsPaintDue" to me in 1650 milliseconds
+end qsCopyText
 
-command qsCopyCode
-   if field "qsCode" is empty then
-      qsLog "Share a file first to get a code."
-      exit qsCopyCode
+command qsCopyMade pWhat, pButton
+   local tText
+   put sMade[sUi["made"]][pWhat] into tText
+   if tText is not empty then
+      qsCopyText tText, pButton
    end if
-   set the clipboardData["text"] to field "qsCode"
-   uiCopyFlash "qsCopy"
-   qsLog "Code copied. Send it to your friend by email, chat, anywhere."
-end qsCopyCode
+end qsCopyMade
 
--- Fill the Encrypt field with a strong, phone-typeable passphrase: 4 groups of
+-- A phone's own "send this to" list.
+command qsShareOut
+   get qsJs("window.nc.share('" & qlWrap(textEncode(sMade[sUi["made"]]["code"], "UTF-8")) & "','" \
+         & qlWrap(textEncode(sMade[sUi["made"]]["name"], "UTF-8")) & "');''")
+end qsShareOut
+
+-- The square for a phone's camera (BarcodeXT, where this engine has it). Drawn
+-- once for each link and size.
+command qsPutQr pText, pL, pT, pSize
+   local tA, tErr, tScale, tKey, tSide
+   put pText & "|" & pSize into tKey
+   if sUi["qrKey"] is not tKey then
+      put tKey into sUi["qrKey"]
+      put empty into sUi["qrSide"]
+      try
+         put bcCreate(pText, "QR Code", 1) into tA
+         put max(1, (pSize - 8) div tA["width"]) into tScale
+         if tScale > 1 then
+            put bcCreate(pText, "QR Code", tScale) into tA
+         end if
+         put tA["width"] into tSide
+         set the lockLoc of image "qsQr" to false
+         set the width of image "qsQr" to tSide
+         set the height of image "qsQr" to tA["height"]
+         set the imageData of image "qsQr" to tA["imageData"]
+         set the lockLoc of image "qsQr" to true
+         put tSide into sUi["qrSide"]
+      catch tErr
+         put 0 into sUi["qrSide"]
+      end try
+   end if
+   if sUi["qrSide"] is a number and sUi["qrSide"] > 0 then
+      put sUi["qrSide"] into tSide
+      set the topLeft of image "qsQr" to round(pL + (pSize - tSide) / 2) & comma & round(pT + (pSize - tSide) / 2)
+      quShow "image qsQr"
+   end if
+end qsPutQr
+
+-- Fill the passphrase field with a strong, phone-typeable passphrase: 4 groups of
 -- 4 from an unambiguous alphabet (no 0/O, 1/l/i, or 8/B look-alikes), bytes
 -- from libsodium's CSPRNG. ~78 bits before the tiny mod-30 bias - far beyond
 -- what an offline Argon2id guess could ever chew through for a file share.
--- Hidden alongside the passphrase field when encryption cannot work.
 command qsSuggestPass
    local tBytes, tOut, tI, tN
    if not sCanEncrypt then
-      qsLog "Passphrase suggestions need SodiumXT (org.openxtalk.library.sodium)."
       exit qsSuggestPass
    end if
    put sxRandomBytes(16) into tBytes
@@ -4667,12 +6525,351 @@ command qsSuggestPass
       end if
    end repeat
    put tOut into field "qsSendPass"
-   qsLog "Suggested a strong passphrase. Tell it to your friend SEPARATELY from the code - a call or a different app is ideal."
+   qsPaint
 end qsSuggestPass
 
+-- ---- receiving ------------------------------------------------------------------
+-- A link or a code from anywhere: dropped, pasted, on the clipboard, or in the
+-- address the page was opened with.
+command qsTakeText pText
+   put "get" into sUi["page"]
+   put empty into sUi["sheet"]
+   put empty into sUi["why"]
+   put qsTrim(line 1 of qsTrim(pText)) into field "qsRecvCode"
+   if qlLooksLikeLink(field "qsRecvCode") then
+      qsGetFile
+   else
+      qsPaint
+   end if
+end qsTakeText
+
+command qsPasteIn
+   local tText, tErr
+   if qsInBrowser() then
+      get qsJs("window.nc.paste();''")
+      exit qsPasteIn
+   end if
+   try
+      put qsTrim(the clipboardData["text"]) into tText
+   catch tErr
+      put empty into tText
+   end try
+   if tText is empty then
+      qsSay "There is no text on the clipboard.", "bad"
+   else
+      qsTakeText tText
+   end if
+end qsPasteIn
+
+-- Whether a code says it needs a passphrase (a link says so when it is looked up).
+function qsCodeLocked pCode
+   local tWas, tYes
+   if pCode begins with kCodePrefix then
+      return true
+   end if
+   if pCode begins with kTorCodePrefix then
+      put the itemDelimiter into tWas
+      set the itemDelimiter to ":"
+      put (item 5 of pCode is not empty) into tYes
+      set the itemDelimiter to tWas
+      return tYes
+   end if
+   return false
+end qsCodeLocked
+
+-- The receive page says what is wrong where the user is looking.
+command qsGetWrong pWhy
+   put pWhy into sUi["why"]
+   qsLog pWhy
+   qsPaint
+end qsGetWrong
+
+-- A plain code is a magnet or a bare info-hash (the original flow). A code that
+-- begins with the BTXQS1: prefix is a LOCKED share: it carries the info-hash and
+-- the real filename, and needs the passphrase. We stash the passphrase + name
+-- against the hash so qsMaybeDecryptFinished can unlock the .enc when it lands.
+command qsGetFile
+   local tCode, tMag, tH, tHash, tName, tPass, tRest, tB64, tB64Salt, tB64Verify, tSalt, tKey, tP, tStage
+   put empty into sUi["why"]
+   put qsTrim(field "qsRecvCode") into tCode
+   if tCode is empty then
+      exit qsGetFile
+   end if
+   if qlLooksLikeLink(tCode) then
+      put qlLinkParse(tCode, qlHome()) into tP
+      if tP["err"] is not empty then
+         qsGetWrong tP["err"]
+         exit qsGetFile
+      end if
+      put qlLookFor(tP) into tH
+      if tH is empty then
+         qsGetWrong sQlWhy
+         exit qsGetFile
+      end if
+      put empty into field "qsRecvCode"
+      put empty into field "qsRecvPass"
+      put tH into sUi["got"]
+      put "get" into sUi["page"]
+      qsRefreshXfers
+      exit qsGetFile
+   end if
+   if qsInBrowser() then
+      if qsLooksLikeCode(tCode) then
+         qsGetWrong "That is a code for the desktop app. Ask for a link instead."
+      else
+         qsGetWrong "That is not a link from No Cloud Quick Share."
+      end if
+      exit qsGetFile
+   end if
+   put qsTrim(field "qsRecvPass") into tPass
+   -- an anonymous (Tor) share code routes through the onion path, checked first
+   if tCode begins with kTorCodePrefix then
+      qsReceiveOnion tCode
+      exit qsGetFile
+   end if
+   if sSession is 0 or sSession is empty then
+      qsGetWrong "A code needs TorrentXT, which did not start. Ask for a link instead."
+      exit qsGetFile
+   end if
+   if tCode begins with kCodePrefix then
+      -- locked share code: BTXQS1:<hash>:<base64 name>:<base64 salt>:<base64 verifier>
+      if not sCanEncrypt then
+         qsGetWrong "This code is locked, and unlocking needs SodiumXT." && qsEncryptAdvice()
+         exit qsGetFile
+      end if
+      if tPass is empty then
+         qsGetWrong "This code is locked. Type the passphrase you were given."
+         exit qsGetFile
+      end if
+      put char ((the number of chars of kCodePrefix) + 1) to -1 of tCode into tRest
+      set the itemDelimiter to ":"
+      put item 1 of tRest into tHash
+      put item 2 of tRest into tB64
+      put item 3 of tRest into tB64Salt
+      put item 4 of tRest into tB64Verify
+      put toLower(tHash) into tHash
+      if (the number of chars of tHash is not 40 and the number of chars of tHash is not 64) or not qsIsHex(tHash) then
+         qsGetWrong "That code is damaged. Ask for it again, and copy all of it."
+         exit qsGetFile
+      end if
+      if tB64Salt is empty then
+         qsGetWrong "That code is not whole. Ask for it again, and copy all of it."
+         exit qsGetFile
+      end if
+      -- a name from somebody else never steers where the file goes
+      put qsSafeLeaf(textDecode(base64Decode(tB64), "UTF-8")) into tName
+      if tName is empty then
+         put ("shared-file-" & tHash) into tName
+      end if
+      -- derive the same key the sender used (passphrase + the salt from the code)
+      put base64Decode(tB64Salt) into tSalt
+      try
+         put sxPwHash(textEncode(tPass, "UTF-8"), tSalt, 32, "2", sxPwMemInteractive()) into tKey
+      catch tH
+         qsGetWrong "That code is damaged. Ask for it again, and copy all of it."
+         exit qsGetFile
+      end try
+      -- CHECK THE PASSPHRASE NOW, before downloading anything: if the verifier in
+      -- the code does not open with this key, the passphrase is wrong, so we ask
+      -- again and never pull the .enc to disk. (Older codes have no verifier; those
+      -- fall back to verify-on-finish.)
+      if tB64Verify is not empty and not qsKeyOpensVerifier(tKey, tB64Verify) then
+         qsGetWrong "That is not the passphrase for this file."
+         select text of field "qsRecvPass"
+         exit qsGetFile
+      end if
+      put tKey into sPendingKey[tHash]
+      put tName into sPendingName[tHash]
+      put tName into sXferName[tHash]            -- show the real name while it downloads
+      put "magnet:?xt=urn:btih:" & tHash & "&tr=" & qsTracker() into tMag
+   else
+      -- accept a full magnet link, or a bare 40-hex (v1) / 64-hex (v2) info-hash
+      if tCode begins with "magnet:" then
+         put tCode into tMag
+      else
+         put toLower(tCode) into tCode
+         if (the number of chars of tCode is not 40 and the number of chars of tCode is not 64) or not qsIsHex(tCode) then
+            qsGetWrong "That is neither a link nor a code. Copy all of what you were sent."
+            exit qsGetFile
+         end if
+         put "magnet:?xt=urn:btih:" & tCode & "&tr=" & qsTracker() into tMag
+      end if
+   end if
+   -- It arrives in a folder of its own and moves into place when it is whole: what
+   -- it is called is not known yet, and libtorrent writes over a file of the same
+   -- name. The folder's name comes from the code, so the same code pasted again
+   -- goes on where it stopped.
+   put qsCodeStage(tMag) into tStage
+   create folder tStage
+   put btAddMagnet(sSession, tMag, tStage) into tH
+   if tH is 0 then
+      qsGetWrong "The download could not start:" && btLastError()
+      delete folder tStage
+      exit qsGetFile
+   end if
+   put tStage into sCodeStage[tH]
+   put empty into field "qsRecvCode"
+   put empty into field "qsRecvPass"
+   qsLog "Downloading to" && qsSaveFolder() & "."
+   if the width of this stack < 840 then
+      put "moves" into sUi["page"]
+   end if
+   qsSay "It is on its way. The sender has to have their window open.", "ok"
+   qsRefreshXfers
+end qsGetFile
+
+function qsCodeStage pMagnet
+   local tSum, tHex
+   put sha1Digest(textEncode(pMagnet, "UTF-8")) into tSum
+   get binaryDecode("H16", tSum, tHex)
+   return qsSaveFolder() & "/.code-" & tHex
+end qsCodeStage
+
+-- A download by code is whole: into its place, under a name that is free. (Moving
+-- it is libtorrent's to do, because it goes on passing it on; qsCodeMoved hears
+-- when that is done.)
+command qsCodePlace pTorrent, pName
+   local tSave, tTo, tErr
+   put qsSaveFolder() into tSave
+   put tSave into tTo
+   if there is a file (tSave & "/" & pName) or there is a folder (tSave & "/" & pName) then
+      -- the name is taken by something else, so it gets a folder of its own
+      put qlFreePath(tSave, pName & " (from a code)") into tTo
+      create folder tTo
+   end if
+   try
+      get btMoveStorage(pTorrent, tTo)
+   catch tErr
+      qsLog "It could not be moved into place:" && line 1 of tErr
+      put sCodeStage[pTorrent] into tTo
+   end try
+   put tTo & "/" & pName into sCodeSaved[pTorrent]
+end qsCodePlace
+
+command qsCodeMoved pTorrent
+   local tErr
+   if sCodeStage[pTorrent] is empty then
+      exit qsCodeMoved
+   end if
+   try
+      delete folder sCodeStage[pTorrent]     -- only ever an empty one
+   catch tErr
+   end try
+   delete variable sCodeStage[pTorrent]
+end qsCodeMoved
+
+-- ---- the offer behind a link ------------------------------------------------------
+-- The link's own words for what is going on (the transport calls these).
+command qsCardCame pE
+   if sQl[pE]["state"] is "locked" then
+      qsLog "Found the sender. The files are locked with a passphrase."
+   else
+      qsLog "Found the sender of " & quote & sQl[pE]["title"] & quote & " (" & qsWhat(sQl[pE]["count"], sQl[pE]["total"]) & ")."
+   end if
+   qsRefreshXfers
+end qsCardCame
+
+command qsUnlockOffer
+   local tPhrase
+   put qsTrim(field "qsRecvPass") into tPhrase
+   if tPhrase is empty then
+      exit qsUnlockOffer
+   end if
+   if qlUnlock(sUi["got"], tPhrase) then
+      put empty into sUi["why"]
+      put empty into field "qsRecvPass"
+   else
+      put "That is not the passphrase for these files." into sUi["why"]
+   end if
+   qsPaint
+end qsUnlockOffer
+
+command qsLeaveOffer
+   local tE
+   put sUi["got"] into tE
+   put empty into sUi["got"]
+   put empty into sUi["why"]
+   if sQl[tE] is an array and sQl[tE]["state"] is not "done" then
+      qlClose tE
+   end if
+   qsRefreshXfers
+end qsLeaveOffer
+
+command qsReceived pE
+   qsLog "Received " & quote & sQl[pE]["title"] & quote && qsShortPath(sQl[pE]["saved"])
+   qsRefreshXfers
+   if sUi["got"] is not pE or sUi["page"] is not "get" then
+      qsSay sQl[pE]["title"] & " has arrived.", "ok"
+   end if
+end qsReceived
+
+command qsDelivered pE
+   qsLog quote & sQl[pE]["title"] & quote && "was downloaded (" & sQl[pE]["given"] & " so far)."
+   qsRefreshXfers
+   if sUi["made"] is not ("link|" & pE) or sUi["page"] is not "send" then
+      qsSay sQl[pE]["title"] & " was downloaded.", "ok"
+   end if
+end qsDelivered
+
+command qsFailed pE
+   qsLog quote & sQl[pE]["title"] & quote & ":" && qsWhyWords(pE)
+   qsRefreshXfers
+   if sUi["got"] is not pE or sUi["page"] is not "get" then
+      qsSay sQl[pE]["title"] & " did not arrive." && qsWhyWords(pE), "bad"
+   end if
+end qsFailed
+
+-- One of the files being shared is not what it was.
+command qsBroken pE
+   qsSay sQl[pE]["title"] & " has changed or gone since you shared it. Share it again.", "bad"
+   qsTouched
+end qsBroken
+
+-- Why something did not arrive, in words somebody can act on.
+function qsWhyWords pE
+   local tA
+   put sQl[pE] into tA
+   switch tA["why"]
+      case "over"
+         return "The sender has closed the link. Ask them to share the files again."
+      case "gone"
+         return "The sender did not come back. Ask them for a new link."
+      case "changed"
+         return "One of the files changed while it was being sent. Ask the sender to share it again."
+      case "noway"
+         if tA["relayMax"] is a number and tA["cardRelay"] is "1" then
+            return "Your two networks allow no direct connection, and only files up to " & qsSize(tA["relayMax"]) & " can go through " & qsHost(tA["url"]) & ". Try from another network, or a phone's."
+         end if
+         return "Your two networks allow no direct connection. Try from another network, or a phone's."
+      case "norelay"
+         return "Your two networks allow no direct connection, and the sender allows no other way."
+      case "spent"
+         return qsHost(tA["url"]) & " has passed on as much as it can for now. Try again tomorrow, or from another network."
+      case "quiet"
+         return "Nothing came any more. Check both internet connections."
+      case "disk"
+         return tA["whyText"]
+      case "list"
+         return "What came could not be read. Ask the sender to share it again."
+      default
+         return "The connection broke."
+   end switch
+end qsWhyWords
+
+function qsRouteWords pE
+   switch sQl[pE]["route"]
+      case "direct"
+         return "Straight from the sender, encrypted."
+      case "relay"
+         return "Through " & qsHost(sQl[pE]["url"]) & ", in sealed pieces, because your networks allow no direct connection."
+      default
+         return "Finding the way to the sender..."
+   end switch
+end qsRouteWords
+
 -- ---- clipboard auto-detect (the copy -> open -> Enter receive flow) ----------
--- Does this text LOOK like something the Receive box accepts? A bare 40/64-hex
--- info-hash, a locked (BTXQS1:) or Tor (BTXTOR1:) code, or a magnet link.
+-- Does this text LOOK like something the Receive box accepts? A link, a bare
+-- 40/64-hex info-hash, a locked (BTXQS1:) or Tor (BTXTOR1:) code, or a magnet link.
 function qsLooksLikeCode pText
    local tHex, tI
    if pText begins with kCodePrefix or pText begins with kTorCodePrefix then
@@ -4693,7 +6890,7 @@ function qsLooksLikeCode pText
    return true
 end qsLooksLikeCode
 
--- Is this a code WE minted (and is still live)? Offering the user a download
+-- Is this a link or a code WE made (and is still live)? Offering the user a download
 -- of their own outbound share - fresh on the clipboard from the Copy button -
 -- would be nonsense, so those never pre-fill the Receive box.
 -- A code can be a bare 40-hex info-hash (qsShareFile's plain path), and
@@ -4713,6 +6910,11 @@ function qsIsOwnCode pCode
    if ("c" & sActiveShare["code"]) is ("c" & pCode) then
       return true
    end if
+   repeat for each key tK in sQl
+      if sQl[tK]["role"] is "host" and ("c" & sQl[tK]["link"]) is ("c" & pCode) then
+         return true
+      end if
+   end repeat
    return false
 end qsIsOwnCode
 
@@ -4724,7 +6926,7 @@ end qsIsOwnCode
 -- (it can fail transiently when another app holds the clipboard on Windows).
 command qsClipboardSuggest
    local tClip, tErr
-   if there is no field "qsRecvCode" then
+   if sUi["built"] is not kQsUiVersion or qsInBrowser() then
       exit qsClipboardSuggest
    end if
    put "" into tClip
@@ -4733,120 +6935,24 @@ command qsClipboardSuggest
    catch tErr
       exit qsClipboardSuggest
    end try
-   if tClip is empty or tClip is sClipSuggested then
+   if tClip is empty or ("c" & tClip) is ("c" & sClipSuggested) then
       exit qsClipboardSuggest
    end if
    put tClip into sClipSuggested   -- one offer per value, even if it is declined
-   if not qsLooksLikeCode(tClip) then
+   if not (qsLooksLikeCode(tClip) or qlLooksLikeLink(tClip)) then
       exit qsClipboardSuggest
    end if
-   if qsIsOwnCode(tClip) then
+   if qsIsOwnCode(tClip) or the number of lines of tClip > 1 then
       exit qsClipboardSuggest
    end if
-   if qsTrim(field "qsRecvCode") is not empty then
+   if qsTrim(field "qsRecvCode") is not empty or sUi["got"] is not empty then
       exit qsClipboardSuggest
    end if
    put tClip into field "qsRecvCode"
-   qsLog "Found a share code on your clipboard - check it, then click Download (or press Enter)."
+   put "get" into sUi["page"]
+   qsPaint
+   qsSay "Found this on your clipboard. Press Continue to receive it.", "ok"
 end qsClipboardSuggest
-
--- ---- receiving: a code becomes a download ------------------------------------
--- A plain code is a magnet or a bare info-hash (the original flow). A code that
--- begins with the BTXQS1: prefix is a LOCKED share: it carries the info-hash and
--- the real filename, and needs the passphrase. We stash the passphrase + name
--- against the hash so qsMaybeDecryptFinished can unlock the .enc when it lands.
-command qsGetFile
-   local tCode, tMag, tH, tHash, tName, tPass, tRest, tB64, tB64Salt, tB64Verify, tSalt, tKey
-   if sSession is 0 then
-      qsLog "No session - reopen the stack."
-      exit qsGetFile
-   end if
-   put qsTrim(field "qsRecvCode") into tCode
-   if tCode is empty then
-      qsLog "Paste a code from your friend first."
-      exit qsGetFile
-   end if
-   put qsTrim(field "qsRecvPass") into tPass
-   -- an anonymous (Tor) share code routes through the onion path, checked first
-   if tCode begins with kTorCodePrefix then
-      qsReceiveOnion tCode
-      exit qsGetFile
-   end if
-   if tCode begins with kCodePrefix then
-      -- locked share code: BTXQS1:<hash>:<base64 name>:<base64 salt>:<base64 verifier>
-      if not sCanEncrypt then
-         qsLog "This code is locked, but SodiumXT (org.openxtalk.library.sodium) is not installed - cannot decrypt."
-         exit qsGetFile
-      end if
-      if tPass is empty then
-         qsLog "This code is LOCKED - type the passphrase your friend gave you, then click Download."
-         exit qsGetFile
-      end if
-      put char ((the number of chars of kCodePrefix) + 1) to -1 of tCode into tRest
-      set the itemDelimiter to ":"
-      put item 1 of tRest into tHash
-      put item 2 of tRest into tB64
-      put item 3 of tRest into tB64Salt
-      put item 4 of tRest into tB64Verify
-      put toLower(tHash) into tHash
-      if (the number of chars of tHash is not 40 and the number of chars of tHash is not 64) or not qsIsHex(tHash) then
-         qsLog "That locked code looks damaged (bad hash)."
-         exit qsGetFile
-      end if
-      if tB64Salt is empty then
-         qsLog "That locked code is missing its salt (was it made by an older version?)."
-         exit qsGetFile
-      end if
-      put textDecode(base64Decode(tB64), "UTF-8") into tName
-      if tName is empty then
-         put ("shared-file-" & tHash) into tName
-      end if
-      -- derive the same key the sender used (passphrase + the salt from the code)
-      put base64Decode(tB64Salt) into tSalt
-      put sxPwHash(textEncode(tPass, "UTF-8"), tSalt, 32, "2", sxPwMemInteractive()) into tKey
-      -- CHECK THE PASSPHRASE NOW, before downloading anything: if the verifier in
-      -- the code does not open with this key, the passphrase is wrong, so we ask
-      -- again and never pull the .enc to disk. (Older codes have no verifier; those
-      -- fall back to verify-on-finish.)
-      if tB64Verify is not empty and not qsKeyOpensVerifier(tKey, tB64Verify) then
-         qsLog "That passphrase does not match this file. Check it and click Download again."
-         answer "That passphrase does not match this locked file." & return & return & \
-            "Check the passphrase your friend gave you and try again." with "OK"
-         select the text of field "qsRecvPass"
-         exit qsGetFile
-      end if
-      put tKey into sPendingKey[tHash]
-      put tName into sPendingName[tHash]
-      put tName into sXferName[tHash]            -- show the real name while it downloads
-      put "magnet:?xt=urn:btih:" & tHash & "&tr=" & qsTracker() into tMag
-      put btAddMagnet(sSession, tMag, qsSaveFolder()) into tH
-      if tH is 0 then
-         qsLog "Could not start the download:" && btLastError()
-         exit qsGetFile
-      end if
-      put empty into field "qsRecvCode"
-      qsLog "Downloading the locked file" && quote & tName & quote & " to" && qsSaveFolder() & " - it unlocks automatically when complete."
-   else
-      -- accept a full magnet link, or a bare 40-hex (v1) / 64-hex (v2) info-hash
-      if tCode begins with "magnet:" then
-         put tCode into tMag
-      else
-         put toLower(tCode) into tCode
-         if (the number of chars of tCode is not 40 and the number of chars of tCode is not 64) or not qsIsHex(tCode) then
-            qsLog "That does not look like a share code (it should be 40 characters)."
-            exit qsGetFile
-         end if
-         put "magnet:?xt=urn:btih:" & tCode & "&tr=" & qsTracker() into tMag
-      end if
-      put btAddMagnet(sSession, tMag, qsSaveFolder()) into tH
-      if tH is 0 then
-         qsLog "Could not start the download:" && btLastError()
-         exit qsGetFile
-      end if
-      put empty into field "qsRecvCode"
-      qsLog "Downloading to" && qsSaveFolder() & ". Watch the Transfers list - your friend must be online."
-   end if
-end qsGetFile
 
 -- True when pText is non-empty and every char is 0-9 or a-f (callers lowercase
 -- first). A share code used to be checked for LENGTH only, and libtorrent 2.0.x's
@@ -4867,471 +6973,614 @@ function qsIsHex pText
    return true
 end qsIsHex
 
--- ---- transfers view + events -------------------------------------------------
+-- ---- the transfers: one row for everything that is live -----------------------
+-- sRows is what the list shows, newest first: "id" (a stable "type|key"), "name",
+-- "status" (one line in words), "pct" (or empty), "icon", "ink", and whether it has
+-- something to "copy" or to "show".
+command qsRow @pRows, pId, pName, pStatus, pPct, pIcon, pInk, pCopy, pShow
+   local tN
+   add 1 to pRows["n"]
+   put pRows["n"] into tN
+   if sRowSeen[pId] is empty then
+      add 1 to sRowSerial
+      put sRowSerial into sRowSeen[pId]
+   end if
+   put pId into pRows[tN]["id"]
+   put pName into pRows[tN]["name"]
+   put pStatus into pRows[tN]["status"]
+   put pPct into pRows[tN]["pct"]
+   put pIcon into pRows[tN]["icon"]
+   put pInk into pRows[tN]["ink"]
+   put pCopy into pRows[tN]["copy"]
+   put pShow into pRows[tN]["show"]
+   put sRowSeen[pId] into pRows[tN]["seen"]
+end qsRow
+
+function qsRowOf pId
+   local tI
+   repeat with tI = 1 to sUi["rowN"]
+      if sRows[tI]["id"] is pId then
+         return sRows[tI]
+      end if
+   end repeat
+   return empty
+end qsRowOf
+
 command qsRefreshXfers
-   local tCount, tI, tH, tS, tRows, tPct, tDown, tUp, tLineNum, tD, tNodes, tStat
-   local tIH, tDisp, tDir, tK, tE, tProg, tRemain, tSelLine, tPrevLine
-   local tNow, tPeers, tStalled, tClr, tLive, tSelStat, tId, tSelType, tSelKey
-   local tInfo, tRatio, tSavedID
-   if sSession is 0 or sSession is empty then
+   local tRows, tDown, tUp, tI, tJ, tOrder, tNew, tWas
+   if sUi["built"] is not kQsUiVersion then
       exit qsRefreshXfers
    end if
-   -- defensive: never touch the list before the UI is built (a stale refresh
-   -- tick could otherwise arrive between session start and build - see qsStart)
-   if there is no field "qsXfers" then
-      exit qsRefreshXfers
-   end if
-   put the milliseconds into tNow   -- one clock read per pass (the perf playbook)
-   -- snapshot the user's current selection BY IDENTITY before we rebuild the map, so
-   -- the highlight follows the same transfer even as rows reorder or the list is
-   -- retyped wholesale each pass. Reads the live listBehavior hilite (set the instant
-   -- the user clicked), so it does not depend on a mouseUp reaching us.
-   put the hilitedLines of field "qsXfers" into tPrevLine
-   if tPrevLine is a number and tPrevLine > 0 and sXferRow[tPrevLine] is not empty then
-      put sXferRow[tPrevLine] into sXferSel
-   end if
-   put btTorrentCount(sSession) into tCount
-   put "" into tRows
+   put 0 into tRows["n"]
    put 0 into tDown
    put 0 into tUp
-   put 0 into tLineNum
-   put empty into sXferRow   -- rebuild the row -> identity map each pass (rows reorder)
+   qsRowsTorrent tRows, tDown, tUp
+   qsRowsTor tRows
+   qsRowsLink tRows, tDown, tUp
+   -- the newest first
+   put empty into tOrder
+   repeat with tI = 1 to tRows["n"]
+      put tRows[tI]["seen"] & comma & tI & return after tOrder
+   end repeat
+   set the itemDelimiter to comma
+   sort lines of tOrder descending numeric by item 1 of each
+   put 0 into tJ
+   put empty into tNew
+   repeat for each line tI in tOrder
+      add 1 to tJ
+      put tRows[item 2 of tI] into tNew[tJ]
+   end repeat
+   put tNew into sRows
+   put tJ into sUi["rowN"]
+   qsFootWords tDown, tUp
+   if qsInBrowser() then
+      qsPageTitle
+   end if
+   qsPaint
+end qsRefreshXfers
+
+command qsRowsTorrent @pRows, @pDown, @pUp
+   local tCount, tI, tH, tS, tName, tNow, tLive, tHash, tMine, tPct, tSay, tIcon, tInk, tShow, tPeers, tK, tMoving
+   if sSession is 0 or sSession is empty then
+      exit qsRowsTorrent
+   end if
+   put the milliseconds into tNow   -- one clock read per pass (the perf playbook)
+   put btTorrentCount(sSession) into tCount
    repeat with tI = 0 to (tCount - 1)
       put btTorrentHandleAt(sSession, tI) into tH
       if tH is 0 then
          next repeat
       end if
       put btTorrentStatus(tH) into tS
-      add 1 to tLineNum
-      put ("torrent|" & tH) into sXferRow[tLineNum]   -- this row -> its torrent handle
-      put (the round of (tS["progress"] * 1000) / 10) into tPct
-      -- show the REAL name for an encrypted transfer (the swarm sees the .enc
-      -- name); mark it "(locked)" so it is obvious it is end-to-end encrypted.
-      put toLower(tS["infoHashV1"]) into tIH
-      put tS["name"] into tDisp
-      put qsRole(tS["state"]) into tDir
-      if tIH is not empty and sXferName[tIH] is not empty then
-         put sXferName[tIH] into tDisp
-         put tDir && "(locked)" into tDir
-      end if
-      -- compact live stats in place of a text bar: percent, rate, and (downloading) ETA
-      put tPct & "%" into tProg
-      if tDir contains "receiving" then
-         if tS["downloadRate"] is a number and tS["downloadRate"] > 0 then
-            put tProg && qsRateShort(tS["downloadRate"]) into tProg
-            if tS["totalWanted"] is a number and tS["totalDone"] is a number then
-               put (tS["totalWanted"] - tS["totalDone"]) into tRemain
-               if tRemain > 0 then
-                  put tProg && qsEtaShort(tRemain / tS["downloadRate"]) into tProg
-               end if
-            end if
-         end if
-      else if tDir contains "sending" then
-         if tS["uploadRate"] is a number and tS["uploadRate"] > 0 then
-            put tProg && qsRateShort(tS["uploadRate"]) into tProg
-         end if
-      end if
-      -- stall coaching: a receive-side row at ZERO peers for 45s flips its
-      -- progress cell to plain English and logs the why ONCE per torrent (a
-      -- seed with no peers is just idle, so "sending" rows are exempt)
-      put false into tStalled
-      put tS["numPeers"] into tPeers
       put 1 into tLive[tH]
-      if not (tDir contains "sending") then
-         if tPeers is a number and tPeers is 0 then
-            if sStallSince[tH] is empty then
-               put tNow into sStallSince[tH]
-            else if (tNow - sStallSince[tH]) > 45000 then
-               put true into tStalled
-               put "waiting for your friend..." into tProg
-               if sStallWarned[tH] is not "true" then
-                  put "true" into sStallWarned[tH]
-                  qsLog "No peers for" && quote & tDisp & quote && "yet - the sender must keep their No Cloud Quick Share window open. The transfer starts by itself once they are online."
-               end if
-            end if
-         else if sStallSince[tH] is not empty then
+      put (sShareCodeByHandle[tH] is not empty) into tMine
+      -- show the REAL name for an encrypted transfer (the swarm sees the .enc name)
+      put toLower(tS["infoHashV1"]) into tHash
+      put tS["name"] into tName
+      if tHash is not empty and sXferName[tHash] is not empty then
+         put sXferName[tHash] into tName
+      end if
+      if tName is empty then
+         put "A file sent by code" into tName
+      end if
+      put tS["numPeers"] into tPeers
+      put empty into tPct
+      put empty into tShow
+      put false into tMoving
+      put "accent" into tInk
+      if tS["error"] is not empty then
+         put "Stopped:" && tS["error"] into tSay
+         put "bad" into tInk
+         put "down" into tIcon
+      else if tMine then
+         put "up" into tIcon
+         -- (libtorrent's rate runs down over a minute after the last byte went)
+         if tS["allTimeUpload"] is not sUpAt[tH]["sum"] then
+            put tS["allTimeUpload"] into sUpAt[tH]["sum"]
+            put tNow into sUpAt[tH]["ms"]
+         end if
+         put (sUpAt[tH]["sum"] > 0 and tNow - sUpAt[tH]["ms"] < 3000) into tMoving
+         if tMoving and tS["uploadRate"] is a number and tS["uploadRate"] >= 1000 then
+            put "Sending, " & qsSize(tS["uploadRate"]) & " a second" into tSay
+         else if tS["allTimeUpload"] is a number and tS["allTimeUpload"] > 0 then
+            put "Sent " & qsSize(tS["allTimeUpload"]) & " so far" into tSay
+            put "ok" into tInk
+         else if tS["state"] is 1 or tS["state"] is 2 or tS["state"] is 7 then
+            put "Checking the files..." into tSay
+         else
+            put "Waiting for somebody to use the code" into tSay
+         end if
+      else if tS["progress"] is a number and tS["progress"] >= 1 then
+         put "Done. Still passing it on" into tSay
+         put "check" into tIcon
+         put "ok" into tInk
+         put "yes" into tShow
+      else
+         put "down" into tIcon
+         -- stall coaching: a download at ZERO peers for 45 s reads as "broken" when
+         -- it usually means "the sender closed their window"
+         if tPeers is 0 and sStallSince[tH] is empty then
+            put tNow into sStallSince[tH]
+         else if tPeers is a number and tPeers > 0 then
             delete variable sStallSince[tH]
          end if
+         if sStallSince[tH] is not empty and tNow - sStallSince[tH] > 45000 then
+            put "Waiting for the sender to open their window" into tSay
+            put "warn" into tInk
+            if sStallWarned[tH] is not "true" then
+               put "true" into sStallWarned[tH]
+               qsLog "No peers for" && quote & tName & quote && "yet. It starts by itself when the sender's window is open."
+            end if
+         else if tS["totalWanted"] is a number and tS["totalWanted"] > 0 and tS["name"] is not empty then
+            put tS["progress"] * 100 into tPct
+            put qsMoving(tS["totalDone"], tS["totalWanted"], tS["downloadRate"]) into tSay
+         else
+            put 0 into tPct
+            put "Looking for the sender..." into tSay
+         end if
       end if
-      -- the row's state color (applied after the retype, chunk-level)
-      if tS["error"] is not empty then
-         put kUiBad into tClr[tLineNum]
-      else if tStalled then
-         put kUiMuted into tClr[tLineNum]
-      else if tDir contains "sending" then
-         put kUiOk into tClr[tLineNum]
-      else if tDir contains "receiving" then
-         put kClrAccent into tClr[tLineNum]
-      else
-         put kUiMuted into tClr[tLineNum]
+      qsRow pRows, "torrent|" & tH, tName, tSay, tPct, tIcon, tInk, "yes", tShow
+      -- (a finished one's rate takes a while to run down to nothing)
+      if tS["downloadRate"] is a number and not tMine and tPct is not empty then
+         add tS["downloadRate"] to pDown
       end if
-      -- keep the SELECTED torrent's full status for the detail strip below
-      -- (no extra FFI call: this pass already fetched it)
-      if sXferSel is ("torrent|" & tH) then
-         put tS into tSelStat
+      if tMoving is true and tS["uploadRate"] is a number then
+         add tS["uploadRate"] to pUp
       end if
-      put qsTrunc(tDisp, 26) & tab & tDir & tab & tProg & return after tRows
-      add tS["downloadRate"] to tDown
-      add tS["uploadRate"] to tUp
    end repeat
    -- prune stall bookkeeping for torrents that no longer exist (the keys list
    -- is snapshotted once, so deleting inside the loop is safe)
    repeat for each line tK in the keys of sStallSince
       if tLive[tK] is empty then
          delete variable sStallSince[tK]
-         if sStallWarned[tK] is not empty then
-            delete variable sStallWarned[tK]
-         end if
+         delete variable sStallWarned[tK]
       end if
    end repeat
-   -- append anonymous (Tor) transfers; they have NO torrent handle, so the torrent
-   -- loop above never sees them. Same "name TAB dir TAB bar" row format.
+end qsRowsTorrent
+
+-- Tor, and the web page this computer serves: neither has a torrent handle.
+command qsRowsTor @pRows
+   local tK, tE, tSay, tPct, tIcon, tInk, tBusy, tShow
+   put false into tBusy
    repeat for each key tK in sOnionXfers
-      add 1 to tLineNum
-      put ("onion|" & tK) into sXferRow[tLineNum]   -- this row -> its onion stream
       put sOnionXfers[tK] into tE
-      put tE["dir"] & " via Tor" into tDir
-      if tE["enc"] is "true" then
-         put tDir && "(locked)" into tDir
+      put empty into tPct
+      put empty into tShow
+      put "accent" into tInk
+      put "up" into tIcon
+      if tE["dir"] is "receiving" then
+         put "down" into tIcon
       end if
-      if tE["state"] is "connecting" or tE["total"] is 0 then
-         put qsTrunc(tE["name"], 26) & tab & tDir & tab & "connecting..." & return after tRows
-         put kUiWarn into tClr[tLineNum]
-      else if tE["state"] is "done" then
-         put qsTrunc(tE["name"], 26) & tab & tDir & tab & "done" & return after tRows
-         put kUiOk into tClr[tLineNum]
-      else if tE["state"] is "error" then
-         put qsTrunc(tE["name"], 26) & tab & tDir & tab & "stopped" & return after tRows
-         put kUiBad into tClr[tLineNum]
-      else
-         put (the round of (tE["got"] / tE["total"] * 1000) / 10) into tPct
-         put qsTrunc(tE["name"], 26) & tab & tDir & tab & tPct & "%  " & qsBytes(tE["got"]) & return after tRows
+      if tE["state"] is "done" then
+         put "ok" into tInk
          if tE["dir"] is "receiving" then
-            put kClrAccent into tClr[tLineNum]
+            put "check" into tIcon
+            put "Done, over Tor" into tSay
+            put "yes" into tShow
          else
-            put kUiOk into tClr[tLineNum]
+            put "Sent, over Tor" into tSay
          end if
+      else if tE["state"] is "error" then
+         put "bad" into tInk
+         put "Stopped before the end" into tSay
+      else if tE["state"] is "connecting" or tE["total"] is 0 then
+         put 0 into tPct
+         put "Connecting over Tor..." into tSay
+      else
+         put tE["got"] * 100 / tE["total"] into tPct
+         put trunc(tPct) & "%, " & qsSize(tE["got"]) & " of " & qsSize(tE["total"]) & ", over Tor" into tSay
       end if
+      if tE["dir"] is not "receiving" then
+         put true into tBusy
+      end if
+      qsRow pRows, "onion|" & tK, tE["name"], tSay, tPct, tIcon, tInk, empty, tShow
    end repeat
-   -- a folder web share has no torrent and no per-file transfer rows; show one status
-   -- line so the Transfers panel is not misleadingly empty while it is serving.
-   if sActiveShare["kind"] is "folder" and sActiveShare["revealed"] is "true" then
-      add 1 to tLineNum
-      put "torweb|" into sXferRow[tLineNum]        -- the one Tor folder web page
-      put qsTrunc(sActiveShare["name"], 26) & tab & "web via Tor" & tab & "serving (open the link)" & return after tRows
-      put kUiOk into tClr[tLineNum]
+   if sActiveShare["service"] is not empty then
+      if sActiveShare["revealed"] is not "true" then
+         put "Getting a private address. This can take a minute..." into tSay
+         put "accent" into tInk
+      else if sActiveShare["kind"] is "folder" then
+         put "Open in Tor Browser while this window is open" into tSay
+         put "ok" into tInk
+      else
+         put "Waiting for somebody to use the code" into tSay
+         put "accent" into tInk
+      end if
+      qsRow pRows, "tor|", sActiveShare["name"], tSay, empty, "shield", tInk, sActiveShare["code"], empty
    end if
    if sCwActive is "true" then
-      add 1 to tLineNum
-      put "web|" into sXferRow[tLineNum]           -- the one clearweb share
-      put qsTrunc(sCwName, 26) & tab & "direct web" & tab & "serving (open the link)" & return after tRows
-      put kUiOk into tClr[tLineNum]
+      qsRow pRows, "web|", sCwName, qsCwWords(), empty, "screen", "ok", "yes", empty
    end if
-   if the last char of tRows is return then
-      delete the last char of tRows
-   end if
-   if tLineNum is 0 then
-      put "Nothing yet. Drag a file to share, or paste a code to download." into tRows
-      put kUiMuted into tClr[1]
-   end if
-   -- Only RETYPE the list when its content actually changed. A wholesale field relayout
-   -- + redraw every poll is the biggest avoidable UI cost (the OXT perf playbook), and -
-   -- more importantly here - a repaint mid-drag can compete with the OS drop delivery and
-   -- make a drop intermittently fail to register. An idle set of shares produces the same
-   -- tRows every pass, so we skip it entirely; an active transfer (its % changes) still
-   -- updates as before.
-   if tRows is not sLastXferRows then
-      put tRows into sLastXferRows
-      lock screen
-      set the text of field "qsXfers" to tRows
-      -- keep the user's selection pinned to the SAME item across this repaint: rows
-      -- reorder (the torrent enumeration is not stable) and a plain hilitedLine would
-      -- drift to a different transfer. Re-find the selected identity by value; if the
-      -- item has ended (no row carries it), drop the selection.
-      if sXferSel is not empty then
-         put 0 into tSelLine
-         repeat for each key tK in sXferRow
-            if sXferRow[tK] is sXferSel then
-               put tK into tSelLine
-               exit repeat
+end qsRowsTor
+
+command qsRowsLink @pRows, @pDown, @pUp
+   local tE, tA, tK, tP, tGoing, tBest, tRate, tDial, tSay, tPct, tInk, tIcon, tShow
+   repeat for each key tE in sQl
+      put sQl[tE] into tA
+      put empty into tPct
+      put empty into tShow
+      put "accent" into tInk
+      if tA["role"] is "host" then
+         put "up" into tIcon
+         put 0 into tGoing
+         put 0 into tDial
+         put 0 into tRate
+         put empty into tBest
+         repeat for each key tK in sQp
+            put sQp[tK]["e"] into tP
+            if tP is not tE then
+               next repeat
+            end if
+            if sQp[tK]["state"] is "going" then
+               add 1 to tGoing
+               if sQp[tK]["rate"] is a number then
+                  add sQp[tK]["rate"] to tRate
+               end if
+               if tBest is empty or sQp[tK]["got"] > tBest then
+                  put sQp[tK]["got"] into tBest
+               end if
+            else if sQp[tK]["state"] is "hello" and the milliseconds - sQp[tK]["seenMs"] < 60000 then
+               add 1 to tDial
             end if
          end repeat
-         if tSelLine > 0 then
-            set the hilitedLines of field "qsXfers" to tSelLine
-         else
-            -- the selected item ended: drop BOTH the tracked identity and the field's
-            -- lingering highlight. Retyping the list text does not reset the hilite, so a
-            -- stale highlight would be re-read next pass and re-bound to whatever
-            -- unrelated transfer now sits on that line number (a wrong Stop/Copy target).
-            put empty into sXferSel
-            set the hilitedLines of field "qsXfers" to empty
-         end if
-      end if
-      -- per-row state colors, chunk-level. Only runs when the text was retyped:
-      -- chunk colors survive between repaints, so an idle list costs nothing.
-      repeat with tI = 1 to the number of lines of tRows
-         if tClr[tI] is not empty then
-            set the foregroundColor of line tI of field "qsXfers" to tClr[tI]
-         end if
-      end repeat
-      unlock screen
-   end if
-   -- the live detail strip for the SELECTED row: novices get a sentence, power
-   -- users get peers/seeds/rates/ratio. Runs every pass (a selection can change
-   -- without the row text changing), but only retypes the field on a change.
-   put qsSelectedIdentity() into tId
-   put "Click a row above for live details." into tInfo
-   if tId is not empty then
-      put the itemDelimiter into tSavedID
-      set the itemDelimiter to "|"
-      put item 1 of tId into tSelType
-      put item 2 of tId into tSelKey
-      set the itemDelimiter to tSavedID
-      switch tSelType
-         case "torrent"
-            if tSelStat is not an array then
-               -- selection landed between passes; one small status call catches up
-               put btTorrentStatus(tSelKey) into tSelStat
+         add tRate to pUp
+         if tGoing > 0 then
+            if tA["total"] > 0 then
+               put tBest * 100 / tA["total"] into tPct
             end if
-            if tSelStat["name"] is empty then
-               put "Fetching details from the swarm..." into tInfo
+            if tGoing is 1 then
+               put qsMoving(tBest, tA["total"], tRate) into tSay
             else
-               put ("peers " & tSelStat["numPeers"] & " (" & tSelStat["numSeeds"] & " seeds)" \
-                  & "   down " & qsRateShort(tSelStat["downloadRate"]) \
-                  & "   up " & qsRateShort(tSelStat["uploadRate"])) into tInfo
-               if tSelStat["totalDone"] is a number and tSelStat["totalDone"] > 0 \
-                     and tSelStat["allTimeUpload"] is a number then
-                  put (the round of (tSelStat["allTimeUpload"] / tSelStat["totalDone"] * 10) / 10) into tRatio
-                  put tInfo & "   ratio " & tRatio into tInfo
-               end if
-               if tSelStat["totalWanted"] is a number and tSelStat["totalWanted"] > 0 then
-                  put tInfo & "   " & qsBytes(tSelStat["totalDone"]) & " of " \
-                     & qsBytes(tSelStat["totalWanted"]) into tInfo
-               end if
+               put "Sending to " & tGoing & " people, " & qsSize(tRate) & " a second" into tSay
             end if
-            break
-         case "onion"
-            put sOnionXfers[tSelKey] into tE
-            put ("via Tor - " & tE["dir"] & ", " & qsBytes(tE["got"]) & " of " & qsBytes(tE["total"])) into tInfo
-            break
-         case "torweb"
-            put "Serving a folder page over Tor - open the link in Tor Browser." into tInfo
-            break
-         case "web"
-            put ("Serving over the web: " & sCwLink) into tInfo
-            break
-         default
-            break
-      end switch
-   end if
-   if tInfo is not the text of field "qsXferInfo" then
-      set the text of field "qsXferInfo" to tInfo
-   end if
-   put btDhtState(sSession) into tD
-   put tD["nodes"] into tNodes
-   if tNodes is a number and tNodes > 0 then
-      put ("Connected to the peer network (" & tNodes & " DHT nodes)") into tStat
-   else
-      put "Connecting to the peer network..." into tStat
-   end if
-   -- state on the left, live rates on the right (two fields, not spacing hacks)
-   set the text of field "uiStatus" to tStat
-   set the text of field "qsRates" to ("sending " & qsBytes(tUp) & "/s" & "      " & \
-      "receiving " & qsBytes(tDown) & "/s")
-end qsRefreshXfers
-
--- ---- My Shares: per-row selection, copy, and stop --------------------------
--- The Transfers list is the single actionable surface. Each row was tagged with a
--- stable "type|key" identity in qsRefreshXfers (sXferRow); these handlers resolve the
--- selected row and act on exactly that item, so any number of concurrent code shares
--- (plus the single Tor and single web share) can be managed independently.
-
--- Record the clicked row's identity immediately (belt-and-suspenders with the
--- top-of-refresh snapshot, so the selection is captured even before the next repaint).
-command qsXferClick
-   local tLine
-   put the hilitedLines of field "qsXfers" into tLine
-   if tLine is a number and tLine > 0 and sXferRow[tLine] is not empty then
-      put sXferRow[tLine] into sXferSel
-   end if
-end qsXferClick
-
--- Resolve the identity the user has selected RIGHT NOW: prefer the live hilite mapped
--- through the current row map (valid between repaints), else the persisted selection.
-function qsSelectedIdentity
-   local tLine
-   put the hilitedLines of field "qsXfers" into tLine
-   if tLine is a number and tLine > 0 and sXferRow[tLine] is not empty then
-      return sXferRow[tLine]
-   end if
-   return sXferSel
-end qsSelectedIdentity
-
-command qsCopySelected
-   local tId, tType, tKey, tCode, tSavedID
-   put qsSelectedIdentity() into tId
-   if tId is empty then
-      qsLog "Click a row in Transfers & shares first, then Copy code."
-      exit qsCopySelected
-   end if
-   put the itemDelimiter into tSavedID
-   set the itemDelimiter to "|"
-   put item 1 of tId into tType
-   put item 2 of tId into tKey
-   set the itemDelimiter to tSavedID
-   switch tType
-      case "torrent"
-         put sShareCodeByHandle[tKey] into tCode
-         if tCode is empty then
-            -- a download row has no minted code, but its info-hash IS the share:
-            -- hand out a magnet link, which pastes into ANY torrent client (and
-            -- into this app's own Receive box) - an ex-dead-end, now useful
-            put btInfoHash(tKey) into tCode
-            if tCode is empty then
-               qsLog "No code for that row yet - it is still fetching its details from the swarm."
-               exit qsCopySelected
-            end if
-            put "magnet:?xt=urn:btih:" & tCode & "&tr=" & qsTracker() into tCode
-            set the clipboardData["text"] to tCode
-            uiCopyFlash "qsXferCopy"
-            qsLog "Copied that download as a magnet link - it works in any torrent client, or in this app's Receive box."
-            exit qsCopySelected
+         else if tA["state"] is "opening" then
+            put "Getting the link ready..." into tSay
+         else if tA["state"] is "unmet" then
+            put "Cannot reach " & qsHost(tA["url"]) & ". Trying again..." into tSay
+            put "bad" into tInk
+         else if tA["state"] is "over" then
+            put "This link was closed. Share the files again" into tSay
+            put "bad" into tInk
+         else if tDial > 0 then
+            put "Somebody has opened it" into tSay
+         else if tA["given"] > 0 then
+            put "ok" into tInk
+            switch tA["given"]
+               case 1
+                  put "Downloaded once. Still open" into tSay
+                  break
+               case 2
+                  put "Downloaded twice. Still open" into tSay
+                  break
+               default
+                  put "Downloaded " & tA["given"] & " times. Still open" into tSay
+            end switch
+         else
+            put "Waiting for somebody to open it" into tSay
          end if
-         break
-      case "onion"
-         -- a receiving onion row is a download, not a share: it has no code to hand out
-         if sOnionXfers[tKey]["dir"] is "receiving" then
-            qsLog "That row is a Tor download you are receiving, not a share - there is no code to copy."
-            exit qsCopySelected
-         end if
-         put sActiveShare["code"] into tCode
-         break
-      case "torweb"
-         put sActiveShare["code"] into tCode
-         break
-      case "web"
-         put sCwLink into tCode
-         break
-      default
-         put empty into tCode
-   end switch
-   if tCode is empty then
-      qsLog "There is no code to copy for that row yet."
-      exit qsCopySelected
-   end if
-   set the clipboardData["text"] to tCode
-   uiCopyFlash "qsXferCopy"
-   qsLog "Copied that share's code to the clipboard. Send it to your friend."
-end qsCopySelected
-
--- Open the No Cloud Quick Share download folder in the OS file manager - the #1
--- post-download question is "where did my file go?". `launch url` on a file:
--- URL hands the folder to the default handler (VERIFY on-engine per platform);
--- any failure still prints the exact path, so the button never dead-ends.
-command qsOpenSaveFolder
-   local tPath, tErr
-   put qsSaveFolder() into tPath
-   try
-      if char 1 of tPath is "/" then
-         launch url ("file://" & tPath)
+         qsRow pRows, "link|" & tE, tA["title"], tSay, tPct, tIcon, tInk, "yes", empty
       else
-         launch url ("file:///" & tPath)   -- Windows drive paths lack the leading /
+         put "down" into tIcon
+         switch tA["state"]
+            case "run"
+               put 0 into tRate
+               if sQp[tE & "|host"]["rate"] is a number then
+                  put sQp[tE & "|host"]["rate"] into tRate
+               end if
+               add tRate to pDown
+               put 0 into tPct
+               if tA["total"] > 0 then
+                  put tA["got"] * 100 / tA["total"] into tPct
+               end if
+               if tA["got"] is 0 then
+                  put "Finding the way to the sender..." into tSay
+               else
+                  put qsMoving(tA["got"], tA["total"], tRate) into tSay
+               end if
+               break
+            case "done"
+               put "Done, " & qsWhat(tA["count"], tA["total"]) into tSay
+               put "ok" into tInk
+               put "check" into tIcon
+               put "yes" into tShow
+               break
+            case "ready"
+               put "Waiting for you to say yes" into tSay
+               break
+            case "locked"
+               put "Locked with a passphrase" into tSay
+               put "lock" into tIcon
+               break
+            case "fail"
+               put "Did not arrive" into tSay
+               put "bad" into tInk
+               break
+            case "absent"
+               put "Waiting for the sender to open their window" into tSay
+               put "warn" into tInk
+               break
+            case "unmet"
+               put "Cannot reach " & qsHost(tA["url"]) & ". Trying again..." into tSay
+               put "bad" into tInk
+               break
+            default
+               put "Looking for the sender..." into tSay
+         end switch
+         if tA["title"] is empty then
+            put "Files from a link" into tA["title"]
+         end if
+         if qsInBrowser() then
+            put empty into tShow
+         end if
+         qsRow pRows, "link|" & tE, tA["title"], tSay, tPct, tIcon, tInk, empty, tShow
       end if
-      if the result is not empty then
-         qsLog "Could not open the folder automatically. Your downloads are in: " & tPath
+   end repeat
+end qsRowsLink
+
+-- The foot: whether this copy is connected, and how fast things go.
+command qsFootWords pDown, pUp
+   local tD, tErr, tNodes
+   put empty into sUi["rates"]
+   if pUp >= 1000 then
+      put "Sending " & qsSize(pUp) & " a second" into sUi["rates"]
+   end if
+   if pDown >= 1000 then
+      if sUi["rates"] is not empty then
+         put "    " after sUi["rates"]
       end if
+      put "Receiving " & qsSize(pDown) & " a second" after sUi["rates"]
+   end if
+   if sUi["statusInk"] is "bad" then
+      exit qsFootWords           -- something is wrong, and stays said
+   end if
+   if qsInBrowser() then
+      put "Your files go straight to the other side, encrypted." into sUi["status"]
+      exit qsFootWords
+   end if
+   if sSession is 0 or sSession is empty then
+      if qlCanLink() then
+         put "Ready. Links work; codes and web pages are off (see Activity)." into sUi["status"]
+      else
+         put "Nothing can be sent yet: see Activity for what is missing." into sUi["status"]
+      end if
+      exit qsFootWords
+   end if
+   try
+      put btDhtState(sSession) into tD
+      put tD["nodes"] into tNodes
    catch tErr
-      qsLog "Could not open the folder automatically. Your downloads are in: " & tPath
+      put 0 into tNodes
    end try
+   if tNodes is a number and tNodes > 0 then
+      put "Ready" into sUi["status"]
+   else
+      if qlCanLink() then
+         put "Ready. Links work now; codes need a moment longer" into sUi["status"]
+      else
+         put "Codes need a moment longer. Links are off (see Activity)." into sUi["status"]
+      end if
+   end if
+end qsFootWords
+
+-- ---- a row's own buttons --------------------------------------------------------
+command qsRowDo pId, pAct
+   local tType, tKey, tWas
+   put the itemDelimiter into tWas
+   set the itemDelimiter to "|"
+   put item 1 of pId into tType
+   put item 2 of pId into tKey
+   set the itemDelimiter to tWas
+   switch pAct
+      case "Go"
+         if sMade[pId] is an array then
+            put pId into sUi["made"]
+            qsGoPage "send"
+         else if tType is "link" and sQl[tKey] is an array then
+            put tKey into sUi["got"]
+            put empty into sUi["why"]
+            qsGoPage "get"
+         end if
+         break
+      case "Copy"
+         qsCopyRow pId, tType, tKey
+         break
+      case "Show"
+         qsShowRow tType, tKey
+         break
+      case "Stop"
+         qsStopRow pId, tType, tKey
+         break
+   end switch
+end qsRowDo
+
+command qsCopyRow pId, pType, pKey
+   local tText, tI, tButton
+   repeat with tI = 1 to sUi["rowN"]
+      if sRows[tI]["id"] is pId then
+         put "qsR" & (tI - sUi["rowTop"] + 1) & "Copy" into tButton
+      end if
+   end repeat
+   put sMade[pId]["code"] into tText
+   if tText is empty and pType is "torrent" then
+      -- a download has no code of ours, but its info-hash IS the share: hand out a
+      -- magnet link, which pastes into ANY torrent client and into this app
+      put btInfoHash(pKey) into tText
+      if tText is not empty then
+         put "magnet:?xt=urn:btih:" & tText & "&tr=" & qsTracker() into tText
+      end if
+   end if
+   if tText is empty then
+      qsSay "There is nothing to copy yet.", "bad"
+      exit qsCopyRow
+   end if
+   qsCopyText tText, tButton
+end qsCopyRow
+
+command qsShowRow pType, pKey
+   local tS, tHash, tPath
+   if pType is "link" then
+      qsShowFile sQl[pKey]["saved"]
+      exit qsShowRow
+   end if
+   if pType is "torrent" and sCodeSaved[pKey] is not empty then
+      qsShowFile sCodeSaved[pKey]
+      exit qsShowRow
+   end if
+   qsOpenSaveFolder
+end qsShowRow
+
+-- Opens the folder something is in (a folder: that folder itself).
+command qsShowFile pPath
+   local tFolder
+   put pPath into tFolder
+   if there is not a folder tFolder then
+      set the itemDelimiter to "/"
+      delete the last item of tFolder
+   end if
+   qsOpenFolder tFolder
+end qsShowFile
+
+command qsOpenSaveFolder
+   qsOpenFolder qsSaveFolder()
 end qsOpenSaveFolder
 
-command qsStopSelected
-   local tId, tType, tKey, tSavedID
-   put qsSelectedIdentity() into tId
-   if tId is empty then
-      qsLog "Click a row in Transfers & shares first, then Stop."
-      exit qsStopSelected
+-- `launch url` on a file: URL hands the folder to the system (VERIFY on-engine per
+-- platform); a failure still says the exact path, so the button never dead-ends.
+command qsOpenFolder pPath
+   local tErr, tBad
+   put empty into tBad
+   try
+      if char 1 of pPath is "/" then
+         launch url ("file://" & qsFsPathEncodeAll(pPath))
+      else
+         launch url ("file:///" & pPath)   -- Windows drive paths lack the leading /
+      end if
+      put the result into tBad
+   catch tErr
+      put tErr into tBad
+   end try
+   if tBad is not empty then
+      qsSay "The folder could not be opened. It is " & pPath, "bad"
    end if
-   put the itemDelimiter into tSavedID
-   set the itemDelimiter to "|"
-   put item 1 of tId into tType
-   put item 2 of tId into tKey
-   set the itemDelimiter to tSavedID
-   switch tType
+end qsOpenFolder
+
+-- A path with every part of it safe in a URL.
+function qsFsPathEncodeAll pPath
+   local tPart, tOut, tWas
+   put the itemDelimiter into tWas
+   set the itemDelimiter to "/"
+   put empty into tOut
+   repeat for each item tPart in pPath
+      put qsFsPathEncode(tPart) & "/" after tOut
+   end repeat
+   set the itemDelimiter to tWas
+   delete char -1 of tOut
+   return tOut
+end qsFsPathEncodeAll
+
+-- Stopping asks first only where something is lost by it: somebody is downloading,
+-- or an address that was handed out stops working.
+command qsStopRow pId, pType, pKey
+   local tS, tDone, tRow
+   put qsRowOf(pId) into tRow
+   put "qsStopNow " & quote & pId & quote into tDone
+   switch pType
+      case "link"
+         if sQl[pKey]["role"] is "host" and sQl[pKey]["state"] is not "over" then
+            if tRow["pct"] is not empty then
+               qsAsk "Stop sending?", "Somebody is downloading this right now, and would be cut off.", "Stop", tDone
+            else
+               qsAsk "Close this link?", "It stops working for everybody. Your own files stay where they are.", "Close it", tDone
+            end if
+            exit qsStopRow
+         end if
+         if sQl[pKey]["state"] is "run" then
+            qsAsk "Stop the download?", "What has arrived so far is thrown away.", "Stop", tDone
+            exit qsStopRow
+         end if
+         break
       case "torrent"
-         qsStopTorrentRow tKey
+         if sShareCodeByHandle[pKey] is not empty then
+            qsAsk "Stop sharing?", "The code stops working. Your own files stay where they are.", "Stop", tDone
+            exit qsStopRow
+         end if
+         put btTorrentStatus(pKey) into tS
+         if tS["progress"] is a number and tS["progress"] < 1 then
+            qsAsk "Stop the download?", "What has arrived so far stays in your download folder.", "Stop", tDone
+            exit qsStopRow
+         end if
+         break
+      case "tor"
+         qsAsk "Stop sharing?", "The private address stops working, and anybody downloading is cut off.", "Stop", tDone
+         exit qsStopRow
+      case "web"
+         qsAsk "Take the web page down?", "Its link stops working at once.", "Take it down", tDone
+         exit qsStopRow
+   end switch
+   qsStopNow pId
+end qsStopRow
+
+command qsStopNow pId
+   local tType, tKey, tWas
+   set the defaultStack to the short name of this stack
+   put the itemDelimiter into tWas
+   set the itemDelimiter to "|"
+   put item 1 of pId into tType
+   put item 2 of pId into tKey
+   set the itemDelimiter to tWas
+   switch tType
+      case "link"
+         if sUi["got"] is tKey then
+            put empty into sUi["got"]
+         end if
+         qlClose tKey
+         break
+      case "torrent"
+         qsStopTorrent tKey
          break
       case "onion"
          -- an onion row is EITHER an incoming download (cancel just that stream) or the
-         -- outgoing share's live send (stop the whole share). sActiveShare is the send
-         -- side only, so a receiving row must NOT route there or it would kill an
-         -- unrelated outgoing share and leave the download running.
-         if sOnionXfers[tKey]["dir"] is "receiving" then
-            if sOnionXfers[tKey]["state"] is "done" or sOnionXfers[tKey]["state"] is "error" then
-               qsLog "That Tor download has already finished or stopped."
-            else
-               qsOnionRecvAbort tKey, "Tor download cancelled."
-            end if
+         -- outgoing share's live send (stop only the send; the share has its own row)
+         if sOnionXfers[tKey]["state"] is "done" or sOnionXfers[tKey]["state"] is "error" then
+            delete variable sOnionXfers[tKey]
+         else if sOnionXfers[tKey]["dir"] is "receiving" then
+            qsOnionRecvAbort tKey, "Tor download cancelled."
+            delete variable sOnionXfers[tKey]
          else
-            qsOnionStopShare
+            qsOnionServeAbort tKey
          end if
          break
-      case "torweb"
+      case "tor"
          qsOnionStopShare
          break
       case "web"
-         qsStopWebShare
+         qsStopClearweb
          break
-      default
-         qsLog "That row cannot be stopped."
    end switch
-   -- reflect the change at once (the row disappears / the panel updates)
+   delete variable sMade[pId]
+   if sUi["made"] is pId then
+      put empty into sUi["made"]
+   end if
    qsRefreshXfers
-end qsStopSelected
+end qsStopNow
 
--- Stop ONE torrent row: a code seed (peers can no longer fetch it) or a download in
+-- Stop ONE torrent: a code seed (peers can no longer fetch it) or a download in
 -- progress (cancel it). Never deletes the user's own files. Cleans the per-hash and
--- per-handle bookkeeping so nothing leaks, and clears the left-panel code field only
--- if it still shows THIS share's now-dead code.
-command qsStopTorrentRow pHandle
-   local tS, tHash, tIsSeed, tComplete, tName, tPrompt, tRc, tEnc, tErr, tCode
+-- per-handle bookkeeping so nothing leaks.
+command qsStopTorrent pHandle
+   local tS, tHash, tEnc, tErr, tRc
    put btTorrentStatus(pHandle) into tS
    if tS is empty then
-      qsLog "That item has already ended."
-      exit qsStopTorrentRow
+      exit qsStopTorrent
    end if
    put toLower(tS["infoHashV1"]) into tHash
-   put sShareCodeByHandle[pHandle] into tCode      -- non-empty => a share we created
-   put (tCode is not empty) into tIsSeed
-   -- a RECEIVED file that has finished keeps seeding to the swarm; it is complete, so it
-   -- must not be described as a cancellable "partial download".
-   put (tS["progress"] is a number and tS["progress"] >= 1) into tComplete
-   if tHash is not empty and sXferName[tHash] is not empty then
-      put sXferName[tHash] into tName
-   else
-      put tS["name"] into tName
-   end if
-   if tName is empty then
-      put "this item" into tName
-   end if
-   if tIsSeed then
-      put ("Stop sharing " & quote & tName & quote & "?" & return & return & \
-         "Peers will no longer be able to download it with its code. Your original file is NOT deleted.") into tPrompt
-   else if tComplete then
-      put ("Stop seeding " & quote & tName & quote & "?" & return & return & \
-         "The complete file stays in your download folder; you just stop sharing it back to the swarm.") into tPrompt
-   else
-      put ("Cancel the download of " & quote & tName & quote & "?" & return & return & \
-         "Any partial file already saved stays in your download folder for you to remove.") into tPrompt
-   end if
-   answer tPrompt with "Keep going" or "Stop"
-   if it is not "Stop" then
-      exit qsStopTorrentRow
-   end if
    -- keep files: pDeleteFiles is false so a seed never deletes the user's original and
    -- a cancelled download leaves its partial for the user to decide on
    put btRemoveTorrent(sSession, pHandle, false) into tRc
    delete variable sShareCodeByHandle[pHandle]
+   delete variable sCodeStage[pHandle]
+   delete variable sCodeSaved[pHandle]
+   delete variable sUpAt[pHandle]
    if tHash is not empty then
       put sTempEnc[tHash] into tEnc
       if tEnc is not empty then
@@ -5347,35 +7596,17 @@ command qsStopTorrentRow pHandle
       delete variable sPendingKey[tHash]
       delete variable sPendingName[tHash]
    end if
-   put empty into sXferSel
-   if tCode is not empty and the text of field "qsCode" is tCode then
-      set the text of field "qsCode" to ""
-      set the text of field "qsSharing" to ""
-   end if
-   if tIsSeed then
-      qsLog "Stopped sharing " & quote & tName & quote & "."
-   else if tComplete then
-      qsLog "Stopped seeding " & quote & tName & quote & "."
-   else
-      qsLog "Cancelled the download of " & quote & tName & quote & "."
-   end if
-end qsStopTorrentRow
+   qsLog "Stopped " & quote & tS["name"] & quote & "."
+end qsStopTorrent
 
--- Stop the single live Tor share (file OR folder web page). Mirrors the replace-previous
--- teardown in qsStartOnionShare: abort any live transfer first (so the file handle is
--- closed before we delete the .enc), remove the service, delete our temp, reset state.
+-- Stop the single live Tor share (file OR folder web page): abort any live transfer
+-- first (so the file handle is closed before we delete the .enc), remove the service,
+-- delete our temp, reset state.
 command qsOnionStopShare
-   local tErr, tCode, tRootKey
+   local tErr, tRootKey
    if sActiveShare["service"] is empty then
-      qsLog "There is no Tor share to stop."
       exit qsOnionStopShare
    end if
-   answer ("Stop this Tor share?" & return & return & \
-      "The private address stops working immediately, and any transfer in progress is cut off.") with "Keep going" or "Stop"
-   if it is not "Stop" then
-      exit qsOnionStopShare
-   end if
-   put sActiveShare["code"] into tCode
    if sActiveShare["stream"] is not empty then
       qsOnionServeAbort sActiveShare["stream"]
    end if
@@ -5395,53 +7626,47 @@ command qsOnionStopShare
    delete variable sUserRoutes[tRootKey]           -- custom routes reload if re-shared
    delete variable sUserRoutesLoaded[tRootKey]
    put empty into sActiveShare
-   put empty into sXferSel
-   if tCode is not empty and the text of field "qsCode" is tCode then
-      set the text of field "qsCode" to ""
-      set the text of field "qsWebLink" to ""
-      set the text of field "qsSharing" to ""
-   end if
    qsLog "Tor share stopped."
 end qsOnionStopShare
 
--- Stop the single live web (clearweb) share. qsStopClearweb does the socket + port-map
--- teardown and (now) guards its own field clearing, so a coexisting code share's code
--- in the left panel survives.
-command qsStopWebShare
-   if sCwActive is not "true" then
-      qsLog "There is no web share to stop."
-      exit qsStopWebShare
-   end if
-   answer ("Stop this web share?" & return & return & \
-      "The link stops working immediately and the router port is released.") with "Keep going" or "Stop"
-   if it is not "Stop" then
-      exit qsStopWebShare
-   end if
-   put empty into sXferSel
-   qsStopClearweb
-end qsStopWebShare
-
 command qsHandleEvent pEvent
+   local tHash, tName
    switch pEvent["name"]
       case "torrentAdded"
-         qsRefreshXfers
+         qsTouched
          break
       case "metadataReceived"
-         qsLog "Got the details for" && pEvent["torrentName"] & " - downloading the file now..."
+         qsLog "Got the details for" && pEvent["torrentName"] & "."
          break
       case "torrentFinished"
+         -- (a seed we created "finishes" too, as soon as it is checked)
+         if sShareCodeByHandle[pEvent["torrent"]] is not empty then
+            break
+         end if
          -- a locked download decrypts itself here (a no-op for a plain download)
          qsMaybeDecryptFinished pEvent["torrent"]
-         qsLog "Download complete. Saved in" && qsSaveFolder() & "."
+         if the result is empty then
+            put btTorrentStatus(pEvent["torrent"]) into tHash
+            put tHash["name"] into tName
+            if sCodeStage[pEvent["torrent"]] is not empty and tName is not empty then
+               qsCodePlace pEvent["torrent"], tName
+            end if
+            if tName is empty then
+               put "A download" into tName
+            end if
+            qsSay tName & " has arrived. It is in " & qsShortPath(qsSaveFolder()) & ".", "ok"
+         end if
          qsRefreshXfers
+         break
+      case "storageMoved"
+         qsCodeMoved pEvent["torrent"]
          break
       case "externalIp"
          -- libtorrent discovered our public IP (from UPnP, the DHT, or a tracker). Use
          -- it to build the internet link even if the router did not open the port - the
-         -- user can forward it manually; qsCwStatusText explains the state.
+         -- user can forward it manually; the page explains the state (qsCwShowLinks).
          put pEvent["externalIp"] into sCwExtIp
          if sCwActive is "true" then
-            qsLog "Your public IP is " & pEvent["externalIp"] & "."
             qsCwShowLinks
          end if
          break
@@ -5455,7 +7680,7 @@ command qsHandleEvent pEvent
          break
       case "portMapError"
          if sCwActive is "true" then
-            qsLog "Router refused to open the port automatically. To share over the internet, forward port " & sCwPort & " (TCP) to " & sCwLanIp & " in your router settings, then use the internet link above; otherwise use Tor. The local-network link still works."
+            qsLog "The router did not open port " & sCwPort & " by itself. To let people in from the internet, forward that port (TCP) to " & sCwLanIp & " in the router's settings."
             qsCwShowLinks
          end if
          break
@@ -5469,8 +7694,13 @@ function qsTracker
    return "udp://tracker.opentrackr.org:1337/announce"
 end qsTracker
 
+-- Where received files go: the folder chosen in Settings while it is still there,
+-- else "No Cloud Quick Share" in the user's documents.
 function qsSaveFolder
    local tBase, tErr
+   if sPref["folder"] is not empty and there is a folder sPref["folder"] then
+      return sPref["folder"]
+   end if
    put specialFolderPath("documents") into tBase
    if tBase is empty then
       put specialFolderPath("desktop") into tBase
@@ -5485,22 +7715,197 @@ function qsSaveFolder
    return tBase
 end qsSaveFolder
 
--- map a libtorrent state to a plain-language direction for the demo
-function qsRole pState
-   switch pState
-      case 3
-         return "receiving"
-      case 4
-      case 5
-         return "sending"
-      case 1
-      case 2
-      case 7
-         return "preparing"
-      default
-         return "waiting"
-   end switch
-end qsRole
+command qsChooseSaveFolder
+   answer folder "Where should received files go?" with qsSaveFolder()
+   if it is not empty then
+      put it into sPref["folder"]
+      qsSavePrefs
+      qsPaint
+   end if
+end qsChooseSaveFolder
+
+-- A folder that a transfer was cut off in (the app or the computer went down) is
+-- still hidden in the download folder. Not while it may be in use: another copy of
+-- this app can be receiving into one, so only what nobody touched for a day.
+command qsSweep
+   local tBase, tName, tList, tErr
+   try
+      put qsSaveFolder() into tBase
+      put folders(tBase, "detailed") into tList
+      repeat for each line tName in tList
+         set the itemDelimiter to comma
+         if item 1 of tName begins with ".receiving-" and matchText(item 1 of tName, "^\.receiving-[0-9a-f]{16}$") \
+               and item 5 of tName is a number and the seconds - item 5 of tName > 86400 then
+            qsSweepFolder tBase & "/" & item 1 of tName, 0
+         end if
+         -- (one by code can go on for days, and can be taken up again)
+         if item 1 of tName begins with ".code-" and matchText(item 1 of tName, "^\.code-[0-9a-f]{16}$") \
+               and item 5 of tName is a number and the seconds - item 5 of tName > 2592000 then
+            qsSweepFolder tBase & "/" & item 1 of tName, 0
+         end if
+      end repeat
+   catch tErr
+      qsLog "An unfinished download could not be cleared away:" && line 1 of tErr
+   end try
+end qsSweep
+
+command qsSweepFolder pPath, pDepth
+   local tName, tList
+   if pDepth > 34 then
+      exit qsSweepFolder
+   end if
+   put folders(pPath) into tList
+   repeat for each line tName in tList
+      if tName is not "." and tName is not ".." then
+         qsSweepFolder pPath & "/" & tName, pDepth + 1
+      end if
+   end repeat
+   put files(pPath) into tList
+   repeat for each line tName in tList
+      delete file (pPath & "/" & tName)
+   end repeat
+   delete folder pPath
+end qsSweepFolder
+
+-- ---- what this copy remembers --------------------------------------------------
+-- The look, the folder, the link server: a small text file, or, in a browser, the
+-- page's own storage. "name <tab> value" a line.
+function qsPrefsPath
+   local tBase, tErr
+   try
+      put specialFolderPath("preferences") into tBase
+   catch tErr
+      put empty into tBase
+   end try
+   if tBase is empty or there is not a folder tBase then
+      put specialFolderPath("home") into tBase
+      if there is a folder (tBase & "/.config") then
+         put "/.config" after tBase
+      end if
+   end if
+   return tBase & "/No Cloud Quick Share.txt"
+end qsPrefsPath
+
+command qsLoadPrefs
+   local tText, tLine, tErr
+   put empty into sPref
+   try
+      if qsInBrowser() then
+         put textDecode(qlUnwrap(qsJs("localStorage.getItem('nc-prefs')||''")), "UTF-8") into tText
+      else if there is a file qsPrefsPath() then
+         put textDecode(url ("binfile:" & qsPrefsPath()), "UTF-8") into tText
+      end if
+   catch tErr
+      put empty into tText
+   end try
+   set the itemDelimiter to tab
+   repeat for each line tLine in tText
+      if item 1 of tLine is among the items of ("look" & tab & "folder" & tab & "home" & tab & "relay" & tab & "direct") then
+         put item 2 to -1 of tLine into sPref[item 1 of tLine]
+      end if
+   end repeat
+end qsLoadPrefs
+
+command qsSavePrefs
+   local tText, tKey, tErr
+   put empty into tText
+   repeat for each key tKey in sPref
+      if sPref[tKey] is not empty then
+         put tKey & tab & sPref[tKey] & return after tText
+      end if
+   end repeat
+   try
+      if qsInBrowser() then
+         get qsJs("try{localStorage.setItem('nc-prefs','" & qlWrap(textEncode(tText, "UTF-8")) & "')}catch(e){};''")
+      else
+         put textEncode(tText, "UTF-8") into url ("binfile:" & qsPrefsPath())
+      end if
+   catch tErr
+      qsLog "The settings could not be saved:" && line 1 of tErr
+   end try
+end qsSavePrefs
+
+-- Light or dark, by the setting or by the system.
+command qsLook
+   local tDark, tErr, tSystem
+   put sPref["look"] into tDark
+   if tDark is not "dark" and tDark is not "light" then
+      put "light" into tSystem
+      if qsInBrowser() then
+         put qsJs("matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'") into tSystem
+      else
+         try
+            put the systemAppearance into tSystem
+         catch tErr
+            put "light" into tSystem
+         end try
+      end if
+      put tSystem into tDark
+   end if
+   quTheme (tDark is "dark")
+   set the backgroundColor of this stack to sQuC["page"]
+   if qsInBrowser() then
+      get qsJs("window.nc.look('" & sQuC["page"] & "');''")
+   end if
+end qsLook
+
+command qsSetLook pLook
+   put pLook into sPref["look"]
+   qsSavePrefs
+   qsLook
+   qsPaint
+end qsSetLook
+
+-- Is there a page like ours at that address? Asked before it is taken, so that a
+-- mistyped address does not turn up later as links that open nothing.
+command qsCheckHome
+   local tUrl, tAnswer, tErr, tWhy
+   put qsTrim(field "qsHomeField") into tUrl
+   if tUrl is empty then
+      put kQlHome into tUrl
+   end if
+   if not (tUrl contains "://") then
+      put "https://" before tUrl
+   end if
+   repeat while tUrl ends with "/share.php" or tUrl ends with "/index.html"
+      set the itemDelimiter to "/"
+      delete the last item of tUrl
+      put "/" after tUrl
+   end repeat
+   if char -1 of tUrl is not "/" then
+      put "/" after tUrl
+   end if
+   put tUrl into field "qsHomeField"
+   if not qlHomeOk(tUrl) then
+      put "That is not a web address this can use. It starts with https:// and is the folder the page is in." into sUi["homeSay"]
+      put "bad" into sUi["homeInk"]
+      qsPaint
+      exit qsCheckHome
+   end if
+   put empty into tWhy
+   try
+      post "m=" & qlWrap("NQ1") to url (tUrl & "share.php")
+      put the result into tWhy
+      put it into tAnswer
+   catch tErr
+      put line 1 of tErr into tWhy
+   end try
+   set the itemDelimiter to tab
+   if tWhy is empty and item 1 of tAnswer is "ok" and item 2 of tAnswer is "NQ1" then
+      if tUrl is kQlHome then
+         put empty into sPref["home"]
+      else
+         put tUrl into sPref["home"]
+      end if
+      qsSavePrefs
+      put "It answers. New links are made there." into sUi["homeSay"]
+      put "ok" into sUi["homeInk"]
+   else
+      put "Nothing there answers for links yet, so this was not changed. The page and share.php have to be in that folder." into sUi["homeSay"]
+      put "bad" into sUi["homeInk"]
+   end if
+   qsPaint
+end qsCheckHome
 
 function qsBytes pBytes
    local tUnits, tVal, tI
@@ -5517,53 +7922,6 @@ function qsBytes pBytes
    end repeat
    return (the round of (tVal * 10) / 10) && (item tI of tUnits)
 end qsBytes
-
--- A COMPACT data rate for the Transfers rows, e.g. "1.2M/s" (short unit, no space) so it
--- fits the narrow progress column. 0/empty -> "0B/s". Item delimiter saved + restored.
--- Pinned by rate_short() in the golden.
-function qsRateShort pBps
-   local tV, tU, tUnit, tUnits, tSavedID
-   if pBps is empty or pBps is not a number or pBps <= 0 then
-      return "0B/s"
-   end if
-   put the itemDelimiter into tSavedID
-   set the itemDelimiter to comma
-   put "B,K,M,G,T" into tUnits
-   put pBps into tV
-   put 1 into tU
-   repeat while tV >= 1024 and tU < the number of items of tUnits
-      put tV / 1024 into tV
-      add 1 to tU
-   end repeat
-   put (item tU of tUnits) into tUnit
-   set the itemDelimiter to tSavedID
-   return (the round of (tV * 10) / 10) & tUnit & "/s"
-end qsRateShort
-
--- A short ETA from a seconds count: "45s", "3m", "1h12m", or ">1d". Empty for a bad
--- input. Pinned by eta_short() in the golden.
-function qsEtaShort pSecs
-   local tS
-   if pSecs is empty or pSecs is not a number or pSecs < 0 then
-      return ""
-   end if
-   put trunc(pSecs) into tS
-   if tS < 60 then
-      return tS & "s"
-   else if tS < 3600 then
-      return (tS div 60) & "m"
-   else if tS < 86400 then
-      return (tS div 3600) & "h" & ((tS mod 3600) div 60) & "m"
-   end if
-   return ">1d"
-end qsEtaShort
-
-function qsTrunc pText, pLen
-   if the number of chars of pText <= pLen then
-      return pText
-   end if
-   return (char 1 to (pLen - 1) of pText) & "..."
-end qsTrunc
 
 function qsTrim pText
    local tT
@@ -5723,29 +8081,37 @@ end qsDecryptFile
 -- A no-op for a plain download (nothing stashed against its info-hash). The .enc
 -- is left in place so the receiver keeps seeding it to the swarm.
 command qsMaybeDecryptFinished pTorrent
-   local tS, tHash, tSave, tEncName, tEncPath, tOut, tErr
+   local tS, tHash, tSave, tEncName, tEncPath, tOut, tErr, tName
    put btTorrentStatus(pTorrent) into tS
    put toLower(tS["infoHashV1"]) into tHash
    if tHash is empty or sPendingKey[tHash] is empty then
-      exit qsMaybeDecryptFinished
+      return empty
    end if
    put tS["savePath"] into tSave
    put tS["name"] into tEncName            -- the neutral .enc filename
    put tSave & "/" & tEncName into tEncPath
-   put tSave & "/" & sPendingName[tHash] into tOut
-   qsLog "Unlocking" && quote & sPendingName[tHash] & quote & "- the app may pause briefly on a large file..."
+   put sPendingName[tHash] into tName
+   -- a name that is free: a file that is already there is somebody's
+   put qlFreePath(qsSaveFolder(), tName) into tOut
    put qsDecryptFile(tEncPath, tOut, sPendingKey[tHash]) into tErr
    -- drop the torrent and DELETE the .enc so no encrypted blob is left in the
    -- user's folder. btRemoveTorrent (deleteFiles = true) removes the .enc; the
    -- decrypted real file is not part of the torrent, so it stays.
    btRemoveTorrent sSession, pTorrent, true
-   if tErr is not empty then
-      qsLog "Could not unlock" && quote & sPendingName[tHash] & quote & ":" && tErr & " (the encrypted copy was removed)."
-   else
-      qsLog "Unlocked to" && quote & sPendingName[tHash] & quote & "in" && tSave & ". (Encrypted copy cleaned up.)"
+   if sCodeStage[pTorrent] is not empty then
+      -- (it deletes on its own thread, so its folder is empty a little later)
+      send "qsCodeMoved" && pTorrent to me in 3 seconds
    end if
    put empty into sPendingKey[tHash]
    put empty into sPendingName[tHash]
+   if tErr is not empty then
+      qsSay tName & " could not be unlocked:" && line 1 of tErr, "bad"
+   else
+      set the itemDelimiter to "/"
+      put the last item of tOut into tName
+      qsSay tName & " has arrived, unlocked. It is in " & qsShortPath(qsSaveFolder()) & ".", "ok"
+   end if
+   return "said"
 end qsMaybeDecryptFinished
 
 -- ==== OnionXT: optional Tor anonymity (Model C) ==============================
@@ -5812,42 +8178,54 @@ function qsOnionReadyNow
    return oxIsReady()
 end qsOnionReadyNow
 
--- Bring up the OnionXT control connection at the tail of qsStart (only when
--- sHasOnion). Non-blocking: bootstrap takes tens of seconds and is surfaced by the
--- status callback + the 1 s dash pill. Registers our callbacks and dispatch owner
--- first, then connects on the stock tor control port (9051); the status callback
--- retries the Tor Browser port pair (9151) once on an auth failure.
+-- Get ready to talk to Tor, at the end of qsStart (only when sHasOnion). The talking
+-- itself never waits: qsOnionSeek dials, the status callback hears what became of it.
 command qsOnionStart
    if not sHasOnion then
       exit qsOnionStart
    end if
-   put "false" into sOnionTriedTB
    oxSetCallbackOwner the long id of me
    oxSetStatusCallback "qsOnionStatus"
    oxSetPeerCallback "qsOnionPeer"
-   oxSetControlPort kTorControlPort
-   oxSetSocksPort kTorSocksPort
-   oxConnectControl
-   if the result is not empty then
-      qsOnionTryTB
-   end if
-   qsOnionPill
+   put "true" into sOnionTB
+   put 0 into sOnionTryMs
+   put 2 into sOnionTries        -- both, once: a Tor that runs already is found at once
+   qsOnionSeek
 end qsOnionStart
 
--- Retry the control connection on the Tor Browser port pair, exactly once.
-command qsOnionTryTB
-   if sOnionTriedTB is "true" then
-      exit qsOnionTryTB
+-- Look for a Tor on this computer, on its own ports and on Tor Browser's by turns.
+-- With pWanted it goes on looking for as long as somebody wants one (the Private way
+-- is chosen: qsDashOnce), so Tor can be started after this app.
+command qsOnionSeek pWanted
+   local tErr
+   set the defaultStack to the short name of this stack
+   if not sHasOnion then
+      exit qsOnionSeek
    end if
-   put "true" into sOnionTriedTB
-   oxSetControlPort kTorControlPortTB
-   oxSetSocksPort kTorSocksPortTB
-   oxConnectControl
-   if the result is not empty then
-      -- the pill says "not running", but only the log can say WHY twice over
-      qsLog "Tor is not reachable on either port pair (9051 or 9151). Start a Tor daemon or Tor Browser, then reopen this stack."
+   if oxIsControlAuthenticated() then
+      exit qsOnionSeek
    end if
-end qsOnionTryTB
+   if (pWanted is not true and sOnionTries < 1) or the milliseconds - sOnionTryMs < 4000 then
+      exit qsOnionSeek
+   end if
+   put the milliseconds into sOnionTryMs
+   subtract 1 from sOnionTries
+   try
+      oxDisconnectControl
+      if sOnionTB is "true" then
+         put "false" into sOnionTB
+         oxSetControlPort kTorControlPort
+         oxSetSocksPort kTorSocksPort
+      else
+         put "true" into sOnionTB
+         oxSetControlPort kTorControlPortTB
+         oxSetSocksPort kTorSocksPortTB
+      end if
+      oxConnectControl
+   catch tErr
+      qsLog "Tor:" && line 1 of tErr
+   end try
+end qsOnionSeek
 
 -- OnionXT status callback (dispatched with pKind, pInfo). Coalesced bootstrap and
 -- event updates on the main thread. Keep it short - it runs on the shared thread.
@@ -5859,22 +8237,31 @@ command qsOnionStatus pKind, pInfo
    set the defaultStack to the short name of this stack
    if pKind is "control" then
       if pInfo is "authenticated" then
-         qsLog "Tor control connected - bootstrapping (this can take a minute)..."
-      else if (pInfo is "authfailed" or pInfo is "error") then
-         qsOnionTryTB
+         qsLog "Tor answers. It can take a minute until it is ready."
+      else if pInfo begins with "error: ADD_ONION" then
+         qsSay "Tor could not open a private address." && pInfo, "bad"
+      else if pInfo begins with "authfailed" then
+         qsLog "Tor is running but does not let this app in:" && pInfo
+      else if pInfo begins with "error" and sOnionTries > 0 and oxIsControlAuthenticated() is not true then
+         -- nobody there: the other pair of ports, once this connection is put away
+         put 0 into sOnionTryMs
+         send "qsOnionSeek" to me in 200 milliseconds
       end if
    else if pKind is "serviceReady" then
       qsOnionServicePublished pInfo
    end if
    put qsOnionReadyNow() into sTorReady
-   qsOnionPill
+   if sTorReady and sUi["why"] begins with "Tor is" then
+      put "Tor is ready now. Press Continue." into sUi["why"]
+   end if
+   qsTouched
 end qsOnionStatus
 
 -- Our onion service descriptor uploaded: build and reveal the share code now (an
 -- address handed out earlier would just fail to resolve). One active share, so the
 -- serviceReady event is unambiguous. VERIFY: pInfo semantics for serviceReady.
 command qsOnionServicePublished pInfo
-   local tOnion, tCode
+   local tOnion, tCode, tM
    if sActiveShare["service"] is empty then
       exit qsOnionServicePublished
    end if
@@ -5885,198 +8272,83 @@ command qsOnionServicePublished pInfo
    if tOnion is empty then
       exit qsOnionServicePublished
    end if
-   if sActiveShare["kind"] is "folder" then
-      -- a folder is browser-only: the "code" AND the web link are both the onion URL
-      put tOnion into sActiveShare["onion"]
-      put "true" into sActiveShare["revealed"]
-      put ("http://" & tOnion & "/") into sShareCode
-      put sShareCode into sActiveShare["code"]   -- per-row Copy (My Shares)
-      set the text of field "qsCode" to ("http://" & tOnion & "/")
-      set the text of field "qsWebLink" to ("http://" & tOnion & "/")
-      set the text of field "qsSharing" to ("Serving the folder " & quote & sActiveShare["name"] & quote & " over Tor - both IPs hidden. Open the link in Tor Browser to browse and download; keep this window open.")
-      qsLog "Tor web page published. Open  http://" & tOnion & "/  in Tor Browser to browse the folder. Copy the link to send it."
-      exit qsOnionServicePublished
-   end if
-   put qsMakeTorCode(tOnion, sActiveShare["name"], sActiveShare["salt"], sActiveShare["verify"]) into tCode
-   put tCode into sShareCode
-   put tCode into sActiveShare["code"]   -- per-row Copy (My Shares)
+   put sMade["tor|"] into tM
    put tOnion into sActiveShare["onion"]
-   set the text of field "qsCode" to tCode
    put "true" into sActiveShare["revealed"]
-   if sActiveShare["enc"] is kFlagEnc then
-      set the text of field "qsSharing" to ("Sharing " & quote & sActiveShare["name"] & quote & " ENCRYPTED over Tor - both IPs hidden. Send the code AND the passphrase; keep this window open. An interrupted transfer restarts from the beginning.")
-      qsLog "Private Tor address published. Click Copy and send the code to your friend."
-   else if sActiveShare["web"] is "true" then
-      -- plaintext + web download on: also hand out the browser URL (Tor Browser)
-      set the text of field "qsWebLink" to ("http://" & tOnion & "/")
-      set the text of field "qsSharing" to ("Sharing " & quote & sActiveShare["name"] & quote & " over Tor (not encrypted) - both IPs hidden, sender not verified. App users: the code above. Browser: the Web link on the right.")
-      qsLog "Tor address published. App code is above; browser download link (Tor Browser): http://" & tOnion & "/"
+   if sActiveShare["kind"] is "folder" then
+      -- a folder is browser-only: the onion URL is all there is
+      put ("http://" & tOnion & "/") into tCode
+      put "Your private link is ready" into tM["head"]
+      put "link" into tM["word"]
+      put "It opens in Tor Browser, and neither side sees the other's address. The page is not locked: whoever has the link can read it. Keep this window open." into tM["note"]
+      qsLog "Tor web page published for " & quote & sActiveShare["name"] & quote & "."
    else
-      -- plaintext, app-only: a browser hitting the onion gets a 'web download off' page
-      set the text of field "qsWebLink" to ""
-      set the text of field "qsSharing" to ("Sharing " & quote & sActiveShare["name"] & quote & " over Tor (not encrypted) - both IPs hidden. Send the code above and keep this window open. Tick the checkbox below to also allow a Tor Browser link.")
-      qsLog "Private Tor address published. Click Copy and send the code to your friend."
+      put qsMakeTorCode(tOnion, sActiveShare["name"], sActiveShare["salt"], sActiveShare["verify"]) into tCode
+      put "Your private code is ready" into tM["head"]
+      put "code" into tM["word"]
+      if sActiveShare["enc"] is kFlagEnc then
+         put "They paste it into their copy of this app, with Tor running. Tell them the passphrase in another way. Keep this window open; a transfer that breaks off starts again." into tM["note"]
+      else
+         put "They paste it into their copy of this app, with Tor running. Without a passphrase they cannot check who it came from. Keep this window open; a transfer that breaks off starts again." into tM["note"]
+         if sActiveShare["web"] is "true" then
+            put "http://" & tOnion & "/" into tM["alt"]
+            put "For Tor Browser:" into tM["altSay"]
+         end if
+      end if
+      qsLog "Private Tor address published for " & quote & sActiveShare["name"] & quote & "."
    end if
+   put tCode into sShareCode
+   put tCode into sActiveShare["code"]
+   put tCode into tM["code"]
+   put tM into sMade["tor|"]
+   qsRefreshXfers
 end qsOnionServicePublished
 
--- Repaint the live pill AND drive the toggle's disabled/hilite state. A mode the
--- environment cannot honor never stays silently armed (sTorSend forced off).
-command qsOnionPill
-   local tState, tKind
-   if there is no field "qsTorPill" then
-      exit qsOnionPill
-   end if
-   -- short chip texts only (the chip is 190px wide; overflow just clips): the
-   -- "how do I fix it" detail lives in the chip's tooltip and the Activity log
-   if not sHasOnion then
-      -- ORDER MATTERS AND USED TO BE WRONG-BY-OMISSION: sCanEncrypt is EMPTY
-      -- (not "false") when the probe never ran, and empty is falsy, so this
-      -- chip blamed SodiumXT for anything that stopped startup early - which
-      -- is exactly what a failed TorrentXT session did. The probes now run
-      -- before the session, and an unprobed state says so rather than
-      -- accusing an extension that is installed and working.
-      if sCanEncrypt then
-         -- NOT "extension not installed" (the pre-2026-08-24 wording): OnionXT
-         -- is carried in this script, so SodiumXT-working-but-no-Tor means
-         -- the carried copy did not answer. The log has the full sentence.
-         put "Tor: re-paste script" into tState
-      else if sCanEncrypt is "false" then
-         put "Tor: needs SodiumXT" into tState
-      else
-         put "Tor: startup incomplete" into tState
-      end if
-      put empty into tKind
-      set the disabled of button "qsMethodTor" to true
-   else if not oxIsControlAuthenticated() then
-      put "Tor: not running" into tState
-      put empty into tKind
-      set the disabled of button "qsMethodTor" to true
-   else if not oxIsReady() then
-      put ("Tor: connecting " & oxBootstrapProgress() & "%") into tState
-      put "wait" into tKind
-      set the disabled of button "qsMethodTor" to false
-   else
-      put "Tor: ready" into tState
-      put "ok" into tKind
-      set the disabled of button "qsMethodTor" to false
-   end if
-   -- if Tor became unavailable while it was the chosen method, fall back to a share code
-   if (the disabled of button "qsMethodTor") and (sTorSend is "true") then
-      put "false" into sTorSend
-      qsSyncMethod
-   end if
-   uiPill "qsTorPill", tState, "870,14,1080,42", tKind
-end qsOnionPill
-
--- The send method is a 3-way, mutually-exclusive RADIO choice - "code", "tor", or
--- "web" - carried in sTorSend / sWebShare (both false = a classic share code). These
--- two handlers replace the old pair of managed checkboxes; the actual send still keys
--- off sTorSend / sWebShare exactly as before, so only the presentation changed.
+-- The way of sending: "link", "code", "tor" or "web". The two older switches the
+-- Tor and the web paths read (sTorSend, sWebShare) follow it.
 command qsSetMethod pMethod
-   if pMethod is "tor" then
-      if the disabled of button "qsMethodTor" then
-         qsSyncMethod            -- Tor unavailable: ignore the click, keep the display honest
-         exit qsSetMethod
-      end if
+   put pMethod into sUi["method"]
+   if (pMethod is "tor") then
       put "true" into sTorSend
-      put "false" into sWebShare
-   else if pMethod is "web" then
+   else
       put "false" into sTorSend
+      -- never leave an advanced mode silently armed once its context is gone
+      put "false" into sWebServe
+   end if
+   if (pMethod is "web") then
       put "true" into sWebShare
    else
-      put "false" into sTorSend
       put "false" into sWebShare
+      if sEditOn is "true" and sCwActive is not "true" then
+         qsEditDisable
+      end if
    end if
-   qsSyncMethod
+   qsPaint
 end qsSetMethod
 
--- Paint the three radios from the current state (both off = the Share code option).
-command qsSyncMethod
-   local tIsTor, tIsWeb, tIsCode
-   if there is no button "qsMethodCode" then
-      exit qsSyncMethod
-   end if
-   set the hilite of button "qsMethodTor" to (sTorSend is "true")
-   set the hilite of button "qsMethodWeb" to (sWebShare is "true")
-   set the hilite of button "qsMethodCode" to (sTorSend is not "true" and sWebShare is not "true")
-   put (sTorSend is "true") into tIsTor
-   put (sWebShare is "true") into tIsWeb
-   put (not tIsTor and not tIsWeb) into tIsCode
-   -- ENCRYPT ROW: show the passphrase field only where encryption can actually work
-   -- (Share code, or Tor). For a Web link a browser cannot decrypt, and without SodiumXT
-   -- nothing can - in both cases HIDE the field and turn the caption into a full-width
-   -- plain-English reason, so the affordance never misleads (qsShareFile already ignores
-   -- a passphrase on the web branch, so this changes no share behaviour).
-   -- rect heights here must stay >= the build-time auto-sized height (uiWrap
-   -- measures the engine's real line height); 28px holds one line on any platform
-   if tIsWeb then
-      set the visible of field "qsSendPass" to false
-      set the visible of button "qsPassSuggest" to false
-      set the rect of field "qsSendPassCap" to "40,193,600,221"
-      set the foregroundColor of field "qsSendPassCap" to kUiMuted
-      put "Not encrypted - a web link opens in any browser, which cannot decrypt." into field "qsSendPassCap"
-   else if not sCanEncrypt then
-      set the visible of field "qsSendPass" to false
-      set the visible of button "qsPassSuggest" to false
-      set the rect of field "qsSendPassCap" to "40,193,600,221"
-      set the foregroundColor of field "qsSendPassCap" to kUiMuted
-      if qsEncryptSkewed() then
-         put "Encrypt: SodiumXT is installed but MISMATCHED - reinstall the packaged extension." into field "qsSendPassCap"
-      else
-         put "Encrypt: install SodiumXT (org.openxtalk.library.sodium) to lock this file." into field "qsSendPassCap"
-      end if
-   else
-      set the visible of field "qsSendPass" to true
-      set the visible of button "qsPassSuggest" to true
-      set the rect of field "qsSendPassCap" to "40,193,164,221"
-      set the foregroundColor of field "qsSendPassCap" to kUiInk   -- back to a field label
-      put "Encrypt (optional):" into field "qsSendPassCap"
-   end if
-   -- MORE OPTIONS: reveal only the advanced control(s) that apply to THIS method; the
-   -- common Share-code path shows NONE (fully decluttered). qsWebLink/qsWebCopy are a
-   -- SHARED secondary-link OUTPUT (both the Tor web-download AND the clearweb Web path
-   -- write to it), so they stay visible for tor AND web - only qsWebCheck is Tor-only and
-   -- the editor group is Web-only.
-   set the visible of field "qsMoreCap" to (not tIsCode)
-   if there is a graphic "qsMoreLine" then
-      set the visible of graphic "qsMoreLine" to (not tIsCode)
-   end if
-   set the visible of button "qsWebCheck" to tIsTor
-   set the visible of field "qsWebLink" to (not tIsCode)
-   set the visible of button "qsWebCopy" to (not tIsCode)
-   set the visible of button "qsEditToggle" to tIsWeb
-   set the visible of field "qsEditPassCap" to tIsWeb
-   set the visible of field "qsEditPass" to tIsWeb
-   set the visible of field "qsEditHint" to tIsWeb
-   -- lay the two More-options rows out per method: on Tor the checkbox CAUSES the
-   -- link (cause before effect), on Web the link is the first output and the
-   -- LAN-editor row follows it - so the block always reads top-down in the order
-   -- things happen, with no gap where the other method's control would sit.
-   if tIsTor then
-      set the rect of button "qsWebCheck" to "40,530,520,550"
-      set the rect of field "qsWebLink" to "40,558,512,584"
-      set the rect of button "qsWebCopy" to "520,556,600,584"
-   else if tIsWeb then
-      set the rect of field "qsWebLink" to "40,528,512,554"
-      set the rect of button "qsWebCopy" to "520,526,600,554"
-      set the rect of button "qsEditToggle" to "40,560,304,582"
-      set the rect of field "qsEditPassCap" to "310,557,376,583"
-      set the rect of field "qsEditPass" to "380,558,520,584"
-      set the rect of field "qsEditHint" to "526,557,600,583"
-   end if
-   -- never leave an advanced mode silently armed once its context is gone (the qsOnionPill
-   -- idiom); guarded so this is a no-op at build time when nothing was armed.
-   if sWebServe is "true" and not tIsTor then
+command qsToggleWeb
+   if sWebServe is "true" then
       put "false" into sWebServe
-      set the hilite of button "qsWebCheck" to false
+   else
+      put "true" into sWebServe
    end if
-   if sEditOn is "true" and not tIsWeb then
-      qsEditDisable
-      set the hilite of button "qsEditToggle" to false
+   qsPaint
+end qsToggleWeb
+
+-- Where Tor stands just now, in one sentence. ORDER MATTERS: sCanEncrypt is EMPTY
+-- (not "false") when the probe never ran, and that is not a missing extension.
+function qsTorWords
+   if not sHasOnion then
+      return "It is off:" && qsOnionOffReason()
    end if
-   -- the drop zone narrates the chosen method (text-only; colors are qsDropPaint's)
-   qsDropHint
-end qsSyncMethod
+   if not oxIsControlAuthenticated() then
+      return "Tor is not running. Start Tor, or Tor Browser, on this computer."
+   end if
+   if not oxIsReady() then
+      return "Tor is connecting (" & oxBootstrapProgress() & "%)."
+   end if
+   return "Tor is ready."
+end qsTorWords
 
 -- Tear down the onion subsystem on close, BEFORE btStopSession. All idempotent.
 command qsOnionStop
@@ -6305,16 +8577,15 @@ command qsStartOnionShare pPath, pName, pPass
    local tSvc, tPort, tSafe, tErr
    put qsFileSize(pPath) into tTotal
    if tTotal is empty or tTotal < 0 then
-      qsLog "Could not read that file's size."
+      qsSay "That file cannot be read.", "bad"
       exit qsStartOnionShare
    end if
-   if tTotal > kAnonSizeWarn then
-      answer ("This file is large for an anonymous Tor transfer and will be slow." & return & \
-         "For big media, share it on the public swarm instead (that reveals your IP).") with "Cancel" or "Send over Tor anyway"
-      if it is not "Send over Tor anyway" then
-         exit qsStartOnionShare
-      end if
+   if tTotal > kAnonSizeWarn and sUi["bigOk"] is not pPath then
+      put pPath into sUi["pending"]
+      qsAsk "This will be slow", qsSize(tTotal) & " takes hours over Tor, and starts again if it breaks off. A link is much faster, but shows your address to the other side.", "Send it anyway", "qsTorAnyway"
+      exit qsStartOnionShare
    end if
+   put empty into sUi["bigOk"]
    put qsSafeLeaf(pName) into tSafe
    put "" into tSalt
    put "" into tVerifier
@@ -6326,15 +8597,14 @@ command qsStartOnionShare pPath, pName, pPass
          put sxPwHash(textEncode(pPass, "UTF-8"), tSalt, 32, "2", sxPwMemInteractive()) into tKey
          put sxSecretBox(textEncode(kQsVerify, "ASCII"), tKey) into tVerifier
       catch tErr
-         qsLog "Could not prepare the encryption (is SodiumXT fully installed?):" && tErr
+         qsSay "The file could not be locked:" && line 1 of tErr, "bad"
          exit qsStartOnionShare
       end try
       put qsTempEncPath() into tEncPath
       put tEncPath into sTempEnc[tEncPath]
-      qsLog "Encrypting " & quote & tSafe & quote & " before the private transfer - the app may pause briefly on a large file..."
       put qsEncryptFile(pPath, tEncPath, tKey) into tErr
       if tErr is not empty then
-         qsLog "Could not encrypt " & quote & tSafe & quote & ":" && tErr
+         qsSay "The file could not be locked:" && line 1 of tErr, "bad"
          try
             if there is a file tEncPath then
                delete file tEncPath
@@ -6346,7 +8616,8 @@ command qsStartOnionShare pPath, pName, pPass
       put tEncPath into tStreamFile
       put kFlagEnc into tEncFlag
    else if pPass is not empty then
-      qsLog "SodiumXT is not installed - sending over Tor WITHOUT encryption (your IP is still hidden, but the sender is not verified)."
+      qsSay "A passphrase needs SodiumXT. Nothing was shared.", "bad"
+      exit qsStartOnionShare
    end if
    -- one active anon share at a time: tear down any previous service + temp
    if sActiveShare["service"] is not empty then
@@ -6373,7 +8644,7 @@ command qsStartOnionShare pPath, pName, pPass
    oxCreateServiceFromSeed sxRandomBytes(32), kOnionVPort, tPort
    put the result into tSvc
    if tSvc is not an integer then
-      qsLog "Could not publish a Tor address:" && tSvc
+      qsSay "Tor gave no private address:" && tSvc, "bad"
       if tEncFlag is kFlagEnc then
          try
             if there is a file tEncPath then
@@ -6401,14 +8672,34 @@ command qsStartOnionShare pPath, pName, pPass
    else
       put tTotal into sActiveShare["total"]
    end if
-   set the text of field "qsCode" to ""
-   set the text of field "qsWebLink" to ""
-   set the text of field "qsSharing" to ("Publishing a private Tor address for " & quote & tSafe & quote & " - this can take up to a minute...")
    qsLog "Publishing a private Tor service for " & quote & tSafe & quote & "..."
    -- arm the publish watchdog against THIS service handle, so a later share's
    -- watchdog (a rapid second drop) never tears down this one by mistake
    send ("qsOnionPublishWatchdog " & tSvc) to me in kOnionPublishTimeout milliseconds
+   qsTorMaking
 end qsStartOnionShare
+
+on qsTorAnyway
+   local tPath, tPass
+   set the defaultStack to the short name of this stack
+   put sUi["pending"] into tPath
+   put tPath into sUi["bigOk"]
+   put empty into tPass
+   if sUi["lock"] is true then
+      put qsTrim(field "qsSendPass") into tPass
+   end if
+   qsShareFile tPath, tPass
+end qsTorAnyway
+
+-- The page of a private share, while Tor is still publishing its address.
+command qsTorMaking
+   local tM
+   put sMade["tor|"] into tM
+   put "Getting a private address..." into tM["head"]
+   put "This can take a minute. The code shows up here." into tM["note"]
+   put empty into sUi["toast"]
+   qsMade "tor|", tM
+end qsTorMaking
 
 -- SEND entry for a FOLDER: publish an onion and serve the folder as a browsable web
 -- page (auto directory listing + streamed, Range-capable downloads). NO torrent, NO
@@ -6447,7 +8738,7 @@ command qsStartOnionFolder pPath, pName
    oxCreateServiceFromSeed sxRandomBytes(32), kOnionVPort, tPort
    put the result into tSvc
    if tSvc is not an integer then
-      qsLog "Could not publish a Tor address:" && tSvc
+      qsSay "Tor gave no private address:" && tSvc, "bad"
       exit qsStartOnionFolder
    end if
    put "folder" into sActiveShare["kind"]
@@ -6458,16 +8749,17 @@ command qsStartOnionFolder pPath, pName
    put tSvc into sActiveShare["service"]
    put "true" into sActiveShare["web"]
    put "false" into sActiveShare["revealed"]
-   set the text of field "qsCode" to ""
-   set the text of field "qsWebLink" to ""
-   set the text of field "qsSharing" to ("Publishing a private Tor address for the folder " & quote & tSafe & quote & " - this can take up to a minute...")
    qsLog "Publishing a private Tor web page for the folder " & quote & tSafe & quote & "..."
    send ("qsOnionPublishWatchdog " & tSvc) to me in kOnionPublishTimeout milliseconds
+   qsTorMaking
 end qsStartOnionFolder
 
 -- If the descriptor never uploads in time, tear the half-built service down.
 command qsOnionPublishWatchdog pService
    local tErr
+   -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
+   -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   set the defaultStack to the short name of this stack
    if sActiveShare["service"] is empty then
       exit qsOnionPublishWatchdog
    end if
@@ -6490,8 +8782,12 @@ command qsOnionPublishWatchdog pService
       end try
    end if
    put empty into sActiveShare
-   set the text of field "qsSharing" to ""
-   qsLog "Tor could not publish the private address in time. Make sure the pill says 'ready', then try again."
+   delete variable sMade["tor|"]
+   if sUi["made"] is "tor|" then
+      put empty into sUi["made"]
+   end if
+   qsSay "Tor could not publish the private address in time. Check that Tor is running, then try again.", "bad"
+   qsRefreshXfers
 end qsOnionPublishWatchdog
 
 -- A receiver dialed our service: OnionXT hands us a fresh inbound stream. Register
@@ -8691,7 +10987,7 @@ function qsQueryParam pQuery, pName
    repeat for each line tLine in pQuery
       if item 1 of tLine is pName then
          if the number of items of tLine >= 2 then
-            put urlDecode(item 2 to -1 of tLine) into tRet
+            put qsUrlText(item 2 to -1 of tLine) into tRet
          end if
          exit repeat
       end if
@@ -8785,7 +11081,7 @@ command qsEditWriteRoute pConn, pRequest
    -- server-significant dotfile (e.g. .qsroutes.json). This also rejects a trailing "." segment
    -- (which qsEditParentDirs would otherwise mis-treat as a folder). Editing an EXISTING dotfile
    -- via /_edit is unchanged; only creating a new hidden PATH is blocked.
-   if qsHasDotSegment(tRel) then
+   if qsEditHidden(tRel) then
       qsHttpReply pConn, 400, "text/plain; charset=utf-8", "Hidden (dot) paths cannot be written through the editor."
       exit qsEditWriteRoute
    end if
@@ -8844,7 +11140,7 @@ command qsEditAppendRoute pConn, pRequest
       qsHttpReply pConn, 400, "text/plain; charset=utf-8", "Bad path."
       exit qsEditAppendRoute
    end if
-   if qsHasDotSegment(tRel) then          -- no creating/growing a hidden path (see qsEditWriteRoute)
+   if qsEditHidden(tRel) then             -- no creating/growing a hidden path (see qsEditWriteRoute)
       qsHttpReply pConn, 400, "text/plain; charset=utf-8", "Hidden (dot) paths cannot be written through the editor."
       exit qsEditAppendRoute
    end if
@@ -9101,12 +11397,8 @@ command qsFsServePath pStream, pHeaders
    local tRaw, tPath, tConn
    put pHeaders["__method"] into sFsMethod[pStream]   -- a HEAD reply must carry no body (qsFsSendText)
    put pHeaders["__path"] into tRaw          -- still %xx-encoded; used for the redirect Location
-   put urlDecode(tRaw) into tPath            -- real chars for disk mapping
-   if tPath is empty then
-      put "/" into tPath
-   end if
+   put qsFsPath(tRaw) into tPath             -- real chars for disk mapping
    -- traversal guard AFTER decoding, before any disk touch AND before route dispatch
-   replace "\" with "/" in tPath
    if tPath contains ".." then
       qsFsSendText pStream, "403 Forbidden", "text/plain; charset=utf-8", "Forbidden."
       exit qsFsServePath
@@ -9131,6 +11423,21 @@ command qsFsServePath pStream, pHeaders
    end if
    qsHttpServeStatic tConn, tPath, tRaw, sActiveShare["root"], pHeaders
 end qsFsServePath
+
+-- The path a Tor visitor asked for: decoded, with "/" for "\", and ANCHORED at the share's
+-- root. The disk path is the root's text with this behind it, and the root carries no
+-- slash at its end, so a raw client's target with no leading "/" (`GET -old/x HTTP/1.1`)
+-- named a SIBLING folder whose name begins with the share's, "/home/u/Site" & "-old/x",
+-- and was given its files. No browser sends one. PURE; pinned in the golden (fs_path).
+function qsFsPath pRaw
+   local tPath
+   put qsUrlText(pRaw) into tPath
+   replace "\" with "/" in tPath
+   if char 1 of tPath is not "/" then
+      put "/" before tPath
+   end if
+   return tPath
+end qsFsPath
 
 -- Response headers added to EVERYTHING we serve (both transports), as CRLF-terminated
 -- lines: identify the server, forbid MIME sniffing (safer when hosting untrusted-looking
@@ -9168,8 +11475,10 @@ end qsHttpExtraHeaders
 function qsSafeFilename pName
    local tOut, tCh, tN
    put "" into tOut
-   repeat for each char tCh in pName
-      put charToNum(tCh) into tN
+   -- by codepoints: charToNum answers 63, a "?", for every letter this system's own
+   -- character set does not have, so an emoji went into the header (observed 2026-12-24)
+   repeat for each codepoint tCh in pName
+      put codepointToNum(tCh) into tN
       if tN >= 32 and tN <= 126 and tCh is not quote and tCh is not "\" then
          put tCh after tOut
       end if
@@ -9184,15 +11493,22 @@ end qsSafeFilename
 -- by default (a browser still renders html/img/pdf in place), upgraded to "attachment"
 -- (force a download) when the request carries ?dl. CRLF-terminated. Transport-neutral.
 function qsHttpDisposition pForMime, pHeaders
-   local tName, tKind, tCrlf
+   local tName, tKind, tCrlf, tLeaf, tWhole
    put (numToChar(13) & numToChar(10)) into tCrlf
-   put qsSafeFilename(qsFsLeaf(pForMime)) into tName
+   put qsFsLeaf(pForMime) into tLeaf
+   put qsSafeFilename(tLeaf) into tName
+   put empty into tWhole
    if qsQueryParam(pHeaders["__query"], "dl") is not empty then
       put "attachment" into tKind
    else
       put "inline" into tKind
    end if
-   return ("Content-Disposition: " & tKind & "; filename=" & quote & tName & quote & tCrlf)
+   -- a name with other than plain letters goes along a second time, whole, in the form
+   -- browsers prefer (RFC 6266, RFC 5987)
+   if tName is not tLeaf and tLeaf is not empty then
+      put "; filename*=UTF-8''" & qsFsPathEncode(tLeaf) into tWhole
+   end if
+   return ("Content-Disposition: " & tKind & "; filename=" & quote & tName & quote & tWhole & tCrlf)
 end qsHttpDisposition
 
 -- The WEAK validator (ETag) for a file response: W/"<size>-<seed>-<gen>". We cannot cheaply
@@ -9552,7 +11868,7 @@ function qsFsListing pDiskFolder, pUrlPath
          next repeat      -- hidden entries stay hidden (matches the 404 guard)
       end if
       -- per-file size (cheap now: the O(log n) seek probe, not a full read)
-      put qsBytes(qsFileSize(tBase & tName)) into tSz
+      put qsSize(qsFileSize(tBase & tName)) into tSz
       put "<li class='file t-" & qsFsIcon(tName, false) & "'><a href='" & qsFsPathEncode(tName) & "'>" & \
          "<svg class='ic'><use href='#i-" & qsFsIcon(tName, false) & "'/></svg><span class='nm'>" & qsFsHtmlEscape(tName) & \
          "</span><span class='sz'>" & tSz & "</span></a></li>" after tRows
@@ -9716,6 +12032,17 @@ function qsEditSafePath pRoot, pRelPath
    end if
    return pRoot & tOut
 end qsEditSafePath
+
+-- Would the editor write a hidden (dot-leading) file or folder? Read with the separators
+-- qsEditSafePath writes with: it turns "\" into "/", so "\.env" and "sub\.hidden\x" are dot
+-- paths too, which qsHasDotSegment alone took for one plain name. PURE; pinned in the
+-- golden (edit_hidden).
+function qsEditHidden pRel
+   local tSegs
+   put pRel into tSegs
+   replace "\" with "/" in tSegs
+   return qsHasDotSegment(tSegs)
+end qsEditHidden
 
 -- Shared page chrome. Single-quoted HTML attributes so the string literals never
 -- contain a double quote. Light + dark, mobile-friendly, no external assets.
@@ -9928,13 +12255,32 @@ function qsFsMime pPath
    return "application/octet-stream"
 end qsFsMime
 
--- Encode a name for a URL PATH segment ("+" -> "%20" so a space is a path space).
+-- A name as one segment of a URL's path: its UTF-8 bytes, each that is not a plain letter,
+-- a digit or one of "-._~" as "%xx". (urlEncode wrote this system's own bytes, and "?" for
+-- every letter it has none for.) PURE; pinned in the golden (path_encode).
 function qsFsPathEncode pName
-   local tEnc
-   put urlEncode(pName) into tEnc
-   replace "+" with "%20" in tEnc
-   return tEnc
+   local tBytes, tByte, tI, tNum, tOut
+   put textEncode(pName, "UTF-8") into tBytes
+   put empty into tOut
+   repeat with tI = 1 to the number of bytes in tBytes
+      put byteToNum(byte tI of tBytes) into tNum
+      put numToChar(tNum) into tByte
+      if tNum < 128 and offset(tByte, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~") > 0 then
+         put tByte after tOut
+      else
+         put "%" & char (tNum div 16 + 1) of "0123456789ABCDEF" & char (tNum mod 16 + 1) of "0123456789ABCDEF" after tOut
+      end if
+   end repeat
+   return tOut
 end qsFsPathEncode
+
+-- What a visitor's URL says, as text: "%xx" stands for a byte, and the bytes are UTF-8.
+-- urlDecode alone answers the bytes as this system's own letters, so a name with an
+-- umlaut came back as two others (observed on Linux, 2026-12-24) and one in another
+-- alphabet was never found. PURE; pinned in the golden (url_text).
+function qsUrlText pRaw
+   return textDecode(urlDecode(pRaw), "UTF-8")
+end qsUrlText
 
 -- Escape a value for HTML so a crafted file name cannot inject markup ("&" first).
 function qsFsHtmlEscape pText
@@ -9964,7 +12310,7 @@ end qsFsHtmlEscape
 command qsStartClearweb pPath, pName
    local tErr, tPort
    if sSession is 0 or sSession is empty then
-      qsLog "No session - reopen the stack."
+      qsSay "A web page needs TorrentXT, which did not start. Use a link.", "bad"
       exit qsStartClearweb
    end if
    if sCwActive is "true" then
@@ -9985,7 +12331,7 @@ command qsStartClearweb pPath, pName
       put pPath into sCwFilePath
       put qsFsLeaf(pPath) into sCwFileName
    else
-      qsLog "Could not find that file or folder to share on the web."
+      qsSay "That file is not there any more.", "bad"
       exit qsStartClearweb
    end if
    put qsSafeLeaf(pName) into sCwName
@@ -9998,7 +12344,7 @@ command qsStartClearweb pPath, pName
    -- OnionXT's oxStartService listener.
    accept connections on port tPort with message "qsCwAccept"
    if the result is not empty then
-      qsLog "Could not start the web server on port " & tPort & " (" & the result & "). Drop it again to try another port."
+      qsSay "The web page could not start (" & the result & "). Try again.", "bad"
       exit qsStartClearweb
    end if
    put "true" into sCwActive
@@ -10019,17 +12365,20 @@ command qsStartClearweb pPath, pName
       put 0 into sCwMapId
    end try
    if sCwMapId is 0 then
-      qsLog "Could not ask the router to open the port automatically (UPnP/NAT-PMP off or unsupported). The local-network link works now; for the internet, forward port " & tPort & " (TCP) to this computer manually, or use Tor."
+      qsLog "The router was not asked to open a port (UPnP and NAT-PMP are off or unknown). The link works on this network; for the internet, forward port " & tPort & " (TCP) to this computer."
    else
-      qsLog "Asked the router to open port " & tPort & " automatically - waiting for it to confirm (a portMapped or portMapError follows)."
+      qsLog "Asked the router to open port " & tPort & "."
    end if
    -- Find our public IP so the internet link can show a real address. libtorrent only
    -- reports it (the externalIp event) once it sees peer/tracker traffic, which a
    -- torrent-less clearweb session never has - so we ask a lightweight HTTP echo. This
    -- also returns the TRUE internet-facing IP, making carrier-NAT detection accurate.
    qsCwFetchPublicIp
-   qsCwShowLinks       -- qsCwStatusText (inside) sets the Sharing line for the state
-   qsLog "Web share started for " & quote & sCwName & quote & " on port " & tPort & ". On the same network the link works right away."
+   qsLog "Web page started for " & quote & sCwName & quote & " on port " & tPort & "."
+   put empty into sUi["toast"]
+   put "web|" into sUi["made"]
+   put "send" into sUi["page"]
+   qsCwShowLinks
    qsEditShowLink      -- if the editor is armed and this is a folder, point to /_edit
 end qsStartClearweb
 
@@ -10057,16 +12406,12 @@ command qsStopClearweb
    delete variable sUserRoutesLoaded[tRootKey]
    put empty into sCwRoot
    put empty into sCwFilePath
-   -- clear the left-panel link only if it still shows THIS web share: a code share
-   -- created afterwards may own the field now (concurrent shares), and wiping it would
-   -- lose that share's code from view.
-   if sCwLink is not empty and the text of field "qsCode" is sCwLink then
-      set the text of field "qsCode" to ""
-      set the text of field "qsSharing" to ""
+   delete variable sMade["web|"]
+   if sUi["made"] is "web|" then
+      put empty into sUi["made"]
    end if
-   set the text of field "qsWebLink" to ""
    put empty into sCwLink
-   qsLog "Web share stopped."
+   qsLog "The web page was taken down."
 end qsStopClearweb
 
 -- A browser connected. Stream the request in (`read ... with message`, re-armed per
@@ -10163,7 +12508,7 @@ command qsCwServe pSocketID
          put "true" into sCwKeep[pSocketID]
       end if
    end if
-   put urlDecode(tRaw) into tPath
+   put qsUrlText(tRaw) into tPath
    replace "\" with "/" in tPath
    if tPath contains ".." then
       qsCwSendText pSocketID, "403 Forbidden", "text/plain; charset=utf-8", "Forbidden."
@@ -10180,12 +12525,8 @@ command qsCwServe pSocketID
    put the itemDelimiter into tSavedID
    set the itemDelimiter to "/"
    put item 2 of tPath into tTok            -- /<token>/... ; item 1 is "" (leading /)
-   if the number of items of tPath >= 3 then
-      put "/" & (item 3 to -1 of tPath) into tRest
-   else
-      put "/" into tRest
-   end if
    set the itemDelimiter to tSavedID
+   put qsCwRest(tPath) into tRest
    -- The token is compared as TEXT: a letter on each side keeps `is` off its
    -- number path. Bare `is` turns both operands into numbers when both parse
    -- (C strtod, no range check; suite engine note 2.11, from the engine
@@ -10225,6 +12566,24 @@ command qsCwServe pSocketID
    -- folder share: the SAME static pipeline Tor uses, within sCwRoot
    qsHttpServeStatic tConn, tRest, tRaw, sCwRoot, tHeaders
 end qsCwServe
+
+-- What stands behind "/<token>" in a request's path, from its "/" on: the TEXT after
+-- the token's item, never items joined up again. The engine ignores ONE trailing
+-- delimiter when it counts items (suite engine note 2.2), so `item 3 to -1` of
+-- "/<token>/docs/" was "docs" and the folder's slash was lost: every subfolder answered
+-- a redirect to ".../docs//", and its "Up a level" link came back there. Item 1 is
+-- counted too, because a raw client's target need not begin with "/". PURE; pinned in
+-- the golden (cw_rest).
+function qsCwRest pPath
+   local tSkip, tRest
+   set the itemDelimiter to "/"
+   put (the number of chars of item 1 of pPath) + (the number of chars of item 2 of pPath) + 2 into tSkip
+   if tSkip > the number of chars of pPath then
+      return "/"
+   end if
+   put char tSkip to -1 of pPath into tRest
+   return tRest
+end qsCwRest
 
 -- Serve a file over the socket: size it, take the shared head plan (conditional GET /
 -- Range / head assembly live in ONE place, qsHttpFileHead, for both transports), write
@@ -10591,6 +12950,22 @@ end qsMakeToken
 -- first non-loopback one. Empty -> the UI shows a "YOUR-IP" placeholder.
 function qsLanIp
    local tIps, tIp, tErr
+   -- the addresses of this computer's own network cards, where the engine can say
+   -- (its name's address, asked for below, is 127.0.1.1 on many Linux systems)
+   try
+      put the networkInterfaces into tIps
+      repeat for each line tIp in tIps
+         if qsIsPrivateIp(tIp) and not (tIp begins with "127.") and not (tIp begins with "169.254.") then
+            return tIp
+         end if
+      end repeat
+      repeat for each line tIp in tIps
+         if tIp is not empty and not (tIp begins with "127.") and not (tIp contains ":") then
+            return tIp
+         end if
+      end repeat
+   catch tErr
+   end try
    try
       put hostNameToAddress(the hostName) into tIps
       repeat for each line tIp in tIps
@@ -10603,10 +12978,10 @@ function qsLanIp
    return ""
 end qsLanIp
 
--- Build + show the clearweb link(s): the internet link (if we have the public IP) as
--- the primary, and the local-network link. Both are copyable (qsCopy / qsWebCopy).
+-- The web page's link(s), onto the page of that share: the internet link (if we have
+-- the public IP) and the one for this network.
 command qsCwShowLinks
-   local tPath, tLan, tWan
+   local tPath, tLan, tWan, tM
    if sCwActive is not "true" then
       exit qsCwShowLinks
    end if
@@ -10622,50 +12997,61 @@ command qsCwShowLinks
    end if
    -- Show the internet link whenever we know a PUBLIC IP - if the router opened the
    -- port it works immediately, otherwise it works once the user forwards the port
-   -- (qsCwStatusText explains which). A private / carrier-NAT address is never a
+   -- (qsCwNote explains which). A private / carrier-NAT address is never a
    -- usable internet link, so it is not shown.
    if sCwExtIp is not empty and not qsIsPrivateIp(sCwExtIp) then
       put ("http://" & sCwExtIp & ":" & sCwPort & tPath) into tWan
    end if
-   -- the primary link (qsCode, with the Copy button) is the internet link when we have
-   -- one, else the LAN link; the other goes in qsWebLink.
-   if tWan is not empty then
-      set the text of field "qsCode" to tWan
-      set the text of field "qsWebLink" to tLan
+   -- the internet link leads when it works for certain; until then the one for this
+   -- network does, and the other stands under it
+   put sMade["web|"] into tM
+   put "link" into tM["word"]
+   put empty into tM["alt"]
+   if tWan is not empty and (sCwMapped is "true" or tLan is empty) then
       put tWan into sCwLink
+      if tLan is not empty then
+         put tLan into tM["alt"]
+         put "On your own network:" into tM["altSay"]
+      end if
    else if tLan is not empty then
-      set the text of field "qsCode" to tLan
-      set the text of field "qsWebLink" to tLan
       put tLan into sCwLink
+      if tWan is not empty then
+         put tWan into tM["alt"]
+         put "From the internet:" into tM["altSay"]
+      end if
    else
-      set the text of field "qsCode" to ("http://YOUR-IP:" & sCwPort & tPath)
-      set the text of field "qsWebLink" to "(could not detect your IP; use the local link or Tor)"
-      put ("http://YOUR-IP:" & sCwPort & tPath) into sCwLink
+      put ("http://YOUR-ADDRESS:" & sCwPort & tPath) into sCwLink
    end if
-   qsCwStatusText
+   put sCwLink into tM["code"]
+   put sCwLink into tM["qr"]
+   put "Your web page is up" into tM["head"]
+   put qsCwNote() into tM["note"]
+   put tM into sMade["web|"]
+   qsRefreshXfers
 end qsCwShowLinks
 
--- Explain, in the Sharing line, exactly what works: the internet link is live (router
--- opened the port), needs a manual forward (router would not), impossible (carrier
--- NAT), or still detecting the public IP.
-command qsCwStatusText
-   local tMsg
-   if sCwActive is not "true" then
-      exit qsCwStatusText
-   end if
+-- Who can open the page, exactly: everybody (the router opened the port), people on
+-- this network until the user forwards the port, or only them (an address shared by
+-- many customers of one provider cannot be reached).
+function qsCwNote
    if sCwExtIp is not empty and not qsIsPrivateIp(sCwExtIp) then
       if sCwMapped is "true" then
-         put ("Internet link is LIVE (top link) - your router opened the port automatically. Anyone can open it in a browser; keep this window open.") into tMsg
-      else
-         put ("Internet link shown above, but the router did not open the port. Forward port " & sCwPort & " (TCP) to " & sCwLanIp & " in your router settings to enable it; the local link already works on your own network.") into tMsg
+         return "Anybody with the link can open it, while this window is open. It is not encrypted."
       end if
-   else if sCwExtIp is not empty then
-      put ("A direct internet link is not possible here - your connection uses carrier-grade NAT (shared public IP " & sCwExtIp & "). Use the local-network link, or share over Tor (which always reaches the internet).") into tMsg
-   else
-      put ("Local-network link is live. Looking up your public IP for an internet link... if none appears you are likely behind carrier NAT - use Tor for internet sharing.") into tMsg
+      return "People on your network can open it now. For the internet, your router has to let port " & sCwPort & " (TCP) through to " & sCwLanIp & ". It is not encrypted."
    end if
-   set the text of field "qsSharing" to tMsg
-end qsCwStatusText
+   if sCwExtIp is not empty then
+      return "Only people on your network can open it: your internet provider shares your address with other customers. To reach further, send a link instead."
+   end if
+   return "People on your network can open it, while this window is open. It is not encrypted."
+end qsCwNote
+
+function qsCwWords
+   if sCwExtIp is not empty and not qsIsPrivateIp(sCwExtIp) and sCwMapped is "true" then
+      return "Open to anybody with the link"
+   end if
+   return "Open to people on your network"
+end qsCwWords
 
 -- Is pIp a private / loopback / carrier-NAT address (so it can never be a usable
 -- internet link)? RFC 1918 (10/8, 172.16-31/12, 192.168/16), CGNAT (100.64-127/10),
@@ -10753,7 +13139,7 @@ end qsCwIpReply
 command qsReceiveOnion pCode
    local tRest, tOnion, tB64, tB64Salt, tB64Verify, tName, tPass, tSalt, tKey, tStream, tErr
    if not sHasOnion then
-      qsLog "This is a private Tor share, but" && qsOnionOffReason() && "Or ask your friend to share it normally."
+      qsGetWrong "This code comes over Tor, which is off here:" && qsOnionOffReason() && "Or ask for a link."
       exit qsReceiveOnion
    end if
    put char ((the number of chars of kTorCodePrefix) + 1) to -1 of pCode into tRest
@@ -10763,7 +13149,7 @@ command qsReceiveOnion pCode
    put item 3 of tRest into tB64Salt
    put item 4 of tRest into tB64Verify
    if not oxIsValidAddress(tOnion) then
-      qsLog "That Tor code has a malformed address."
+      qsGetWrong "That code is damaged. Ask for it again, and copy all of it."
       exit qsReceiveOnion
    end if
    put qsSafeLeaf(textDecode(base64Decode(tB64), "UTF-8")) into tName
@@ -10774,15 +13160,15 @@ command qsReceiveOnion pCode
    put "" into tKey
    if tB64Verify is not empty then
       if not sCanEncrypt then
-         qsLog "This code is locked, but SodiumXT is not installed - cannot decrypt."
+         qsGetWrong "This code is locked, and unlocking needs SodiumXT." && qsEncryptAdvice()
          exit qsReceiveOnion
       end if
       if tPass is empty then
-         qsLog "This code is LOCKED - type the passphrase your friend gave you, then click Download."
+         qsGetWrong "This code is locked. Type the passphrase you were given."
          exit qsReceiveOnion
       end if
       if tB64Salt is empty then
-         qsLog "That locked code is missing its salt."
+         qsGetWrong "That code is not whole. Ask for it again, and copy all of it."
          exit qsReceiveOnion
       end if
       put base64Decode(tB64Salt) into tSalt
@@ -10790,30 +13176,31 @@ command qsReceiveOnion pCode
       try
          put sxPwHash(textEncode(tPass, "UTF-8"), tSalt, 32, "2", sxPwMemInteractive()) into tKey
       catch tErr
-         qsLog "That locked code has a malformed salt."
+         qsGetWrong "That code is damaged. Ask for it again, and copy all of it."
          exit qsReceiveOnion
       end try
       if not qsKeyOpensVerifier(tKey, tB64Verify) then
-         answer ("That passphrase does not match this locked file." & return & return & \
-            "Check the passphrase your friend gave you and try again.") with "OK"
-         select the text of field "qsRecvPass"
+         qsGetWrong "That is not the passphrase for this file."
+         select text of field "qsRecvPass"
          exit qsReceiveOnion
       end if
    else
-      answer ("This Tor code is not encrypted." & return & return & \
-         "Your IP address stays hidden, but the sender is NOT verified - anyone who intercepts the code could substitute a file. Ask your friend for a passphrase for a verified transfer.") with "Cancel" or "Download anyway"
-      if it is not "Download anyway" then
+      if ("c" & sUi["torOk"]) is not ("c" & pCode) then
+         put pCode into sUi["pending"]
+         qsAsk "Not checked", "This code has no passphrase, so nobody can check who it comes from. Your address stays hidden either way.", "Download it", "qsTorUnchecked"
          exit qsReceiveOnion
       end if
+      put empty into sUi["torOk"]
    end if
    if not qsOnionReadyNow() then
-      qsLog "Tor is still connecting - watch the pill, then click Download again."
+      put true into sUi["torWanted"]
+      qsGetWrong qsTorWords() && "Then press Continue again."
       exit qsReceiveOnion
    end if
    oxDial tOnion, kOnionVPort
    put the result into tStream
    if tStream is not an integer then
-      qsLog "Could not open a Tor connection to that address:" && tStream
+      qsGetWrong "Tor could not reach that address:" && tStream
       exit qsReceiveOnion
    end if
    put "header" into sRxState[tStream]
@@ -10836,8 +13223,20 @@ command qsReceiveOnion pCode
    oxSetStreamCallback tStream, "qsOnionRecvStream"
    send ("qsOnionRecvWatchdog " & tStream) to me in kOnionRecvTimeout milliseconds
    put empty into field "qsRecvCode"
-   qsLog "Connecting privately over Tor to fetch " & quote & tName & quote & "..."
+   put empty into field "qsRecvPass"
+   qsLog "Connecting over Tor to fetch " & quote & tName & quote & "."
+   if the width of this stack < 840 then
+      put "moves" into sUi["page"]
+   end if
+   qsSay "Connecting over Tor. This can take a minute.", "ok"
+   qsRefreshXfers
 end qsReceiveOnion
+
+on qsTorUnchecked
+   set the defaultStack to the short name of this stack
+   put sUi["pending"] into sUi["torOk"]
+   qsReceiveOnion sUi["pending"]
+end qsTorUnchecked
 
 -- Receiver's per-stream handler: send the request on open, feed data to the state
 -- machine, abort a partial transfer on close/error.
@@ -10969,7 +13368,8 @@ command qsOnionRecvFinish pStream
       exit qsOnionRecvFinish
    end if
    put sRxSave[pStream] into tSave
-   put tSave & "/" & qsSafeLeaf(sRxName[pStream]) into tOut
+   -- a name that is free: a file that is already there is somebody's
+   put qlFreePath(tSave, qsSafeLeaf(sRxName[pStream])) into tOut
    if sRxEnc[pStream] is not 0 then
       put qsDecryptFile(sRxTmp[pStream], tOut, sRxKey[pStream]) into tErr
       try
@@ -10980,23 +13380,32 @@ command qsOnionRecvFinish pStream
       end try
       if tErr is not empty then
          put "error" into sOnionXfers[pStream]["state"]
-         qsLog "Downloaded over Tor but could not unlock " & quote & sRxName[pStream] & quote & ":" && tErr
+         qsSay sRxName[pStream] & " arrived but could not be unlocked:" && line 1 of tErr, "bad"
          qsOnionRecvClear pStream
          oxCloseStream pStream
          exit qsOnionRecvFinish
       end if
    else
-      put qsMoveFile(sRxTmp[pStream], tOut) into tErr
+      rename file sRxTmp[pStream] to tOut
+      put the result into tErr
+      if tErr is not empty then
+         -- another disk, most likely: the long way round
+         put url ("binfile:" & sRxTmp[pStream]) into url ("binfile:" & tOut)
+         put the result into tErr
+         if tErr is empty then
+            delete file sRxTmp[pStream]
+         end if
+      end if
       if tErr is not empty then
          put "error" into sOnionXfers[pStream]["state"]
-         qsLog "Downloaded over Tor but could not save the file:" && tErr
+         qsSay sRxName[pStream] & " arrived but could not be saved:" && tErr, "bad"
          qsOnionRecvClear pStream
          oxCloseStream pStream
          exit qsOnionRecvFinish
       end if
    end if
    put "done" into sOnionXfers[pStream]["state"]
-   qsLog "Received " & quote & sRxName[pStream] & quote & " over Tor into" && tSave & "."
+   qsSay sRxName[pStream] & " has arrived, over Tor.", "ok"
    qsOnionRecvClear pStream
    oxCloseStream pStream
 end qsOnionRecvFinish
@@ -11029,7 +13438,7 @@ command qsOnionRecvAbort pStream, pMsg
       end try
    end if
    put "error" into sOnionXfers[pStream]["state"]
-   qsLog pMsg
+   qsSay pMsg, "bad"
    qsOnionRecvClear pStream
    oxCloseStream pStream
 end qsOnionRecvAbort
@@ -11046,31 +13455,6 @@ command qsOnionRecvWatchdog pStream
    send ("qsOnionRecvWatchdog " & pStream) to me in kOnionRecvTimeout milliseconds
 end qsOnionRecvWatchdog
 
--- Move a finished plaintext temp to its real name (rename avoids a full read).
-function qsMoveFile pSrc, pDst
-   local tErr
-   try
-      if there is a file pDst then
-         delete file pDst
-      end if
-      rename file pSrc to pDst
-   catch tErr
-      return tErr
-   end try
-   return ""
-end qsMoveFile
-
--- Flip the "Also offer a Tor Browser download link" checkbox (managed; autoHilite off).
-command qsToggleWeb
-   if sWebServe is "true" then
-      put "false" into sWebServe
-      set the hilite of button "qsWebCheck" to false
-   else
-      put "true" into sWebServe
-      set the hilite of button "qsWebCheck" to true
-   end if
-end qsToggleWeb
-
 -- Flip the "Enable web editing" checkbox (managed two-state; autoHilite off). ON arms
 -- the LAN-only editor from the edit password (a fresh Argon2id key + verifier); OFF
 -- forgets the password and any live login session. Anything that would leave it half-on
@@ -11079,41 +13463,25 @@ command qsToggleEdit
    local tPass, tErr
    if sEditOn is "true" then
       qsEditDisable
-      set the hilite of button "qsEditToggle" to false
-      qsLog "Live web editing turned OFF."
-      exit qsToggleEdit
-   end if
-   if not sCanEncrypt then
-      set the hilite of button "qsEditToggle" to false
-      qsLog "Live editing needs SodiumXT (org.openxtalk.library.sodium) for its password. Install it, then try again."
+      qsLog "Editing over the network is off."
+      qsPaint
       exit qsToggleEdit
    end if
    put field "qsEditPass" into tPass
    if tPass is empty then
-      set the hilite of button "qsEditToggle" to false
-      qsLog "Type an edit password first, then tick 'Enable web editing'."
+      qsSay "Type a password for it first.", "bad"
+      focus on field "qsEditPass"
       exit qsToggleEdit
    end if
    put qsEditEnable(tPass) into tErr
    if tErr is not empty then
-      set the hilite of button "qsEditToggle" to false
-      qsLog tErr
+      qsSay tErr, "bad"
       exit qsToggleEdit
    end if
-   set the hilite of button "qsEditToggle" to true
-   qsLog "Live web editing is ON (LAN devices only)."
+   qsLog "Editing is on, for devices on this network only."
    qsEditShowLink
+   qsPaint
 end qsToggleEdit
-
-command qsCopyWebLink
-   if field "qsWebLink" is empty then
-      qsLog "No web link yet - share a plaintext file over Tor with 'Also offer a Tor Browser download link' ticked."
-      exit qsCopyWebLink
-   end if
-   set the clipboardData["text"] to field "qsWebLink"
-   uiCopyFlash "qsWebCopy"
-   qsLog "Web link copied. Anyone with Tor Browser can open it to download."
-end qsCopyWebLink
 
 -- Shown to a browser when the sender did NOT tick the Tor Browser link checkbox.
 function qsHtmlDisabled
@@ -11128,11 +13496,2772 @@ command qsLog pMsg
       exit qsLog
    end if
    put the time & "  " & pMsg & return after field "qsLog"
-   if the number of lines of field "qsLog" > 200 then
-      delete line 1 to (the number of lines of field "qsLog" - 200) of field "qsLog"
+   if the number of lines of field "qsLog" > 300 then
+      delete line 1 to (the number of lines of field "qsLog" - 300) of field "qsLog"
    end if
-   set the vScroll of field "qsLog" to the formattedHeight of field "qsLog"
+   if sUi["sheet"] is "log" then
+      quRoll "qsLog", the formattedHeight of field "qsLog"
+   end if
 end qsLog
+
+-- ==== THE LINK: a file for anybody with a browser ============================
+-- The sender gets https://<site>/<folder>/#q1-<code>. Opening it in a browser
+-- opens this same stack as a web page; pasting it into the Receive box of
+-- another copy does the same there. The file then goes STRAIGHT from the
+-- sender's computer to the recipient's, over a WebRTC data channel
+-- (DataChannelXT, which in a browser is the browser's own), and is never stored
+-- anywhere on the way.
+--
+-- A page in a browser can neither join a swarm nor be called up, so the two ends
+-- meet at web/share.php, a small post office on an ordinary web server: each
+-- leaves the other sealed notes there, first what they need to connect directly.
+-- Where two networks allow no direct connection, a small file may pass through
+-- that server in sealed pieces (its owner sets how small).
+--
+-- FOUR LAYERS, each its own handlers:
+--   THE CODE AND THE KEYS (qlCode ... qlOpenBox). The link's code is 16 random
+--     bytes. Everything else is made from it: the room's name at the server (a
+--     hash, so the server cannot turn it back into a link), the key the notes
+--     are sealed with, and the key the file is sealed with, into which a
+--     passphrase is mixed when there is one. The code stands after the "#",
+--     which a browser never sends to a server.
+--   THE POST OFFICE (qlNetGo ... qlNetNotes): one request at a time for every
+--     link this copy has, sending what waits and bringing what came.
+--   THE DIRECT WAY (qlDial ... qlDrop): offer, answer, channel.
+--   THE FILE (qlPump, qlTake): the RECIPIENT is in charge. It asks for bytes
+--     from where it stands up to a limit, and moves the limit on as it writes
+--     them down. So a slow disk is never flooded, and a connection that breaks
+--     is taken up again where it stopped, on the same way or another.
+--
+-- NOTES are "l" or "d" (which key) and base64url of a sealed box. In it:
+--   recipient: hi <try> <d or ->       here I am; d: I can connect directly
+--              an <try> <sdp>          the answer to an offer
+--              w <from> <upto>         send me these bytes (direct way only)
+--              m <upto>                ... and on to here
+--              rl <n>                  leave me pieces from n on at the server
+--              ok                      I have it all;  x  I am leaving
+--   sender:    card <locked> <salt> <relay> LF <the list of files>
+--              of <try> <sdp>          an offer
+--              no <why>                it cannot be sent, in one word
+-- On the direct way the same words go as "c" & words, and the file as "p", its
+-- place in the file as 15 digits, and the bytes.
+--
+-- NOTHING here trusts the server: it cannot read a note, make one up, or give
+-- one to somebody else (who from and who to are sealed in with it). It can only
+-- lose them, or refuse. WHAT IT LEARNS is in docs/what-it-hides.md.
+
+-- May this be the address of a link server's folder? https (or this very
+-- computer, for trying things out), a plain set of characters, a slash at the
+-- end. It goes into a request and into the page's script, so nothing that could
+-- end a string is let through. PURE; pinned in the golden (link_home_ok).
+function qlHomeOk pUrl
+   local tCh, tLen
+   put the number of chars of pUrl into tLen
+   if tLen < 12 or tLen > 200 or char -1 of pUrl is not "/" then
+      return false
+   end if
+   if not (pUrl begins with "https://" or pUrl begins with "http://127.0.0.1:" or pUrl begins with "http://localhost:") then
+      return false
+   end if
+   repeat for each char tCh in toLower(pUrl)
+      if offset(tCh, "abcdefghijklmnopqrstuvwxyz0123456789-._~:/%") is 0 then
+         return false
+      end if
+   end repeat
+   return true
+end qlHomeOk
+
+-- The folder this copy opens its links at: in a browser the page's own, else the
+-- one from Settings, else openxtalk.org's.
+function qlHome
+   local tUrl
+   if qsInBrowser() then
+      put qsJs("location.origin+location.pathname.replace(/[^\/]*$/,'')") into tUrl
+      return tUrl
+   end if
+   put sPref["home"] into tUrl
+   if qlHomeOk(tUrl) then
+      return tUrl
+   end if
+   return kQlHome
+end qlHome
+
+-- 16 bytes as 26 letters and digits, and back. Lower case, with no letter that
+-- looks like a digit (Crockford's alphabet), so that a code read out over the
+-- phone still works. PURE; pinned in the golden (link_code, link_secret).
+function qlCode pBytes
+   local tI, tHeld, tBits, tOut, tDiv
+   put 0 into tHeld
+   put 0 into tBits
+   put empty into tOut
+   repeat with tI = 1 to the number of bytes in pBytes
+      put tHeld * 256 + byteToNum(byte tI of pBytes) into tHeld
+      add 8 to tBits
+      repeat while tBits >= 5
+         put 2 ^ (tBits - 5) into tDiv
+         put char ((tHeld div tDiv) + 1) of kQlLetters after tOut
+         put tHeld mod tDiv into tHeld
+         subtract 5 from tBits
+      end repeat
+   end repeat
+   if tBits > 0 then
+      put char ((tHeld * (2 ^ (5 - tBits))) + 1) of kQlLetters after tOut
+   end if
+   return tOut
+end qlCode
+
+function qlSecret pCode
+   local tCh, tAt, tHeld, tBits, tOut, tDiv, tCode
+   put toLower(pCode) into tCode
+   replace "o" with "0" in tCode
+   replace "i" with "1" in tCode
+   replace "l" with "1" in tCode
+   if the number of chars of tCode is not 26 then
+      return empty
+   end if
+   put 0 into tHeld
+   put 0 into tBits
+   put empty into tOut
+   repeat for each char tCh in tCode
+      put offset(tCh, kQlLetters) into tAt
+      if tAt is 0 then
+         return empty
+      end if
+      put tHeld * 32 + tAt - 1 into tHeld
+      add 5 to tBits
+      if tBits >= 8 then
+         put 2 ^ (tBits - 8) into tDiv
+         put numToByte(tHeld div tDiv) after tOut
+         put tHeld mod tDiv into tHeld
+         subtract 8 from tBits
+      end if
+   end repeat
+   return tOut
+end qlSecret
+
+function qlLinkText pHome, pCode
+   return pHome & kQlMark & pCode
+end qlLinkText
+
+-- What a pasted link says: "home" (the folder of its server) and "code", or
+-- "err" in words. A code alone is a link at this copy's own server. PURE; pinned
+-- in the golden (link_parse).
+function qlLinkParse pText, pMyHome
+   local tA, tAt, tHome, tCode, tCh, tClean
+   put empty into tA["err"]
+   put empty into tA["home"]
+   put empty into tA["code"]
+   put offset(kQlMark, pText) into tAt
+   if tAt > 0 then
+      put char 1 to (tAt - 1) of pText into tHome
+      put char (tAt + the number of chars of kQlMark) to -1 of pText into tCode
+      -- the page's file, when the address was copied with it, is not the folder
+      repeat while the number of chars of tHome > 8 and char -1 of tHome is not "/"
+         delete char -1 of tHome
+      end repeat
+   else
+      put pMyHome into tHome
+      put char 4 to -1 of pText into tCode
+   end if
+   if not qlHomeOk(tHome) then
+      put "That is not a link from No Cloud Quick Share." into tA["err"]
+      return tA
+   end if
+   -- a full stop or a bracket that a message put behind the link is not part of it
+   put empty into tClean
+   repeat for each char tCh in toLower(tCode)
+      if offset(tCh, "abcdefghijklmnopqrstuvwxyz0123456789") is 0 then
+         exit repeat
+      end if
+      put tCh after tClean
+   end repeat
+   if the number of chars of tClean is not 26 then
+      put "That link is not whole. Ask for it again, and copy all of it." into tA["err"]
+      return tA
+   end if
+   put tHome into tA["home"]
+   put tClean into tA["code"]
+   return tA
+end qlLinkParse
+
+-- Does this text hold a link (or its code)? PURE.
+function qlLooksLikeLink pText
+   return (offset(kQlMark, pText) > 0 or (pText begins with "q1-" and the number of chars of pText is 29))
+end qlLooksLikeLink
+
+-- A key (or the room's name) made from the link's 16 bytes: BLAKE2b with the
+-- secret as its key and what it is for as its message. With a passphrase, the
+-- file's key is made from both, so the link alone opens nothing.
+function qlKey pSecret, pUse, pPassKey
+   if pPassKey is empty then
+      return sxHashKeyed(textEncode("nocloud-q1 " & pUse, "UTF-8"), pSecret, 32)
+   end if
+   return sxHashKeyed(textEncode("nocloud-q1 locked " & pUse, "UTF-8"), pSecret & pPassKey, 32)
+end qlKey
+
+function qlRoom pSecret
+   return textDecode(sxBin2Hex(qlKey(pSecret, "room", empty)), "ASCII")
+end qlRoom
+
+function qlPassKey pPass, pSalt
+   return sxPwHash(textEncode(pPass, "UTF-8"), pSalt, 32, "2", sxPwMemInteractive())
+end qlPassKey
+
+-- base64url with no padding: plain letters whatever is in it, which no form and
+-- no filter on the way can trip over. PURE; pinned in the golden (link_wrap).
+function qlWrap pBytes
+   local tOut
+   put base64Encode(pBytes) into tOut
+   replace return with empty in tOut
+   replace numToChar(13) with empty in tOut
+   replace "=" with empty in tOut
+   replace "+" with "-" in tOut
+   replace "/" with "_" in tOut
+   return tOut
+end qlWrap
+
+function qlUnwrap pText
+   local tText
+   if pText is empty or not matchText(pText, "^[A-Za-z0-9_-]+$") then
+      return empty
+   end if
+   put pText into tText
+   replace "-" with "+" in tText
+   replace "_" with "/" in tText
+   repeat while the number of chars of tText mod 4 > 0
+      put "=" after tText
+   end repeat
+   return base64Decode(tText)
+end qlUnwrap
+
+-- A whole number from 0 up, written the one way it can be, or empty. PURE.
+function qlNum pText
+   if the number of chars of pText > 15 or not matchText(pText, "^(0|[1-9][0-9]*)$") then
+      return empty
+   end if
+   return pText + 0
+end qlNum
+
+function qlBox pPlain, pAd, pKey
+   return sxAeadEncrypt(pPlain, textEncode(pAd, "ASCII"), pKey)
+end qlBox
+
+-- Two names of hex digits, the same or not: a letter in front, because the engine
+-- would compare two of them that look like numbers AS numbers (engine note 2.11).
+function qlSame pA, pB
+   return (("h" & pA) is ("h" & pB))
+end qlSame
+
+-- What was in a box, or empty when it was not sealed with this key by that end
+-- for this one. (A box is never empty inside: it has a word in it at least.)
+function qlOpenBox pBox, pAd, pKey
+   local tPlain, tErr
+   if the number of bytes in pBox < 41 then
+      return empty
+   end if
+   try
+      put sxAeadDecrypt(pBox, textEncode(pAd, "ASCII"), pKey) into tPlain
+   catch tErr
+      return empty
+   end try
+   return tPlain
+end qlOpenBox
+
+-- ---- the list of files --------------------------------------------------------
+-- A name from somebody else, made safe to put on this disk: a path of plain
+-- parts below the folder it goes into, never above it, never hidden, with
+-- nothing a file system trips over and none of the marks that turn text round
+-- (which can make "photo_gpj.exe" read as "photo_exe.jpg"). Empty when there is
+-- nothing left. PURE; pinned adversarially in the golden (link_safe_path).
+function qlSafePath pPath
+   local tPart, tOut, tN, tCh, tNum, tStem, tPath
+   put pPath into tPath
+   replace "\" with "/" in tPath
+   put 0 into tN
+   put empty into tOut
+   set the itemDelimiter to "/"
+   repeat for each item tPart in tPath
+      put empty into tStem
+      repeat for each codepoint tCh in tPart
+         put codepointToNum(tCh) into tNum
+         if tNum < 32 or tNum is 127 or (tNum >= 8206 and tNum <= 8207) \
+               or (tNum >= 8234 and tNum <= 8238) or (tNum >= 8294 and tNum <= 8297) then
+            next repeat
+         end if
+         if offset(tCh, "<>:|?*" & quote) > 0 then
+            put "_" after tStem
+         else
+            put tCh after tStem
+         end if
+      end repeat
+      repeat while char 1 of tStem is space
+         delete char 1 of tStem
+      end repeat
+      repeat while char -1 of tStem is space or char -1 of tStem is "."
+         delete char -1 of tStem
+      end repeat
+      if tStem is empty then
+         next repeat
+      end if
+      if char 1 of tStem is "." then
+         put "_" into char 1 of tStem
+      end if
+      set the itemDelimiter to "."
+      put toLower(item 1 of tStem) into tCh
+      if tCh is among the items of "con.prn.aux.nul.com1.com2.com3.com4.com5.com6.com7.com8.com9.lpt1.lpt2.lpt3.lpt4.lpt5.lpt6.lpt7.lpt8.lpt9" then
+         put "_" before tStem
+      end if
+      if the number of chars of tStem > 120 then
+         if the number of items of tStem > 1 and the number of chars of the last item of tStem < 12 then
+            put char 1 to 100 of tStem & "." & the last item of tStem into tStem
+         else
+            put char 1 to 120 of tStem into tStem
+         end if
+      end if
+      set the itemDelimiter to "/"
+      add 1 to tN
+      if tN > 32 then
+         return empty
+      end if
+      if tOut is not empty then
+         put "/" after tOut
+      end if
+      put tStem after tOut
+   end repeat
+   return tOut
+end qlSafePath
+
+-- The list as it travels: "1", the bytes in all, how many files, and the title;
+-- then a line a file, its size and its path. PURE; pinned in the golden.
+function qlListText pTitle, pTotal, pCount, pLines
+   local tTitle
+   put pTitle into tTitle
+   replace tab with space in tTitle
+   replace return with space in tTitle
+   return "1" & tab & pTotal & tab & pCount & tab & tTitle & return & pLines
+end qlListText
+
+-- ... and read again, by somebody who believes none of it: "title", "total",
+-- "count" and "lines" with paths made safe and no two alike, or empty when the
+-- numbers do not add up. PURE; pinned in the golden (link_list_read).
+function qlListRead pText
+   local tA, tHead, tLine, tSize, tPath, tSum, tN, tSeen, tTry, tI, tLines, tTitle
+   put line 1 of pText into tHead
+   set the itemDelimiter to tab
+   if item 1 of tHead is not "1" or qlNum(item 2 of tHead) is empty or qlNum(item 3 of tHead) is empty then
+      return empty
+   end if
+   put 0 into tSum
+   put 0 into tN
+   put empty into tLines
+   repeat for each line tLine in (line 2 to -1 of pText)
+      set the itemDelimiter to tab
+      put qlNum(item 1 of tLine) into tSize
+      if tSize is empty then
+         return empty
+      end if
+      put qlSafePath(item 2 of tLine) into tPath
+      if tPath is empty then
+         put "file" into tPath
+      end if
+      -- two names that differ only in what was taken out of them, or in case
+      -- (one file, on a Windows or a Mac disk)
+      put tPath into tTry
+      put 1 into tI
+      repeat while tSeen[qsHexKey(toLower(tTry))] is not empty
+         add 1 to tI
+         put qlNumbered(tPath, tI) into tTry
+      end repeat
+      put "x" into tSeen[qsHexKey(toLower(tTry))]
+      put tSize & tab & tTry & return after tLines
+      add tSize to tSum
+      add 1 to tN
+   end repeat
+   set the itemDelimiter to tab
+   if tN < 1 or tN > kQlMaxFiles or tN is not item 3 of tHead or tSum is not item 2 of tHead then
+      return empty
+   end if
+   delete char -1 of tLines
+   put tLines into tA["lines"]
+   put tSum into tA["total"]
+   put tN into tA["count"]
+   put qlSafePath(item 4 of tHead) into tTitle
+   replace "/" with "_" in tTitle
+   if tN is 1 then
+      set the itemDelimiter to tab
+      put item 2 of tLines into tTry
+      if not (tTry contains "/") then
+         put tTry into tTitle
+      end if
+   end if
+   if tTitle is empty then
+      put "Shared files" into tTitle
+   end if
+   put tTitle into tA["title"]
+   return tA
+end qlListRead
+
+-- "report.pdf" and 2 make "report (2).pdf". PURE.
+function qlNumbered pPath, pN
+   local tDir, tLeaf, tKind
+   set the itemDelimiter to "/"
+   put the last item of pPath into tLeaf
+   put char 1 to (0 - the number of chars of tLeaf - 1) of pPath into tDir
+   if tLeaf is pPath then
+      put empty into tDir
+   end if
+   put empty into tKind
+   set the itemDelimiter to "."
+   if the number of items of tLeaf > 1 and the number of chars of the last item of tLeaf < 12 then
+      put "." & the last item of tLeaf into tKind
+      delete the last item of tLeaf
+   end if
+   return tDir & tLeaf & " (" & pN & ")" & tKind
+end qlNumbered
+
+-- A name that is still free in that folder.
+function qlFreePath pFolder, pLeaf
+   local tI, tLeaf
+   put pLeaf into tLeaf
+   put 1 into tI
+   repeat while there is a file (pFolder & "/" & tLeaf) or there is a folder (pFolder & "/" & tLeaf)
+      add 1 to tI
+      put qlNumbered(pLeaf, tI) into tLeaf
+   end repeat
+   return pFolder & "/" & tLeaf
+end qlFreePath
+
+-- What was dropped or chosen (a path a line), as one list: "title", "total",
+-- "count", "lines", and in "src" where each file stands on this disk and at which
+-- byte of the whole it begins. "err" in words when it cannot be sent.
+function qlGather pPaths
+   local tA, tPath, tLeaf, tSize, tItems
+   put 0 into tA["total"]
+   put 0 into tA["count"]
+   put empty into tA["lines"]
+   put empty into tA["err"]
+   put 0 into tItems
+   repeat for each line tPath in pPaths
+      if tPath is empty then
+         next repeat
+      end if
+      replace "\" with "/" in tPath
+      if char -1 of tPath is "/" then
+         delete char -1 of tPath
+      end if
+      add 1 to tItems
+      set the itemDelimiter to "/"
+      put the last item of tPath into tLeaf
+      if there is a file tPath then
+         put qsFileSize(tPath) into tSize
+         if tSize is empty then
+            put "This file cannot be read: " & tLeaf into tA["err"]
+            return tA
+         end if
+         qlGatherOne tA, tPath, tLeaf, tSize
+      else if there is a folder tPath then
+         qlGatherFolder tA, tPath, tLeaf, 1
+      else
+         put "This is not there any more: " & tLeaf into tA["err"]
+         return tA
+      end if
+      if tA["err"] is not empty then
+         return tA
+      end if
+   end repeat
+   if tA["count"] is 0 then
+      put "There are no files in that." into tA["err"]
+      return tA
+   end if
+   delete char -1 of tA["lines"]
+   if tItems is 1 then
+      put tLeaf into tA["title"]
+   else
+      put tA["count"] & " files" into tA["title"]
+   end if
+   return tA
+end qlGather
+
+command qlGatherOne @pA, pPath, pName, pSize
+   local tN
+   if pA["count"] >= kQlMaxFiles then
+      put "That is more than " & kQlMaxFiles & " files. Put them in a zip file and send that." into pA["err"]
+      exit qlGatherOne
+   end if
+   add 1 to pA["count"]
+   put pA["count"] into tN
+   put pA["total"] into pA["src"][tN]["at"]
+   put pSize into pA["src"][tN]["size"]
+   put pPath into pA["src"][tN]["path"]
+   add pSize to pA["total"]
+   put pSize & tab & pName & return after pA["lines"]
+end qlGatherOne
+
+command qlGatherFolder @pA, pPath, pName, pDepth
+   local tNames, tList, tLine, tLeaf, tErr, tI, tSize, tPairs
+   if pDepth > 30 then
+      put "The folders in that go too deep. Put them in a zip file and send that." into pA["err"]
+      exit qlGatherFolder
+   end if
+   -- the names from the plain list, because the detailed one writes "?" for every
+   -- letter this system's own character set does not have; the sizes from the
+   -- detailed one, line for line, or by looking where the two do not agree
+   try
+      put files(pPath) into tNames
+      put files(pPath, "detailed") into tList
+   catch tErr
+      put empty into tNames
+   end try
+   split tList by return
+   put empty into tPairs
+   put 0 into tI
+   repeat for each line tLeaf in tNames
+      add 1 to tI
+      -- what a system keeps for itself (.DS_Store) is nobody's file
+      if char 1 of tLeaf is "." then
+         next repeat
+      end if
+      put tList[tI] into tLine
+      set the itemDelimiter to comma
+      if ("n" & item 1 of tLine) is ("n" & urlEncode(tLeaf)) and item 2 of tLine is an integer then
+         put item 2 of tLine into tSize
+      else
+         put qsFileSize(pPath & "/" & tLeaf) into tSize
+      end if
+      if tSize is an integer then
+         put tLeaf & tab & tSize & return after tPairs
+      end if
+   end repeat
+   sort lines of tPairs by toLower(each)
+   repeat for each line tLine in tPairs
+      set the itemDelimiter to tab
+      put the last item of tLine into tSize
+      put char 1 to (0 - the number of chars of tSize - 2) of tLine into tLeaf
+      qlGatherOne pA, pPath & "/" & tLeaf, pName & "/" & tLeaf, tSize
+      if pA["err"] is not empty then
+         exit qlGatherFolder
+      end if
+   end repeat
+   try
+      put folders(pPath) into tList
+   catch tErr
+      put empty into tList
+   end try
+   sort lines of tList
+   repeat for each line tLeaf in tList
+      if char 1 of tLeaf is "." then
+         next repeat
+      end if
+      qlGatherFolder pA, pPath & "/" & tLeaf, pName & "/" & tLeaf, pDepth + 1
+      if pA["err"] is not empty then
+         exit qlGatherFolder
+      end if
+   end repeat
+end qlGatherFolder
+
+-- ---- can this copy do it? -------------------------------------------------------
+-- "true" when notes can be sealed, which is all a link needs: without
+-- DataChannelXT small files still go through the server.
+function qlCanLink
+   return (sCanEncrypt is "true")
+end qlCanLink
+
+function qlCanDirect
+   local tErr
+   if sQlDirect is empty then
+      put "false" into sQlDirect
+      if sPref["direct"] is not "false" then
+         try
+            if dcInit() is 0 then
+               put "true" into sQlDirect
+            end if
+         catch tErr
+            qsLog "DataChannelXT did not answer, so links go through the server only: " & line 1 of tErr
+         end try
+      end if
+   end if
+   return (sQlDirect is "true")
+end qlCanDirect
+
+-- ---- opening and closing ---------------------------------------------------------
+-- SEND: a new link for what qlGather (or the page's file chooser) found. Returns
+-- the link's name in this script ("s1"), or empty with the reason in `sQlWhy`.
+function qlShare pGather, pPass
+   local tE, tSecret, tSalt, tList, tErr, tKey
+   put empty into sQlWhy
+   if not qlCanLink() then
+      put "A link needs SodiumXT to lock the file. " & qsEncryptAdvice() into sQlWhy
+      return empty
+   end if
+   try
+      put sxRandomBytes(16) into tSecret
+      put compress(textEncode(qlListText(pGather["title"], pGather["total"], pGather["count"], pGather["lines"]), "UTF-8")) into tList
+      if the number of bytes in tList > kQlMaxList then
+         put "That is too many files for one link. Put them in a zip file and send that." into sQlWhy
+         return empty
+      end if
+      add 1 to sQlSerial
+      put "s" & sQlSerial into tE
+      if pPass is not empty then
+         put sxRandomBytes(sxPwSaltBytes()) into tSalt
+         put qlKey(tSecret, "file", qlPassKey(pPass, tSalt)) into tKey
+         put qlBox(tList, "list", tKey) into tList
+      else
+         put empty into tSalt
+         put qlKey(tSecret, "file", empty) into tKey
+      end if
+      qlNewEnd tE, "host", qlHome(), tSecret
+   catch tErr
+      put "The link could not be made: " & line 1 of tErr into sQlWhy
+      return empty
+   end try
+   put tKey into sQl[tE]["fileKey"]
+   put tSalt into sQl[tE]["salt"]
+   put (pPass is not empty) into sQl[tE]["locked"]
+   put pPass into sQl[tE]["phrase"]
+   put tList into sQl[tE]["list"]
+   put pGather["title"] into sQl[tE]["title"]
+   put pGather["total"] into sQl[tE]["total"]
+   put pGather["count"] into sQl[tE]["count"]
+   put pGather["src"] into sQl[tE]["src"]
+   put pGather["page"] into sQl[tE]["page"]
+   put qlLinkText(sQl[tE]["url"], qlCode(tSecret)) into sQl[tE]["link"]
+   put "opening" into sQl[tE]["state"]
+   put 0 into sQl[tE]["given"]
+   put (sPref["relay"] is not "false") into sQl[tE]["relayOk"]
+   qlPageBusy
+   qlKick
+   return tE
+end qlShare
+
+-- RECEIVE: go and look for the sender of a link. Nothing is asked of them but
+-- the list of files, until the user says yes (qlWant).
+function qlLookFor pParsed
+   local tE, tSecret, tErr
+   put empty into sQlWhy
+   if not qlCanLink() then
+      put "A link needs SodiumXT to unlock the file. " & qsEncryptAdvice() into sQlWhy
+      return empty
+   end if
+   put qlSecret(pParsed["code"]) into tSecret
+   if tSecret is empty then
+      put "That link is not whole. Ask for it again, and copy all of it." into sQlWhy
+      return empty
+   end if
+   try
+      add 1 to sQlSerial
+      put "r" & sQlSerial into tE
+      qlNewEnd tE, "join", pParsed["home"], tSecret
+   catch tErr
+      put "The link could not be read: " & line 1 of tErr into sQlWhy
+      return empty
+   end try
+   put qlLinkText(pParsed["home"], pParsed["code"]) into sQl[tE]["link"]
+   put "reach" into sQl[tE]["state"]
+   put 0 into sQl[tE]["got"]
+   qlNewPeer tE, "host"
+   qlHello tE
+   qlKick
+   return tE
+end qlLookFor
+
+command qlNewEnd pE, pRole, pUrl, pSecret
+   local tA
+   put pRole into tA["role"]
+   put pUrl into tA["url"]
+   put pSecret into tA["secret"]
+   put qlRoom(pSecret) into tA["room"]
+   put qlKey(pSecret, "note", empty) into tA["noteKey"]
+   if pRole is "host" then
+      put "host" into tA["me"]
+   else
+      put textDecode(sxBin2Hex(sxRandomBytes(8)), "ASCII") into tA["me"]
+   end if
+   put textDecode(sxBin2Hex(sxRandomBytes(16)), "ASCII") into tA["pass"]
+   put "0" into tA["epoch"]
+   put 0 into tA["after"]
+   put 0 into tA["sent"]
+   put empty into tA["box"]
+   put 0 into tA["lastMs"]
+   put 0 into tA["holdMs"]
+   put 0 into tA["fails"]
+   put false into tA["met"]
+   put the milliseconds into tA["madeMs"]
+   put tA into sQl[pE]
+end qlNewEnd
+
+command qlNewPeer pE, pWho
+   local tA, tK, tMe
+   put pE & "|" & pWho into tK
+   put sQl[pE]["me"] into tMe
+   put pE into tA["e"]
+   put pWho into tA["who"]
+   put "nq1 " & sQl[pE]["room"] & space & tMe & ">" & pWho into tA["adOut"]
+   put "nq1 " & sQl[pE]["room"] & space & pWho & ">" & tMe into tA["adIn"]
+   put 0 into tA["try"]
+   put 0 into tA["misses"]
+   put 0 into tA["helloMs"]
+   put 0 into tA["dropMs"]
+   put false into tA["up"]
+   put empty into tA["dc"]
+   put "hello" into tA["state"]
+   put the milliseconds into tA["seenMs"]
+   put 0 into tA["at"]
+   put 0 into tA["upto"]
+   put 0 into tA["got"]
+   put tA into sQp[tK]
+end qlNewPeer
+
+-- The end of a link, at either end. pWhy empty: the user stopped it.
+command qlClose pE
+   local tK, tErr
+   if sQl[pE] is not an array then
+      exit qlClose
+   end if
+   repeat for each line tK in the keys of sQp
+      if sQp[tK]["e"] is pE then
+         if sQl[pE]["role"] is "host" and sQp[tK]["state"] is not "done" then
+            qlTell tK, "no" & tab & "over"
+         else if sQl[pE]["role"] is "join" and sQl[pE]["state"] is not "done" then
+            qlTell tK, "x"
+         end if
+         if sQp[tK]["dc"] is not empty then
+            -- a moment for the last word to go out
+            send "qlFreeLater" && sQp[tK]["dc"] to me in 1200 milliseconds
+            delete variable sQlDc[sQp[tK]["dc"]]
+         end if
+         delete variable sQp[tK]
+      end if
+   end repeat
+   qlSayBye pE
+   qlPutAway pE
+   if sQl[pE]["page"] is not empty then
+      get qsJs("window.nc.forget(" & sQl[pE]["page"] & ");''")
+   end if
+   delete variable sQl[pE]
+   qlPageBusy
+   qlKick
+end qlClose
+
+command qlFreeLater pDc
+   local tErr
+   try
+      dcFreePeer pDc
+   catch tErr
+   end try
+end qlFreeLater
+
+-- One last section for the server: this end is leaving.
+command qlSayBye pE
+   if sQl[pE]["off"] is "true" or sQl[pE]["met"] is not true then
+      put "true" into sQl[pE]["off"]
+      exit qlSayBye
+   end if
+   put "true" into sQl[pE]["off"]
+   put sQl[pE]["url"] & tab & qlSection(sQl[pE], "bye") & return after sQlByes
+end qlSayBye
+
+function qlSection pA, pOp
+   return "=" & tab & pOp & tab & pA["room"] & tab & pA["me"] & tab & pA["pass"] \
+         & tab & pA["epoch"] & tab & pA["after"] & tab & pA["sent"]
+end qlSection
+
+-- The app is closing: say goodbye now, and wait for it only a moment. (A browser
+-- does it with a beacon as the page goes: web/index.html.)
+command qlQuit
+   local tE, tK, tUrl, tLine, tText, tWas, tErr
+   repeat for each line tE in the keys of sQl
+      qlSayBye tE
+      qlPutAway tE
+   end repeat
+   repeat for each line tK in the keys of sQp
+      if sQp[tK]["dc"] is not empty then
+         qlFreeLater sQp[tK]["dc"]
+      end if
+   end repeat
+   if sQlByes is not empty and not qsInBrowser() then
+      set the itemDelimiter to tab
+      put item 1 of line 1 of sQlByes into tUrl
+      put "NQ1" into tText
+      repeat for each line tLine in sQlByes
+         if item 1 of tLine is tUrl then
+            put return & item 2 to -1 of tLine after tText
+         end if
+      end repeat
+      put the socketTimeoutInterval into tWas
+      try
+         set the socketTimeoutInterval to 2500
+         post "m=" & qlWrap(tText) to url (tUrl & "share.php")
+      catch tErr
+      end try
+      set the socketTimeoutInterval to tWas
+   end if
+   put empty into sQlByes
+   put empty into sQl
+   put empty into sQp
+   put empty into sQlDc
+   put empty into sQn
+   put "false" into sQlOn
+end qlQuit
+
+-- ---- notes -----------------------------------------------------------------------
+-- Leaves a note for the other end at the server. pKey: "l", the link's own key,
+-- or "d", the file's, which only somebody with the passphrase has.
+command qlNote pK, pWords, pKey
+   local tE, tBox, tKey
+   put sQp[pK]["e"] into tE
+   if pKey is "d" then
+      put sQl[tE]["fileKey"] into tKey
+   else
+      put sQl[tE]["noteKey"] into tKey
+   end if
+   put qlBox(textEncode(pWords, "UTF-8"), sQp[pK]["adOut"], tKey) into tBox
+   put ">" & tab & sQp[pK]["who"] & tab & pKey & qlWrap(tBox) & return after sQl[tE]["box"]
+end qlNote
+
+-- The same for words with bytes behind them (the list of files).
+command qlNoteBytes pK, pWords, pBytes
+   local tE, tBox
+   put sQp[pK]["e"] into tE
+   put qlBox(textEncode(pWords & return, "UTF-8") & pBytes, sQp[pK]["adOut"], sQl[tE]["noteKey"]) into tBox
+   put ">" & tab & sQp[pK]["who"] & tab & "l" & qlWrap(tBox) & return after sQl[tE]["box"]
+end qlNoteBytes
+
+-- Says something to the other end the quickest way there is.
+command qlTell pK, pWords
+   local tE, tRes, tErr
+   put sQp[pK]["e"] into tE
+   if sQp[pK]["up"] and sQl[tE]["fileKey"] is not empty then
+      try
+         put dcSendData(sQp[pK]["ch"], qlBox(textEncode("c" & pWords, "UTF-8"), sQp[pK]["adOut"], sQl[tE]["fileKey"])) into tRes
+      catch tErr
+         put -1 into tRes
+      end try
+      if tRes is 0 then
+         exit qlTell
+      end if
+   end if
+   if sQl[tE]["fileKey"] is not empty then
+      qlNote pK, pWords, "d"
+   else
+      qlNote pK, pWords, "l"
+   end if
+end qlTell
+
+command qlHello pE
+   local tK, tFlag
+   put pE & "|host" into tK
+   if qlCanDirect() then
+      put "d" into tFlag
+   else
+      put "-" into tFlag
+   end if
+   put the milliseconds into sQp[tK]["helloMs"]
+   qlNote tK, "hi" & tab & sQp[tK]["try"] & tab & tFlag, "l"
+end qlHello
+
+-- ---- the clockwork -----------------------------------------------------------------
+command qlKick
+   if sQlOn is not "true" then
+      put "true" into sQlOn
+      send "qlTick" to me in 0 milliseconds
+   end if
+end qlKick
+
+on qlTick
+   local tErr, tBusy
+   -- pin the stack: a `send ... in` tick has no defaultStack guarantee, and every
+   -- control this reaches is named unqualified (OXT-ENGINE-NOTES 5.3)
+   set the defaultStack to the short name of this stack
+   if sQlOn is not "true" then
+      exit qlTick
+   end if
+   try
+      qlNetCollect
+      qlEvents
+      qlPump
+      qlClock
+      qlNetGo
+   catch tErr
+      qsLog "link: a step failed and was left out: " & line 1 of tErr
+   end try
+   if the keys of sQl is empty and sQlByes is empty and sQn["busy"] is not "true" then
+      put "false" into sQlOn
+      exit qlTick
+   end if
+   send "qlTick" to me in qlTickMs() milliseconds
+end qlTick
+
+-- How soon to look again: at once while a file is moving, seldom while nothing is.
+function qlTickMs
+   local tK, tMs
+   put 250 into tMs
+   if sQn["busy"] is "true" then
+      put 60 into tMs
+   end if
+   repeat for each key tK in sQp
+      if sQp[tK]["moving"] is true then
+         return 4
+      end if
+      if sQp[tK]["dc"] is not empty and not sQp[tK]["up"] then
+         put 40 into tMs
+      end if
+   end repeat
+   return tMs
+end qlTickMs
+
+-- How long to leave the server alone, in milliseconds. A sender that waits for
+-- somebody looks often at first and more seldom as time goes by; an end that is
+-- finding its way to the other looks often; once both are connected directly the
+-- server is only there for whoever comes next. PURE; pinned in the golden.
+function qlPollMs pRole, pAgeMs, pBusy, pUp
+   if pBusy then
+      return 700
+   end if
+   if pRole is "join" then
+      if pUp then
+         return 20000
+      end if
+      if pAgeMs < 60000 then
+         return 1200
+      end if
+      return 4000
+   end if
+   if pAgeMs < 180000 then
+      return 1500
+   end if
+   if pAgeMs < 900000 then
+      return 3000
+   end if
+   return 8000
+end qlPollMs
+
+-- What the time has to say about each end and each recipient.
+command qlClock
+   local tNow, tK, tE, tP, tWait
+   put the milliseconds into tNow
+   if tNow - sQlClockMs < 200 then
+      exit qlClock
+   end if
+   put tNow into sQlClockMs
+   repeat for each line tK in the keys of sQp
+      put sQp[tK]["e"] into tE
+      if sQl[tE] is not an array then
+         delete variable sQp[tK]
+         next repeat
+      end if
+      if sQp[tK]["state"] is not "done" and sQl[tE]["state"] is not "done" then
+         qlRate tK, tNow
+      end if
+      if sQp[tK]["dc"] is not empty and not sQp[tK]["up"] then
+         if sQp[tK]["dial"] is "gather" and tNow - sQp[tK]["dialMs"] > kQlGatherMs then
+            qlBlob tK          -- with the ways found so far
+         else if tNow - sQp[tK]["dialMs"] > kQlDialMs then
+            qlDrop tK, "no direct way was found in time"
+         end if
+      end if
+      if sQp[tK]["up"] and sQp[tK]["badMs"] is not empty and tNow - sQp[tK]["badMs"] > 8000 then
+         qlDrop tK, "the direct connection broke"
+      end if
+      if sQl[tE]["role"] is "join" then
+         qlClockJoin tE, tK, tNow
+      else
+         qlClockHost tE, tK, tNow
+      end if
+   end repeat
+end qlClock
+
+command qlClockHost pE, pK, pNow
+   -- a recipient who has gone without a word is not waited for
+   if sQp[pK]["state"] is "going" and sQp[pK]["moving"] is not true and not sQp[pK]["up"] \
+         and pNow - sQp[pK]["seenMs"] > 60000 then
+      put "gone" into sQp[pK]["state"]
+      put empty into sQp[pK]["relNeed"]
+      qsLog "link: a recipient left before the end of " & sQl[pE]["title"]
+      qsTouched
+   end if
+end qlClockHost
+
+command qlClockJoin pE, pK, pNow
+   local tState
+   put sQl[pE]["state"] into tState
+   if tState is "reach" or tState is "absent" then
+      -- the sender may have come back with an empty letter box
+      if sQl[pE]["met"] and pNow - sQp[pK]["helloMs"] > 6000 and sQl[pE]["box"] is empty then
+         qlHello pE
+      end if
+      if tState is "absent" and pNow - sQl[pE]["madeMs"] > 1800000 then
+         qlFail pE, "gone"
+      end if
+      exit qlClockJoin
+   end if
+   if tState is not "run" then
+      exit qlClockJoin
+   end if
+   if sQp[pK]["up"] then
+      if sQl[pE]["route"] is not "direct" then
+         qlAskDirect pE, pK
+      else if pNow - sQl[pE]["movedMs"] > 15000 then
+         qlDrop pK, "the direct connection went quiet"
+      end if
+      exit qlClockJoin
+   end if
+   if sQp[pK]["dc"] is not empty then
+      exit qlClockJoin           -- still finding a direct way
+   end if
+   if sQl[pE]["route"] is "relay" then
+      exit qlClockJoin
+   end if
+   -- no direct way (any more). Once more from the start, then the server
+   if qlCanDirect() and sQp[pK]["misses"] < kQlTries then
+      -- ask again soon after a break, or when nothing came of the last time
+      if (sQp[pK]["dropMs"] > sQp[pK]["helloMs"] and pNow - sQp[pK]["dropMs"] > 700) \
+            or pNow - sQp[pK]["helloMs"] > kQlDialMs then
+         add 1 to sQp[pK]["misses"]
+         add 1 to sQp[pK]["try"]
+         put "dial" into sQl[pE]["route"]
+         qlHello pE
+      end if
+      exit qlClockJoin
+   end if
+   if qlMayRelay(pE) then
+      put "relay" into sQl[pE]["route"]
+      put pNow into sQl[pE]["movedMs"]
+      put 0 into sQl[pE]["pieceMs"]
+      qsLog "link: no direct way to the sender, so the file comes through " & sQl[pE]["url"] & ", sealed"
+      -- whole pieces only: what came directly may end in the middle of one
+      qlRewind pE, (sQl[pE]["got"] div kQlBlock) * kQlBlock
+      qlNote pK, "rl" & tab & (sQl[pE]["got"] div kQlBlock), "d"
+      qsTouched
+   else
+      qlFail pE, "noway"
+   end if
+end qlClockJoin
+
+function qlMayRelay pE
+   return (sQl[pE]["cardRelay"] is "1" and sQl[pE]["relayMax"] is a number and sQl[pE]["total"] <= sQl[pE]["relayMax"])
+end qlMayRelay
+
+command qlRate pK, pNow
+   -- bytes a second, evened out over a few seconds
+   local tDone, tPast, tNew
+   if sQl[sQp[pK]["e"]]["role"] is "join" then
+      put sQl[sQp[pK]["e"]]["got"] into tDone
+   else
+      put sQp[pK]["got"] into tDone
+   end if
+   if sQp[pK]["rateMs"] is empty then
+      put pNow into sQp[pK]["rateMs"]
+      put tDone into sQp[pK]["rateAt"]
+      exit qlRate
+   end if
+   put pNow - sQp[pK]["rateMs"] into tPast
+   if tPast < 1000 then
+      exit qlRate
+   end if
+   put max(0, (tDone - sQp[pK]["rateAt"]) * 1000 / tPast) into tNew
+   if sQp[pK]["rate"] is a number and sQp[pK]["rate"] > 0 then
+      put sQp[pK]["rate"] * 0.6 + tNew * 0.4 into tNew
+   end if
+   put tNew into sQp[pK]["rate"]
+   put pNow into sQp[pK]["rateMs"]
+   put tDone into sQp[pK]["rateAt"]
+end qlRate
+
+-- ---- the post office ------------------------------------------------------------------
+-- One request at a time, whatever it is for: on the desktop `post` waits for its
+-- answer (and lets messages through meanwhile), so a second one started inside it
+-- would only hold the first one up.
+command qlNetGo
+   local tNow, tE, tDue, tUrl, tText, tSize, tLine, tN, tFly, tRest, tLines, tK
+   put the milliseconds into tNow
+   if sQn["busy"] is "true" then
+      if tNow - sQn["goMs"] > kQlNetMs then
+         qlNetDone "no", "no answer in " & (kQlNetMs div 1000) & " seconds"
+      end if
+      exit qlNetGo
+   end if
+   -- a piece of a relayed file, unless notes are waiting: they go first
+   put empty into tDue
+   put empty into tUrl
+   repeat for each key tE in sQl
+      if sQl[tE]["off"] is "true" or tNow < sQl[tE]["holdMs"] then
+         next repeat
+      end if
+      if sQl[tE]["box"] is not empty or tNow - sQl[tE]["lastMs"] >= qlDueMs(tE, tNow) then
+         if tUrl is empty then
+            put sQl[tE]["url"] into tUrl
+         end if
+         if sQl[tE]["url"] is tUrl then
+            put tE & return after tDue
+         end if
+      end if
+   end repeat
+   if tDue is empty and sQlByes is empty then
+      qlPieceGo tNow
+      exit qlNetGo
+   end if
+   put "NQ1" into tText
+   put 0 into tSize
+   if tUrl is empty then
+      put sQlByes into tRest
+      set the itemDelimiter to tab
+      put item 1 of line 1 of tRest into tUrl
+   end if
+   put empty into sQn
+   repeat for each line tE in line 1 to 20 of tDue
+      put return & qlSection(sQl[tE], qlOp(tE)) after tText
+      put 0 into tFly
+      put empty into tLines
+      repeat for each line tLine in sQl[tE]["box"]
+         add the number of chars of tLine to tSize
+         if (tSize > 90000 and tSize > the number of chars of tLine) or tFly >= 100 then
+            exit repeat
+         end if
+         add 1 to tFly
+         put return & tLine after tLines
+      end repeat
+      put tLines after tText
+      put tFly into sQn["fly"][tE]
+      put tE & return after sQn["order"]
+      put tNow into sQl[tE]["lastMs"]
+   end repeat
+   -- goodbyes go along, once: a link that was stopped has nobody to try again for
+   put empty into tRest
+   set the itemDelimiter to tab
+   repeat for each line tLine in sQlByes
+      if item 1 of tLine is tUrl then
+         put return & item 2 to -1 of tLine after tText
+      else
+         put tLine & return after tRest
+      end if
+   end repeat
+   put tRest into sQlByes
+   put "notes" into sQn["kind"]
+   qlNetSend tUrl & "share.php", tText, empty
+end qlNetGo
+
+function qlOp pE
+   if sQl[pE]["role"] is "host" then
+      return "host"
+   end if
+   return "join"
+end qlOp
+
+-- How long this end leaves the server alone just now.
+function qlDueMs pE, pNow
+   local tK, tBusy, tUp, tAge
+   put false into tBusy
+   put false into tUp
+   repeat for each key tK in sQp
+      if sQp[tK]["e"] is pE then
+         if sQp[tK]["up"] then
+            put true into tUp
+         else if sQp[tK]["dc"] is not empty then
+            put true into tBusy
+         else if pNow - sQp[tK]["seenMs"] < 20000 and sQp[tK]["state"] is not "done" and sQp[tK]["state"] is not "gone" then
+            put true into tBusy
+         end if
+      end if
+   end repeat
+   put pNow - sQl[pE]["madeMs"] into tAge
+   if sQl[pE]["role"] is "join" then
+      if tUp then
+         put false into tBusy
+      else if sQl[pE]["state"] is "absent" then
+         put false into tBusy
+         put 60000 into tAge
+      else if sQl[pE]["state"] is "ready" then
+         put false into tBusy
+      end if
+   end if
+   return qlPollMs(sQl[pE]["role"], tAge, tBusy, tUp)
+end qlDueMs
+
+command qlNetSend pUrl, pHead, pPiece
+   add 1 to sQlRun
+   put sQlRun into sQn["run"]
+   put "true" into sQn["busy"]
+   put the milliseconds into sQn["goMs"]
+   put empty into sQn["reply"]
+   if qsInBrowser() then
+      -- pUrl went through qlHomeOk (or is the page's own), and the rest is
+      -- base64url: nothing in it can end a string
+      if sQn["kind"] is "put" then
+         put pPiece into url ("binfile:" & kQlPageUp)
+      end if
+      get qsJs("window.nc.net(" & sQlRun & ",'" & sQn["kind"] & "','" & pUrl & "','" & qlWrap(textEncode(pHead, "ASCII")) & "');''")
+   else
+      put pUrl into sQn["url"]
+      put qlWrap(textEncode(pHead, "ASCII")) into sQn["form"]
+      put pPiece into sQn["piece"]
+      send "qlNetPost" to me in 0 milliseconds
+   end if
+end qlNetSend
+
+-- The desktop's request, in a message of its own because `post` waits. What
+-- comes back is only put down here; qlNetCollect reads it on the next tick, and
+-- throws it away when it was given up on meanwhile.
+on qlNetPost
+   local tRun, tErr, tAnswer, tMark, tCrLf, tBody, tWas, tThrown
+   put sQn["run"] into tRun
+   if sQn["busy"] is not "true" or sQn["form"] is empty then
+      exit qlNetPost
+   end if
+   put the httpHeaders into tWas
+   try
+      if sQn["kind"] is "put" then
+         put numToChar(13) & numToChar(10) into tCrLf
+         put "nq" & sQn["run"] & textDecode(sxBin2Hex(sxRandomBytes(16)), "ASCII") into tMark
+         put textEncode("--" & tMark & tCrLf & "Content-Disposition: form-data; name=" & quote & "m" & quote & tCrLf & tCrLf \
+               & sQn["form"] & tCrLf & "--" & tMark & tCrLf \
+               & "Content-Disposition: form-data; name=" & quote & "f" & quote & "; filename=" & quote & "piece" & quote & tCrLf \
+               & "Content-Type: application/octet-stream" & tCrLf & tCrLf, "ASCII") into tBody
+         put sQn["piece"] after tBody
+         put textEncode(tCrLf & "--" & tMark & "--" & tCrLf, "ASCII") after tBody
+         set the httpHeaders to "Content-Type: multipart/form-data; boundary=" & tMark
+      else
+         put "m=" & sQn["form"] into tBody
+      end if
+      put empty into sQn["form"]
+      put empty into sQn["piece"]
+      post tBody to url sQn["url"]
+      put the result into tErr
+      put it into tAnswer
+   catch tThrown
+      put line 1 of tThrown into tErr
+   end try
+   set the httpHeaders to tWas
+   if sQn["run"] is not tRun or sQn["busy"] is not "true" then
+      exit qlNetPost
+   end if
+   if tErr is empty then
+      put "ok" into sQn["said"]
+      put tAnswer into sQn["reply"]
+   else
+      put "no" into sQn["said"]
+      put tErr into sQn["reply"]
+   end if
+   put "true" into sQn["here"]
+end qlNetPost
+
+command qlNetCollect
+   local tText, tSaid
+   if sQn["busy"] is not "true" then
+      exit qlNetCollect
+   end if
+   if qsInBrowser() then
+      put qsJs("window.nc.reply()") into tText
+      if tText is empty then
+         exit qlNetCollect
+      end if
+      if line 1 of tText is not sQn["run"] then
+         exit qlNetCollect
+      end if
+      put line 2 of tText into tSaid
+      put line 3 to -1 of tText into tText
+      if tSaid is "piece" then
+         put url ("binfile:" & kQlPageDown) into tText
+         delete file kQlPageDown
+         put "ok" into tSaid
+      end if
+      qlNetDone tSaid, tText
+   else if sQn["here"] is "true" then
+      qlNetDone sQn["said"], sQn["reply"]
+   end if
+end qlNetCollect
+
+-- The answer to the request that was out, or why there is none.
+command qlNetDone pSaid, pText
+   local tKind, tFly, tE, tK, tN, tOrder
+   put sQn["kind"] into tKind
+   put sQn["order"] into tOrder
+   put sQn["fly"] into tFly
+   put sQn["who"] into tK
+   put sQn["n"] into tN
+   put empty into sQn
+   put "false" into sQn["busy"]
+   if tKind is "put" then
+      qlPutDone tK, tN, pSaid, pText
+      exit qlNetDone
+   end if
+   if tKind is "get" then
+      qlGetDone tK, tN, pSaid, pText
+      exit qlNetDone
+   end if
+   if pSaid is "ok" and char 1 to 7 of pText is ("ok" & tab & "NQ1" & tab) then
+      qlNetNotes pText, tFly, tOrder
+      exit qlNetDone
+   end if
+   -- no answer, or not one of ours (a page that says "404", say): keep what was
+   -- sent and send it again, later each time. The server knows a note it has
+   -- already had by its count ("sent").
+   repeat for each key tE in tFly
+      if sQl[tE] is not an array then
+         next repeat
+      end if
+      add 1 to sQl[tE]["fails"]
+      put the milliseconds + min(20000, 600 * (2 ^ min(sQl[tE]["fails"], 6))) into sQl[tE]["holdMs"]
+      put pSaid && char 1 to 160 of line 1 of pText into sQl[tE]["lastWhy"]
+      if sQl[tE]["fails"] is 3 then
+         qsLog "link: " & sQl[tE]["url"] & "share.php does not answer: " & sQl[tE]["lastWhy"]
+         if not sQl[tE]["met"] then
+            put "unmet" into sQl[tE]["state"]
+         end if
+         qsTouched
+      end if
+   end repeat
+end qlNetDone
+
+command qlNetNotes pText, pFly, pOrder
+   local tMax, tLine, tE, tAt, tI, tWas, tNotes, tErr
+   set the itemDelimiter to tab
+   put qlNum(item 3 of line 1 of pText) into tMax
+   -- the answers stand in the order of the questions (two ends here can be in
+   -- one room: somebody who tries their own link)
+   put 0 into tAt
+   put empty into tE
+   put empty into tNotes
+   repeat for each line tLine in (line 2 to -1 of pText)
+      set the itemDelimiter to tab
+      if item 1 of tLine is "=" then
+         add 1 to tAt
+         put line tAt of pOrder into tE
+         if tE is empty then
+            next repeat           -- the answer to a goodbye
+         end if
+         if sQl[tE] is not an array or qlSame(item 2 of tLine, sQl[tE]["room"]) is false then
+            put empty into tE
+            next repeat           -- stopped meanwhile
+         end if
+         if item 3 of tLine is not "ok" then
+            qlRefused tE, item 4 of tLine
+            put empty into tE
+            next repeat
+         end if
+         put 0 into sQl[tE]["fails"]
+         put tMax into sQl[tE]["relayMax"]
+         add pFly[tE] to sQl[tE]["sent"]
+         repeat with tI = 1 to pFly[tE]
+            delete line 1 of sQl[tE]["box"]
+         end repeat
+         put sQl[tE]["epoch"] into tWas
+         put item 4 of tLine into sQl[tE]["epoch"]
+         put item 5 of tLine into sQl[tE]["after"]
+         if item 6 of tLine is "1" then
+            put 0 into sQl[tE]["lastMs"]
+         end if
+         put item 7 of tLine into sQl[tE]["quiet"]
+         if not sQl[tE]["met"] then
+            put true into sQl[tE]["met"]
+            if sQl[tE]["role"] is "host" then
+               put "live" into sQl[tE]["state"]
+               qsLog "link: open at " & sQl[tE]["url"]
+               qlPageBusy
+            end if
+            qsTouched
+         else if ("e" & tWas) is not ("e" & sQl[tE]["epoch"]) then
+            -- the server had put the link away (everybody was gone for a while)
+            -- and opened it afresh: whoever is there says hello again
+            if sQl[tE]["role"] is "join" and sQp[tE & "|host"] is an array and not sQp[tE & "|host"]["up"] then
+               qlHello tE
+            end if
+         end if
+         if sQl[tE]["state"] is "unmet" then
+            if sQl[tE]["role"] is "host" then
+               put "live" into sQl[tE]["state"]
+            else
+               put "reach" into sQl[tE]["state"]
+            end if
+            qsTouched
+         end if
+         if sQl[tE]["role"] is "join" and (sQl[tE]["state"] is "reach" or sQl[tE]["state"] is "absent") then
+            if sQl[tE]["quiet"] is a number and sQl[tE]["quiet"] > 45 then
+               put "absent" into sQl[tE]["state"]
+            else
+               put "reach" into sQl[tE]["state"]
+            end if
+            qsTouched
+         end if
+      else if item 1 of tLine is "<" and tE is not empty then
+         -- read after the whole answer: a note can end a link
+         put tE & tab & item 3 to 4 of tLine & return after tNotes
+      end if
+   end repeat
+   repeat for each line tLine in tNotes
+      set the itemDelimiter to tab
+      if sQl[item 1 of tLine] is not an array then
+         next repeat
+      end if
+      try
+         qlNoteIn item 1 of tLine, item 2 of tLine, item 3 of tLine
+      catch tErr
+         qsLog "link: a note could not be used: " & line 1 of tErr
+      end try
+   end repeat
+end qlNetNotes
+
+-- The server's "no", by its reason.
+command qlRefused pE, pWhy
+   local tNow
+   put the milliseconds into tNow
+   put 0 into sQl[pE]["fails"]
+   switch pWhy
+      case "none"
+         -- only a recipient is told this: the sender is not there (yet), or it
+         -- is long gone. Keep looking, now and then
+         put true into sQl[pE]["met"]
+         put tNow + 3000 into sQl[pE]["holdMs"]
+         if sQl[pE]["state"] is "reach" or sQl[pE]["state"] is "unmet" then
+            put "absent" into sQl[pE]["state"]
+            qsTouched
+         end if
+         break
+      case "over"
+         if sQl[pE]["role"] is "join" then
+            if sQl[pE]["state"] is not "done" then
+               put "true" into sQl[pE]["off"]
+               if not (sQl[pE]["state"] is "run" and sQp[pE & "|host"]["up"]) then
+                  qlFail pE, "over"
+               end if
+            end if
+         else
+            put "true" into sQl[pE]["off"]
+            put "over" into sQl[pE]["state"]
+            qsTouched
+         end if
+         break
+      case "full"
+         put tNow + 8000 into sQl[pE]["holdMs"]
+         put "full" into sQl[pE]["lastWhy"]
+         break
+      default
+         -- "busy", or a word of a later version
+         add 1 to sQl[pE]["busyN"]
+         put tNow + 4000 into sQl[pE]["holdMs"]
+         if sQl[pE]["busyN"] is 3 and not sQl[pE]["met"] then
+            put "unmet" into sQl[pE]["state"]
+            put "busy" into sQl[pE]["lastWhy"]
+            qsLog "link: " & sQl[pE]["url"] & " has as many links as it can hold just now"
+            qsTouched
+         end if
+   end switch
+end qlRefused
+
+command qlNoteIn pE, pFrom, pNote
+   local tK, tKey, tPlain, tWords, tAt, tBytes
+   put pE & "|" & pFrom into tK
+   if sQl[pE]["role"] is "join" and pFrom is not "host" then
+      exit qlNoteIn
+   end if
+   if sQp[tK] is not an array then
+      if sQl[pE]["role"] is not "host" or qlPeerCount(pE) >= 22 then
+         exit qlNoteIn
+      end if
+      qlNewPeer pE, pFrom
+      put true into sQp[tK]["new"]
+   end if
+   if char 1 of pNote is "d" then
+      put sQl[pE]["fileKey"] into tKey
+   else
+      put sQl[pE]["noteKey"] into tKey
+   end if
+   put empty into tPlain
+   if tKey is not empty then
+      put qlOpenBox(qlUnwrap(char 2 to -1 of pNote), sQp[tK]["adIn"], tKey) into tPlain
+   end if
+   if tPlain is empty then
+      if sQp[tK]["new"] is true then
+         delete variable sQp[tK]
+      end if
+      exit qlNoteIn
+   end if
+   put empty into sQp[tK]["new"]
+   put the milliseconds into sQp[tK]["seenMs"]
+   put byteOffset(numToByte(10), tPlain) into tAt
+   if sQl[pE]["role"] is "join" and tAt > 0 and textDecode(byte 1 to 5 of tPlain, "ASCII") is ("card" & tab) then
+      put textDecode(byte 1 to (tAt - 1) of tPlain, "UTF-8") into tWords
+      put byte (tAt + 1) to -1 of tPlain into tBytes
+      qlCard pE, tWords, tBytes
+      exit qlNoteIn
+   end if
+   qlWords tK, textDecode(tPlain, "UTF-8"), false
+end qlNoteIn
+
+function qlPeerCount pE
+   local tK, tN
+   put 0 into tN
+   repeat for each key tK in sQp
+      if sQp[tK]["e"] is pE then
+         add 1 to tN
+      end if
+   end repeat
+   return tN
+end qlPeerCount
+
+-- Something the other end said, by whichever way. pDirect: over the direct one,
+-- where no connecting is done.
+command qlWords pK, pText, pDirect
+   local tE, tWord, tA, tB, tHost
+   put sQp[pK]["e"] into tE
+   put (sQl[tE]["role"] is "host") into tHost
+   set the itemDelimiter to tab
+   put item 1 of pText into tWord
+   put item 2 of pText into tA
+   put item 3 to -1 of pText into tB
+   put the milliseconds into sQp[pK]["seenMs"]
+   if tHost then
+      switch tWord
+         case "hi"
+            if pDirect then
+               break
+            end if
+            qlSendCard pK
+            if tB is "d" and sQl[tE]["relayOnly"] is not "true" and qlNum(tA) is not empty \
+                  and (sQp[pK]["dc"] is empty or ("n" & tA) is not ("n" & sQp[pK]["try"])) then
+               put tA into sQp[pK]["try"]
+               qlDial pK
+            end if
+            break
+         case "an"
+            if not pDirect and ("n" & tA) is ("n" & sQp[pK]["try"]) then
+               qlAnswered pK, tB
+            end if
+            break
+         case "w"
+            put qlNum(tA) into tA
+            put qlNum(tB) into tB
+            if tA is empty or tB is empty or tA > sQl[tE]["total"] then
+               break
+            end if
+            if sQp[pK]["state"] is not "going" then
+               put "going" into sQp[pK]["state"]
+               put the milliseconds into sQp[pK]["fromMs"]
+               qsLog "link: sending " & sQl[tE]["title"] & " directly"
+            end if
+            put tA into sQp[pK]["at"]
+            put tA into sQp[pK]["got"]
+            put min(tB, sQl[tE]["total"]) into sQp[pK]["upto"]
+            put empty into sQp[pK]["relNeed"]
+            put true into sQp[pK]["moving"]
+            qsTouched
+            break
+         case "m"
+            put qlNum(tA) into tA
+            put qlNum(tB) into tB
+            if tA is empty or tB is empty then
+               break
+            end if
+            put max(sQp[pK]["got"], min(tA, sQp[pK]["at"])) into sQp[pK]["got"]
+            put max(sQp[pK]["upto"], min(tB, sQl[tE]["total"])) into sQp[pK]["upto"]
+            put true into sQp[pK]["moving"]
+            break
+         case "rl"
+            put qlNum(tA) into tA
+            if tA is empty or not sQl[tE]["relayOk"] then
+               qlTell pK, "no" & tab & "norelay"
+               break
+            end if
+            if sQp[pK]["state"] is not "going" then
+               put "going" into sQp[pK]["state"]
+               put the milliseconds into sQp[pK]["fromMs"]
+               qsLog "link: sending " & sQl[tE]["title"] & " through " & sQl[tE]["url"] & ", sealed"
+            end if
+            put false into sQp[pK]["moving"]
+            if sQp[pK]["relNeed"] is empty or tB is "again" then
+               put tA into sQp[pK]["relNext"]
+            end if
+            put tA into sQp[pK]["relNeed"]
+            put min(tA * kQlBlock, sQl[tE]["total"]) into sQp[pK]["got"]
+            put 0 into sQp[pK]["relHold"]
+            qsTouched
+            break
+         case "ok"
+            if sQp[pK]["state"] is not "done" then
+               put "done" into sQp[pK]["state"]
+               put sQl[tE]["total"] into sQp[pK]["got"]
+               put false into sQp[pK]["moving"]
+               put empty into sQp[pK]["relNeed"]
+               put empty into sQp[pK]["blk"]
+               add 1 to sQl[tE]["given"]
+               qsDelivered tE
+            end if
+            break
+         case "x"
+            if sQp[pK]["state"] is not "done" then
+               put "gone" into sQp[pK]["state"]
+            end if
+            put false into sQp[pK]["moving"]
+            put empty into sQp[pK]["relNeed"]
+            put empty into sQp[pK]["blk"]
+            qlDrop pK, "the recipient left"
+            qsTouched
+            break
+      end switch
+      exit qlWords
+   end if
+   switch tWord
+      case "of"
+         if not pDirect then
+            qlOffered pK, tA, tB
+         end if
+         break
+      case "no"
+         if sQl[tE]["state"] is not "done" then
+            qlFail tE, tA
+         end if
+         break
+   end switch
+end qlWords
+
+-- ---- what is offered ----------------------------------------------------------------
+command qlSendCard pK
+   local tE
+   put sQp[pK]["e"] into tE
+   qlNoteBytes pK, "card" & tab & qlBit(sQl[tE]["locked"]) & tab & qlWrap(sQl[tE]["salt"]) & tab & qlBit(sQl[tE]["relayOk"]), sQl[tE]["list"]
+end qlSendCard
+
+function qlBit pOn
+   if pOn is true then
+      return "1"
+   end if
+   return "0"
+end qlBit
+
+command qlCard pE, pWords, pList
+   if sQl[pE]["list"] is not empty then
+      exit qlCard                -- had it already
+   end if
+   set the itemDelimiter to tab
+   put pList into sQl[pE]["list"]
+   put (item 2 of pWords is "1") into sQl[pE]["locked"]
+   put qlUnwrap(item 3 of pWords) into sQl[pE]["salt"]
+   put item 4 of pWords into sQl[pE]["cardRelay"]
+   if sQl[pE]["locked"] then
+      put "locked" into sQl[pE]["state"]
+   else
+      put qlKey(sQl[pE]["secret"], "file", empty) into sQl[pE]["fileKey"]
+      qlReadList pE, pList
+   end if
+   qsTouched
+   qsCardCame pE
+end qlCard
+
+-- The passphrase, tried here before anything is asked of the sender. False when
+-- it is not the one.
+function qlUnlock pE, pPhrase
+   local tKey, tList, tErr
+   if sQl[pE]["state"] is not "locked" then
+      return true
+   end if
+   try
+      put qlKey(sQl[pE]["secret"], "file", qlPassKey(pPhrase, sQl[pE]["salt"])) into tKey
+   catch tErr
+      qsLog "link: the passphrase could not be tried: " & line 1 of tErr
+      return false
+   end try
+   put qlOpenBox(sQl[pE]["list"], "list", tKey) into tList
+   if tList is empty then
+      return false
+   end if
+   put tKey into sQl[pE]["fileKey"]
+   qlReadList pE, tList
+   qsTouched
+   return true
+end qlUnlock
+
+command qlReadList pE, pList
+   local tA, tErr
+   try
+      put qlListRead(textDecode(decompress(pList), "UTF-8")) into tA
+   catch tErr
+      put empty into tA
+   end try
+   if tA is not an array then
+      qlFail pE, "list"
+      exit qlReadList
+   end if
+   put tA["title"] into sQl[pE]["title"]
+   put tA["total"] into sQl[pE]["total"]
+   put tA["count"] into sQl[pE]["count"]
+   put tA["lines"] into sQl[pE]["lines"]
+   put "ready" into sQl[pE]["state"]
+end qlReadList
+
+-- ---- the direct way -------------------------------------------------------------------
+-- The SENDER offers, as soon as somebody says hello, and the recipient answers:
+-- by the time a person has read the name of the file, the two are connected.
+-- Every dc* call is in a try of its own: an engine without DataChannelXT sends
+-- small files through the server and nothing else changes.
+function qlNewDc pK
+   local tDc, tErr
+   if sQp[pK]["dc"] is not empty then
+      qlDrop pK, "a new try"
+   end if
+   try
+      put dcCreatePeer(kQlIce1 & return & kQlIce2) into tDc
+   catch tErr
+      put 0 into tDc
+      qsLog "link: no direct connection can be made here: " & line 1 of tErr
+   end try
+   if tDc is 0 or tDc is empty then
+      return empty
+   end if
+   put pK into sQlDc[tDc]
+   put tDc into sQp[pK]["dc"]
+   put empty into sQp[pK]["ch"]
+   put false into sQp[pK]["up"]
+   put empty into sQp[pK]["badMs"]
+   put "gather" into sQp[pK]["dial"]
+   put the milliseconds into sQp[pK]["dialMs"]
+   return tDc
+end qlNewDc
+
+command qlDial pK
+   local tDc, tCh, tErr
+   if not qlCanDirect() then
+      exit qlDial
+   end if
+   put qlNewDc(pK) into tDc
+   if tDc is empty then
+      exit qlDial
+   end if
+   try
+      put dcCreateChannel(tDc, "nocloud") into tCh
+   catch tErr
+      put 0 into tCh
+   end try
+   if tCh is 0 then
+      qlDrop pK, "no channel could be made"
+   end if
+end qlDial
+
+command qlOffered pK, pTry, pSdp
+   local tDc, tRes, tErr
+   if not qlCanDirect() or sQp[pK]["up"] or qlNum(pTry) is empty or not (pSdp begins with "v=0") then
+      exit qlOffered
+   end if
+   if ("n" & pTry) is not ("n" & sQp[pK]["try"]) then
+      exit qlOffered             -- the answer to an older hello
+   end if
+   put qlNewDc(pK) into tDc
+   if tDc is empty then
+      exit qlOffered
+   end if
+   try
+      put dcSetRemoteDescription(tDc, pSdp, "offer") into tRes
+   catch tErr
+      put tErr into tRes
+   end try
+   if tRes is not 0 then
+      qlDrop pK, "an offer that could not be used"
+   end if
+end qlOffered
+
+command qlAnswered pK, pSdp
+   local tRes, tErr
+   if sQp[pK]["dial"] is not "sent" or not (pSdp begins with "v=0") then
+      exit qlAnswered
+   end if
+   put "answered" into sQp[pK]["dial"]
+   try
+      put dcSetRemoteDescription(sQp[pK]["dc"], pSdp, "answer") into tRes
+   catch tErr
+      put tErr into tRes
+   end try
+   if tRes is not 0 then
+      qlDrop pK, "an answer that could not be used"
+   end if
+end qlAnswered
+
+-- This end's description, with every way to reach it that was found, on its way
+-- through the server.
+command qlBlob pK
+   local tText, tWord, tErr
+   if sQp[pK]["dc"] is empty or sQp[pK]["dial"] is not "gather" then
+      exit qlBlob
+   end if
+   try
+      put dcLocalDescription(sQp[pK]["dc"]) into tText
+   catch tErr
+      put empty into tText
+   end try
+   if tText is empty then
+      qlDrop pK, "no description"
+      exit qlBlob
+   end if
+   put "an" into tWord
+   if sQl[sQp[pK]["e"]]["role"] is "host" then
+      put "of" into tWord
+   end if
+   put "sent" into sQp[pK]["dial"]
+   qlNote pK, tWord & tab & sQp[pK]["try"] & tab & tText, "l"
+end qlBlob
+
+-- Everything the direct connections have to say. There is one queue for the whole
+-- engine: what is not ours is passed over. A message is at most 60000 bytes and
+-- comes one a call, so go on while there is something, for a moment at a time.
+command qlEvents
+   local tEvents, tEv, tK, tT0, tErr
+   if the keys of sQlDc is empty then
+      exit qlEvents
+   end if
+   put the milliseconds into tT0
+   repeat 2000 times
+      put dcPoll() into tEvents
+      if the number of elements in tEvents is 0 then
+         exit repeat
+      end if
+      repeat for each element tEv in tEvents
+         put sQlDc[tEv["peer"]] into tK
+         if tK is empty or sQp[tK] is not an array then
+            next repeat
+         end if
+         try
+            qlEvent tK, tEv
+         catch tErr
+            qsLog "link: something that came directly could not be used: " & line 1 of tErr
+         end try
+      end repeat
+      if the milliseconds - tT0 > 30 then
+         exit repeat
+      end if
+   end repeat
+end qlEvents
+
+command qlEvent pK, pEv
+   local tPlain, tE, tKind
+   switch pEv["name"]
+      case "dcMessage"
+         put sQp[pK]["e"] into tE
+         put qlOpenBox(pEv["payload"], sQp[pK]["adIn"], sQl[tE]["fileKey"]) into tPlain
+         if tPlain is empty then
+            exit qlEvent
+         end if
+         put byteToNum(byte 1 of tPlain) into tKind
+         if tKind is 112 then       -- "p", a piece
+            qlTake tE, pK, qlNum(qlUnpad(textDecode(byte 2 to 16 of tPlain, "ASCII"))), byte 17 to -1 of tPlain
+         else if tKind is 99 then   -- "c", words
+            qlWords pK, textDecode(byte 2 to -1 of tPlain, "UTF-8"), true
+         end if
+         break
+      case "dcGatheringStateChange"
+         if pEv["state"] is 2 then
+            qlBlob pK
+         end if
+         break
+      case "dcChannelOpen"
+         put pEv["channel"] into sQp[pK]["ch"]
+         put true into sQp[pK]["up"]
+         put "up" into sQp[pK]["dial"]
+         put empty into sQp[pK]["badMs"]
+         qsLog "link: connected directly"
+         put sQp[pK]["e"] into tE
+         if sQl[tE]["role"] is "join" and sQl[tE]["state"] is "run" then
+            qlAskDirect tE, pK
+         end if
+         qsTouched
+         break
+      case "dcChannelClosed"
+         if sQp[pK]["up"] then
+            qlDrop pK, "the direct connection closed"
+         end if
+         break
+      case "dcStateChange"
+         if pEv["state"] is 2 then
+            put empty into sQp[pK]["badMs"]
+         else if pEv["state"] is 3 then
+            put the milliseconds into sQp[pK]["badMs"]
+         else if pEv["state"] > 3 then
+            qlDrop pK, "no direct way"
+         end if
+         break
+   end switch
+end qlEvent
+
+-- "000000000049152" is 49152. PURE.
+function qlUnpad pDigits
+   local tOut
+   put pDigits into tOut
+   repeat while char 1 of tOut is "0" and the number of chars of tOut > 1
+      delete char 1 of tOut
+   end repeat
+   return tOut
+end qlUnpad
+
+-- The end of one try, or of a connection that was open.
+command qlDrop pK, pWhy
+   local tDc, tErr, tE
+   put sQp[pK]["dc"] into tDc
+   if tDc is empty then
+      exit qlDrop
+   end if
+   delete variable sQlDc[tDc]
+   put empty into sQp[pK]["dc"]
+   put empty into sQp[pK]["ch"]
+   put empty into sQp[pK]["dial"]
+   put empty into sQp[pK]["badMs"]
+   put false into sQp[pK]["up"]
+   put false into sQp[pK]["moving"]
+   put empty into sQp[pK]["blk"]
+   put the milliseconds into sQp[pK]["dropMs"]
+   put the milliseconds into sQp[pK]["seenMs"]
+   try
+      dcFreePeer tDc
+   catch tErr
+   end try
+   put sQp[pK]["e"] into tE
+   if sQl[tE]["role"] is "join" and sQl[tE]["route"] is "direct" then
+      put "dial" into sQl[tE]["route"]
+   end if
+   qsLog "link: " & pWhy
+   qsTouched
+end qlDrop
+
+-- ---- the file, on its way out -----------------------------------------------------------
+-- For everybody who has asked for bytes and is connected, a few pieces each in
+-- turn, for a moment at a time. Never more than the recipient has room for
+-- ("upto"), and never more than the connection has taken ("buffered").
+command qlPump
+   local tT0, tK, tE, tAny, tKeys, tI, tBytes, tAt, tTo, tRes, tErr
+   put empty into tKeys
+   repeat for each key tK in sQp
+      if sQp[tK]["moving"] is true and sQl[sQp[tK]["e"]]["role"] is "host" then
+         put tK & return after tKeys
+      end if
+   end repeat
+   if tKeys is empty then
+      exit qlPump
+   end if
+   put the milliseconds into tT0
+   repeat 200 times
+      put false into tAny
+      repeat for each line tK in tKeys
+         put sQp[tK]["e"] into tE
+         repeat with tI = 1 to 6
+            put sQp[tK]["at"] into tAt
+            if tAt >= sQp[tK]["upto"] or not sQp[tK]["up"] then
+               if tAt >= sQp[tK]["upto"] then
+                  put false into sQp[tK]["moving"]      -- until they ask for more
+               end if
+               exit repeat
+            end if
+            if dcBufferedAmount(sQp[tK]["ch"]) > kQlBuffer then
+               exit repeat
+            end if
+            put min(kQlChunk, sQp[tK]["upto"] - tAt) into tTo
+            put qlBytes(tK, tAt, tTo) into tBytes
+            if tBytes is empty then
+               if sQp[tK]["broken"] is not empty then
+                  qlTell tK, "no" & tab & "changed"
+                  put "gone" into sQp[tK]["state"]
+                  put false into sQp[tK]["moving"]
+                  put empty into sQp[tK]["broken"]
+                  qsBroken tE
+               end if
+               exit repeat           -- (or the page is still reading it)
+            end if
+            try
+               put dcSendData(sQp[tK]["ch"], qlBox(textEncode("p" & format("%015.0f", tAt), "ASCII") & tBytes, \
+                     sQp[tK]["adOut"], sQl[tE]["fileKey"])) into tRes
+            catch tErr
+               put -1 into tRes
+            end try
+            if tRes is not 0 then
+               qlDrop tK, "a piece could not be sent"
+               exit repeat
+            end if
+            add the number of bytes in tBytes to sQp[tK]["at"]
+            put true into tAny
+         end repeat
+         if the milliseconds - tT0 > 25 then
+            exit qlPump
+         end if
+      end repeat
+      if not tAny then
+         exit repeat
+      end if
+   end repeat
+end qlPump
+
+-- Up to pLen bytes of what is shared, from pAt on, out of the block of it that
+-- this recipient is reading. Fewer at the end of a block. Empty while the page is
+-- still reading it, or, with "broken" set, when the file is not what it was.
+function qlBytes pK, pAt, pLen
+   local tN, tFrom, tE, tWant, tBlock
+   put pAt div kQlBlock into tN
+   put sQp[pK]["e"] into tE
+   if sQp[pK]["blkN"] is not tN or sQp[pK]["blk"] is empty then
+      put min(kQlBlock, sQl[tE]["total"] - tN * kQlBlock) into tWant
+      if tWant <= 0 then
+         return empty
+      end if
+      if sQl[tE]["page"] is not empty then
+         put qlPageBlock(tE, tN, tWant) into tBlock
+      else
+         put qlDiskBlock(tE, tN * kQlBlock, tWant) into tBlock
+         if tBlock is empty then
+            put "true" into sQp[pK]["broken"]
+         end if
+      end if
+      if tBlock is empty then
+         return empty
+      end if
+      if the number of bytes in tBlock is not tWant then
+         put "true" into sQp[pK]["broken"]
+         return empty
+      end if
+      put tBlock into sQp[pK]["blk"]
+      put tN into sQp[pK]["blkN"]
+   end if
+   put pAt - tN * kQlBlock + 1 into tFrom
+   return byte tFrom to (tFrom + pLen - 1) of sQp[pK]["blk"]
+end qlBytes
+
+-- Bytes of the whole from the files on this disk, across their joins.
+function qlDiskBlock pE, pAt, pLen
+   local tLo, tHi, tMid, tOut, tLeft, tAt, tIn, tTake, tPath, tErr, tN
+   put sQl[pE]["count"] into tN
+   put 1 into tLo
+   put tN into tHi
+   repeat while tLo < tHi
+      put (tLo + tHi + 1) div 2 into tMid
+      if sQl[pE]["src"][tMid]["at"] <= pAt then
+         put tMid into tLo
+      else
+         put tMid - 1 into tHi
+      end if
+   end repeat
+   put empty into tOut
+   put pLen into tLeft
+   put pAt into tAt
+   repeat while tLeft > 0 and tLo <= tN
+      put tAt - sQl[pE]["src"][tLo]["at"] into tIn
+      put min(tLeft, sQl[pE]["src"][tLo]["size"] - tIn) into tTake
+      if tTake > 0 then
+         put sQl[pE]["src"][tLo]["path"] into tPath
+         open file tPath for binary read
+         if the result is not empty then
+            return empty
+         end if
+         read from file tPath at (tIn + 1) for tTake
+         if the number of bytes in it is not tTake then
+            close file tPath
+            return empty
+         end if
+         put it after tOut
+         close file tPath
+         subtract tTake from tLeft
+         add tTake to tAt
+      end if
+      add 1 to tLo
+   end repeat
+   return tOut
+end qlDiskBlock
+
+-- The same from files the user gave the page. They stay with the browser, however
+-- big they are; the page reads one block at a time and puts it where this can
+-- have it. Asked for a second time, with luck it is there; the next one is asked
+-- for ahead.
+function qlPageBlock pE, pN, pLen
+   local tPath, tId, tBytes
+   put sQl[pE]["page"] into tId
+   put "/tmp/nc-out-" & tId & "-" & pN into tPath
+   if there is not a file tPath then
+      if qsJs("window.nc.read(" & tId & "," & pN & "," & kQlBlock & ")") is "bad" then
+         -- the file was changed, moved or taken back
+         repeat for each key tId in sQp
+            if sQp[tId]["e"] is pE then
+               put "true" into sQp[tId]["broken"]
+            end if
+         end repeat
+      end if
+      return empty
+   end if
+   put url ("binfile:" & tPath) into tBytes
+   delete file tPath
+   get qsJs("window.nc.read(" & tId & "," & (pN + 1) & "," & kQlBlock & ")")
+   return tBytes
+end qlPageBlock
+
+-- ---- the file, on its way in --------------------------------------------------------------
+-- The user said yes.
+command qlWant pE
+   local tK, tFree, tErr
+   if (sQl[pE]["state"] is not "ready" and sQl[pE]["state"] is not "fail") or sQl[pE]["lines"] is empty then
+      exit qlWant
+   end if
+   put pE & "|host" into tK
+   put "run" into sQl[pE]["state"]
+   put empty into sQl[pE]["why"]
+   put 0 into sQp[tK]["misses"]
+   put the milliseconds into sQl[pE]["movedMs"]
+   put the milliseconds into sQl[pE]["wantMs"]
+   put empty into sQp[tK]["rate"]
+   if sQl[pE]["open"] is empty then
+      qlMakeRoom pE
+      if the result is not empty then
+         put the result into sQl[pE]["whyText"]
+         qlFail pE, "disk"
+         exit qlWant
+      end if
+   end if
+   qlPageBusy
+   if sQl[pE]["got"] >= sQl[pE]["total"] then
+      qlFinish pE                 -- nothing in it but empty files
+      exit qlWant
+   end if
+   if sQp[tK]["up"] then
+      qlAskDirect pE, tK
+   else
+      put "dial" into sQl[pE]["route"]
+   end if
+   qsTouched
+   qlKick
+end qlWant
+
+command qlAskDirect pE, pK
+   put "direct" into sQl[pE]["route"]
+   put the milliseconds into sQl[pE]["movedMs"]
+   put sQl[pE]["got"] + kQlWindow into sQl[pE]["upto"]
+   put true into sQp[pK]["moving"]
+   qlTell pK, "w" & tab & sQl[pE]["got"] & tab & sQl[pE]["upto"]
+end qlAskDirect
+
+-- Bytes that belong at pAt. Only the next ones are any use; anything else is an
+-- echo of a connection that was given up.
+command qlTake pE, pK, pAt, pBytes
+   if sQl[pE]["role"] is not "join" or sQl[pE]["state"] is not "run" or pAt is not sQl[pE]["got"] then
+      exit qlTake
+   end if
+   if sQl[pE]["got"] + the number of bytes in pBytes > sQl[pE]["total"] then
+      exit qlTake
+   end if
+   put pBytes after sQlBuf[pE]
+   add the number of bytes in pBytes to sQl[pE]["got"]
+   put 0 into sQp[pK]["misses"]
+   put the milliseconds into sQl[pE]["movedMs"]
+   if the number of bytes in sQlBuf[pE] >= kQlBlock or sQl[pE]["got"] >= sQl[pE]["total"] then
+      qlWriteDown pE
+      if the result is not empty then
+         put the result into sQl[pE]["whyText"]
+         qlTell pK, "x"
+         qlFail pE, "disk"
+         exit qlTake
+      end if
+      if sQl[pE]["got"] >= sQl[pE]["total"] then
+         qlFinish pE
+         exit qlTake
+      end if
+      if sQl[pE]["route"] is "direct" then
+         put sQl[pE]["got"] + kQlWindow into sQl[pE]["upto"]
+         qlTell pK, "m" & tab & sQl[pE]["got"] & tab & sQl[pE]["upto"]
+      end if
+   end if
+end qlTake
+
+-- Back to a place before this one, for a way that starts at whole pieces. What is
+-- thrown away was at most one piece, and never written down.
+command qlRewind pE, pTo
+   local tCut
+   put sQl[pE]["got"] - pTo into tCut
+   if tCut > 0 and tCut <= the number of bytes in sQlBuf[pE] then
+      delete byte (0 - tCut) to -1 of sQlBuf[pE]
+      put pTo into sQl[pE]["got"]
+   end if
+end qlRewind
+
+-- Somewhere for the files to go: a folder of its own inside the download folder,
+-- hidden until everything is there. Returns why not, in words.
+command qlMakeRoom pE
+   local tBase, tPath, tErr, tFree
+   put empty into sQlBuf[pE]
+   put 0 into sQl[pE]["fileN"]
+   put 0 into sQl[pE]["fileLeft"]
+   if qsInBrowser() then
+      put textEncode(sQl[pE]["title"] & return & sQl[pE]["lines"], "UTF-8") into url ("binfile:" & kQlPageList)
+      get qsJs("window.nc.sink('" & pE & "')")
+      put "page" into sQl[pE]["open"]
+      return empty
+   end if
+   put qsSaveFolder() into tBase
+   if there is not a folder tBase then
+      return "The folder for received files cannot be made: " & tBase
+   end if
+   put qlFreeBytes(tBase) into tFree
+   if tFree is a number and tFree > 0 and tFree < sQl[pE]["total"] + 20000000 then
+      return "There is not enough room on this disk. The files need " & qsSize(sQl[pE]["total"]) \
+            & ", and " & qsSize(tFree) & " is free."
+   end if
+   put tBase & "/.receiving-" & sQl[pE]["me"] into tPath
+   if there is not a folder tPath then
+      create folder tPath
+      if the result is not empty then
+         return "The folder for received files cannot be written: " & tBase
+      end if
+   end if
+   put tPath into sQl[pE]["open"]
+   return empty
+end qlMakeRoom
+
+-- How much of that disk is free, or empty when the engine cannot say.
+function qlFreeBytes pFolder
+   local tWas, tFree, tErr
+   put the defaultFolder into tWas
+   try
+      set the defaultFolder to pFolder
+      put the diskSpace into tFree
+   catch tErr
+      put empty into tFree
+   end try
+   set the defaultFolder to tWas
+   return tFree
+end qlFreeBytes
+
+-- What has come, onto the disk, each file's bytes into that file. Returns why not.
+command qlWriteDown pE
+   local tBuf, tTake, tLine, tPath, tErr, tWhy
+   put sQlBuf[pE] into tBuf
+   put empty into sQlBuf[pE]
+   if sQl[pE]["open"] is "page" then
+      if tBuf is not empty then
+         add 1 to sQl[pE]["part"]
+         put tBuf into url ("binfile:/tmp/nc-in-" & pE)
+         if qsJs("window.nc.take('" & pE & "')") is "bad" then
+            return "This browser has no room for files this big. The app for computers has no such limit."
+         end if
+      end if
+      return empty
+   end if
+   repeat while tBuf is not empty
+      if sQl[pE]["fileLeft"] <= 0 then
+         qlNextFile pE
+         if the result is not empty then
+            return the result
+         end if
+         next repeat
+      end if
+      put min(the number of bytes in tBuf, sQl[pE]["fileLeft"]) into tTake
+      put sQl[pE]["filePath"] into tPath
+      write byte 1 to tTake of tBuf to file tPath
+      if the result is not empty then
+         return "The disk could not be written: " & the result
+      end if
+      subtract tTake from sQl[pE]["fileLeft"]
+      delete byte 1 to tTake of tBuf
+      if sQl[pE]["fileLeft"] is 0 then
+         close file tPath
+         put empty into sQl[pE]["filePath"]
+      end if
+   end repeat
+   return empty
+end qlWriteDown
+
+command qlNextFile pE
+   local tLine, tPath, tDir, tPart, tRel
+   add 1 to sQl[pE]["fileN"]
+   put line (sQl[pE]["fileN"]) of sQl[pE]["lines"] into tLine
+   if tLine is empty then
+      return "More came than was announced."
+   end if
+   set the itemDelimiter to tab
+   put item 1 of tLine into sQl[pE]["fileLeft"]
+   put item 2 of tLine into tRel          -- made safe by qlListRead
+   put sQl[pE]["open"] into tDir
+   set the itemDelimiter to "/"
+   repeat for each item tPart in (item 1 to -2 of tRel)
+      put "/" & tPart after tDir
+      if there is not a folder tDir then
+         create folder tDir
+         if the result is not empty then
+            return "A folder could not be made: " & tPart
+         end if
+      end if
+   end repeat
+   put sQl[pE]["open"] & "/" & tRel into tPath
+   open file tPath for binary write
+   if the result is not empty then
+      return "A file could not be made: " & tRel
+   end if
+   if sQl[pE]["fileLeft"] is 0 then
+      close file tPath
+   else
+      put tPath into sQl[pE]["filePath"]
+   end if
+   return empty
+end qlNextFile
+
+command qlFinish pE
+   local tK, tErr, tTo, tFrom, tLeaf, tBase
+   put pE & "|host" into tK
+   if sQl[pE]["open"] is "page" then
+      get qsJs("window.nc.done('" & pE & "')")
+   else
+      -- empty files at the end have no bytes to bring them
+      repeat while sQl[pE]["fileN"] < sQl[pE]["count"]
+         qlNextFile pE
+         if the result is not empty then
+            put the result into sQl[pE]["whyText"]
+            qlFail pE, "disk"
+            exit qlFinish
+         end if
+      end repeat
+      put qsSaveFolder() into tBase
+      set the itemDelimiter to tab
+      put item 2 of line 1 of sQl[pE]["lines"] into tLeaf
+      set the itemDelimiter to "/"
+      if qlOneTop(sQl[pE]["lines"]) is not empty then
+         put qlOneTop(sQl[pE]["lines"]) into tLeaf
+         put sQl[pE]["open"] & "/" & tLeaf into tFrom
+      else
+         put sQl[pE]["title"] into tLeaf
+         put sQl[pE]["open"] into tFrom
+      end if
+      put qlFreePath(tBase, tLeaf) into tTo
+      if there is a folder tFrom then
+         rename folder tFrom to tTo
+      else
+         rename file tFrom to tTo
+      end if
+      if the result is not empty then
+         put "The files arrived but could not be put in place. They are in " & tFrom into sQl[pE]["whyText"]
+         put "kept" into sQl[pE]["open"]
+         qlFail pE, "disk"
+         exit qlFinish
+      end if
+      if tFrom is not sQl[pE]["open"] then
+         try
+            delete folder sQl[pE]["open"]
+         catch tErr
+         end try
+      end if
+      put tTo into sQl[pE]["saved"]
+      put "kept" into sQl[pE]["open"]
+   end if
+   put "done" into sQl[pE]["state"]
+   put the milliseconds into sQl[pE]["doneMs"]
+   put false into sQp[tK]["moving"]
+   qlTell tK, "ok"
+   qsReceived pE
+   -- the last word goes out first, then this end leaves
+   send "qlLeave" && quote & pE & quote to me in 2500 milliseconds
+end qlFinish
+
+-- When everything is in one folder, or is one file, its name; else empty. PURE.
+function qlOneTop pLines
+   local tLine, tTop, tOne
+   put empty into tTop
+   repeat for each line tLine in pLines
+      set the itemDelimiter to tab
+      put item 2 of tLine into tOne
+      set the itemDelimiter to "/"
+      put item 1 of tOne into tOne
+      if tTop is empty then
+         put tOne into tTop
+      else if qsHexKey(tTop) is not qsHexKey(tOne) then
+         return empty
+      end if
+   end repeat
+   return tTop
+end qlOneTop
+
+-- A recipient that has what it came for, or never will.
+command qlLeave pE
+   local tK
+   set the defaultStack to the short name of this stack
+   put pE & "|host" into tK
+   if sQl[pE] is not an array or sQl[pE]["state"] is "run" then
+      exit qlLeave
+   end if
+   qlDrop tK, "done with the sender"
+   qlSayBye pE
+   qlPageBusy
+   qlKick
+end qlLeave
+
+command qlFail pE, pWhy
+   local tK
+   put pE & "|host" into tK
+   put "fail" into sQl[pE]["state"]
+   put pWhy into sQl[pE]["why"]
+   put false into sQp[tK]["moving"]
+   qsLog "link: stopped (" & pWhy & ")" && sQl[pE]["whyText"]
+   if pWhy is not "noway" then
+      qlPutAway pE
+      send "qlLeave" && quote & pE & quote to me in 1200 milliseconds
+   end if
+   qlPageBusy
+   qsFailed pE
+end qlFail
+
+-- What was received so far of something that will not be finished.
+command qlPutAway pE
+   local tLine, tErr, tPart, tDirs, tDir
+   if sQl[pE]["open"] is empty or sQl[pE]["open"] is "kept" then
+      exit qlPutAway
+   end if
+   put empty into sQlBuf[pE]
+   if sQl[pE]["open"] is "page" then
+      if sQl[pE]["state"] is not "done" then
+         get qsJs("window.nc.drop('" & pE & "')")
+      end if
+      put empty into sQl[pE]["open"]
+      exit qlPutAway
+   end if
+   if sQl[pE]["filePath"] is not empty then
+      try
+         close file sQl[pE]["filePath"]
+      catch tErr
+      end try
+      put empty into sQl[pE]["filePath"]
+   end if
+   -- only what this made: the files of the list, then the folders they are in,
+   -- the deepest first, and last the hidden folder itself
+   repeat for each line tLine in sQl[pE]["lines"]
+      set the itemDelimiter to tab
+      put item 2 of tLine into tPart
+      if there is a file (sQl[pE]["open"] & "/" & tPart) then
+         try
+            delete file (sQl[pE]["open"] & "/" & tPart)
+         catch tErr
+         end try
+      end if
+      set the itemDelimiter to "/"
+      repeat while the number of items of tPart > 1
+         delete item -1 of tPart
+         put the number of items of tPart into tDirs[tPart]
+      end repeat
+   end repeat
+   put the keys of tDirs into tPart
+   sort lines of tPart descending numeric by tDirs[each]
+   repeat for each line tDir in tPart
+      try
+         delete folder (sQl[pE]["open"] & "/" & tDir)
+      catch tErr
+      end try
+   end repeat
+   try
+      delete folder sQl[pE]["open"]
+   catch tErr
+   end try
+   put empty into sQl[pE]["open"]
+   put 0 into sQl[pE]["got"]
+end qlPutAway
+
+-- ---- through the server ------------------------------------------------------------------------
+-- Where there is no direct way. A piece is one block of the whole (kQlBlock),
+-- sealed like the rest, with its number in the seal. The recipient asks for them
+-- one after the other; the sender keeps a few waiting there.
+command qlPieceGo pNow
+   local tK, tE, tN, tBytes, tHead
+   repeat for each key tK in sQp
+      put sQp[tK]["e"] into tE
+      if sQl[tE]["off"] is "true" then
+         next repeat
+      end if
+      if sQl[tE]["role"] is "host" then
+         if sQp[tK]["relNeed"] is empty or pNow < sQp[tK]["relHold"] then
+            next repeat
+         end if
+         put sQp[tK]["relNext"] into tN
+         if tN >= sQp[tK]["relNeed"] + 4 or tN * kQlBlock >= sQl[tE]["total"] then
+            next repeat
+         end if
+         put qlBytes(tK, tN * kQlBlock, kQlBlock) into tBytes
+         if tBytes is empty then
+            if sQp[tK]["broken"] is not empty then
+               put empty into sQp[tK]["relNeed"]
+               put empty into sQp[tK]["broken"]
+               put "gone" into sQp[tK]["state"]
+               qlTell tK, "no" & tab & "changed"
+               qsBroken tE
+            end if
+            next repeat
+         end if
+         put empty into sQn
+         put "put" into sQn["kind"]
+         put tK into sQn["who"]
+         put tN into sQn["n"]
+         put "NQ1" & tab & "put" & tab & sQl[tE]["room"] & tab & "host" & tab & sQl[tE]["pass"] \
+               & tab & sQp[tK]["who"] & tab & tN into tHead
+         qlNetSend sQl[tE]["url"] & "share.php", tHead, qlBox(tBytes, sQp[tK]["adOut"] & " piece " & tN, sQl[tE]["fileKey"])
+         exit qlPieceGo
+      end if
+      if sQl[tE]["state"] is "run" and sQl[tE]["route"] is "relay" and pNow >= sQl[tE]["pieceMs"] then
+         put sQl[tE]["got"] div kQlBlock into tN
+         put empty into sQn
+         put "get" into sQn["kind"]
+         put tK into sQn["who"]
+         put tN into sQn["n"]
+         put "NQ1" & tab & "get" & tab & sQl[tE]["room"] & tab & sQl[tE]["me"] & tab & sQl[tE]["pass"] & tab & tN into tHead
+         qlNetSend sQl[tE]["url"] & "share.php", tHead, empty
+         exit qlPieceGo
+      end if
+   end repeat
+end qlPieceGo
+
+command qlPutDone pK, pN, pSaid, pText
+   local tWhy
+   if sQp[pK] is not an array or sQp[pK]["relNeed"] is empty then
+      exit qlPutDone
+   end if
+   set the itemDelimiter to tab
+   if pSaid is "ok" and item 1 of pText is "ok" then
+      put 0 into sQp[pK]["relBad"]
+      if sQp[pK]["relNext"] is pN then
+         add 1 to sQp[pK]["relNext"]
+      end if
+      exit qlPutDone
+   end if
+   put item 2 of line 1 of pText into tWhy
+   if pSaid is "ok" and tWhy is "wait" then
+      put the milliseconds + 900 into sQp[pK]["relHold"]
+      exit qlPutDone
+   end if
+   if pSaid is "ok" and tWhy is among the items of ("off" & tab & "spent" & tab & "gone" & tab & "none" & tab & "over") then
+      put empty into sQp[pK]["relNeed"]
+      put "gone" into sQp[pK]["state"]
+      qsLog "link: the server takes no more pieces (" & tWhy & ")"
+      qlTell pK, "no" & tab & "spent"
+      qsTouched
+      exit qlPutDone
+   end if
+   add 1 to sQp[pK]["relBad"]
+   if sQp[pK]["relBad"] > 8 then
+      put empty into sQp[pK]["relNeed"]
+      put "gone" into sQp[pK]["state"]
+      qsLog "link: a piece could not be left at the server: " & char 1 to 160 of line 1 of pText
+      qlTell pK, "no" & tab & "spent"
+      qsTouched
+      exit qlPutDone
+   end if
+   put the milliseconds + 1500 * sQp[pK]["relBad"] into sQp[pK]["relHold"]
+end qlPutDone
+
+command qlGetDone pK, pN, pSaid, pText
+   local tE, tPlain, tNow
+   put sQp[pK]["e"] into tE
+   put the milliseconds into tNow
+   if sQp[pK] is not an array or sQl[tE]["state"] is not "run" or sQl[tE]["route"] is not "relay" then
+      exit qlGetDone
+   end if
+   if pSaid is "ok" and textDecode(byte 1 to 4 of pText, "ASCII") is "NQ1D" then
+      put qlOpenBox(byte 5 to -1 of pText, sQp[pK]["adIn"] & " piece " & pN, sQl[tE]["fileKey"]) into tPlain
+      if tPlain is not empty then
+         put 0 into sQl[tE]["pieceMs"]
+         qlTake tE, pK, pN * kQlBlock, tPlain
+         if sQl[tE]["state"] is "run" then
+            qlNote pK, "rl" & tab & (sQl[tE]["got"] div kQlBlock), "d"
+         end if
+         exit qlGetDone
+      end if
+   end if
+   put tNow + 700 into sQl[tE]["pieceMs"]
+   if pSaid is "ok" and char 1 to 2 of pText is "no" then
+      set the itemDelimiter to tab
+      if item 2 of pText is "over" then
+         qlFail tE, "over"
+         exit qlGetDone
+      end if
+   end if
+   if tNow - sQl[tE]["movedMs"] > 90000 then
+      qlFail tE, "quiet"
+      exit qlGetDone
+   end if
+   -- the server may have been emptied meanwhile: ask for it again
+   if tNow - sQl[tE]["movedMs"] > 25000 and tNow - sQl[tE]["askMs"] > 25000 then
+      put tNow into sQl[tE]["askMs"]
+      qlNote pK, "rl" & tab & pN & tab & "again", "d"
+   end if
+end qlGetDone
+
+-- ---- the page ------------------------------------------------------------------------------------
+function qsInBrowser
+   return the platform is "HTML5"
+end qsInBrowser
+
+-- Runs a line of JavaScript in the page and returns its value; empty on the
+-- desktop, and when the page refuses. Nothing another person sent goes into
+-- pCode: names and lists cross in files (kQlPageList).
+function qsJs pCode
+   local tOut, tErr
+   if not qsInBrowser() then
+      return empty
+   end if
+   try
+      do pCode as "JavaScript"
+      put the result into tOut
+   catch tErr
+      put empty into tOut
+   end try
+   return tOut
+end qsJs
+
+-- Tells the page whether something would be lost if it went away now (it asks
+-- first), and what to tell the server when it does.
+command qlPageBusy
+   local tE, tN, tText
+   if not qsInBrowser() then
+      exit qlPageBusy
+   end if
+   put 0 into tN
+   put empty into tText
+   repeat for each key tE in sQl
+      if sQl[tE]["off"] is "true" then
+         next repeat
+      end if
+      if sQl[tE]["role"] is "host" or sQl[tE]["state"] is "run" then
+         add 1 to tN
+      end if
+      if sQl[tE]["met"] then
+         put return & qlSection(sQl[tE], "bye") after tText
+      end if
+   end repeat
+   if tText is not empty then
+      put qlWrap(textEncode("NQ1" & tText, "ASCII")) into tText
+   end if
+   get qsJs("window.nc.busy(" & tN & ",'" & tText & "');''")
+end qlPageBusy
+-- ==== end of THE LINK ===========================================================
+
+-- ---- the page around this stack (in a browser) ------------------------------------
+-- What the user does in the page itself (files chosen or dropped, text pasted, the
+-- system going dark) waits there as lines of news, fetched a few times a second:
+--   pick <id> <files> <bytes> <title>    files were chosen; their list is in a file
+--   none                                 ... none, or none that can be read
+--   drag on|off                          files are being held over the window
+--   text <base64url>                     pasted, or the address the page opened with
+--   look                                 light turned to dark, or back
+--   back                                 the page woke up again
+--   say <kind> <base64url>               something the page has to tell
+on qsPageNews
+   local tNews, tLine, tErr
+   set the defaultStack to the short name of this stack
+   if not qsInBrowser() or sUi["built"] is not kQsUiVersion then
+      exit qsPageNews
+   end if
+   put qsJs("window.nc.news()") into tNews
+   repeat for each line tLine in tNews
+      try
+         qsPageLine tLine
+      catch tErr
+         qsLog "page: " & line 1 of tErr
+      end try
+   end repeat
+   send "qsPageNews" to me in 200 milliseconds
+end qsPageNews
+
+command qsPageLine pLine
+   local tA, tText, tLine
+   set the itemDelimiter to tab
+   switch item 1 of pLine
+      case "pick"
+         if qlNum(item 2 of pLine) is empty then
+            break
+         end if
+         put url ("binfile:/tmp/nc-pick-" & item 2 of pLine) into tText
+         delete file ("/tmp/nc-pick-" & item 2 of pLine)
+         put textDecode(tText, "UTF-8") into tText
+         put qlNum(item 2 of pLine) into tA["page"]
+         put qlNum(item 3 of pLine) into tA["count"]
+         put qlNum(item 4 of pLine) into tA["total"]
+         put line 1 of tText into tA["title"]
+         put line 2 to -1 of tText into tA["lines"]
+         if tA["count"] > kQlMaxFiles then
+            put "That is more than " & kQlMaxFiles & " files. Put them in a zip file and send that." into tA["err"]
+         end if
+         qsPicked tA
+         break
+      case "none"
+         qsSay "Those files could not be read.", "bad"
+         break
+      case "drag"
+         qsDragPaint (item 2 of pLine is "on")
+         break
+      case "text"
+         put qsTrim(textDecode(qlUnwrap(item 2 of pLine), "UTF-8")) into tText
+         if tText is empty then
+            qsSay "There is no text on the clipboard.", "bad"
+         else
+            qsTakeText tText
+         end if
+         break
+      case "look"
+         qsLook
+         qsPaint
+         break
+      case "back"
+         qlKick
+         break
+      case "say"
+         qsSay qsTrim(textDecode(qlUnwrap(item 3 of pLine), "UTF-8")), item 2 of pLine
+         break
+   end switch
+end qsPageLine
+
+-- How far it is, on the browser's own tab.
+command qsPageTitle
+   local tI, tPart
+   put empty into tPart
+   repeat with tI = 1 to sUi["rowN"]
+      if sRows[tI]["pct"] is a number and (tPart is empty or sRows[tI]["pct"] < tPart) then
+         put sRows[tI]["pct"] into tPart
+      end if
+   end repeat
+   if tPart is not empty then
+      put trunc(tPart) & "%" into tPart
+   end if
+   if tPart is not sUi["pageTitle"] then
+      put tPart into sUi["pageTitle"]
+      get qsJs("window.nc.title('" & tPart & "');''")
+   end if
+end qsPageTitle
+
+command qsPicked pA
+   local tPass
+   put "send" into sUi["page"]
+   put empty into tPass
+   if sUi["lock"] is true then
+      put qsTrim(field "qsSendPass") into tPass
+      if tPass is empty then
+         qsSay "Type a passphrase first, or switch the lock off.", "bad"
+         exit qsPicked
+      end if
+   end if
+   qsShareGathered pA, tPass
+end qsPicked
+
+-- The window is the browser's: as big as that is, turned when a phone is turned.
+command qsWebWindow
+   local tErr
+   if not qsInBrowser() then
+      exit qsWebWindow
+   end if
+   if sUi["touch"] then
+      set the toolTipDelay to 0         -- a finger never leaves, so a tip would stay
+   end if
+   set the minWidth of this stack to 240
+   set the minHeight of this stack to 300
+   try
+      mwFillScreen the short name of this stack
+   catch tErr
+      qsLog "page: " & line 1 of tErr
+   end try
+end qsWebWindow
+
+-- The engine for browsers draws a computer's fonts badly unless it is given one.
+command qsWebFonts
+   local tName, tErr
+   if not qsInBrowser() then
+      exit qsWebFonts
+   end if
+   repeat for each item tName in "Arimo-Regular.ttf,Arimo-Bold.ttf"
+      try
+         start using font file ("/boot/standalone/" & tName)
+      catch tErr
+      end try
+   end repeat
+end qsWebFonts
 
 -- ---- the boot self-check ------------------------------------------------------
 -- The plumbing is CARRIED (master: tools/demo-selfcheck.livecodescript; gate:
@@ -11328,13 +16457,13 @@ end scFinish
 -- because that demo reaches its two logs through a variable. A missing control
 -- is not cosmetic - it is the "Chunk: error in object expression" class, found
 -- at boot instead of when somebody clicks.
-constant kQsScControls = "qsActPanel,qsChooseFile,qsChooseFolder,qsCode,qsCodeCap,qsCopy,qsDrop,qsDropBg,qsEditHint,qsEditPass,qsEditPassCap,qsEditToggle,qsGet,qsLog,qsMethodCap,qsMethodCode,qsMethodCodeD,qsMethodTor,qsMethodTorD,qsMethodWeb,qsMethodWebD,qsMoreCap,qsMoreLine,qsPassSuggest,qsRates,qsRecvCap,qsRecvCode,qsRecvPanel,qsRecvPass,qsRecvPassCap,qsSendPanel,qsSendPass,qsSendPassCap,qsSharing,qsTagline,qsTorPill,qsWebCheck,qsWebCopy,qsWebLink,qsXferCopy,qsXferFolder,qsXferHead,qsXferHint,qsXferInfo,qsXferPanel,qsXferStop,qsXfers,uiStatus,uiTitle"
+constant kQsScControls = "qsActivity,qsChipT,qsCode,qsDrop,qsEditPass,qsEditToggle,qsHelp,qsHomeField,qsLog,qsMadeAlt,qsMadePass,qsMethodCode,qsMethodLink,qsMethodTor,qsMethodWeb,qsName,qsPassSuggest,qsQr,qsRecvCode,qsRecvPass,qsRowsFolder,qsSendPass,qsSetA2,qsSettings,uiStatus"
 
 command qsScRun
    local tMissing, tPort, tErr
    scBegin "qsLog"
    put scMissing(kQsScControls) into tMissing
-   scAssert "all 49 controls this script names exist (missing: " \
+   scAssert "all 25 controls this script names exist (missing: " \
          & scShow(tMissing) & ")", (tMissing is empty)
    scAssert "nothing shared yet (sShareCode is " & scShow(sShareCode) & ")", \
          (sShareCode is empty)

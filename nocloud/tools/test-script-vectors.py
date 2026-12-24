@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEMBER = os.path.dirname(HERE)
@@ -126,6 +127,50 @@ FIXTURES = [
      "      if (\"c\" & sShareCodeByHandle[tK]) is (\"c\" & pCode) then\n",
      "      if sShareCodeByHandle[tK] is pCode then\n",
      "qsIsOwnCode('0e2222"),
+    # The folder server's paths (2026-12-24): a neighbour's folder over Tor, a subfolder's
+    # slash over the web, a dot path written with the other slash.
+    ("a Tor visitor's path left unanchored (the folder beside the shared one)",
+     "   if char 1 of tPath is not \"/\" then\n      put \"/\" before tPath\n",
+     "   if tPath is empty then\n      put \"/\" before tPath\n",
+     "qsFsPath('-old/secret.txt')"),
+    ("the rest behind the token joined up from items (a subfolder's slash lost)",
+     "   put char tSkip to -1 of pPath into tRest\n",
+     "   put \"/\" & (item 3 to -1 of pPath) into tRest\n",
+     "qsCwRest('/tok/docs/')"),
+    ("the editor's dot-path refusal reading one slash only",
+     "   replace \"\\\" with \"/\" in tSegs\n",
+     "",
+     "qsEditHidden('\\\\.env')"),
+    # The runner's urlDecode decoded UTF-8 by itself until 2026-12-24 and hid this one.
+    ("a URL's bytes read as this system's own letters (a name with an umlaut never found)",
+     "   return textDecode(urlDecode(pRaw), \"UTF-8\")\n",
+     "   return urlDecode(pRaw)\n",
+     "qsUrlText('caf%C3%A9.png')"),
+    # The web link (2026-12-24): a stranger's list of files, the server's address, the keys.
+    ("a received file's name admitting a '..' segment",
+     "      repeat while char -1 of tStem is space or char -1 of tStem is \".\"\n",
+     "      repeat while char -1 of tStem is space\n",
+     "qlSafePath('../../etc/passwd')"),
+    ("a received file's name keeping the mark that turns text round",
+     "(tNum >= 8234 and tNum <= 8238) or ",
+     "",
+     "qlSafePath('photo_\\u202egpj.exe')"),
+    ("two received names that differ only in case kept as they are (one file on Windows)",
+     "      repeat while tSeen[qsHexKey(toLower(tTry))] is not empty\n",
+     "      repeat while tSeen[qsHexKey(tTry)] is not empty\n",
+     "qlListRead('1\\t10\\t2\\tT\\n5\\ta.txt\\n5\\tA.TXT')"),
+    ("a list of files whose sizes do not add up to its total",
+     " or tSum is not item 2 of tHead then\n",
+     " then\n",
+     "qlListRead('1\\t6\\t1\\tT\\n5\\ta')"),
+    ("a link server over plain http",
+     "   if not (pUrl begins with \"https://\" or",
+     "   if not (pUrl begins with \"http\" or",
+     "qlHomeOk('http://openxtalk.org/quickshare/')"),
+    ("the passphrase left out of the file's key",
+     "   if pPassKey is empty then\n",
+     "   if true then\n",
+     "qlKey(000102030405060708090a0b0c0d0e0f,file) locked"),
 ]
 
 
@@ -135,31 +180,37 @@ def run_gate(path):
     return proc.returncode, proc.stdout + proc.stderr
 
 
+def try_fixture(tmp, shipped, n, fixture):
+    """One seeded defect through the real gate: (did it fail as it must, what to print)."""
+    label, anchor, replacement, must_name = fixture
+    if shipped.count(anchor) != 1:
+        return False, ("FAIL  %s - the anchor occurs %d times in the shipped script, "
+                       "so the fixture cannot apply" % (label, shipped.count(anchor)))
+    path = os.path.join(tmp, "mutated-%d.livecodescript" % n)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(shipped.replace(anchor, replacement))
+    rc, out = run_gate(path)
+    if rc == 0:
+        return False, "FAIL  %s - the gate passed a script carrying it" % label
+    if must_name not in out:
+        return False, ("FAIL  %s - the gate failed without naming the check (%r)\n      %s"
+                       % (label, must_name, out.strip().split("\n")[0]))
+    return True, "PASS  %s" % label
+
+
 def main():
     with open(DEMO, "r", encoding="utf-8") as fh:
         shipped = fh.read()
     tmp = tempfile.mkdtemp(prefix="nocloud-vectors-fixtures-")
     failed = 0
     try:
-        for label, anchor, replacement, must_name in FIXTURES:
-            if shipped.count(anchor) != 1:
-                print("FAIL  %s - the anchor occurs %d times in the shipped script, "
-                      "so the fixture cannot apply" % (label, shipped.count(anchor)))
-                failed += 1
-                continue
-            path = os.path.join(tmp, "mutated.livecodescript")
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(shipped.replace(anchor, replacement))
-            rc, out = run_gate(path)
-            if rc == 0:
-                failed += 1
-                print("FAIL  %s - the gate passed a script carrying it" % label)
-            elif must_name not in out:
-                failed += 1
-                print("FAIL  %s - the gate failed without naming the check (%r)\n      %s"
-                      % (label, must_name, out.strip().split("\n")[0]))
-            else:
-                print("PASS  %s" % label)
+        # each run is a process of its own over a copy of its own, so as many at a time as
+        # there are processors; the answers are printed in the fixtures' order
+        with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+            for ok, said in pool.map(lambda job: try_fixture(tmp, shipped, *job),
+                                     enumerate(FIXTURES)):
+                failed += not ok
+                print(said)
         path = os.path.join(tmp, "clean.livecodescript")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(shipped)

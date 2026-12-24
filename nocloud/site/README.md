@@ -2,7 +2,7 @@
 
 A standalone marketing / product page for **No Cloud Quick Share**, built in the same
 **"Aurora Vault"** visual language as the bundled web-app demo (`../webapp/`). It is a
-professional open-source product page: the pitch, the three ways to share (with the
+professional open-source product page: the pitch, the four ways to send (with the
 honest privacy breakdown), the full feature set, a **lower-level tech-stack** section for
 people who read the source, cloud-vs-us and per-path comparison tables, a get-started
 guide, and an FAQ.
@@ -11,7 +11,7 @@ guide, and an FAQ.
 
 A **dependency-free static page** - three files, no build step, no framework, no CDN, no
 external fonts, **no network calls at all**. That is deliberate: the whole folder could be
-served *by Quick Share itself* over a web link or a Tor `.onion`, offline, and under a
+served *by Quick Share itself* as a web page or a Tor `.onion`, offline, and under a
 strict CSP (`default-src 'self'`).
 
 ```
@@ -40,5 +40,5 @@ assets/
 
 ## Serving it
 
-Open `index.html` directly, drop the `site/` folder onto Quick Share and share it over a
-web link or Tor, or host it anywhere static. There is nothing to build.
+Open `index.html` directly, drop the `site/` folder onto Quick Share and share it as a
+web page or over Tor, or host it anywhere static. There is nothing to build.

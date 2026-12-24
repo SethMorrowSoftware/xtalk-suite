@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No Cloud Quick Share</title>
+<meta name="description" content="Send files of any size straight from your device to somebody else's. Nothing to install, no account, nothing stored on a server.">
+<meta property="og:title" content="No Cloud Quick Share">
+<meta property="og:description" content="Files straight from one device to another. Nothing is stored on a server.">
+<meta name="theme-color" content="#f3f5fa">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='7' fill='%232463eb'/%3E%3Cpath d='M9 17 25 9l-4 16-5-6zM16 19l9-10' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { --page: #f3f5fa; --ink: #161c29; --soft: #545f72; --rail: #dfe4ee; --bad: #c82a2a; }
+  :root.dark { --page: #11141b; --ink: #edf0f6; --soft: #aab3c4; --rail: #2d3340; --bad: #ff7a7a; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #canvas { display: block; border: 0 none; padding: 0; outline: none; }
+  #cover { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: var(--page); }
+  #cover[hidden] { display: none; }
+  #card { width: 100%; max-width: 20rem; text-align: center; }
+  #card svg { width: 64px; height: 64px; }
+  #card h1 { margin: 1rem 0 .25rem; font-size: 1.5rem; line-height: 1.25; }
+  #card p { margin: 0 0 1.5rem; color: var(--soft); }
+  #bar { height: 6px; border-radius: 3px; background: var(--rail); overflow: hidden; }
+  #bar i { display: block; width: 0; height: 100%; border-radius: 3px; background: #2463eb; transition: width .2s; }
+  #card #say { margin: .75rem 0 0; min-height: 1.5em; font-size: .9rem; }
+  #card #say.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<div id="cover">
+  <div id="card">
+    <svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="#2463eb"/><path d="M9 17 25 9l-4 16-5-6zM16 19l9-10" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <h1>No Cloud Quick Share</h1>
+    <p id="sub">Files straight from your device to theirs.</p>
+    <div id="bar"><i id="fill"></i></div>
+    <p id="say" role="status">Loading...</p>
+    <noscript><p>This page needs JavaScript.</p></noscript>
+  </div>
+</div>
+<div id="stack"><canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas></div>
+<script data-cfasync="false">
+(function () {
+  'use strict';
+  // the look it had last time, or the system's, before anything is drawn
+  var look = '';
+  try { look = (/look\t(dark|light)/.exec(atob((localStorage.getItem('nc-prefs') || '').replace(/-/g, '+').replace(/_/g, '/'))) || [])[1]; } catch (e) { }
+  if (look === 'dark' || look !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.className = 'dark';
+})();
+</script>
+<script data-cfasync="false" src="page.js?v=@STAMP@"></script>
+<script data-cfasync="false">
+(function () {
+  'use strict';
+  // filled in by make-site.py, which packs the engine as well (engine.bin)
+  var STAMP = '@STAMP@', SIZE = { engine: @ENGINE_SIZE@, app: @APP_SIZE@ };
+  var got = { engine: 0, app: 0 }, over = false;
+  function el(id) { return document.getElementById(id); }
+  function say(text, bad) { el('say').textContent = text; el('say').className = bad ? 'bad' : ''; }
+  function stop(text) { over = true; el('cover').hidden = false; say(text, true); }
+  function show() {
+    var part = Math.min(1, (got.engine + got.app) / (SIZE.engine + SIZE.app));
+    el('fill').style.width = Math.round(part * 100) + '%';
+    if (part >= 1 && !over) say('Starting...');
+  }
+  if (/^#q1-/i.test(location.hash)) el('sub').textContent = 'Somebody wants to send you files.';
+
+  if (typeof WebAssembly !== 'object' || typeof BigInt64Array === 'undefined' || typeof DecompressionStream !== 'function' || !window.nc) {
+    stop('This browser is too old for this page. It needs an up-to-date Chrome, Edge, Firefox or Safari.');
+    return;
+  }
+  // One of the big files as a stream, counted for the bar as it comes
+  function counted(name) {
+    return fetch(name + '.bin?v=' + STAMP).then(function (r) {
+      if (!r.ok) throw new Error('the server answered ' + r.status);
+      var reader = r.body.getReader();
+      return new ReadableStream({
+        pull: function (c) {
+          return reader.read().then(function (x) {
+            if (x.done) { got[name] = SIZE[name]; show(); c.close(); return; }
+            got[name] += x.value.length; show(); c.enqueue(x.value);
+          });
+        }
+      });
+    });
+  }
+  function failed(e) {
+    console.error(e);
+    stop('The page could not be loaded (' + (e && e.message || e) + '). Check the connection and load it again.');
+  }
+  var engine = counted('engine').then(function (s) {
+    return new Response(s.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
+  });
+  counted('app').then(function (s) { return new Response(s).blob(); }).then(function (blob) {
+    var app = URL.createObjectURL(blob), s;
+    window.Module = {
+      canvas: el('canvas'),
+      print: function (t) { console.log(t); },
+      printErr: function (t) { console.warn(t); },
+      setStatus: function () { },
+      livecodePersistent: false,
+      locateFile: function (name) { return name === 'standalone.zip' ? app : name; },
+      instantiateWasm: function (imports, receive) {
+        engine.then(function (r) {
+          return WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(r, imports)
+            : r.arrayBuffer().then(function (b) { return WebAssembly.instantiate(b, imports); });
+        }).then(function (x) { receive(x.instance, x.module); }).catch(failed);
+        return {};
+      }
+    };
+    // The app calls this when its window is up
+    window.nc.ready = function () {
+      over = true;
+      el('cover').hidden = true;
+      el('canvas').focus();
+      URL.revokeObjectURL(app);
+    };
+    s = document.createElement('script');
+    s.src = 'engine.js?v=' + STAMP;
+    s.setAttribute('data-cfasync', 'false');
+    s.onerror = function () { failed(new Error('the engine\'s script did not arrive')); };
+    document.body.appendChild(s);
+  }).catch(failed);
+  engine.catch(failed);
+
+  function crashed(e) {
+    if (typeof WebAssembly === 'object' && WebAssembly.RuntimeError && e instanceof WebAssembly.RuntimeError) {
+      window.nc.busy(0, '');
+      stop('This page stopped working in this browser. Load it again. (' + e.message + ')');
+    }
+  }
+  window.addEventListener('error', function (e) { crashed(e.error); });
+  window.addEventListener('unhandledrejection', function (e) { crashed(e.reason); });
+})();
+</script>
+</body>
+</html>

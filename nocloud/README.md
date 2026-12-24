@@ -1,113 +1,119 @@
 # No Cloud Quick Share
 
-**Send any file to anyone. No cloud, no account, no size limit - it goes straight
-from your device to theirs.**
+**Send files to anyone. No account, no size limit, and no copy left on a server: they go
+straight from your device to theirs.**
 
-No Cloud Quick Share is a tiny peer-to-peer file-sharing app: drag a file onto the
-window, get a short code, and send that code to a friend. They paste it in and the
-file transfers directly from your machine to theirs. There is no server in the
-middle, nothing is uploaded anywhere first, and there is no size cap. It is one
-self-contained [OpenXTalk](https://openxtalk.org) / xTalk stack built on the
-BitTorrent DHT, with optional Tor anonymity and end-to-end encryption.
+Drop a file, a folder or twenty photos on the window and you get a link. Whoever opens it
+needs nothing but a web browser, on a computer or a phone. The files travel from one
+machine to the other, encrypted, and the window shows how far they are.
+
+It is one [OpenXTalk](https://openxtalk.org) stack script. The same script is the desktop
+app and, saved as a web standalone, the page at the other end of its links.
 
 > **"No cloud" is not the same as "anonymous", and not the same as "encrypted".**
-> Which protections you get depends on how you share. If you are deciding whether to
-> trust it, read **[docs/what-it-hides.md](docs/what-it-hides.md)** - the honest page -
+> Which protections you get depends on how you send. If you are deciding whether to
+> trust it, read **[docs/what-it-hides.md](docs/what-it-hides.md)**, the honest page,
 > before sending anything sensitive.
 
-## Three ways to share
+## Four ways to send
 
-| Method | What it is | Your IP hidden? | Encrypted? | Recipient needs the app? |
+| Way | What it is | Your address hidden? | Encrypted? | The other person needs |
 |---|---|---|---|---|
-| **Share code** | Plain BitTorrent over the DHT. The code *is* the file's content-address. Resumes if interrupted. | No | Optional (passphrase) | Yes |
-| **Web link** | A plain `http://` link that opens in any browser. Serve a file, a folder, or a whole website. | No | No | No - any browser |
-| **Private / Tor** | The bytes ride a Tor onion; both IP addresses are hidden and no torrent is created. | **Yes** | Optional (passphrase) | Single file: yes; folder/browser: no |
+| **Link** (the one it starts with) | The files go directly between the two machines over WebRTC. Files, folders, several at once; it carries on after a break. | No | **Yes**, always. A passphrase adds a second lock | a web browser |
+| **Code** | BitTorrent. The code *is* the file's content address. Best for very big files: it carries on days later. | No | Optional (passphrase) | this app |
+| **Private** | Through the Tor network. Neither side learns the other's address. | **Yes** | Tor's own, and optionally a passphrase | this app (a folder: Tor Browser) |
+| **Web page** | Your computer becomes a small web server for people on your network. Serves a file, a folder or a whole site. | No | No | a web browser |
 
-Any file can be locked with a **passphrase** (optional, needs SodiumXT): the network
-only ever sees ciphertext under a neutral name, and a wrong passphrase is caught
-before anything downloads.
+In a browser only the first is offered: a page cannot run BitTorrent, Tor or a server.
 
 ## Quick start
 
-1. **Install [OpenXTalk](https://openxtalk.org) (OXT).** (It also runs in LiveCode
-   9.6.3+, but OXT is the target.)
-2. **Install the extensions** via `Tools > Extension Manager`:
-   - **TorrentXT** - `org.openxtalk.library.torrent` - **required**.
-   - *(optional)* **SodiumXT** - `org.openxtalk.library.sodium` - for the passphrase
-     encryption, the LAN web editor and the Private / Tor path.
+1. **Install [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond) 0.2.9 or
+   newer.** Every extension the app uses is built into it, so there is nothing else to
+   fetch. (On another OpenXTalk or LiveCode, install the extensions under Requirements
+   with `Tools > Extension Manager`. The app was not tried there since its 2.0.)
+2. **Put the app in a stack:** `File > New Mainstack`, `Object > Stack Script`, paste all
+   of [`src/nocloudquickshare.livecodescript`](src/nocloudquickshare.livecodescript),
+   compile, save, then **close the stack and open it again**. It builds its own window.
+3. **Drop something on it.** Send the link, and keep the window open until they have the
+   files.
 
-   **OnionXT needs no install:** it is carried inside the app's script since
-   2026-08-24. The Private / Tor path also needs a local **Tor daemon** with its
-   control port enabled (system tor, or Tor Browser running). The app detects each
-   piece and **fails closed with a clear message** when one is missing; every other
-   feature still works.
-3. **Run the app** (it builds its own UI - no manual layout):
-   1. `File > New Mainstack` (a one-card stack).
-   2. `Object > Stack Script`.
-   3. Open [`src/nocloudquickshare.livecodescript`](src/nocloudquickshare.livecodescript),
-      copy all of it, paste into the stack script, and apply/compile.
-   4. **Close the stack window and reopen it.** Reopening builds the UI and starts a
-      session.
-   5. Use it. **Close the window when done** so it shuts the session down cleanly.
+Links need **one small PHP file on a web site** (see The web version). The app expects it
+at `https://openxtalk.org/quickshare/`; Settings, "The site your links are on" changes
+that. The other three ways need no site at all.
 
-## How it works
+## How a link works
 
-The **DHT** (a giant shared address book) introduces the two machines: the share code
-is the file's info-hash, so no tracker and no server are needed. **BitTorrent** then
-moves the bytes directly between the two computers.
+- The link is `https://<the site>/quickshare/#q1-<26 letters and digits>`. A browser never
+  sends the part after the `#` to the server, and that part is what the keys are made from.
+- The two sides find each other through [`web/share.php`](web/share.php): each leaves the
+  other a few short notes, sealed with a key from the link. It never gets to know a file's
+  name or what is in it.
+- The files then go directly from one machine to the other, sealed a second time under
+  the link's own key. When two networks allow no direct way, a file of up to 25 MB goes
+  through the site in sealed pieces, each deleted once it is collected; for more than that
+  the app says so, and what to try instead.
+- The sender's window has to stay open. That is the point (nothing is parked anywhere) and
+  the price.
 
-For the **web link** path, the app runs a small streaming HTTP server (with automatic
-router port-opening via UPnP/NAT-PMP) so any browser can download - a single file, a
-browsable folder, or a whole static website (SPA routing, HTTP Range, a live
-`/_qs/info` backend route). For the **Tor** path, the bytes travel over an OnionXT
-onion stream so neither side learns the other's address.
+The **Code** way hands the file to libtorrent and finds the other copy through the DHT.
+**Private** moves it over an OnionXT stream. **Web page** is a small streaming HTTP server
+in the script: a file, a browsable folder or a static site, with ranges, `ETag`s, custom
+routes and an editor for your own network ([docs/http-server-deep-dive.md](docs/http-server-deep-dive.md)).
 
-The sending window must stay open until the transfer finishes - the file lives only
-on your machine, never on a server. That is the privacy feature *and* the one
-operational limit (there is no "upload and walk away").
+## The web version
+
+[`web/`](web/) holds what a site needs: the page around the app (`index.html`, `page.js`),
+the meeting point (`share.php`), and the two scripts that build and pack the whole folder.
+It runs on ordinary shared hosting with PHP 7 or newer and https; there is no database and
+nothing to set up. Copy the folder up, then open `share.php` in a browser: it tests itself
+and says what is wrong when something is. [docs/building-a-standalone.md](docs/building-a-standalone.md)
+has the steps, and what the page can and cannot do.
 
 ## Requirements
 
-| Component | Library id | Required? | Provides |
-|---|---|---|---|
-| **TorrentXT** | `org.openxtalk.library.torrent` | **Yes** | the session, DHT, BitTorrent, magnets, UPnP |
-| **SodiumXT** | `org.openxtalk.library.sodium` | No | passphrase encryption (Argon2id + secretstream); the LAN editor password; the Private / Tor path needs it too |
-| A local **Tor daemon** | - | No | the Private / Tor path (OnionXT itself is carried in the script) |
-| Internet library (libURL) | - | No | the public-IP lookup for the web link (try-guarded) |
-| JSON library | - | No | custom routes from a shared folder's `.qsroutes.json` |
+| Component | Library id | Needed for |
+|---|---|---|
+| **SodiumXT** | `org.openxtalk.library.sodium` | links, every passphrase, Private, the folder editor's password |
+| **DataChannelXT** | `org.openxtalk.library.datachannel` | the direct way of a link (without it, only small files, through the site) |
+| **TorrentXT** | `org.openxtalk.library.torrent` | Code and Web page (opening the router's port) |
+| **BarcodeXT** | `org.openxtalk.library.barcodext` | the square a phone's camera reads |
+| a local **Tor** | - | Private: the tor daemon with its control port on, or Tor Browser running. OnionXT itself is carried in the script |
+| JSON library | - | a shared folder's own routes (`.qsroutes.json`) |
 
-## The bundled web app
+Each is looked for once, at the start. What is missing is named in the window, and the
+rest goes on working.
 
-[`webapp/`](webapp/) is a self-contained single-page app you can drop into a served
-folder to demonstrate hosting a real website over a web link or a Tor page: an image
-**gallery**, a **streaming cinema** (a procedural short film that seeks over HTTP
-Range, in WebM *and* MP4), a **music** page, a **storefront** with real `?dl`
-forced-download delivery, a **blog** with shareable deep links, a service worker, a
-PWA manifest, and the live `/_qs/info` backend route. See [docs/webapp.md](docs/webapp.md).
+## The bundled sample site
 
-## Building a standalone
-
-The app is standalone-ready (self-building UI, clean shutdown on quit, per-user save
-folder). Tick TorrentXT (required) and SodiumXT (optional) in the standalone builder;
-OnionXT is not an extension and needs no ticking, because the script carries it. See
-[docs/building-a-standalone.md](docs/building-a-standalone.md).
+[`webapp/`](webapp/) is a small single-page site to put behind the Web page way or a Tor
+share: a **gallery**, a **cinema** that seeks over HTTP Range, a **music** page, a **shop**
+with real forced downloads, a **blog** with deep links, an admin panel, and the live
+`/_qs/info` route. See [docs/webapp.md](docs/webapp.md).
 
 ## Status
 
-The app's runtime behaviour is "verified statically; needs an OXT pass" until the
-engine pass in [docs/oxt-pass-checklist.md](docs/oxt-pass-checklist.md) is walked; no
-dated engine pass of this stack is recorded yet.
+Version 2.0 (2026-12-24) ran on **OXT-Beyond 0.2.9 on Linux x86_64**, two copies side by
+side on one computer: links (to 200 MB, broken off and resumed, through the site, with a
+passphrase, to several people), codes, a web page (91 checks of its answers, 44 of its
+editor), and Private over a Tor network of its own on that computer. The web version ran in
+**Chromium**: browser to browser, browser to and from the desktop app, and with a phone's
+screen. CLAUDE.md section 4 is the dated record.
+
+**Not run yet:** Windows and macOS, Firefox and Safari, a real phone, two computers on two
+networks, the public Tor network. Until they are, those are "verified statically; needs an
+OXT pass", and [docs/oxt-pass-checklist.md](docs/oxt-pass-checklist.md) is the sheet for it.
 
 ## Documentation
 
 | Document | What it is |
 |---|---|
-| [docs/what-it-hides.md](docs/what-it-hides.md) | The honest page: what each share path hides, and what it does not. |
+| [docs/what-it-hides.md](docs/what-it-hides.md) | The honest page: what each way of sending hides, and what it does not. |
+| [docs/building-a-standalone.md](docs/building-a-standalone.md) | Packaging the desktop app, and building the web version for a site. |
 | [docs/user-routes.md](docs/user-routes.md) | Custom HTTP endpoints for a shared folder, declared in a `.qsroutes.json` file. |
 | [docs/webapp.md](docs/webapp.md) | The `webapp/` demo: what it shows, how the host serves it, how to edit it. |
-| [docs/building-a-standalone.md](docs/building-a-standalone.md) | Packaging the app with the standalone builder. |
 | [docs/http-server-deep-dive.md](docs/http-server-deep-dive.md) | The embedded HTTP host: architecture, contracts and design decisions. |
-| [docs/oxt-pass-checklist.md](docs/oxt-pass-checklist.md) | The engine pass the app owes, and its own record sheet. |
+| [docs/oxt-pass-checklist.md](docs/oxt-pass-checklist.md) | The engine pass, what of it is done, and its own record sheet. |
 | [CLAUDE.md](CLAUDE.md) | Maintainer and contributor guide: rules, traps, the evidence ledger, the definition of done. |
 | [SECURITY.md](SECURITY.md) | How to report a vulnerability, and the security model. |
 | [site/README.md](site/README.md) | The product landing page (static files, no build step). |
@@ -117,12 +123,14 @@ Suite-wide documents live in the xTalk suite's
 
 ## Development and contributing
 
-`bash tools/run-gates.sh` runs the three gates: the static script checker, the
-file-server golden (`tests/fileserver_golden.py`, Python mirrors of the pure helpers)
-and the execution gate (`tools/check-script-vectors.py`, which runs the shipped
-script's pure helpers headlessly against those mirrors, after its own fixture test).
-None of them is the engine, so a change still needs a manual **OXT pass** (paste the
-script into a stack, close + reopen, exercise it) before anyone calls it working.
+`bash tools/run-gates.sh` runs everything that needs no engine: the static script checker,
+the golden (`tests/fileserver_golden.py`, Python mirrors of the pure helpers), the
+execution gate (`tools/check-script-vectors.py`, which runs the shipped script's pure
+helpers headlessly against those mirrors, after its own fixture test), the web link's PHP
+file against a real PHP (`tools/test-web-share.py`) and the page's script in Node
+(`tools/test-web-page.py`). The last two skip themselves, and say so, where PHP or Node is
+missing. None of them is the engine, so a change still needs a manual **OXT pass** (paste
+the script into a stack, close and reopen, exercise it) before anyone calls it working.
 
 To contribute: read [CLAUDE.md](CLAUDE.md) first (the rules, the recipe for a new
 pure-logic helper, the definition of done); open issues and pull requests at the
@@ -131,9 +139,11 @@ watch run; and report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT - see [LICENSE](LICENSE). Built on the OpenXTalk extension family (TorrentXT /
-SodiumXT / OnionXT), which wrap libtorrent-rasterbar (BSD-3), libsodium (ISC), and
-Boost (Boost Software License) under their own permissive terms.
+MIT - see [LICENSE](LICENSE). Built on the OpenXTalk extension family (SodiumXT /
+DataChannelXT / TorrentXT / BarcodeXT / OnionXT), which wrap libsodium (ISC),
+libdatachannel (MPL-2.0), libtorrent-rasterbar (BSD-3), zxing-cpp (Apache-2.0) and Boost
+(Boost Software License) under their own terms. The web version carries
+OXT-Beyond's engine, which is under the GNU GPL version 3.
 
 ---
 
@@ -194,7 +204,6 @@ that hold every copy byte-identical to them, live in the suite and do
 not travel with this member; refresh a copy from the suite (the marker
 lines name the master) rather than editing inside the markers.
 
-- The demo UI kit (`tools/ui-kit.livecodescript`; gate `tools/check-ui-kit-drift.py`) in `src/nocloudquickshare.livecodescript`.
 - The boot self-check block (`tools/demo-selfcheck.livecodescript`; gate `tools/check-demo-selfcheck-drift.py`) in `src/nocloudquickshare.livecodescript`.
 - Sibling libraries embedded by the suite's `tools/sync-demo-embeds.py` (the copy is the shipped file; the master is the sibling's `src/`):
   - `src/nocloudquickshare.livecodescript` carries `onionxt/src/onionxt.livecodescript` from https://github.com/SethMorrowSoftware/OnionXT.

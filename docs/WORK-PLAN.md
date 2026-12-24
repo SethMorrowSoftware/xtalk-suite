@@ -148,7 +148,7 @@ result. Every "engine-proven" below quotes a dated record already in the tree.
 | nostrxt | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (its floor held each time: 279 against 278); relay SEND live 2026-08-24 | owner scope only: phase 9 (NIP-17/59, the outbox, `.onion` relays) | relay receive, NIP-42, `ws://`, a bad certificate, forced negatives | S1, NET, a local relay |
 | box2dxt | harness v32 385/0 in the suite paste on its 1200-wide card, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (on the 2026-09-12 DLL there, `playLoudness` exact); every run's delimiter lines settle engine note 2.3's itemDelimiter half | x86-linux glibc regression; platformer polish; three shim defects (dispatch) | harness v33 and the platformer's first-run import and quiet build; the five games; R1; first Mac load; feel pass | S1, S5, PERSON |
 | riptide | phases 1-4 on two machines (to 2026-08-15); 512/0/2 at 0.13.0's harness in the suite paste, Linux and then Windows 2026-09-26 (on each a second Run all in one launch, by the maintainer's account; `rsSeqCompare` green; its fourth probe line read the same on both, engine note 2.11); 489/0/2 in the suite paste, Linux 2026-09-25 (a second Run all in one launch, by the maintainer's account; its third probe line read the engine source's comparison rule, engine notes 2.10 and 2.11), Windows 2026-09-25 (the same three probe lines) and Windows 2026-09-24 (the day's second and third runs; its first read 487/2/2, both FAILs fixed that day); phase-8 boot 2026-08-29 | bridge reader; RSL1 magic; own-head refresh; per-identity app state; how far to widen the persona-index cap (owner) | row 35; phases 5, 6, 7 live; phase 8 live; faststart re-run | S1-S4, NET |
-| nocloud | no dated pass of this stack in the tree | the web link's lost subfolder slash (#7); the Tor path's unanchored target and the editor's backslash dot path (#8); mtime ETag after D-10; the D-02 menu (deferred) | the 69-item checklist, web-link and Tor halves; sections 7-8 | S1, S2 |
+| nocloud | 2.0 on OXT-Beyond 0.2.9 on Linux and in Chromium, 2026-12-24 | a headless boot gate (#4); the D-02 menu (deferred) | the rest of its checklist: Windows and macOS, the Tor half, two networks, a real web host, Firefox, Safari and a phone | S1, S2 |
 | holde-em | the standalone `heSelfTest()` 1230/0/5 at v0.28.0 / harness 52 with web tables of browsers (Chromium) and desktop copies played on one machine, Linux, OXT-Beyond 0.2.9, 2026-12-24; 1174/0/5 at v0.27.0 / harness 51 with the turn clock run and a player, a dealer and the host each cut off mid-hand among three copies on one machine, Linux, OXT-Beyond 0.2.9, 2026-12-23; 1072/0/5 at v0.26.0 / harness 50 with its new table played (the computer, pass and play, and three online games between two copies on one machine), Linux, OXT-Beyond 0.2.9, 2026-12-23; the standalone `heRunSelftest` 929/0/5 green and a six-seat hotseat session of four hands (the table before v0.26.0; its transcript re-derived by `tools/fold-kat.py`), Windows, 2026-09-26; 929/0/5 folded at v0.25.6 / harness 48, Linux and then Windows, 2026-09-26 (its first engine runs, single-machine lines); 751/0/5 folded at v0.25.5 / harness 47, Linux and Windows, 2026-09-25 (the v0.25.4 and v0.25.5 pins' first recorded engine runs; the 5 skips are the live legs); 721/0/5 at v0.25.3 / harness 45, Windows, 2026-09-24 | **Level 2 not wired into play**; the untested handlers; a keyless dealt seat (owner) | the v0.26.0 table on Windows and macOS (#10); web tables beyond Chromium and one machine (#11); 2d/2e/2f on real machines; the oracle round | S1-S4, 3M, PERSON |
 
 Suite coverage is what `python3 tools/check-suite-coverage.py` prints: the ratio
@@ -2004,28 +2004,24 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 ### 3.2 nocloud
 
-- One stack, `nocloud/src/nocloudquickshare.livecodescript`, serving over a web link
-  or Tor; it has carried onionxt embedded since 2026-08-24.
-- **No dated engine pass of this stack is recorded in the tree:** the app-layer
-  lessons come from undated pre-fold passes, and the header re-opened everything at
-  the 2026-08-14 kit adoption. Its three gates are green (`tools/run-gates.sh`). The
-  pass checklist has 69 items, none ticked.
-- Decisions: D-09 keeps the Tor path close-per-response; D-10 said yes to the mtime
-  probe, which has not run; D-02 defers the endpoint menu.
-- Routes are case-exact since 2026-09-25 (gotcha 22: hex route and root keys,
-  `qsSameText`, a declared method must be a token), and the LAN editor's session token
-  is compared as text since the check-23 sweep of the same day; verified statically;
-  needs an OXT pass (checklist sections 2 and 4).
+- One stack, `nocloud/src/nocloudquickshare.livecodescript`: links (WebRTC, met at
+  `nocloud/web/share.php`), codes, Tor and a web server; saved for the web it is also the
+  page a link opens. It has carried onionxt embedded since 2026-08-24.
+- **Version 2.0 ran on an engine on 2026-12-24** (OXT-Beyond 0.2.9 on Linux, and its web
+  runtime in Chromium; `nocloud/CLAUDE.md` section 4 is the record). It closed #7 (the web
+  link's lost subfolder slash) and #8 (the Tor path's unanchored target, the editor's
+  backslash dot path), each fixed, pinned in the execution gate and seen on that engine bar
+  #8's Tor half, and #3: the engine has no cheap single-file date, so the ETag stands (D-10).
+- Decisions: D-09 keeps the Tor path close-per-response; D-02 defers the endpoint menu.
+- Routes are case-exact since 2026-09-25 (gotcha 22) and the LAN editor's session token is
+  compared as text; both seen on that engine over the web page, not over Tor.
 
 **Coding.**
 
 | # | Work | Why | Size | Blocked by |
 |---|---|---|---|---|
-| 3 | After the D-10 probe: build a restart-stable mtime ETag plus `Last-Modified` / `If-Modified-Since` with golden mirrors, or record "design confirmed" in the deep-dive's section 1.5, in D-10 and in `webapp/sw.js`'s header | Closes the one decided-but-unrun question | S-M | engine |
-| 4 | *(optional)* A headless boot gate on riptide's `check-demo-boot.py` pattern | Would exercise the TorrentXT-absent guard and the 49-control boot record without an engine; coinxt, riptide and holde-em have one | M | none |
+| 4 | *(optional)* A headless boot gate on riptide's `check-demo-boot.py` pattern | Would exercise the TorrentXT-absent guard and the 25-control boot record without an engine; coinxt, riptide and holde-em have one | M | none |
 | 5 | The HTTP-host endpoint menu, listed below | Recorded roadmap; the deep-dive carries the questions that order it, not the menu itself | L | D-02 (deferred until the first external user report) |
-| 7 | **The web link loses a subfolder's trailing slash.** `qsCwServe` builds the folder-relative path as `"/" & (item 3 to -1 of tPath)`, and the engine ignores ONE trailing delimiter when it counts items (engine note 2.2, OBSERVED), so `/<token>/docs/` routes as `/docs`: the static pipeline redirects to `/<token>/docs//`, the listing's Up-a-level link redirects back there, and a user route declared with a trailing slash never matches over the web link. Take the rest as the text after the token's ITEM, counting item 1 as well as the token (torrent-quickshare's twin, fixed 2026-09-27: its first fix counted the token alone, so a target with no leading `/` began the rest inside the token and `sCwRoot & tRest` named a sibling folder; the same day's review corrected it), and pin it: nocloud's execution gate does not drive `qsCwServe` (its header says why), so the row wants a serve section like torrentxt's | A redirect on every subfolder and a broken Up link on the web link; the chunk text INFERRED from 2.2's observed count, and reproduced by torrentxt's execution gate on the twin, not observed on an engine | S | none |
-| 8 | **Two spellings past the folder server's guards**, torrent-quickshare's twins (fixed there 2026-09-27, the review of torrentxt #21). (a) The Tor path never anchors the request target: `qsFsServePath` hands `qsHttpServeStatic` the decoded target as it came, and that joins it to the share root's text (`pRoot & pAppPath`, no trailing slash), so a raw client's `GET -old/secret.txt HTTP/1.1` over the onion serves `<share>-old/secret.txt`, a SIBLING folder, and `GET -old/` lists it (no browser sends such a target; a curl through Tor can). Put a `/` before a target that lacks one. (b) The editor's write refusal `qsHasDotSegment(tRel)` reads the raw path while `qsEditSafePath` turns `\` into `/`, so `\.qsroutes.json` or `sub\.hidden\x` is written as a dot path the refusal names as the reason (a server-significant dotfile among them). Read the path with `/` for `\` first. Pin both where a gate executes them: nocloud's execution gate drives neither serve path (row 7) nor `qsEditWriteRoute` | A read outside the shared folder over the anonymous link; a guard the editor's comment claims, bypassed. Found by reading and CONFIRMED headlessly on 2026-09-27 through nocloud's own runner: `qsHttpServeStatic` given `-backup/secret.txt` chose `qsServeFile` on the sibling's file, `qsHasDotSegment("\.env")` answered false and `qsEditSafePath` resolved it to `/srv/.env`; not observed on an engine | S | none |
 
 The deferred menu (D-02; the five questions at the end of
 `nocloud/docs/http-server-deep-dive.md` section 4 decide the order):
@@ -2048,10 +2044,11 @@ The deferred menu (D-02; the five questions at the end of
 
 | # | Run | Where | Row | Green (in brief) |
 |---|---|---|---|---|
-| 1 | **The web-link half:** paste and reopen, then checklist sections 0-6a over `/<token>/` from a LAN browser plus `curl -i`; the D-10 mtime probe is in section 4 | S1 item S (60-75 min) | 22 | the boot record reads all 49 controls PASS; each checklist line's expectation; D-10 closes |
+| 1 | **The web-page half on Windows and macOS:** paste and reopen, then checklist sections 0-6a over `/<token>/` from a LAN browser plus `curl -i` (Linux: seen 2026-12-24) | S1 item S (60-75 min) | 22 | the boot record reads all 25 controls PASS; each checklist line's expectation |
 | 2 | **The Tor half:** sections 1, 1a and 4 over the `.onion`; also settles the app's Tor VERIFYs (`serviceReady` `pInfo`, `oxStreamState`) and the 2026-08-24 socket-split branches | S2 item 7 | 22 | `both_ends_hidden:true`; HEAD gives 0 body bytes; concurrent shares see only their own routes; `/_edit` 404s |
-| 3 | Sections 7-8: the webapp over a web link; fail-closed launches without SodiumXT and without TorrentXT; a standalone's Cmd-Q | S1 + a standalone build | 46 | each line's expectation |
+| 3 | Sections 7-8: the webapp's admin panel, a reload on a deep page, Music and Theater by hand; a standalone's Cmd-Q | S1 + a standalone build | 46 | each line's expectation |
 | 4 | The source's VERIFY markers ride 1-3: the window-manager property, the dashed drop outline, `seek to N in file`, `accept connections ... with message`, `write ... to socket ... with message`, the LAN-IP guess per platform, the libURL TLS public-IP probe | S1, S2 | 22 | each marker settled or re-dated |
+| 5 | **Links between two real networks** (checklist section 9) through the page on its real web site, and the web version (section 10) in Firefox, Safari and on a real phone | two computers, a phone, the site | none | each line's expectation |
 
 ### 3.3 holde-em
 
@@ -2142,10 +2139,8 @@ Advisory, like the recommendations in OPEN-DECISIONS: a route, not a decision.
    #26's free-text sweep);
    coinxt #13 (the wallet's own typed and
    saved integers; #9-#11 closed 2026-09-26) and #3 (the Core residue);
-   suite-wide #27 (the interpreter at 2^53 + 1); nocloud #7 and #8 (the web
-   link's lost subfolder slash, the Tor path's unanchored target and the editor's
-   backslash dot path, torrent-quickshare's twins fixed; one serve section in
-   nocloud's gate pins all three) and its optional #4 boot gate; torrentxt #22 (the
+   suite-wide #27 (the interpreter at 2^53 + 1); nocloud's optional #4 boot gate;
+   torrentxt #22 (the
    Windows short-name alias past both copies' dotfile guard, which a Windows run
    confirms); holde-em #3
    (more leaf tranches), #10 (the admission list, a table-protocol bump) and the

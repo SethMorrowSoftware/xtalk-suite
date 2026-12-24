@@ -115,11 +115,13 @@ reuse cuts against unlinkability; reversible if an OXT pass shows Tor pages stal
   `X-Robots-Tag: noindex, nofollow`, `Permissions-Policy: browsing-topics=()`.
 - **Per file:** `Content-Type`, `Content-Length`, `Accept-Ranges: bytes`, `Content-Range`
   (on `206`), `Content-Disposition` (`qsHttpDisposition`: `inline`, or `attachment` on
-  `?dl`, with the name sanitised by `qsSafeFilename`), and `ETag: W/"size-seed-gen"`
+  `?dl`, with the name sanitised by `qsSafeFilename` and, when that lost something, the whole of it
+  in `filename*`), and `ETag: W/"size-seed-gen"`
   (`qsHttpWeakETag`).
 - **Conditional GET.** The weak ETag's per-launch seed and edit-generation counter stand
-  in for the file's mtime (whether the engine can read one cheaply is D-10's probe,
-  checklist section 4, not yet run). A matching `If-None-Match` on a full request gets
+  in for the file's mtime. **Design confirmed 2026-12-24 (D-10's probe):** the engine answered
+  nothing for `files(<a file>, "detailed")`, only a folder's whole listing has dates, and a
+  listing per request is not cheap. A matching `If-None-Match` on a full request gets
   `304` with no body (`qsIfNoneMatch`); a `Range` request never does. Non-file answers
   carry no validator. An edit through `/_edit` bumps the generation; an out-of-band disk
   edit that keeps the byte size stays `304`-stale until the app is relaunched.
@@ -177,7 +179,7 @@ Every change must preserve all five.
   folders are created (`qsEditParentDirs` / `qsEditEnsureFolders`). Dotfile writes and
   folder collisions are refused; an existing file that cannot be sized gets `409`.
   `delete` is file-only and non-recursive; `rename` and `mkdir` are not verbs of their own.
-- **Tor keep-alive** (D-09) and **the validator** (D-10's probe): sections 1.1 and 1.5.
+- **Tor keep-alive** (D-09) and **the validator** (D-10, probed): sections 1.1 and 1.5.
 
 ## 4. The phase record
 
@@ -186,7 +188,7 @@ The host was built in phases, and code comments cite them by number.
 | Phase | What it was | As built |
 |---|---|---|
 | 0 | free wins | `Date`; `OPTIONS` / `Allow` / `405`; MIME top-ups; the login throttle; `/_qs/info` `version` + `spa`; `/_qs/transparency`; the privacy headers; `/_qs/routes`; `.qsroutes.json` routes. `/_qs/health` and the `encrypted` / `uptime` fields were not built |
-| 1 | conditional GET | the weak ETag + `304`. `Last-Modified` was not built (it waits on D-10) |
+| 1 | conditional GET | the weak ETag + `304`. `Last-Modified` was not built (D-10: no cheap date) |
 | 2 | the shared serve core | the dedup: `qsHttpTryRoutes` / `qsHttpServeStatic`, then `qsHttpFileHead` (2026-08-15). Tor keep-alive decided against (D-09) |
 | 3 | first-class routes | per-route headers, status and type; `file`-kind streaming; `:param` patterns (2026-08-16). A generated-body stream (`qsHttpReplyStream`, SSE) and patterns for built-in routes were not built |
 | 4 | content endpoints | not built (D-02) |
