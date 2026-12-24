@@ -124,7 +124,15 @@ The original record (OBSERVED, undated: the family's living-gotcha log in
 `onionxt/templates/CLAUDE.md` section 16, byte-identical in
 `coinxt/templates/`, promoted here 2026-09-24) saw a real error; only its
 cause was wrong.
-**Rule:** write `the detailed files` or `files(pFolder, "detailed")` when a
+**The names in the detailed list lose letters. OBSERVED 2026-12-24** on
+OXT-Beyond 0.2.9's Linux engine: each name is written URL-encoded in the
+system's own character set, so a letter it has none for is `%3F`, a "?" (a
+Chinese name, an emoji, the euro sign), while plain `files(pFolder)` listed the
+same names whole. The two lists came in the same order there. And
+`files(<a file>, "detailed")` and `files(<a pattern>, "detailed")` answered
+empty, so one file's size or date is not to be had this way.
+**Rule:** take names from `files(pFolder)` and only sizes and dates from the
+detailed list. Write `the detailed files` or `files(pFolder, "detailed")` when a
 listing's sizes and dates are wanted; `the files` and `the folders` stay
 fine. **Gate:** none (no tree file uses the one-word spelling in code).
 **Does NOT mean:** that the tree's scripts must change: they list folders with
@@ -445,6 +453,11 @@ guards was inert and the three authenticated parsers would have handed back a
 mangled name where they meant to refuse. Recorded as riptide's trap 4
 (`riptide/CLAUDE.md` ("is LOSSY (OBSERVED 2026-08-15)")); promoted here
 2026-09-24.
+**OBSERVED 2026-12-24** on OXT-Beyond 0.2.9's Linux engine, byte by byte: an
+invalid byte is DROPPED there, with no mark left (`FF 61` gives "a"), and two
+forms UTF-8 forbids are ACCEPTED: an overlong one (`C0 AF` gives "/") and a lone
+surrogate (`ED A0 80` gives 55296). So a guard against "..", "/" or a control
+character has to look at the DECODED text.
 **Rule:** validate by ROUND TRIP - decode, re-encode, require identical bytes
 (riptide's `rsBytesAreUtf8`); keep an inner `try` only for an engine that does
 throw. **Gate:** none static; riptide's harness feeds the malformed vectors.
@@ -1108,6 +1121,31 @@ rounds nor wraps: 255.6 TRUNCATES to 255 (6.15), and 256 THROWS ("overflow in
 byte operation"), as does -1 ("error exporting foreign '<type:
 __builtin__.uint>' value: numeric overflow") - OBSERVED under lc-run the same
 day.
+
+### 2.14 `urlDecode` answers BYTES and `urlEncode` writes the system's own: neither speaks UTF-8
+**OBSERVED 2026-12-24** on OXT-Beyond 0.2.9 (engine `9.7.1-BeyondEngine` build
+25923) on Linux: `urlDecode("%C3%BC")` is two chars, not a u with an umlaut;
+`urlEncode` of that letter is `%FC`, its byte in the system's character set, and
+of a Chinese one `%3F`, a question mark. Every browser and every other server
+means UTF-8 by the same text. nocloud's file server decoded a request with
+`urlDecode` alone and had never found a file with an umlaut in its name; its
+headless gate said it did, because the family interpreter's `urlDecode` decoded
+UTF-8 as well (corrected the same day in `riptide/tools/check-demo-boot.py`).
+**Rule:** `textDecode(urlDecode(x), "UTF-8")` and `urlEncode(textEncode(x,
+"UTF-8"))`, then judge the decoded text (2.8). For a path, write "%20" for a
+space oneself: `urlEncode` writes "+". **Gate:** none static; nocloud's
+`tools/test-script-vectors.py` seeds the defect.
+**Does NOT mean:** `urlDecode` is wrong for a form whose text is plain ASCII.
+
+### 2.15 A char can be several codepoints, and `codepointToNum` throws on it; `charToNum` answers 63 for a letter the system has none for
+**OBSERVED 2026-12-24** on the engine of 2.14: `codepointToNum("e" &
+numToCodepoint(769))` throws (that text is ONE char, two codepoints), and
+`charToNum` of a Chinese letter is 63, the "?". So a filter that keeps chars of
+32 to 126 by `charToNum` keeps every letter it was meant to drop, and one that
+walks a stranger's text by char and asks `codepointToNum` can be made to throw.
+**Rule:** `repeat for each codepoint` and `codepointToNum`. **Gate:** none; the
+family interpreter throws where the engine does since that day.
+**Does NOT mean:** `charToNum` is wrong for text known to be ASCII.
 
 ## 3. Control flow
 

@@ -1,10 +1,10 @@
 # What No Cloud Quick Share hides - and what it doesn't
 
 This is the honest page. No Cloud Quick Share sends files straight from your
-computer to someone else's, with no server in the middle. That is the whole
-point - but "no cloud" is not the same as "anonymous," and it is not the same as
+computer to someone else's, and leaves no copy on a server. That is the whole
+point, but "no cloud" is not the same as "anonymous," and it is not the same as
 "encrypted." Those are three separate things, and which ones you get depends
-entirely on **which of the three ways to share you pick**.
+entirely on **which of the four ways to send you pick**.
 
 Read this before you send anything you would not want a stranger, your internet
 provider, or a person watching the network to see. Nothing here is marketing.
@@ -15,28 +15,77 @@ Where a protection does not apply, it says so plainly.
 Two questions decide everything:
 
 1. **Can someone see your IP address?** Your IP is roughly "which house on the
-   internet you are." On the two direct paths (Share code and Web link), the
-   other side connects to your machine, so **your IP is visible to them** - that
-   is not a bug, it is how a direct connection works. Only the Tor path hides it.
+   internet you are." On the three direct ways (Link, Code and Web page), the
+   two machines connect to each other, so **your IP is visible to the other
+   side** - that is not a bug, it is how a direct connection works. Only Private
+   hides it.
 2. **Can someone read the file's contents?** That is what *encryption* covers.
-   Encryption is a separate switch. Turning it on scrambles the bytes; it does
-   **not** hide your IP, and it does not hide *that* you are sharing.
+   Encryption scrambles the bytes; it does **not** hide your IP, and it does not
+   hide *that* you are sharing.
 
-A path can hide your IP but not encrypt, encrypt but not hide your IP, both, or
+A way can hide your IP but not encrypt, encrypt but not hide your IP, both, or
 neither. Don't assume - check the table.
 
 ## At a glance
 
-| Path | Your IP hidden? | Encrypted? | Recipient needs the app? |
+| Way | Your IP hidden? | Encrypted? | Recipient needs the app? |
 |------|-----------------|------------|--------------------------|
-| **Share code** (BitTorrent / DHT) | **No** - visible to every peer in the swarm | **Optional** - only if you set a passphrase (end-to-end) | **Yes** |
-| **Web link** (plain web) | **No** - visible to the browser, and your public IP is published | **No** - a browser cannot decrypt | **No** - any browser |
-| **Private / Tor** | **Yes** - both your IP and theirs are hidden | **Optional** - a passphrase adds encryption *and* authentication | Single file: **yes**; folder or Tor-Browser link: **no** |
+| **Link** (a browser opens it) | **No** - visible to whoever opens the link, to the site the link is on, and to two address services | **Yes** - always, end to end; a passphrase adds a second lock | **No** - any current browser |
+| **Code** (BitTorrent / DHT) | **No** - visible to every peer in the swarm | **Optional** - only if you set a passphrase (end-to-end) | **Yes** |
+| **Private** (Tor) | **Yes** - both your IP and theirs are hidden | **Optional** - a passphrase adds encryption *and* authentication | Single file: **yes**; folder or Tor-Browser link: **no** |
+| **Web page** (your computer is the server) | **No** - visible to the browser, and your public IP is in the link | **No** - it is plain `http` | **No** - any browser |
 
-In every case *you* are running the app to send - the "Needs the app?" column is
-about the person **receiving**.
+In every case somebody runs the app to send, on their computer or in their
+browser. The last column is about the person **receiving**.
 
-## Share code (BitTorrent over the DHT)
+## Link
+
+You get `https://openxtalk.org/quickshare/#q1-` and 26 letters and digits (or
+another site's address, if you set one). Everything depends on those 26:
+
+- **The site never gets them.** A browser does not send the part of an address
+  after the `#` to the server, and the app does not either. The keys are made
+  from that part, so whoever runs the site cannot open anything that passes it.
+- **Whoever has the link has the files**, for as long as you share them. Send it
+  the way you would send the file itself. With a **passphrase** the link alone is
+  not enough: the file's key is then made from both, the passphrase through
+  Argon2id, so it has to be guessed slowly. Not even the names show before it is
+  given. Send it in another way than the link.
+- **Opening the link proves nothing about who opens it.** You see how many people
+  have downloaded it, not who they are.
+
+**What the site learns** ([`web/share.php`](../web/share.php), the meeting point): that two
+IP addresses are talking to each other through one room, when, for how long, and
+roughly how much. The room's name is a hash of the link's secret, so it does not
+give the link away. The notes the two sides leave each other there (their
+connection details) are sealed. Not the files, their names or how many there are.
+To keep one address from using the site up, it counts by address for a day, under a
+keyed hash instead of the address. What the web server itself writes into its access
+log is the host's business.
+
+**When there is no direct way.** Some networks (many offices, some mobile
+providers) let no direct connection through. Then a file of up to 25 MB goes
+through that site in pieces: sealed with the same key, on its disk only until the
+other side has collected them. The app shows that it is doing so. You can switch
+that off in the settings, and then such a transfer simply fails.
+
+**What two other services learn.** To find out what your address looks like from
+outside, a direct connection asks a STUN server: Google's
+(`stun.l.google.com`) and Cloudflare's (`stun.cloudflare.com`). They see an IP
+address asking that question at that moment. They are not told who the other
+side is, and no file goes near them.
+
+**What the other side learns:** your IP address, the names and sizes of the
+files, and the files. **What a network in between learns:** that two addresses
+exchange a lot of encrypted data.
+
+The page in the browser is the same app and comes from the site, so **whoever
+runs the site could serve a changed one** that gives the secret away. That is
+true of every program that runs from a web page. If you do not want to trust the
+site with that, open links in the desktop app: it uses the site only as the
+meeting point. Or run the page on a site of your own; it is one folder.
+
+## Code (BitTorrent over the DHT)
 
 You drop a file and get a ~40-character code. That code **is** the file's
 content address - its info-hash. It does two jobs at once: it names the exact
@@ -60,7 +109,7 @@ front against a small authenticator carried in the code, so a bad guess never
 even downloads the useless `.enc`. What encryption here does **not** do: hide
 your IP, or hide the fact that a file of that size is being shared.
 
-## Web link (the plain, open web)
+## Web page (the plain, open web)
 
 You get an ordinary `http://...` link that opens in **any browser, with no app on
 the other end** - the easy path when your recipient can't install anything. That
@@ -75,10 +124,11 @@ and its name cross in the clear. The one protection is a **capability token**: a
 not an open directory - a port-scanner who finds your port still can't list or
 grab the file without the exact token. But the token lives in the URL itself, so
 anyone you send the link to (or anyone who sees it over your shoulder, in a chat
-log, or in a browser history) can use it. Use the web link for things that are
-fine to hand to a stranger; use Tor for anything private.
+log, or in a browser history) can use it. Use it for things that are fine to
+hand to a stranger, or on a network you trust; use a Link when it should be
+encrypted, and Private when nobody may know your address.
 
-## Private / Tor (the anonymous path)
+## Private (Tor, the anonymous way)
 
 This is the only path that hides **both** IP addresses - yours *and* the
 recipient's. The file's bytes travel over an OnionXT onion stream through the Tor
@@ -101,33 +151,31 @@ Tor or Tor Browser on your machine - the app finds it on control port 9051 or
 9151) **and SodiumXT** - without SodiumXT the whole Tor path is off, not just its
 passphrase features. The OnionXT layer itself is nothing you have to fetch - it is
 carried inside the app's own script. When those pieces are missing the path simply
-isn't offered, and the other two paths keep working.
+isn't offered, and the other ways keep working.
 
 ## What is never hidden
 
-- **On the Share code and Web link paths, your IP address is visible.** No
-  setting changes that; it is how a direct peer-to-peer connection works. If
-  hiding your IP matters, use the Tor path.
-- **Encryption protects file contents, not who you are.** Even with a passphrase,
-  the fact that you are sharing, roughly how big the file is, and (on the direct
-  paths) your IP, are all still observable. Encryption on the locked Share code
-  path *does* also hide the filename (it rides encrypted inside the code); on the
-  web path nothing is encrypted at all.
-- **A code or link is a key.** Anyone who has it can act on it. The DHT code lets
-  anyone join the swarm; the web token lets anyone open the link. Guard them, and
-  send a passphrase - when you use one - through a *different* channel than the
-  code.
-- **The sender keeps the connection alive.** On the direct paths the file lives
-  only on your machine; if you close the window before the transfer finishes, the
-  other side stops. This is a privacy feature (nothing is parked on a server) and
-  an operational limit (there is no "upload and walk away").
+- **On Link, Code and Web page, your IP address is visible** to the other side. No
+  setting changes that; it is how a direct connection works. If hiding your IP
+  matters, use Private.
+- **Encryption protects file contents, not who you are.** Even so, the fact that
+  you are sharing, roughly how big it is, and (on the direct ways) your IP are
+  observable. A link's file names are sealed with the files; a locked Code hides
+  the name too (it rides encrypted inside the code); on a web page nothing is
+  encrypted at all.
+- **A code or link is a key.** Anyone who has it can act on it. Guard it, and send
+  a passphrase - when you use one - through a *different* channel.
+- **The sender keeps the connection alive.** The file lives only on your machine;
+  if you close the window before the transfer finishes, the other side stops. This
+  is a privacy feature (nothing is parked on a server) and an operational limit
+  (there is no "upload and walk away").
 
 ## Quick guidance
 
-- **Casual file, don't care who sees the traffic:** Web link. Fastest, works with
-  a bare browser.
-- **Real file, but the recipient runs the app:** Share code **with a passphrase** -
-  end-to-end encrypted, though your IP is still visible to the swarm.
-- **Sensitive, and you don't want your IP known:** Private / Tor, with a
-  passphrase for a single file. Slower, needs Tor running, but it is the only
-  path that hides both IPs.
+- **Nearly always:** Link. Encrypted, and it works for anybody with a browser.
+- **Something that matters:** Link **with a passphrase**, told in another way.
+- **Very big files between two people who have the app:** Code, with a passphrase.
+  Your IP is visible to the swarm.
+- **You don't want your IP known:** Private, with a passphrase for a single file.
+  Slower, needs Tor running, but it is the only way that hides both IPs.
+- **People in the same room or house, nothing secret:** Web page.

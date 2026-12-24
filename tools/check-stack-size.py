@@ -77,6 +77,8 @@ CONST_STR_PAIR_RE = re.compile(r'(k[A-Za-z0-9_]+)\s*=\s*"([0-9, ]+)"')
 # counted at all. The title is now anything up to the first top-level comma, and
 # the two dimensions may be same-file numeric constants, resolved through the
 # `consts` map SET_RE already uses.
+# (nocloud left the kit on 2026-12-24 and sizes its window with SET_RE's lines now;
+# tools/test-stack-size.py keeps the parenthesised title proven.)
 CHROME_RE = re.compile(
     r'^\s*uiChrome\s+(?:"[^"]*"|\([^)]*\)|[^,]+?)\s*,\s*'
     r'([0-9]+|k[A-Za-z0-9_]+)\s*,\s*([0-9]+|k[A-Za-z0-9_]+)'

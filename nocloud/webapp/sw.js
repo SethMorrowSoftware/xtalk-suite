@@ -10,7 +10,8 @@
 // Cache-Control: no-cache, so the BROWSER's own cache revalidates on every load. An edit
 // through the built-in LAN editor bumps the generation and shows up immediately; but an
 // out-of-band disk edit that keeps the byte size unchanged leaves the ETag intact and
-// revalidates 304-stale until the app is relaunched (a fresh per-launch seed).
+// revalidates 304-stale until the app is relaunched (a fresh per-launch seed). That stays:
+// the engine has no cheap way to a single file's date (looked for on 2026-12-24).
 //
 // The folder's declared API routes (.qsroutes.json - the /api/* endpoints the Backend
 // tab calls, plus the host's own /_qs/* routes) pass through this worker untouched for

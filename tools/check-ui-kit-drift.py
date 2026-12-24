@@ -60,7 +60,6 @@ ADOPTERS = [
     os.path.join("torrentxt", "examples", "torrent-quickshare.livecodescript"),
     os.path.join("torrentxt", "examples", "torrent-rp1-chat.livecodescript"),
     os.path.join("xlsxt", "examples", "xlsxt-demo.livecodescript"),
-    os.path.join("nocloud", "src", "nocloudquickshare.livecodescript"),
     os.path.join("tests", "suite-closing-pass.livecodescript"),
     os.path.join("nostrxt", "examples", "nostrxt-demo.livecodescript"),
     # render3dxt's Box3D-driven picture (2026-11-20): the kit's chrome round
@@ -129,6 +128,15 @@ EXEMPT = {
     # carry, D-18 (2026-08-27; holde-em/CLAUDE.md rule 10).
     os.path.join("holde-em", "src", "holdem.livecodescript"):
         "game table on the b2k Kit; permanent by D-18",
+    # No Cloud Quick Share is a product, not a demo, and since 2026-12-24 one
+    # script is its desktop window, the same window in the system's dark
+    # colours, and a page on a phone 320 points wide. The kit is one light
+    # look at fixed places. The app draws its own instead (the `qu` handlers):
+    # every colour from one of two tables (quTheme), every control placed anew
+    # for the window it finds. It is where the kit's card look came from; the
+    # kit keeps it for the demos.
+    os.path.join("nocloud", "src", "nocloudquickshare.livecodescript"):
+        "a product with a light and a dark look and a phone's width, all its own (2026-12-24)",
     # audioxt's Sound Stage is a showcase on a dark stage, in OXT-Beyond's
     # look (the Render3D Tour's palette), which the owner asked every new
     # extension's demo to wear (2026-11-21); the kit's look is a light form.

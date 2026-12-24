@@ -9,32 +9,40 @@ cite it by note number, and keep only this app's own traps here.
 
 ## 1. What this is
 
-**No Cloud Quick Share** is peer-to-peer file sharing with no server, no account and no
-size limit: a shipped APP (not an extension), one OpenXTalk stack script plus a sample
-web app. Three share paths: **Share code** (BitTorrent over the DHT; the code is the
-info-hash; your IP is visible to peers), **Private / Tor** (an onion stream; both IPs
-hidden; no torrent) and **Web link** (any browser). A passphrase adds end-to-end
-encryption. Read `docs/what-it-hides.md` before touching anything on the wire. It began
-as a TorrentXT demo and was folded into the suite from its own repository on 2026-08-13.
+**No Cloud Quick Share** is peer-to-peer file sharing with no account and no size limit: a
+shipped APP (not an extension), one OpenXTalk stack script, plus the site its links meet at
+and a sample web app. The same script is the desktop app and, saved as a web standalone, the
+page a link opens. Four ways to send (`qsMethodWords` says each in a sentence): **Link** (a
+WebRTC data channel between two browsers, two apps or one of each; always sealed; the ends
+meet at `web/share.php`), **Code** (BitTorrent over the DHT; the code is the info-hash),
+**Private** (an onion stream; both IPs hidden; no torrent) and **Web page** (this computer is
+the server; not encrypted). Read `docs/what-it-hides.md` before touching anything on the
+wire. It began as a TorrentXT demo and was folded into the suite from its own repository on
+2026-08-13; links, the web version and the window it draws itself came on 2026-12-24.
 
 ```
-src/     nocloudquickshare.livecodescript: the whole app (self-building UI, three
-         transports, HTTP + Tor servers, LAN web editor, poll loop)
-webapp/  the sample SPA to serve over a web link or Tor (docs/webapp.md)
+src/     nocloudquickshare.livecodescript: the whole app (its own window, the links,
+         codes, Tor, the HTTP server and its LAN editor, one poll loop)
+web/     share.php (the meeting point of links), index.html + page.js (the page around the
+         app in a browser), build-web.livecodescript + make-site.py (build and pack it)
+webapp/  the sample SPA to serve as a web page or over Tor (docs/webapp.md)
 site/    the product landing page: static files, no build step (site/README.md)
 tools/   run-gates.sh (THE gate list), check-livecodescript.py (the suite's unified
-         checker), check-script-vectors.py (execution gate) + test-script-vectors.py
+         checker), check-script-vectors.py (execution gate) + test-script-vectors.py,
+         test-web-share.py (share.php on PHP's own server), test-web-page.py (page.js in Node)
 tests/   fileserver_golden.py: Python mirrors of the pure helpers, pinned to vectors
-docs/    what-it-hides, user-routes, webapp, building-a-standalone, http-server-deep-dive
-         (the HTTP host's contracts), oxt-pass-checklist (the engine pass owed)
+docs/    what-it-hides, user-routes, webapp, building-a-standalone (and the web version),
+         http-server-deep-dive (the HTTP host's contracts), oxt-pass-checklist (the engine pass)
 ```
 
 | Dependency | Library id | Handlers | Required? | Without it |
 |---|---|---|---|---|
-| TorrentXT | `org.openxtalk.library.torrent` | `bt*` | **required** | no session: nothing is shared or downloaded (gotcha 8) |
-| SodiumXT | `org.openxtalk.library.sodium` | `sx*` | optional | no passphrase encryption, no LAN-editor password, no Tor path |
-| OnionXT | none: carried in the script since 2026-08-24 | `ox*` | nothing to install | the Tor path also needs SodiumXT and a local tor daemon (system tor: control 9051 / SOCKS 9050; Tor Browser: 9151 / 9150) |
-| libURL | - | `load URL` | optional | only the try-guarded public-IP lookup (web link) |
+| SodiumXT | `org.openxtalk.library.sodium` | `sx*` | optional | no links, no passphrases, no LAN-editor password, no Tor way |
+| DataChannelXT | `org.openxtalk.library.datachannel` | `dc*` | optional | a link moves small files only, through the site |
+| TorrentXT | `org.openxtalk.library.torrent` | `bt*` | optional | no codes and no web page (gotcha 8) |
+| BarcodeXT | `org.openxtalk.library.barcodext` | `bc*` | optional | no square for a phone's camera |
+| OnionXT | none: carried in the script since 2026-08-24 | `ox*` | nothing to install | the Tor way also needs SodiumXT and a local tor daemon (system tor: control 9051 / SOCKS 9050; Tor Browser: 9151 / 9150) |
+| libURL | - | `post`, `load URL` | optional | on a desktop: no links; no public address on a web page |
 | JSON library | - | `JSONToArray` | optional | no `.qsroutes.json` routes (a standalone must tick it) |
 
 OnionXT rides between the suite's `tools/sync-demo-embeds.py` sentinels. Only `ox*` is
@@ -47,7 +55,8 @@ sentinels: change `../onionxt/src/onionxt.livecodescript` and re-run that tool.
    local; no guarded handler is called outside its guard or a `try`. `qsCanEncrypt()`
    sets `sCanEncrypt` by a guarded `sxSecretBox`/`sxSecretBoxOpen` round trip and gates
    every `sx*` call. `qsHasOnion()` sets `sHasOnion`, requires `sCanEncrypt`, then a
-   guarded `oxVersion()`, and gates every `ox*` call. `sTorReady` / `qsOnionReadyNow()`
+   guarded `oxVersion()`, and gates every `ox*` call. `qlCanLink()` / `qlCanDirect()` do the
+   same for links (`sx*`) and their direct way (`dcInit()`). `sTorReady` / `qsOnionReadyNow()`
    (`oxIsReady()`, true only at 100% bootstrap) is RE-CHECKED at the moment of use. A
    missing piece gets a clear install message and every other feature keeps working.
 2. **Never call an extension handler from an engine thread** (BitTorrent events are
@@ -68,7 +77,8 @@ sentinels: change `../onionxt/src/onionxt.livecodescript` and re-run that tool.
    (`crypto_secretstream`; truncation detected); tokens and verifiers via `sxSecretBox`.
    KDF parameters must match on both ends: change both AND bump the wire marker. Why: a
    one-sided change breaks every transfer silently.
-6. **Every wire format has a versioned marker:** `BTXQS1:` (encrypted share code),
+6. **Every wire format has a versioned marker:** `#q1-` (a link; `nocloud-q1` in its keys,
+   `NQ1` at `share.php`), `BTXQS1:` (encrypted share code),
    `BTXTOR1:` (Tor code), `BTXQSVERIFY` (passphrase authenticator), `BTXEDIT1` (editor
    login verifier); `BTXENC2:` is torrentxt's `torrent-dht-channels`. A new format gets a
    versioned prefix pinned in the golden, and old readers reject an unknown prefix
@@ -76,19 +86,18 @@ sentinels: change `../onionxt/src/onionxt.livecodescript` and re-run that tool.
 7. **`qsEditSafePath` and `qsEditIsLocal` gate a path that WRITES TO DISK** and must be
    reachable only from the LAN. Change them with real care, in lockstep with their
    golden mirrors. Why: they are the editor's whole security boundary.
-8. **Any generated-layout change bumps `kQsUiVersion`** (now `"ncqs-kit2-1"`), or a saved
-   stack keeps its old controls. `kQsAppVersion` (`"1.0.0"`) is the release string (title
-   bar, startup log, `/_qs/info` `version`); the `Server:` header carries no version.
-9. **Carried blocks change in the suite, never here** (masters: the suite's
-   `tools/ui-kit.livecodescript` and `tools/demo-selfcheck.livecodescript`, drift-gated).
-   The kit's v2 card look was absorbed FROM this app, which adopted it on 2026-08-14:
-   `qsLabel`/`qsGfx`/`qsPanel`/`qsCap`/`qsButton`/`qsMonoFont`/`qsCopyFlash*` became
-   `uiWrap`/`uiGfx`/`uiPanel`/`uiCap`/`uiButton`/`uiMonoFont`/`uiCopyFlash*`; `qsField`/
-   `qsList`/`qsHdr` are thin wrappers; the Tor chip is `uiPill` via `qsOnionPill`; the kit
-   status line sits in the bottom-left strip; only the drop-zone palette and `kClrAccent`
-   stay local. `uiFooter` is not carried: the honesty surfaces are the per-share
-   `qsSharing` copy, `/_qs/transparency` and the header HONESTY block. `qsScRun` (the boot
-   self-check) checks the 49 controls in `kQsScControls`.
+8. **Any change to what `qsBuild` makes bumps `kQsUiVersion`** (now `"ncqs-3"`), or a saved
+   stack keeps its old controls. `kQsAppVersion` (`"2.0.0"`) is the release string (settings,
+   startup log, `/_qs/info` `version`, the web version); the `Server:` header carries none.
+9. **The app draws its own window** (THE LOOK: `qu*`), 1040 x 640 on a desk, any size down to
+   a phone's in a browser. `qsBuild` makes every control once; `qsPaint` then says for each
+   page what every control shows and where, and hides what it does not name. So there is no
+   layout code outside a paint: change state (`sUi`), then `qsPaint`. It wore the suite's UI
+   kit from 2026-08-14 to 2026-12-24 (the kit's v2 look had been absorbed FROM this app) and
+   is exempt from it now, with the reason in the suite's `tools/check-ui-kit-drift.py`: the
+   kit is a fixed desktop card. **The demo self-check stays a carried block:** change it in the
+   suite (`tools/demo-selfcheck.livecodescript`), never here. `qsScRun` (the boot self-check)
+   checks the 25 controls in `kQsScControls`.
 10. **`tools/check-livecodescript.py` is the suite's unified checker**, byte-identical in
     every member (held by the suite's `tools/check-checker-drift.py`, fixture-tested by
     `tools/test-checker.py`). Never edit it here alone.
@@ -98,13 +107,15 @@ sentinels: change `../onionxt/src/onionxt.livecodescript` and re-run that tool.
     mid-drag repaint can make an OS drop fail; one clock read per pass. The HTTP servers
     stream one bounded slice per write completion (clearweb `kCwChunk` 256 KiB; Tor
     `kOnionChunk` 64 KiB paced by `kOnionPumpTick` 15 ms), each slice reopened, seeked,
-    read and closed so concurrent downloads never share a cursor.
+    read and closed so concurrent downloads never share a cursor. A link's receiver asks
+    for bytes up to a limit and moves it on as it writes (`kQlWindow`), so neither side
+    ever holds more than that; the tick is 4 ms while bytes move and 250 ms while nothing does.
 12. **Every pure-logic helper is mirrored AND driven.** (1) Keep its pure core separable
     from I/O. (2) Add a mirror named after it in `tests/fileserver_golden.py` and LIST IT
     in the docstring index, the one authoritative mirror list (hand-kept copies had
     drifted to 16, 13 and 33 entries by 2026-08-15). (3) Reproduce xTalk exactly:
     `item N` is 1-based and empty past the end; `is an integer` rejects decimals;
-    `urlDecode` turns `+` into a space (`unquote_plus`); `the round of` rounds half AWAY
+    `urlDecode` turns `+` into a space and answers BYTES (gotcha 23); `the round of` rounds half AWAY
     from zero; one trailing item delimiter is ignored (suite engine note 2.2). (4) Write
     table-driven edge cases. (5) Get the golden green. (6) Add the same inputs to
     `tools/check-script-vectors.py`'s drive and get it green. (7) Spot-check a couple on
@@ -161,15 +172,15 @@ Gotchas 1-10 keep their numbers: the suite work plan cites gotcha 8.
     were nested 2026-09-11; the port guards and row formatters keep the shape on values
     only ever compared. `X + 0` on a non-number is a hard engine error; none is written.
 11. **A script recompile sends `openStack` but NOT `preOpenStack`**, so a UI built only in
-    `preOpenStack` is missing (`Chunk: no such object` at `field "qsXfers"`). Now
+    `preOpenStack` is missing (`Chunk: no such object`). Now
     `preOpenStack` builds the UI, `qsStart` calls the idempotent `qsBuild` first, and every
     timer refresh exits when the field is missing.
-12. **Never guess font metrics.** `uiWrap` FITS a field to its `formattedHeight` with the
-    top pinned (never grow-only: band-title and badge centering read that height), and
-    only when `formattedHeight > 0`, or an early blank measurement collapses every label.
-13. **`set the margins` needs the 4-item form** (`"6,6,6,6"`); one number is ignored.
-14. **Chrome is graphics** (roundRect / rectangle) created BEFORE the controls on them, for
-    z-order; `dropShadow` goes in a `try`; `qsClearGeneratedUI` deletes graphics too.
+12. **Never guess font metrics.** `quTextIn` sets a field's text and width, then takes its
+    `formattedHeight`, and answers it, so the next thing goes below what is really there.
+    The fonts differ on every platform, and in the browser they are the page's own.
+13. **`set the margins` needs the 4-item form** (`"4,7,4,7"`); one number is ignored.
+14. **Buttons and panels are graphics** made BEFORE the texts on them, for z-order. A press
+    is found by name (`qsPress`), so a graphic's text and icon let the mouse through.
 15. **`does not contain` is not valid xTalk:** write `not (X contains Y)`.
 16. **Quote a `send` parameter that can hold `:`** (a clearweb socket id is `"ip:port"`):
     `send ("qsCwWatchdog " & quote & pSocketID & quote) to me in ...`. Numeric OnionXT
@@ -223,11 +234,29 @@ Gotchas 1-10 keep their numbers: the suite work plan cites gotcha 8.
     Allow copies into the header, so a CR, LF or space in it reached that header.
     Verified statically; needs an OXT pass (checklist section 4).
 
+23. **A name leaves this app as UTF-8 and comes back as UTF-8.** `urlEncode` writes the
+    system's own bytes and "?" for a letter it has none for; `urlDecode` answers bytes, not
+    text ("%C3%BC" is two chars); `files(x, "detailed")` writes "?" for every such letter
+    while plain `files(x)` has them right; `charToNum` answers 63 for them. All OBSERVED on
+    OXT-Beyond 0.2.9 on Linux, 2026-12-24, where the folder server had never found a file
+    with an umlaut in its name. So: `qsUrlText` and `qsFsPathEncode` for URLs, names from
+    plain `files()`, `repeat for each codepoint` to look at a stranger's name.
+24. **`codepointToNum` throws on a char of two codepoints** (a letter and its accent, a flag;
+    OBSERVED the same day), so a name is walked by codepoint, never by char.
+25. **A record that a share leaves behind goes with the share.** `sMade[id]` is what the page
+    for something shared shows; the handler that stops a share deletes it. So stop the old
+    one BEFORE storing the new one: a second web page came up with no name (2026-12-24).
+26. **In a browser, script must give the page its turn.** Every tick is a `send ... in`; a
+    long loop freezes the tab and its connections. Files, saving, drops, the clipboard and
+    the network are the page's (`web/page.js`, `window.nc`), reached with `qsJs` and handed
+    over as files under `/tmp`. Whatever another person sent goes into that script only as
+    base64url (`qlWrap`), never as text.
+
 ## 4. Engine evidence ledger
 
-No dated engine pass of this stack is recorded in this tree. Gotchas 11-18 came from
-undated pre-fold passes of the standalone app; the 2026-08-14 kit adoption re-opened the
-whole stack. The dated rows are STATIC records, each waiting on the checklist.
+The first dated engine pass of this stack is 2026-12-24's, on Linux; it closed what the rows
+before it left open, as far as it says. Gotchas 11-18 came from undated pre-fold passes of
+the standalone app. The rows from 2026-08-13 to 2026-09-26 are STATIC records.
 
 | Date | Engine / platform | What ran | Result |
 |---|---|---|---|
@@ -244,28 +273,30 @@ whole stack. The dated rows are STATIC records, each waiting on the checklist.
 | 2026-09-25 | family interpreter, not the engine | case-exact routing (gotcha 22): hex route and root keys, `qsSameText`, the reserved guard and the capture-name check folded on purpose; `qsRouteLookupKey` now reads the table and answers the key that dispatches, or empty; a declared route method must be a token (`qsHttpMethodValid`) | golden and execution gate green; the fixture test catches 16 of 16 seeded defects, twelve of them this change's (the raw-text keys that fold, raw root keys, `qsSameText` as bare `is`, the reserved guard and the capture-name check compared exactly, the pattern tie-break on the readable key; then, from its review, bare `is` in both halves of Allow and in the CORS preflight, `qsSameText` without its exact stage, which only the gate's second, engine-`is` pass names, and the declared-method token's predicate and its call site); checklist section 4 is its pass |
 | 2026-09-26 | family interpreter, not the engine | the gate under the interpreter's comparison refusal (suite engine notes 2.10, 2.11): a comparison the model REFUSES (`Indistinct`) now fails a row of its own, named by the call (`named_calls`); its first version handed the refusal back as text, which `boolish` read as false, so a script whose only fault was a refused `"1e2" is not "100"` passed the whole gate | execution gate green (the shipped script meets no refusal); the fixture test catches 17 of 17 seeded defects, the new one that script; a gate change, the shipped script untouched: no engine pass owed |
 | 2026-09-26 | family interpreter, not the engine | `qsIsOwnCode` compares each code behind a letter (gotcha 21): two 40-hex codes `0e1...` and `0e2...` are one number to a bare `is`; the golden gains `is_own_code` and the gate drives it under the engine's folded `is` | golden and execution gate green (every one of the three compares, undone, fails it by name); the fixture test catches 18 of 18 seeded defects, the new one the retained-share compare |
+| 2026-12-24 | **OXT-Beyond 0.2.9, Linux x86_64** (Ubuntu 24.04, an X server without a screen), two copies on one computer; the web version in **Chromium** (Playwright's), once with an iPhone 13's screen and touch | version 2.0: the window it draws itself, links, the web version, and every older way again. **Links:** 200 MB in about 3 s, folders and several files, passphrase (a wrong one refused), several recipients at once, the connection cut and taken up again, no direct way (24 MB through the site in sealed pieces), stopped by either side, the server away and back, names in Chinese, with accents and emoji. **Codes:** a file, a folder, locked, nothing overwritten. **Private:** 24 MB over a Tor network of its own on that computer. **Web page:** `docs/oxt-pass-checklist.md`'s sections 1 to 6a over raw HTTP, 91 checks and 44 of the editor, and section 7's pages. **Browser:** browser to browser, desktop to phone and back, a 224 MB zip, 0-byte files, dropping, pasting, leaving the page. Boot self-check: 7 passed, all 25 controls | all of it passed after what it found was fixed: a Tor visitor's path not anchored and a subfolder's slash lost (work plan nocloud #7), the editor's dot paths written with a backslash (#8), a received file that overwrote one of the same name, only the first of several dropped files sent, dialogs that stopped the transfers, names in other alphabets (gotcha 23), a second web page without its name (gotcha 25). NOT run: Windows, macOS, Firefox, Safari, a real phone, two computers or two networks, the public Tor network, a real web host |
 
 Decisions that bind this app (the suite's docs/OPEN-DECISIONS.md), all 2026-08-27: **D-09**
 the Tor path stays close-per-response; **D-02** the HTTP-host endpoint menu waits for the
-first external user report; **D-10** spend an engine minute on the cheap single-file mtime
-probe (checklist section 4; not yet run); **D-11** the anon path warns above 256 MiB
+first external user report; **D-10** the cheap single-file mtime
+probe ran on 2026-12-24 and found none, so the weak ETag stands; **D-11** the anon path warns above 256 MiB
 (`kAnonSizeWarn`), never auto-downgrades; **D-07** tor stays a documented user install.
 
 ## 5. Status
 
-Every runtime behaviour here is "verified statically; needs an OXT pass"; the gates are
-green. The owed pass is `docs/oxt-pass-checklist.md` (69 items, none ticked; the boot
-record should read "all 49 controls"), the suite runbook's row 22: web-link half in
-session S1 (row S), Tor half in S2 (item 7). The source's VERIFY markers say what each
-engine-dependent line still needs. Suite engine note 6.9 (OBSERVED 2026-09-15, on
-another member's demo) shows libURL speaking https; this app's public-IP probe has not
-been run. Open work is tracked in the suite's docs/WORK-PLAN.md.
+Version 2.0 ran on an engine on 2026-12-24 (the ledger's last row): OXT-Beyond 0.2.9 on
+Linux, and its web runtime in Chromium. What that row does not name is "verified statically;
+needs an OXT pass": every other platform and browser, and two computers on two networks. The
+pass is `docs/oxt-pass-checklist.md`, the suite runbook's row 22: web half in session S1
+(row S), Tor half in S2 (item 7). The source's VERIFY markers say what each engine-dependent
+line still needs. Open work is tracked in the suite's docs/WORK-PLAN.md.
 
 ## 6. Build and gates
 
 No native code. `bash tools/run-gates.sh` (from anywhere) is the list CI runs: the static
 checker; every `tests/*golden*.py`; `tools/test-script-vectors.py` BEFORE
-`tools/check-script-vectors.py --check` (a gate gone blind prints OK). The golden holds the
+`tools/check-script-vectors.py --check` (a gate gone blind prints OK); then the web version's
+two, `tools/test-web-share.py` (PHP) and `tools/test-web-page.py` (Node), which skip
+themselves, out loud, where that is missing. The golden holds the
 mirrors to vectors and the execution gate holds the SHIPPED script to the mirrors (vector,
 mirror, script: no expected value typed twice). The suite's `build-all.sh` delegates to
 this script; its `check-member-standalone.py` refuses a gate file the script does not
@@ -277,7 +308,7 @@ turns sibling skips into failures. It does not drive `qsFsServePath`, `qsCwServe
 `qsFileSizeSeek`'s file I/O or the `{{now}}` clock; its docstring says why.
 
 Suite gates also walk this member: `check-handler-calls`, `check-stack-size` (the 720p
-budget of 1200 x 640; this window is 1100 x 640), ui-kit and demo-selfcheck drift, the
+budget of 1200 x 640; this window is 1040 x 640), ui-kit (an exemption) and demo-selfcheck drift, the
 timer-stack-pin closure, `check-lcb-call-types`, `sync-demo-embeds --check`. The list is
 the `== suite: tools/...` block in the suite's `tools/build-all.sh` (run
 `tools/build-all.sh --gates` there). Packaging: `docs/building-a-standalone.md`.

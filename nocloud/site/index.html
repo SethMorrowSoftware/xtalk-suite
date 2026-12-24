@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#3b82f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#070b16" media="(prefers-color-scheme: dark)">
   <title>No Cloud Quick Share — send any file, no cloud, no account, no size limit</title>
-  <meta name="description" content="Open-source peer-to-peer file sharing with no server, no account and no size limit. Drop a file, get a code, send it — the bytes go straight from your device to theirs, over BitTorrent, a Tor onion, or a plain web link, with optional end-to-end encryption.">
+  <meta name="description" content="Open-source peer-to-peer file sharing with no account and no size limit. Drop a file, get a link, send it: whoever opens it needs only a browser, and the files go straight from your device to theirs, encrypted.">
   <meta property="og:title" content="No Cloud Quick Share">
-  <meta property="og:description" content="Peer-to-peer file sharing with no server, no account, no size limit. One open-source stack, three ways to share, optional end-to-end encryption.">
+  <meta property="og:description" content="Peer-to-peer file sharing with no account and no size limit. A link anybody can open in a browser, encrypted end to end. One open-source stack.">
   <meta property="og:type" content="website">
   <!-- One self-contained stylesheet + one progressive-enhancement script. No external
        fonts, no CDN, no trackers, no build step: the whole site is a folder you could
@@ -59,16 +59,17 @@
         <div class="hero-copy">
           <span class="kicker">Open-source peer-to-peer file sharing</span>
           <h1>Send any file to anyone.<br><span class="grad">No cloud. No account. No size limit.</span></h1>
-          <p class="lede">Drop a file, get a short code, send the code. The bytes travel
+          <p class="lede">Drop a file, get a link, send the link. Whoever opens it needs nothing but a
+            browser. The files travel
             <b>straight from your device to theirs</b> — nothing is uploaded to a server first,
             nothing expires behind a paywall, and there is no size cap. One small open-source app,
-            three ways to share, optional end-to-end encryption.</p>
+            four ways to send, encrypted end to end.</p>
           <div class="row hero-cta">
             <a class="btn" href="#start">Get it <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></a>
             <a class="btn ghost" href="https://github.com/SethMorrowSoftware/nocloud" rel="noopener">View the source</a>
           </div>
           <ul class="trust">
-            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg> No server in the middle</li>
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg> No copy left on a server</li>
             <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg> No sign-up, ever</li>
             <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg> Files never leave your machine until <i>you</i> send them</li>
             <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg> MIT-licensed, one readable stack</li>
@@ -110,9 +111,9 @@
 
     <!-- ===================================================== stat strip -->
     <section class="stats" aria-label="At a glance">
-      <div class="stat"><b>0</b><span>servers in the path</span></div>
+      <div class="stat"><b>0</b><span>copies left on a server</span></div>
       <div class="stat"><b>&infin;</b><span>file-size limit</span></div>
-      <div class="stat"><b>3</b><span>ways to share</span></div>
+      <div class="stat"><b>4</b><span>ways to send</span></div>
       <div class="stat"><b>1</b><span>self-contained stack</span></div>
     </section>
 
@@ -124,37 +125,50 @@
         <li class="step">
           <span class="step-n">1</span>
           <h3>Drop a file</h3>
-          <p>Drag any file — or a whole folder — onto the window. It stays on your disk; nothing
-            is copied to a cloud. Optionally type a passphrase to lock it end-to-end.</p>
+          <p>Drag a file, a folder or a whole pile of photos onto the window. It all stays on your
+            disk; nothing is copied to a cloud. A passphrase puts a second lock on it.</p>
         </li>
         <li class="step">
           <span class="step-n">2</span>
-          <h3>Get a code</h3>
-          <p>You get a short share code (or a Tor address, or a plain web link — your choice). The
-            code <i>is</i> the file's content address; there is no upload step to wait for.</p>
+          <h3>Get a link</h3>
+          <p>You get a link at once, and a square for a phone's camera. There is no upload to wait
+            for. (Or a code, a Tor address or a small web page: your choice.)</p>
         </li>
         <li class="step">
           <span class="step-n">3</span>
-          <h3>Send the code</h3>
-          <p>Message the code to your friend however you like. They paste it in and the file streams
-            <b>directly from your machine to theirs</b>, resuming if the connection drops.</p>
+          <h3>Send the link</h3>
+          <p>Send it however you like. It opens in any current browser, on a computer or a phone, and
+            the files come <b>directly from your machine to theirs</b>, carrying on if the
+            connection drops. Keep the window open until they have them.</p>
         </li>
       </ol>
     </section>
 
     <!-- ==================================================== ways to share -->
     <section id="ways" class="band">
-      <span class="kicker">Three ways to share</span>
+      <span class="kicker">Four ways to send</span>
       <h2 class="band-h">Pick the trade-off you want — and know exactly what it hides.</h2>
       <p class="band-lede">"No cloud" is not the same as "anonymous," and not the same as "encrypted."
-        Those are three separate switches. Here is the honest breakdown of each path.</p>
+        Those are three separate things. Here is the honest breakdown of each way.</p>
       <div class="ways">
         <article class="card way">
-          <span class="way-badge code">Share code</span>
+          <span class="way-badge link">Link</span>
+          <h3>Anybody with a browser</h3>
+          <p class="muted">The one it starts with. The two machines meet at one small file on a web site,
+            then connect <b>directly</b>. The key is in the part of the link a browser never sends
+            to the site, so the site cannot read a name or a byte.</p>
+          <ul class="way-facts">
+            <li class="no"><span>IP hidden</span><b>No — it is a direct connection</b></li>
+            <li class="yes"><span>Encrypted</span><b>Always, end to end</b></li>
+            <li class="yes"><span>Recipient needs app</span><b>No — any browser</b></li>
+          </ul>
+        </article>
+        <article class="card way">
+          <span class="way-badge code">Code</span>
           <h3>BitTorrent over the DHT</h3>
           <p class="muted">A ~40-character code that <i>is</i> the file's info-hash. No tracker, no
             server — the distributed hash table introduces your machine to whoever pastes the code.
-            Resumes if interrupted.</p>
+            Best for very big files: it carries on days later.</p>
           <ul class="way-facts">
             <li class="no"><span>IP hidden</span><b>No — visible to peers</b></li>
             <li class="opt"><span>Encrypted</span><b>Optional (passphrase)</b></li>
@@ -174,11 +188,11 @@
           </ul>
         </article>
         <article class="card way">
-          <span class="way-badge web">Web link</span>
-          <h3>A plain link, any browser</h3>
-          <p class="muted">An ordinary <span class="mono">http://</span> link that opens with no app
-            on the other end. Serve a file, a folder, or a whole website. The router port opens
-            automatically over UPnP / NAT-PMP.</p>
+          <span class="way-badge web">Web page</span>
+          <h3>Your computer is the server</h3>
+          <p class="muted">An ordinary <span class="mono">http://</span> page for people on your network, and
+            beyond it when the router opens a port over UPnP / NAT-PMP. Serve a file, a folder or a
+            whole website.</p>
           <ul class="way-facts">
             <li class="no"><span>IP hidden</span><b>No — link exposes it</b></li>
             <li class="no"><span>Encrypted</span><b>No — plain HTTP</b></li>
@@ -186,8 +200,8 @@
           </ul>
         </article>
       </div>
-      <p class="band-foot muted">Any file can be locked with a <b>passphrase</b> (optional): the
-        network only ever sees ciphertext under a neutral name, and a wrong passphrase is caught
+      <p class="band-foot muted">A link, a code or a private file can be locked with a <b>passphrase</b>: without it not
+        even the names show, and a wrong one is caught
         <i>before</i> anything downloads. The exact model is in
         <a href="https://github.com/SethMorrowSoftware/nocloud/blob/main/docs/what-it-hides.md" rel="noopener"><span class="mono">what-it-hides.md</span></a>.</p>
     </section>
@@ -200,22 +214,22 @@
         <article class="feat card">
           <span class="feat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg></span>
           <h3>End-to-end encryption</h3>
-          <p>A passphrase derives a key with <b>Argon2id</b> and seals the file with libsodium's
-            authenticated <span class="mono">crypto_secretstream</span>. Truncation is detected on
-            decrypt; a wrong passphrase never downloads a byte.</p>
+          <p>Every link is sealed from one machine to the other with libsodium. A passphrase adds a key
+            made with <b>Argon2id</b>, so the link alone opens nothing, and a wrong one never
+            downloads a byte.</p>
         </article>
         <article class="feat card">
           <span class="feat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15l3 3-3 3" fill="none"/></svg></span>
           <h3>No size limit, ever</h3>
-          <p>Multi-gigabyte files move one bounded slice at a time, straight between disks. The
-            payload never crosses into the interpreter, so the app's memory stays flat whether
-            it's a photo or a film.</p>
+          <p>Files move one bounded piece at a time, straight between the two machines, so the app's
+            memory stays flat whether it's a photo or a film. The room on the other disk is the
+            limit.</p>
         </article>
         <article class="feat card">
           <span class="feat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 3v5c0 5-3 7.5-7 9.5-4-2-7-4.5-7-9.5v-5z"/><path d="M9 12l2 2 4-4.5"/></svg></span>
           <h3>Tor anonymity, built in</h3>
           <p>The Private path runs the transfer over a Tor onion service, hiding both IP addresses
-            and creating no torrent at all. It fails closed: no Tor, no leak — the other two paths
+            and creating no torrent at all. It fails closed: no Tor, no leak — the other ways
             just keep working.</p>
         </article>
         <article class="feat card">
@@ -228,7 +242,7 @@
         <article class="feat card">
           <span class="feat-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h8L18 7v13.5H6.5z"/><path d="M9.5 8h3M9.5 11h5M9.5 14h5"/></svg></span>
           <h3>Host a whole website</h3>
-          <p>Point the web link at a folder and it serves a real site — SPA routing, forced
+          <p>Point the Web page way at a folder and it serves a real site — SPA routing, forced
             downloads, correct MIME, custom API routes from a drop-in <span class="mono">.qsroutes.json</span>,
             and a LAN-only admin panel to edit it live.</p>
         </article>
@@ -245,16 +259,22 @@
     <!-- ==================================================== transparency -->
     <section id="transparency" class="band">
       <span class="kicker">The honest page</span>
-      <h2 class="band-h">What each path hides — and what it doesn't.</h2>
+      <h2 class="band-h">What each way hides — and what it doesn't.</h2>
       <p class="band-lede">Nothing here is marketing. Where a protection doesn't apply, it says so.</p>
       <div class="tablewrap card">
         <table class="cmp">
           <thead>
-            <tr><th scope="col">Path</th><th scope="col">Your IP hidden?</th><th scope="col">Encrypted?</th><th scope="col">Recipient needs the app?</th></tr>
+            <tr><th scope="col">Way</th><th scope="col">Your IP hidden?</th><th scope="col">Encrypted?</th><th scope="col">Recipient needs the app?</th></tr>
           </thead>
           <tbody>
             <tr>
-              <th scope="row"><span class="dotchip code"></span>Share code <span class="muted">(BitTorrent / DHT)</span></th>
+              <th scope="row"><span class="dotchip link"></span>Link <span class="muted">(a browser opens it)</span></th>
+              <td class="c-no">No — visible to the other side and the meeting point</td>
+              <td class="c-yes">Always, end to end</td>
+              <td class="c-yes">No — any browser</td>
+            </tr>
+            <tr>
+              <th scope="row"><span class="dotchip code"></span>Code <span class="muted">(BitTorrent / DHT)</span></th>
               <td class="c-no">No — visible to every peer</td>
               <td class="c-opt">Optional — passphrase (E2E)</td>
               <td class="c-mid">Yes</td>
@@ -266,7 +286,7 @@
               <td class="c-mid">File: yes · link: no</td>
             </tr>
             <tr>
-              <th scope="row"><span class="dotchip web"></span>Web link <span class="muted">(plain web)</span></th>
+              <th scope="row"><span class="dotchip web"></span>Web page <span class="muted">(plain web)</span></th>
               <td class="c-no">No — public IP published</td>
               <td class="c-no">No — a browser can't decrypt</td>
               <td class="c-yes">No — any browser</td>
@@ -275,8 +295,7 @@
         </table>
       </div>
       <p class="band-foot muted">Two questions decide everything: <b>can someone see your IP?</b>
-        (only Tor hides it) and <b>can someone read the bytes?</b> (that's the separate encryption
-        switch). A path can do one, both, or neither — so check, don't assume.</p>
+        (only Tor hides it) and <b>can someone read the bytes?</b> (that's encryption, which is separate). A way can do one, both, or neither — so check, don't assume.</p>
     </section>
 
     <!-- ==================================================== under the hood -->
@@ -298,23 +317,28 @@
             <text x="160" y="42" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="15" font-weight="700">nocloudquickshare.livecodescript</text>
             <text x="160" y="62" text-anchor="middle" fill="#e6ecff" font-family="ui-monospace,monospace" font-size="11">one stack · self-building UI · poll loop</text>
             <!-- connectors -->
-            <path d="M75 76v22M160 76v22M245 76v22" stroke="#8b5cf6" stroke-width="2" opacity=".6"/>
+            <path d="M46 76v22M122 76v22M198 76v22M274 76v22" stroke="#8b5cf6" stroke-width="2" opacity=".6"/>
             <!-- extensions row -->
             <g font-family="system-ui,sans-serif">
-              <rect x="16" y="100" width="90" height="66" rx="11" fill="rgba(59,130,246,.14)" stroke="#3b82f6" stroke-width="1.5"/>
-              <text x="61" y="126" text-anchor="middle" fill="#3b82f6" font-size="12.5" font-weight="700">TorrentXT</text>
-              <text x="61" y="144" text-anchor="middle" fill="#7f8bb0" font-size="10">libtorrent</text>
-              <text x="61" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9.5">DHT · web</text>
+              <rect x="12" y="100" width="68" height="66" rx="11" fill="rgba(16,185,129,.14)" stroke="#10b981" stroke-width="1.5"/>
+              <text x="46" y="126" text-anchor="middle" fill="#0e9f6e" font-size="8.6" font-weight="700">DataChannelXT</text>
+              <text x="46" y="144" text-anchor="middle" fill="#7f8bb0" font-size="9.5">WebRTC</text>
+              <text x="46" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9">links</text>
 
-              <rect x="115" y="100" width="90" height="66" rx="11" fill="rgba(139,92,246,.14)" stroke="#8b5cf6" stroke-width="1.5"/>
-              <text x="160" y="126" text-anchor="middle" fill="#8b5cf6" font-size="12.5" font-weight="700">SodiumXT</text>
-              <text x="160" y="144" text-anchor="middle" fill="#7f8bb0" font-size="10">libsodium</text>
-              <text x="160" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9.5">Argon2id</text>
+              <rect x="88" y="100" width="68" height="66" rx="11" fill="rgba(59,130,246,.14)" stroke="#3b82f6" stroke-width="1.5"/>
+              <text x="122" y="126" text-anchor="middle" fill="#3b82f6" font-size="11.5" font-weight="700">TorrentXT</text>
+              <text x="122" y="144" text-anchor="middle" fill="#7f8bb0" font-size="9.5">libtorrent</text>
+              <text x="122" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9">codes</text>
 
-              <rect x="214" y="100" width="90" height="66" rx="11" fill="rgba(34,211,238,.14)" stroke="#22d3ee" stroke-width="1.5"/>
-              <text x="259" y="126" text-anchor="middle" fill="#22a3c0" font-size="12.5" font-weight="700">OnionXT</text>
-              <text x="259" y="144" text-anchor="middle" fill="#7f8bb0" font-size="10">Tor</text>
-              <text x="259" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9.5">onion stream</text>
+              <rect x="164" y="100" width="68" height="66" rx="11" fill="rgba(139,92,246,.14)" stroke="#8b5cf6" stroke-width="1.5"/>
+              <text x="198" y="126" text-anchor="middle" fill="#8b5cf6" font-size="11.5" font-weight="700">SodiumXT</text>
+              <text x="198" y="144" text-anchor="middle" fill="#7f8bb0" font-size="9.5">libsodium</text>
+              <text x="198" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9">every key</text>
+
+              <rect x="240" y="100" width="68" height="66" rx="11" fill="rgba(34,211,238,.14)" stroke="#22d3ee" stroke-width="1.5"/>
+              <text x="274" y="126" text-anchor="middle" fill="#22a3c0" font-size="11.5" font-weight="700">OnionXT</text>
+              <text x="274" y="144" text-anchor="middle" fill="#7f8bb0" font-size="9.5">Tor</text>
+              <text x="274" y="158" text-anchor="middle" fill="#7f8bb0" font-size="9">private</text>
             </g>
             <!-- engine layer -->
             <rect x="20" y="196" width="280" height="52" rx="12" fill="rgba(120,130,170,.12)" stroke="rgba(120,130,170,.5)" stroke-width="1.5"/>
@@ -322,37 +346,41 @@
             <text x="160" y="237" text-anchor="middle" fill="#7f8bb0" font-family="ui-monospace,monospace" font-size="10">one interpreted thread · FFI firewalls exceptions</text>
             <!-- gates -->
             <rect x="20" y="268" width="280" height="52" rx="12" fill="rgba(16,185,129,.10)" stroke="rgba(16,185,129,.5)" stroke-width="1.5"/>
-            <text x="160" y="291" text-anchor="middle" fill="#0e9f6e" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Two safety gates</text>
-            <text x="160" y="309" text-anchor="middle" fill="#7f8bb0" font-family="ui-monospace,monospace" font-size="10">check-livecodescript.py · fileserver_golden.py</text>
+            <text x="160" y="291" text-anchor="middle" fill="#0e9f6e" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Safety gates</text>
+            <text x="160" y="309" text-anchor="middle" fill="#7f8bb0" font-family="ui-monospace,monospace" font-size="10">static checker · 1,200 pinned inputs</text>
           </svg>
         </div>
 
         <ul class="tech-notes">
           <li><b>Fail-closed by design.</b> Every optional extension is probed once at startup into a
-            boolean and never called outside its guard. Missing SodiumXT? Encryption is simply off and
-            everything else works. Missing Tor? The other two paths carry on.</li>
+            boolean and never called outside its guard. What is missing is named in
+            the window, and the rest carries on. Without SodiumXT nothing that should be encrypted is
+            ever sent in the clear.</li>
           <li><b>Single-threaded, on purpose.</b> Script, the FFI and rendering share one interpreted
-            thread. Inbound BitTorrent events are <i>poll-drained</i> off a 250&nbsp;ms timer, so no
+            thread. What arrives from outside is <i>poll-drained</i> off a timer, so no
             engine callback ever runs app script — the discipline that keeps it stable.</li>
-          <li><b>Payload never crosses the FFI.</b> Gigabytes move engine&nbsp;&harr;&nbsp;disk on the
-            extension's own threads; the app only issues tiny commands and reads small status records.</li>
+          <li><b>The recipient sets the pace.</b> A link's receiver asks for bytes from where it stands
+            up to a limit, and moves the limit on as it writes them down. So a slow disk is never
+            flooded, and a broken connection is taken up where it stopped.</li>
           <li><b>Versioned, authenticated wire formats.</b> Encrypted codes carry a magic prefix
-            (<span class="mono">BTXQS1:</span> / <span class="mono">BTXTOR1:</span>); an old reader
+            (<span class="mono">#q1-</span> / <span class="mono">BTXQS1:</span> / <span class="mono">BTXTOR1:</span>); an old reader
             rejects an unknown format cleanly rather than mis-parsing it.</li>
-          <li><b>Verifiable off-engine.</b> A static linter and a pure-logic "golden" pin the
-            security-critical helpers (range parsing, path confinement, MIME, header sanitising) in
-            plain Python, so a regression is caught before it ships.</li>
+          <li><b>Verifiable off-engine.</b> The shipped script's pure helpers (keys and names of links, path
+            confinement, ranges, header sanitising) run on more than a thousand pinned inputs with
+            no engine at all, so a regression is caught before it ships.</li>
           <li><b>Extends the family.</b> It stands on the same OpenXTalk extensions its siblings do —
-            <span class="mono">TorrentXT</span>, <span class="mono">SodiumXT</span>,
+            <span class="mono">SodiumXT</span>, <span class="mono">DataChannelXT</span>,
+            <span class="mono">TorrentXT</span>, <span class="mono">BarcodeXT</span>,
             <span class="mono">OnionXT</span> — sharing their hard-won safety rules.</li>
         </ul>
       </div>
 
       <div class="deps">
-        <div class="dep"><b>TorrentXT</b><span>org.openxtalk.library.torrent — required; the DHT + web transports</span></div>
-        <div class="dep"><b>SodiumXT</b><span>org.openxtalk.library.sodium — optional; passphrase encryption</span></div>
-        <div class="dep"><b>OnionXT</b><span>optional; the Tor path (needs SodiumXT + a local Tor daemon)</span></div>
-        <div class="dep"><b>Internet library</b><span>optional; the public-IP lookup on the web-link path</span></div>
+        <div class="dep"><b>SodiumXT</b><span>org.openxtalk.library.sodium — links, passphrases, Private</span></div>
+        <div class="dep"><b>DataChannelXT</b><span>org.openxtalk.library.datachannel — the direct way of a link</span></div>
+        <div class="dep"><b>TorrentXT</b><span>org.openxtalk.library.torrent — codes and the web page</span></div>
+        <div class="dep"><b>BarcodeXT</b><span>org.openxtalk.library.barcodext — the square for a phone's camera</span></div>
+        <div class="dep"><b>OnionXT</b><span>carried in the script — Private (needs SodiumXT + a local Tor)</span></div>
       </div>
     </section>
 
@@ -374,7 +402,7 @@
             <tr><th scope="row">File-size limit</th><td class="c-yes">None</td><td class="c-no">Capped (more if you pay)</td></tr>
             <tr><th scope="row">Where the file lives</th><td class="c-yes">Only your device</td><td class="c-no">On their servers</td></tr>
             <tr><th scope="row">Link expiry</th><td class="c-yes">You control it</td><td class="c-no">Auto-deleted / paywalled</td></tr>
-            <tr><th scope="row">End-to-end encryption</th><td class="c-yes">Optional, built in</td><td class="c-mid">Rare</td></tr>
+            <tr><th scope="row">End-to-end encryption</th><td class="c-yes">Every link</td><td class="c-mid">Rare</td></tr>
             <tr><th scope="row">Anonymous option</th><td class="c-yes">Yes (Tor)</td><td class="c-no">No</td></tr>
             <tr><th scope="row">Works offline / LAN</th><td class="c-yes">Yes</td><td class="c-no">No</td></tr>
             <tr><th scope="row">Source you can read</th><td class="c-yes">MIT, one stack</td><td class="c-no">Closed</td></tr>
@@ -392,9 +420,9 @@
         <div class="card start-card">
           <h3>From source (fastest)</h3>
           <ol class="tight">
-            <li>Open <a href="https://openxtalk.org" rel="noopener">OpenXTalk</a> and make a one-card mainstack.</li>
+            <li>Open <a href="https://github.com/SethMorrowSoftware/OpenXTalk-Beyond" rel="noopener">OXT-Beyond</a> 0.2.9 or newer, which has every extension built in, and make a one-card mainstack.</li>
             <li>Paste the stack script into its <b>stack script</b>, then compile.</li>
-            <li>Close and reopen the window — it builds its UI and logs <span class="mono">ready</span>.</li>
+            <li>Save, close the window and open it again. It builds itself.</li>
           </ol>
           <div class="term">
             <div class="term-bar"><span class="term-dots"></span><span class="term-title">clone it</span>
@@ -406,11 +434,10 @@
         </div>
         <div class="card start-card">
           <h3>As a standalone app</h3>
-          <p class="muted">In the standalone builder, include <b>TorrentXT</b> (required) and — for the
-            optional features — <b>SodiumXT</b>, <b>OnionXT</b>, the <b>Internet library</b> and the
-            <b>JSON library</b>. Every one fails closed, so it's safe to ship with or without them.</p>
-          <p class="muted">No other inclusions, externals, fonts or native resources are needed. Ships
-            for Windows, macOS and Linux; downloads land in <span class="mono">Documents/No Cloud Quick Share</span>.</p>
+          <p class="muted">In the standalone builder, tick <b>SodiumXT</b>, <b>DataChannelXT</b>, <b>TorrentXT</b> and
+            <b>BarcodeXT</b>, the <b>Internet library</b> and the <b>JSON library</b>. The same stack
+            saves as the web page behind the links: one folder for any site with PHP.</p>
+          <p class="muted">Nothing else is needed. Received files land in <span class="mono">Documents/No Cloud Quick Share</span>.</p>
           <div class="row">
             <a class="btn ghost" href="https://github.com/SethMorrowSoftware/nocloud/blob/main/docs/building-a-standalone.md" rel="noopener">Building a standalone &rarr;</a>
           </div>
@@ -424,35 +451,35 @@
       <h2 class="band-h">The things people ask.</h2>
       <div class="faq">
         <details class="card q">
-          <summary>Is it really peer-to-peer, with no server?</summary>
-          <p>Yes. On the Share-code and Tor paths there is no server and no tracker — your machine
-            talks to the recipient's directly (the DHT or a Tor onion just introduces them). The Web
-            link runs a tiny HTTP host <i>on your own machine</i>; the file still never leaves it
-            until someone fetches it.</p>
+          <summary>Is it really peer-to-peer?</summary>
+          <p>Yes: the bytes go from your machine to theirs. The two ends of a <b>Link</b> find each other
+            through one small file on a web site, which sees two addresses meet and nothing of what
+            they exchange. Only when two networks allow no direct connection does a small file pass
+            through it, sealed, in pieces that are deleted as they are collected; you can switch that
+            off. Codes and Tor need no server of anybody's, and a <b>Web page</b> runs on your own
+            machine.</p>
         </details>
         <details class="card q">
           <summary>Does "no cloud" mean it's anonymous?</summary>
           <p>Not by itself. A direct connection means the other side sees your IP — that's only hidden
-            on the <b>Tor</b> path. And encryption is a <i>separate</i> switch (a passphrase). The
+            on the <b>Tor</b> path. And encryption is a <i>separate</i> thing: links always have it, a web page never does. The
             <a href="#transparency">transparency table</a> spells out exactly what each path does and
             doesn't hide.</p>
         </details>
         <details class="card q">
           <summary>What's the largest file I can send?</summary>
-          <p>There's no built-in cap. Files stream one bounded slice at a time straight between disks,
-            so a multi-gigabyte transfer uses the same flat memory as a small one. The practical limit
-            is your disk and your connection.</p>
+          <p>There's no built-in cap. The practical limits are the room on the other device and your
+            connection. For something very big between two people who both have the app, a <b>Code</b>
+            carries on where it stopped, even days later.</p>
         </details>
         <details class="card q">
           <summary>Do I need to install anything special?</summary>
-          <p>To <i>send</i>, you run the app. To <i>receive</i>: a Share code or a single Tor file needs
-            the app too; a <b>Web link</b> opens in any browser with nothing installed. The Tor path
-            additionally needs a local Tor daemon on the sending machine.</p>
+          <p>For links, nothing: they open in a browser, and that page can send as well. The app adds the
+            other ways; a Code or a private file needs it on both ends, and Private needs Tor running.</p>
         </details>
         <details class="card q">
           <summary>Can I host a website or an API from a folder?</summary>
-          <p>Yes — that's what the demo web app shows. Share a folder over a web link and it serves a
-            real SPA (routing, Range streaming, forced downloads), plus custom endpoints from a
+          <p>Yes — that's what the demo web app shows. Share a folder as a Web page and it serves a real SPA (routing, Range streaming, forced downloads), plus custom endpoints from a
             drop-in <span class="mono">.qsroutes.json</span> and a LAN-only admin panel for editing it
             live.</p>
         </details>
@@ -483,7 +510,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <span class="brand"><img src="assets/logo.svg" width="26" height="26" alt=""><span class="brand-name">No&nbsp;Cloud Quick&nbsp;Share</span></span>
-        <p class="muted">Peer-to-peer file sharing with no server, no account and no size limit.
+        <p class="muted">Peer-to-peer file sharing with no account and no size limit.
           One open-source OpenXTalk stack — it exists only while the sharing window is open.</p>
       </div>
       <nav class="foot-col" aria-label="Project">
@@ -496,6 +523,7 @@
       <nav class="foot-col" aria-label="Built on">
         <b>Built on</b>
         <a href="https://openxtalk.org" rel="noopener">OpenXTalk</a>
+        <span class="mono muted">DataChannelXT · WebRTC</span>
         <span class="mono muted">TorrentXT · libtorrent</span>
         <span class="mono muted">SodiumXT · libsodium</span>
         <span class="mono muted">OnionXT · Tor</span>
