@@ -794,8 +794,8 @@ local rs1sSkip
 local rs1sRsTestSession
 
 -- ---- holde-em: the full he* self-test ----
-constant he1kHeVersion = "0.27.0"
-constant he1kHeHarnessV = "51"
+constant he1kHeVersion = "0.28.0"
+constant he1kHeHarnessV = "52"
 constant he1kUIVersion = "18"
 constant he1kHeRankChars = "23456789TJQKA"
 constant he1kHeSuitChars = "cdhs"
@@ -807,6 +807,19 @@ constant he1kHeRngMod = 2147483647
 constant he1kHeRngMax = 2147483646
 constant he1kHeEnvV = "3"
 constant he1kHeDomainSeedC = "HOLDEM-SEEDC-v1|"
+constant he1kHeDomainRoom = "HOLDEM-WEBROOM-v1|"
+constant he1kHeWebHome = "https://openxtalk.org/holdem/"
+constant he1kHeWebIce1 = "stun:stun.l.google.com:19302"
+constant he1kHeWebIce2 = "stun:stun.cloudflare.com:3478"
+constant he1kHeWebHttpSecs = 25        -- a request with no answer is given up
+constant he1kHeWebBatch = 400          -- messages in one request (web/table.php takes 600)
+constant he1kHeWebBatchChars = 200000
+constant he1kHeWebHoldMax = 300        -- payloads kept beyond a gap
+constant he1kHeWebDirectMax = 59000    -- a longer frame goes by the server
+constant he1kHeWebGatherMs = 2500      -- how long to look for ways to be reached
+constant he1kHeWebDialSecs = 20        -- how long one try at a direct way lasts
+constant he1kHeWebTries = 6
+constant he1kHeWebGoneSecs = 180       -- the host puts a silent player's link away
 constant he1kHeDomainShuf = "HOLDEM-SHUF-v1|"
 constant he1kHeDomainChain = "HOLDEM-CHAIN-v1|"
 constant he1kHeDomainSettle = "HOLDEM-SETL-v1|"
@@ -933,6 +946,7 @@ local he1gCfg             -- persistent table configuration: survives he1heTable
 local he1gHasSodiumChk    -- cached extension probe ("", "true", "false")
 local he1gHasR255Chk      -- cached ABI-8 ristretto probe ("", "true", "false"):
 local he1gHasDleqChk      -- cached ABI-9 DLEQ/batch probe (same pattern:
+local he1gWeb, he1gWebL, he1gWebDc, he1gWebRun, he1gWebBye, he1gWebDcUsed
 local he1gHudDirty        -- HUD repaints only on change, max 4 Hz (playbook)
 local he1gHudTickOn
 local he1gHudSoon         -- a repaint (he1heHudSoon) is already on its way
@@ -987,6 +1001,7 @@ constant he1kKatSettleHash = "c19a0bcdca0d1e35334cd37edfdad49a859bf8059159671226
 constant he1kKatAdmitSig = "7ed47160640733cb5336aa300b2dc81cf57190861440239087382214ea9a0fe71aced9c1104b622d7b53410e373648b3f8420f500b1004efd3603c06ccd6dc03"
 constant he1kKatAdmitSigV1 = "17cf45eeecf27a3e9b63e1e0ff47ae1ea337430cb135fb499944a60681fcd1e949a7a88f532b2f888c0ea32364e93e9aa2f569419f27e8034b695a4ee94d5e0b"
 constant he1kKatInviteTag = "p3:"
+constant he1kKatWebRoom = "e55082add29d34e11a75910b9afe80e567f135ab1fa422e21dab33e0af901320"
 constant he1kKatIdPub2 = "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10"
 constant he1kKatLobbyCfgBody = "v=1,level=0,sb=1,bb=2,ante=0,stack=400,seats=6,button=1,act=30,bank=30,miss=2"
 constant he1kKatRosterBody = "833fed8ee30a882bd877555a9df260d4322224fa095513d84972a660e7ad6b10:player,b6ef1a19d789c27bea3f6c127db635929541f34907750ee12d0b715c010c7566:host"
@@ -32942,7 +32957,7 @@ function he1heOnlineNeeds pTransport
    if not he1heHasSodium() then
       return "Online tables need the SodiumXT extension. You can still play the computer."
    end if
-   if pTransport is not "onion" then
+   if pTransport is not "onion" and pTransport is not "web" then
       try
          get btLastError()
       catch he1tProbeErr
@@ -34830,7 +34845,17 @@ end he1heL2VoidAudit
 function he1heIdentitySeedHex
    -- persistent identity seed (32 bytes, hex), generated once and stored in a
    -- stack custom property; long-term keys only ever sign (spec 5)
+   -- (in a browser nothing is saved with the stack: the page keeps the seed,
+   -- one for each tab that has the game open, web/index.html)
    local he1tSeedHex
+   if he1heInBrowser() then
+      -- the page's before the stack's: a page built from a stack that has been
+      -- online carries that player's seed, and every visitor would be them
+      put he1heJs("window.holdemSeed||''") into he1tSeedHex
+      if he1heIsHex(he1tSeedHex, 64) then
+         return he1tSeedHex
+      end if
+   end if
    put the uHeIdentitySeed of this stack into he1tSeedHex
    if the number of chars of he1tSeedHex is not 64 then
       if he1heHasSodium() then
@@ -34994,6 +35019,44 @@ function he1heRosterBody pMembersList
    return he1tPairs
 end he1heRosterBody
 
+function he1heRosterTxt pRosterTxt, pMyPub
+   -- the lobby's Players list from a roster body ("pub:role" comma-items), one
+   -- line each: the host first, then this player, then the others in the
+   -- roster's own order. PURE.
+   local he1tItems, he1tLine, he1tPub, he1tRoleTxt, he1tNameTxt, he1tHostTxt, he1tMineTxt, he1tRestTxt
+   put pRosterTxt into he1tItems
+   replace comma with return in he1tItems
+   put empty into he1tHostTxt
+   put empty into he1tMineTxt
+   put empty into he1tRestTxt
+   set the itemDelimiter to ":"
+   repeat for each line he1tLine in he1tItems
+      put item 1 of he1tLine into he1tPub
+      put item 2 of he1tLine into he1tRoleTxt
+      if he1tPub is empty then
+         next repeat
+      end if
+      put "Player " & he1heFingerprintOf(he1heHex2BinD(he1tPub)) into he1tNameTxt
+      if he1tRoleTxt is "host" then
+         if he1heHexEq(he1tPub, pMyPub) then
+            put he1tNameTxt & " (you, host)" & return after he1tHostTxt
+         else
+            put he1tNameTxt & " (host)" & return after he1tHostTxt
+         end if
+      else if he1heHexEq(he1tPub, pMyPub) then
+         put he1tNameTxt & " (you)" & return after he1tMineTxt
+      else
+         put he1tNameTxt & return after he1tRestTxt
+      end if
+   end repeat
+   put he1tHostTxt & he1tMineTxt & he1tRestTxt into he1tItems
+   if he1tItems is empty then
+      return "Nobody yet."
+   end if
+   delete char -1 of he1tItems
+   return he1tItems
+end he1heRosterTxt
+
 function he1heLobbyCfgBody
    -- the table cfg the host signs into the transcript at create time; a clean,
    -- canonical string (pinned as he1kKatLobbyCfgBody) so joiners verify it byte
@@ -35103,6 +35166,9 @@ function he1heInviteTxt
    -- relies on; this build refuses an untagged (protocol-1) invite, or a
    -- tag for any other protocol, in words (he1heInviteParse).
    local he1tAddrTxt
+   if he1gGame["transport"] is "web" then
+      return he1heWebInviteTxt(he1gGame["webHome"], he1gGame["tableIdHex"])
+   end if
    put he1gGame["onionAddrTxt"] into he1tAddrTxt
    if he1gGame["transport"] is "onion" and he1tAddrTxt is not empty then
       return he1heInviteTag() & he1gGame["tableIdHex"] & "@" & he1tAddrTxt
@@ -35141,6 +35207,9 @@ function he1heInviteParse pInviteTxt
    if he1tTxt is empty then
       put "Paste an invite code first." into he1tA["err"]
       return he1tA
+   end if
+   if toLower(char 1 to 4 of he1tTxt) is "http" then
+      return he1heWebInviteParse(he1tTxt)      -- a web table's invite is a link (v0.28.0)
    end if
    put toLower(he1tTxt) into he1tTxt
    put offset(":", he1tTxt) into he1tColonPos
@@ -35238,6 +35307,10 @@ command he1heNetStart
       he1heNetStartOnion
       exit he1heNetStart
    end if
+   if he1gGame["transport"] is "web" then
+      he1heNetStartWeb
+      exit he1heNetStart
+   end if
    try
       put btStartSession() into he1tSession
    catch he1tErr
@@ -35307,7 +35380,9 @@ command he1heNetStop
          cancel item 1 of he1tMsgLine
       end if
    end repeat
-   if he1gGame["transport"] is "onion" then
+   if he1gGame["transport"] is "web" then
+      he1heNetWebStop
+   else if he1gGame["transport"] is "onion" then
       -- H1: close every stream this table owns (a peer's handle IS its
       -- stream here; oxCloseStream is idempotent, so the overlap between the
       -- maps is harmless) and DEL_ONION the service. The control connection
@@ -35394,6 +35469,9 @@ command he1heNetJoinSwarm pIsHost
    local he1tSession, he1tSwarmErr
    if he1gGame["online"] is not "true" then
       exit he1heNetJoinSwarm
+   end if
+   if he1gGame["transport"] is "web" then
+      exit he1heNetJoinSwarm      -- the link carries the way to the table
    end if
    if he1gGame["transport"] is "onion" then
       -- onion tables never touch the DHT: the invite carries the rendezvous
@@ -35503,6 +35581,10 @@ command he1heTableCreate
    put "host" into he1gGame["roleByPub"][he1gGame["idPubHex"]]
    he1heNetGameInit
    put he1tTransport into he1gGame["transport"]
+   put empty into he1gGame["webHome"]
+   if he1tTransport is "web" then
+      put he1heWebHome() into he1gGame["webHome"]
+   end if
    he1heNetOnionReset
    if he1tTransport is "onion" then
       put he1tAddrTxt into he1gGame["onionAddrTxt"]
@@ -35516,7 +35598,9 @@ command he1heTableCreate
    -- seed the transcript with a signed table cfg (seq 1, from genesis); late
    -- joiners replay it and verify the host's key before anything else
    he1heNetSendAction "cfg", he1heLobbyCfgBody()
-   if he1tTransport is "onion" then
+   if he1tTransport is "web" then
+      he1heUISetStatus "Opening your table..."      -- he1heNetWebReply says when it is
+   else if he1tTransport is "onion" then
       he1heUISetStatus "Table created. It is being published over Tor (watch the Tor line), then copy its invite to your friends."
    else
       he1heUISetStatus "Table created. Copy its invite and send it to your friends."
@@ -35531,6 +35615,9 @@ command he1heTableJoin pCodeTxt
    local he1tCode, he1tInvA, he1tRefusalTxt, he1tValidOk, he1tValidErr
    put he1heInviteParse(pCodeTxt) into he1tInvA
    put he1heJoinRefusal(he1tInvA, he1heHasOnion()) into he1tRefusalTxt
+   if he1tRefusalTxt is empty and he1heInBrowser() then
+      put he1heWebJoinRefusal(he1tInvA, he1heWebHome()) into he1tRefusalTxt
+   end if
    if he1tRefusalTxt is not empty then
       he1heUISetStatus he1tRefusalTxt
       -- a TABLE-PROTOCOL refusal (v0.25.6) lands in the lobby's own net feed
@@ -35590,6 +35677,7 @@ command he1heTableJoin pCodeTxt
    put "player" into he1gGame["roleByPub"][he1gGame["idPubHex"]]
    he1heNetGameInit
    put he1tInvA["transport"] into he1gGame["transport"]
+   put he1tInvA["home"] into he1gGame["webHome"]
    he1heNetOnionReset
    if he1tInvA["transport"] is "onion" then
       put he1tInvA["onion"] into he1gGame["onionAddrTxt"]
@@ -35601,6 +35689,8 @@ command he1heTableJoin pCodeTxt
    he1heNetJoinSwarm false
    if he1tInvA["transport"] is "onion" then
       he1heUISetStatus "Looking for the table over Tor. This can take a minute or two."
+   else if he1tInvA["transport"] is "web" then
+      he1heUISetStatus "Looking for the table..."
    else
       he1heUISetStatus "Looking for the table. This can take a minute."
    end if
@@ -35641,6 +35731,17 @@ on he1heNetPollTick
    catch he1tPollErr
       put "poll   act-timer tick threw: " & he1tPollErr & return after he1gGame["netLog"]
    end try
+   if he1gGame["transport"] is "web" then
+      try
+         he1heNetWebTick
+      catch he1tPollErr
+         put "poll   web tick threw: " & he1tPollErr & return after he1gGame["netLog"]
+      end try
+      if he1gGame["online"] is "true" then
+         send "he1heNetPollTick" to me in 250 milliseconds
+      end if
+      exit he1heNetPollTick
+   end if
    if he1gGame["transport"] is "onion" then
       try
          he1heNetOnionTick
@@ -35994,6 +36095,15 @@ command he1heNetOnHandshake pPeer, pTokenData, pFromSeq
    -- 2e: a reconnecting peer that named its applied seq (the onion hello's
    -- trailing item; a redial) gets the TRIMMED tail -- dedup keeps either
    -- replay idempotent, and a first join always replays in full.
+   -- v0.28.0: and a hello (which names a seq, where rp1's token does not)
+   -- from a key whose old handle is already forgotten is a player who is back:
+   -- they were given nothing until the next wire showed them a gap
+   if pFromSeq is a number and not he1tIsNew and not he1tReconnect and he1gGame["isHost"] is "true" then
+      if he1gGame["replayMsByPub"][he1tPubHex] is empty or (the milliseconds - he1gGame["replayMsByPub"][he1tPubHex]) >= 2000 then
+         put the milliseconds into he1gGame["replayMsByPub"][he1tPubHex]
+         put true into he1tReconnect
+      end if
+   end if
    if he1gGame["isHost"] is "true" and (he1tIsNew or he1tReconnect) then
       if he1tReconnect and pFromSeq is a number and pFromSeq > 0 then
          he1heNetReplayLogTo pPeer, pFromSeq
@@ -36789,6 +36899,10 @@ command he1heNetTxTo pPeer, pPayloadTxt
       put pPayloadTxt & return after he1gGame["netOutbox"]
       exit he1heNetTxTo
    end if
+   if he1gGame["transport"] is "web" then
+      he1heNetWebTx pPeer, pPayloadTxt
+      exit he1heNetTxTo
+   end if
    if he1gGame["transport"] is "onion" then
       try
          -- LF as an explicit byte value (the OnionXT oxCrlf discipline: the
@@ -37309,6 +37423,10 @@ command he1heNetOnionCloseStream pStream
    -- fail one stream closed and forget its buffer. netCap-guarded so the
    -- loopback harness can drive the refusal path with no OnionXT loaded.
    local he1tErr, he1tBufA
+   if he1gGame["transport"] is "web" then
+      he1heNetWebGone pStream
+      exit he1heNetOnionCloseStream
+   end if
    if he1gGame["netCap"] is not "true" then
       try
          oxCloseStream pStream
@@ -37558,6 +37676,1295 @@ on he1heOnionStreamEvt pStream, pEvent, pData
          break
    end switch
 end he1heOnionStreamEvt
+
+function he1heInBrowser
+   -- is this the web engine, in a page?
+   return the platform is "HTML5"
+end he1heInBrowser
+
+function he1heJs pCode
+   -- run a line of JavaScript in the page and return its value; empty on the
+   -- desktop, and when the page refuses. pCode is never built from anything a
+   -- peer sent without he1heWebHomeOk or he1heIsHex having passed it first.
+   local he1tOut, he1tErr
+   if not he1heInBrowser() then
+      return empty
+   end if
+   try
+      do pCode as "JavaScript"
+      put the result into he1tOut
+   catch he1tErr
+      put empty into he1tOut
+   end try
+   return he1tOut
+end he1heJs
+
+function he1heWebHomeOk pUrl
+   -- may this be the address of a table server's folder? https (or this very
+   -- computer, for trying things out), a plain set of characters, a slash at
+   -- the end. It goes into a request and into the page's script, so nothing
+   -- that could end a string is let through. PURE (H5)
+   local he1tCh, he1tLen
+   put the number of chars of pUrl into he1tLen
+   if he1tLen < 12 or he1tLen > 200 or char -1 of pUrl is not "/" then
+      return false
+   end if
+   if not (pUrl begins with "https://" or pUrl begins with "http://127.0.0.1" or pUrl begins with "http://localhost") then
+      return false
+   end if
+   repeat for each char he1tCh in pUrl
+      if offset(he1tCh, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~:/%") is 0 then
+         return false
+      end if
+   end repeat
+   return true
+end he1heWebHomeOk
+
+function he1heWebHome
+   -- the folder tables are opened at: in a browser the page's own, else the
+   -- one this stack was given (uHeWebHome, for a site of one's own), else
+   -- openxtalk.org's
+   local he1tUrl
+   if he1heInBrowser() then
+      put he1heJs("location.origin+location.pathname.replace(/[^\/]*$/,'')") into he1tUrl
+      return he1tUrl
+   end if
+   put the uHeWebHome of this stack into he1tUrl
+   if he1heWebHomeOk(he1tUrl) then
+      return he1tUrl
+   end if
+   return he1kHeWebHome
+end he1heWebHome
+
+function he1heWebInviteTxt pHome, pTableHex
+   -- the invite of a web table is a LINK: it opens the game in a browser and
+   -- sits the friend down, and the desktop game takes it in Join. The table's
+   -- code is after the "#", which a browser keeps to itself: the server's logs
+   -- never see it. PURE (H5)
+   return pHome & "#p" & he1kHeEnvV & "-" & pTableHex
+end he1heWebInviteTxt
+
+function he1heWebInviteParse pTxt
+   -- he1heInviteParse for a link. The same array, and "home", the table server's
+   -- folder. PURE (H5)
+   local he1tA, he1tAt, he1tHome, he1tRest, he1tVerTxt, he1tCode, he1tSlash, he1tTail
+   put empty into he1tA["err"]
+   put empty into he1tA["transport"]
+   put empty into he1tA["table"]
+   put empty into he1tA["onion"]
+   put empty into he1tA["ver"]
+   put empty into he1tA["home"]
+   put offset("#p", pTxt) into he1tAt
+   if he1tAt < 2 then
+      put "There is no table in that link. Ask the host to copy the invite again." into he1tA["err"]
+      return he1tA
+   end if
+   put char 1 to (he1tAt - 1) of pTxt into he1tHome
+   put char (he1tAt + 2) to -1 of pTxt into he1tRest
+   put offset("-", he1tRest) into he1tAt
+   if he1tAt < 2 then
+      put "There is no table in that link. Ask the host to copy the invite again." into he1tA["err"]
+      return he1tA
+   end if
+   put char 1 to (he1tAt - 1) of he1tRest into he1tVerTxt
+   put toLower(char (he1tAt + 1) to -1 of he1tRest) into he1tCode
+   -- the page's file, when somebody copied the address with it, is not the folder
+   repeat while the number of chars of he1tHome > 8 and char -1 of he1tHome is not "/"
+      delete char -1 of he1tHome
+   end repeat
+   if not he1heWebHomeOk(he1tHome) then
+      put "That link is not one of a holde-em table." into he1tA["err"]
+      return he1tA
+   end if
+   if not he1heEnvVersionOk(he1tVerTxt) then
+      put he1tVerTxt into he1tA["ver"]
+      put he1heVersionMismatchTxt(he1tVerTxt, "invite", empty) into he1tA["err"]
+      return he1tA
+   end if
+   -- a full stop or a bracket that a message put behind the link is not part of it
+   put char 65 to -1 of he1tCode into he1tTail
+   put char 1 to 64 of he1tCode into he1tCode
+   if not he1heIsHex(he1tCode, 64) or (he1tTail is not empty and offset(char 1 of he1tTail, "0123456789abcdef") > 0) then
+      put "That link is not whole. Ask the host to copy the invite again." into he1tA["err"]
+      return he1tA
+   end if
+   put he1tVerTxt into he1tA["ver"]
+   put "web" into he1tA["transport"]
+   put he1tCode into he1tA["table"]
+   put he1tHome into he1tA["home"]
+   return he1tA
+end he1heWebInviteParse
+
+function he1heWebJoinRefusal pInvA, pPageHome
+   -- what a BROWSER cannot join, in words; empty when it can. pPageHome is the
+   -- page's own folder, empty on the desktop, where nothing is refused here.
+   -- PURE (H5)
+   if pPageHome is empty or pInvA["err"] is not empty then
+      return empty
+   end if
+   if pInvA["transport"] is not "web" then
+      return "That invite is for the desktop game. In a browser, ask the host for a table made with " & quote & "Web link" & quote & "."
+   end if
+   if pInvA["home"] is not pPageHome then
+      return "That table is on another web site. Open its link in the browser instead of pasting it here."
+   end if
+   return empty
+end he1heWebJoinRefusal
+
+function he1heWebRoomHex pTableHex
+   -- the table's name at the server: a hash, so that the name alone (in a log,
+   -- say) is not an invite. Pinned in tools/protocol-kat.py (web_room)
+   return he1heHashDomHex(he1kHeDomainRoom, textEncode(pTableHex, "utf-8"))
+end he1heWebRoomHex
+
+function he1heWebWrap pTxt
+   -- base64url, no padding: plain letters whatever is in it, which no form,
+   -- frame or filter on the way can trip over. PURE (H5)
+   local he1tOut
+   put base64Encode(pTxt) into he1tOut
+   replace return with empty in he1tOut
+   replace numToChar(13) with empty in he1tOut
+   replace "=" with empty in he1tOut
+   replace "+" with "-" in he1tOut
+   replace "/" with "_" in he1tOut
+   return he1tOut
+end he1heWebWrap
+
+function he1heWebUnwrap pTxt
+   -- the text of a he1heWebWrap; empty for anything that is not one. PURE (H5)
+   local he1tCh, he1tTxt
+   repeat for each char he1tCh in pTxt
+      if offset(he1tCh, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") is 0 then
+         return empty
+      end if
+   end repeat
+   put pTxt into he1tTxt
+   replace "-" with "+" in he1tTxt
+   replace "_" with "/" in he1tTxt
+   repeat while the number of chars of he1tTxt mod 4 > 0
+      put "=" after he1tTxt
+   end repeat
+   return base64Decode(he1tTxt)
+end he1heWebUnwrap
+
+function he1heWebNum pTxt
+   -- a whole number from 0 up, as canonical text, or empty. PURE (H5)
+   if ("n" & pTxt) is "n0" then
+      return 0
+   end if
+   return he1heCanonIdx(pTxt, empty)
+end he1heWebNum
+
+function he1heLinkNew pNow
+   -- PURE (H5), as all of the link is
+   local he1tL
+   put 0 into he1tL["outN"]
+   put empty into he1tL["outQ"]
+   put 0 into he1tL["inN"]
+   put 0 into he1tL["ackN"]
+   put empty into he1tL["hold"]
+   put 0 into he1tL["holdN"]
+   put pNow into he1tL["outMs"]
+   put pNow into he1tL["bornMs"]
+   put pNow into he1tL["seenMs"]
+   put empty into he1tL["got"]
+   put "false" into he1tL["up"]
+   put 0 into he1tL["try"]
+   return he1tL
+end he1heLinkNew
+
+function he1heLinkPut pL, pPayload, pNow
+   -- one more payload to send: numbered, and kept until it is acknowledged
+   if pL["outQ"] is empty then
+      put pNow into pL["outMs"]
+   end if
+   add 1 to pL["outN"]
+   put pL["outN"] & tab & pPayload & return after pL["outQ"]
+   return pL
+end he1heLinkPut
+
+function he1heLinkGet pL, pFrame, pNow
+   -- a "d" or "a" frame that arrived: drop what it acknowledges, and put into
+   -- "got" the payloads that are next in order. One seen before is dropped and
+   -- acknowledged again (its first acknowledgement may be what was lost); one
+   -- beyond a gap waits for the gap to fill.
+   local he1tKind, he1tAck, he1tN, he1tPayload, he1tQ, he1tLine1, he1tHold
+   put empty into pL["got"]
+   put pNow into pL["seenMs"]
+   set the itemDelimiter to tab
+   put item 1 of pFrame into he1tKind
+   put he1heWebNum(item 2 of pFrame) into he1tAck
+   if he1tAck is not empty and he1tAck <= pL["outN"] then
+      put pL["outQ"] into he1tQ
+      put line 1 of he1tQ into he1tLine1
+      repeat while he1tQ is not empty and item 1 of he1tLine1 <= he1tAck
+         delete line 1 of he1tQ
+         put line 1 of he1tQ into he1tLine1
+         put pNow into pL["outMs"]
+      end repeat
+      put he1tQ into pL["outQ"]
+   end if
+   if he1tKind is not "d" then
+      return pL
+   end if
+   put he1heWebNum(item 3 of pFrame) into he1tN
+   put item 4 to -1 of pFrame into he1tPayload
+   if he1tN is empty or he1tN is 0 then
+      return pL
+   end if
+   if he1tN <= pL["inN"] then
+      put -1 into pL["ackN"]
+      return pL
+   end if
+   if he1tN > pL["inN"] + 1 then
+      if pL["holdN"] < he1kHeWebHoldMax and pL["hold"][he1tN] is empty then
+         put he1tPayload into pL["hold"][he1tN]
+         add 1 to pL["holdN"]
+      end if
+      return pL
+   end if
+   repeat forever
+      put he1tN into pL["inN"]
+      put he1tPayload & return after pL["got"]
+      put he1tN + 1 into he1tN
+      if pL["holdN"] is 0 or pL["hold"][he1tN] is empty then
+         exit repeat
+      end if
+      put pL["hold"][he1tN] into he1tPayload
+      put pL["hold"] into he1tHold
+      delete variable he1tHold[he1tN]
+      put he1tHold into pL["hold"]
+      subtract 1 from pL["holdN"]
+   end repeat
+   return pL
+end he1heLinkGet
+
+function he1heWebRequest pA, pLines
+   -- the text of one request (web/table.php says what is in it). PURE (H5)
+   local he1tTxt
+   put "HE1" & tab & pA["op"] & tab & pA["room"] & tab & pA["me"] & tab & pA["secret"] \
+         & tab & pA["epoch"] & tab & pA["after"] & tab & pA["sent"] into he1tTxt
+   if pLines is not empty then
+      put return & pLines after he1tTxt
+   end if
+   return he1tTxt
+end he1heWebRequest
+
+function he1heWebAnswer pTxt
+   -- an answer of web/table.php as an array: "ok" ("true" or "false"), "why"
+   -- when it is not, "epoch", "last", "more", and "lines", each "from, tab,
+   -- frame". Anything else a web server may say (a page about an error, a
+   -- hotel's sign-in page) is not ok, with "why" empty. PURE (H5)
+   local he1tA, he1tHead, he1tLine, he1tEpoch, he1tLast
+   put "false" into he1tA["ok"]
+   put empty into he1tA["why"]
+   put empty into he1tA["lines"]
+   replace numToChar(13) with empty in pTxt
+   put line 1 of pTxt into he1tHead
+   set the itemDelimiter to tab
+   if item 1 of he1tHead is "no" then
+      put item 2 of he1tHead into he1tA["why"]
+      put item 3 of he1tHead into he1tA["what"]
+      return he1tA
+   end if
+   put item 2 of he1tHead into he1tEpoch
+   put he1heWebNum(item 3 of he1tHead) into he1tLast
+   if item 1 of he1tHead is not "ok" or he1tLast is empty or he1tEpoch is empty \
+         or not he1heIsHex(he1tEpoch, the number of chars of he1tEpoch) then
+      return he1tA
+   end if
+   put "true" into he1tA["ok"]
+   put he1tEpoch into he1tA["epoch"]
+   put he1tLast into he1tA["last"]
+   put item 4 of he1tHead into he1tA["more"]
+   repeat for each line he1tLine in (line 2 to -1 of pTxt)
+      if the number of items of he1tLine >= 3 then
+         put item 2 to -1 of he1tLine & return after he1tA["lines"]
+      end if
+   end repeat
+   return he1tA
+end he1heWebAnswer
+
+function he1heWebPollMs pHost, pGameOn, pLinks, pUp
+   -- how long to leave the server alone when there is nothing to send. Often
+   -- while anybody needs it for the game; seldom once everybody is connected
+   -- directly, when it only brings a new player or one who lost the direct way.
+   -- PURE (H5)
+   if pLinks > pUp then
+      if pGameOn then
+         return 900
+      end if
+      return 1300
+   end if
+   if pHost then
+      if pGameOn then
+         return 5000
+      end if
+      return 2000
+   end if
+   return 10000
+end he1heWebPollMs
+
+command he1heNetStartWeb
+   -- open this table at the server, or knock at it. he1heNetStart's shape: online
+   -- when the transport is there, and the poll tick does the rest.
+   local he1tHome
+   put he1gGame["webHome"] into he1tHome
+   if not he1heWebHomeOk(he1tHome) then
+      he1heUISetStatus "Web tables need the address of a web page to meet at, and this copy has none that works."
+      exit he1heNetStartWeb
+   end if
+   he1heNetWebDropAll
+   put empty into he1gWeb
+   put empty into he1gWebL
+   put empty into he1gWebDc
+   add 1 to he1gWebRun
+   put he1tHome & "table.php" into he1gWeb["url"]
+   put he1heWebRoomHex(he1gGame["tableIdHex"]) into he1gWeb["room"]
+   put he1heBin2HexS(sxRandomBytes(16)) into he1gWeb["secret"]
+   if he1gGame["isHost"] is "true" then
+      put "host" into he1gWeb["op"]
+      put "host" into he1gWeb["me"]
+   else
+      put "join" into he1gWeb["op"]
+      put he1heBin2HexS(sxRandomBytes(8)) into he1gWeb["me"]
+   end if
+   put "0" into he1gWeb["epoch"]
+   put 0 into he1gWeb["after"]
+   put 0 into he1gWeb["sent"]
+   put empty into he1gWeb["box"]
+   put 0 into he1gWeb["fly"]
+   put 0 into he1gWeb["fails"]
+   put 0 into he1gWeb["holdMs"]
+   put 0 into he1gWeb["lastMs"]
+   put "true" into he1gWeb["on"]
+   -- a direct connection shows the other end this computer's internet address,
+   -- as any two computers that talk to each other do. A copy whose uHeWebDirect
+   -- is "false" makes none, and plays through the server alone.
+   put (the uHeWebDirect of this stack is not "false") into he1gWeb["dcOn"]
+   put "true" into he1gGame["online"]
+   if he1gGame["isHost"] is not "true" then
+      put he1heLinkNew(the milliseconds) into he1gWebL["whost"]
+      he1heNetWebHello
+   end if
+   he1heNetWebPage
+   he1heNetWebGo
+   send "he1heNetPollTick" to me in 250 milliseconds
+end he1heNetStartWeb
+
+command he1heNetWebHello
+   -- a player's first words on a link: the signed admission token and how far
+   -- this copy has the table's record (the onion stream's hello, unchanged)
+   he1heNetTxTo "whost", "h" & tab & textDecode( \
+         he1heAdmitTokenData(he1gGame["tableIdHex"], he1gGame["idPubHex"], he1gGame["idSecData"], "player"), "utf-8") \
+         & tab & he1gGame["lastSeq"]
+end he1heNetWebHello
+
+command he1heNetWebStop
+   -- leave: free every direct connection, and tell the server, without waiting
+   -- for it (the table is closed here whatever it answers)
+   local he1tA, he1tForm
+   if he1gWeb["on"] is not "true" then
+      exit he1heNetWebStop
+   end if
+   he1heNetWebDropAll
+   put he1gWeb into he1tA
+   put "bye" into he1tA["op"]
+   put "m=" & he1heWebWrap(he1heWebRequest(he1tA, empty)) into he1tForm
+   put he1gWeb["url"] & return & he1tForm into he1gWebBye
+   put "false" into he1gWeb["on"]
+   add 1 to he1gWebRun
+   he1heNetWebPage
+   if he1heInBrowser() then
+      get he1heJs("fetch('" & he1gWeb["url"] & "',{method:'POST',keepalive:true,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'" \
+            & he1tForm & "'}).catch(function(){});''")
+   else
+      send "he1heNetWebBye" to me in 0 milliseconds
+   end if
+end he1heNetWebStop
+
+on he1heNetWebBye
+   local he1tUrl, he1tForm
+   put line 1 of he1gWebBye into he1tUrl
+   put line 2 of he1gWebBye into he1tForm
+   put empty into he1gWebBye
+   if he1tUrl is not empty then
+      post he1tForm to URL he1tUrl
+   end if
+end he1heNetWebBye
+
+command he1heNetWebTick
+   -- the web transport's share of the poll tick (H2)
+   if he1gWeb["on"] is not "true" then
+      exit he1heNetWebTick
+   end if
+   he1heNetWebCollect
+   if he1gWeb["on"] is "true" then
+      he1heNetWebDrain
+   end if
+   if he1gWeb["on"] is "true" and he1heInBrowser() then
+      he1heNetWebTurn
+   end if
+   if he1gWeb["on"] is "true" then
+      he1heNetWebLinks
+   end if
+   if he1gWeb["on"] is "true" then
+      he1heNetWebGo
+   end if
+end he1heNetWebTick
+
+command he1heNetWebGo
+   -- one request, when there is something to send or it is time to look
+   local he1tNow, he1tKeys, he1tPeer, he1tL, he1tLinks, he1tUp, he1tWait, he1tLines, he1tLine, he1tN, he1tSize, he1tBody
+   put the milliseconds into he1tNow
+   if he1gWeb["busy"] is "true" then
+      if he1tNow - he1gWeb["goMs"] > (he1kHeWebHttpSecs * 1000) then
+         he1heNetWebReply false, "no answer in " & he1kHeWebHttpSecs & " s"
+      end if
+      exit he1heNetWebGo
+   end if
+   if he1tNow < he1gWeb["holdMs"] then
+      exit he1heNetWebGo
+   end if
+   put 0 into he1tLinks
+   put 0 into he1tUp
+   put the keys of he1gWebL into he1tKeys
+   repeat for each line he1tPeer in he1tKeys
+      add 1 to he1tLinks
+      if he1gWebL[he1tPeer]["up"] is "true" then
+         add 1 to he1tUp
+      end if
+   end repeat
+   -- a host whose direct connection has gone quiet (it says something every 5
+   -- seconds) may have closed the table: the server knows
+   if he1gGame["isHost"] is not "true" and he1gGame["hostQuietTicks"] is a number and he1gGame["hostQuietTicks"] > 24 then
+      put 0 into he1tUp
+   end if
+   put he1heWebPollMs((he1gGame["isHost"] is "true"), (he1gGame["gameOn"] is "true"), he1tLinks, he1tUp) into he1tWait
+   if he1gWeb["box"] is empty and he1tNow - he1gWeb["lastMs"] < he1tWait then
+      exit he1heNetWebGo
+   end if
+   -- on the way anyway: say what has arrived from whoever has no direct way
+   repeat for each line he1tPeer in he1tKeys
+      put he1gWebL[he1tPeer] into he1tL
+      if he1tL["up"] is not "true" and he1tL["inN"] > he1tL["ackN"] then
+         put he1tL["inN"] into he1gWebL[he1tPeer]["ackN"]
+         he1heNetWebPut he1tPeer, "a" & tab & he1tL["inN"]
+      end if
+   end repeat
+   put 0 into he1tN
+   put 0 into he1tSize
+   put empty into he1tLines
+   put he1gWeb["box"] into he1tBody
+   repeat for each line he1tLine in he1tBody
+      add the number of chars of he1tLine to he1tSize
+      if he1tN >= he1kHeWebBatch or (he1tN > 0 and he1tSize > he1kHeWebBatchChars) then
+         exit repeat
+      end if
+      add 1 to he1tN
+      put he1tLine & return after he1tLines
+   end repeat
+   delete char -1 of he1tLines
+   put he1tN into he1gWeb["fly"]
+   put he1tNow into he1gWeb["goMs"]
+   put "true" into he1gWeb["busy"]
+   add 1 to he1gWebRun
+   put he1gWebRun into he1gWeb["req"]
+   put "m=" & he1heWebWrap(he1heWebRequest(he1gWeb, he1tLines)) into he1gWeb["form"]
+   put empty into he1gWeb["reply"]
+   if he1heInBrowser() then
+      get he1heJs("window.holdemNet=null;fetch('" & he1gWeb["url"] \
+            & "',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'" & he1gWeb["form"] \
+            & "'}).then(function(r){if(!r.ok)throw new Error('error '+r.status);return r.text()})" \
+            & ".then(function(t){window.holdemNet='" & he1gWebRun & "\nok\n'+t},function(e){window.holdemNet='" & he1gWebRun & "\nno\n'+e.message});''")
+      put empty into he1gWeb["form"]
+   else
+      send "he1heNetWebPost" to me in 0 milliseconds
+   end if
+end he1heNetWebGo
+
+on he1heNetWebPost
+   -- the desktop's request. `post` waits for the answer and lets messages
+   -- through meanwhile, so the clocks go on; what comes back is only stashed,
+   -- and thrown away when the table it was for has been left (he1gWebRun)
+   local he1tRun, he1tErr, he1tAns, he1tForm
+   put he1gWebRun into he1tRun
+   put he1gWeb["form"] into he1tForm
+   if he1gWeb["on"] is not "true" or he1tForm is empty then
+      exit he1heNetWebPost
+   end if
+   put empty into he1gWeb["form"]
+   post he1tForm to URL he1gWeb["url"]
+   put the result into he1tErr
+   put it into he1tAns
+   if he1tRun is not he1gWebRun then
+      exit he1heNetWebPost
+   end if
+   if he1tErr is empty then
+      put "ok" & return & he1tAns into he1gWeb["reply"]
+   else
+      put "no" & return & he1tErr into he1gWeb["reply"]
+   end if
+end he1heNetWebPost
+
+command he1heNetWebCollect
+   -- has the answer come?
+   local he1tTxt
+   if he1gWeb["busy"] is not "true" then
+      exit he1heNetWebCollect
+   end if
+   if he1heInBrowser() then
+      put he1heJs("window.holdemNet||''") into he1tTxt
+      if he1tTxt is empty then
+         exit he1heNetWebCollect
+      end if
+      get he1heJs("window.holdemNet=null;''")
+      if line 1 of he1tTxt is not he1gWeb["req"] then
+         exit he1heNetWebCollect
+      end if
+      delete line 1 of he1tTxt
+   else
+      put he1gWeb["reply"] into he1tTxt
+      if he1tTxt is empty then
+         exit he1heNetWebCollect
+      end if
+      put empty into he1gWeb["reply"]
+   end if
+   he1heNetWebReply (line 1 of he1tTxt is "ok"), line 2 to -1 of he1tTxt
+end he1heNetWebCollect
+
+command he1heNetWebReply pOk, pTxt
+   -- the answer to the request in flight. Not an answer of ours at all: keep
+   -- what was sent and send it again, later each time. The server knows a
+   -- request it has already had by its count (he1heWebRequest's "sent").
+   local he1tA, he1tBox, he1tI, he1tLine, he1tFrom, he1tFrame, he1tErr, he1tWas, he1tRun, he1tKeys, he1tPeer
+   put "false" into he1gWeb["busy"]
+   put the milliseconds into he1gWeb["lastMs"]
+   if pOk then
+      put he1heWebAnswer(pTxt) into he1tA
+   else
+      put "false" into he1tA["ok"]
+      put empty into he1tA["why"]
+   end if
+   if he1tA["ok"] is not "true" and he1tA["why"] is empty then
+      add 1 to he1gWeb["fails"]
+      put the milliseconds + min(15000, 500 * (2 ^ min(he1gWeb["fails"], 6))) into he1gWeb["holdMs"]
+      if he1gWeb["fails"] is 3 then
+         put "web    the table server does not answer: " & char 1 to 120 of line 1 of pTxt & return after he1gGame["netLog"]
+         if he1gWeb["met"] is not "true" then
+            he1heNetWebFail "The table server at " & he1gGame["webHome"] & " does not answer. Check the connection to the internet, or try again later."
+            exit he1heNetWebReply
+         end if
+      end if
+      he1heLobbyRefresh
+      exit he1heNetWebReply
+   end if
+   if he1gWeb["fails"] > 2 then
+      put "web    the table server answers again" & return after he1gGame["netLog"]
+   end if
+   put 0 into he1gWeb["fails"]
+   if he1tA["ok"] is not "true" then
+      he1heNetWebRefused he1tA["why"], he1tA["what"]
+      exit he1heNetWebReply
+   end if
+   add he1gWeb["fly"] to he1gWeb["sent"]
+   if he1gWeb["fly"] > 0 then
+      put he1gWeb["box"] into he1tBox
+      repeat with he1tI = 1 to he1gWeb["fly"]
+         delete line 1 of he1tBox
+      end repeat
+      put he1tBox into he1gWeb["box"]
+      put 0 into he1gWeb["fly"]
+   end if
+   put he1gWeb["epoch"] into he1tWas
+   put he1tA["epoch"] into he1gWeb["epoch"]
+   put he1tA["last"] into he1gWeb["after"]
+   if he1tA["more"] is "1" then
+      put 0 into he1gWeb["lastMs"]
+   end if
+   if he1gWeb["met"] is not "true" then
+      put "true" into he1gWeb["met"]
+      if he1gGame["isHost"] is "true" then
+         if he1heInBrowser() then
+            he1heUISetStatus "Table created. Copy its invite and send it to your friends. Keep this page open: the table is on it."
+         else
+            he1heUISetStatus "Table created. Copy its invite and send it to your friends."
+         end if
+      end if
+      he1heLobbyRefresh
+   else if ("e" & he1tWas) is not ("e" & he1tA["epoch"]) then
+      -- the server had put the table away (everybody was gone for a while) and
+      -- has opened it afresh: whatever waited there is gone, so say it again
+      put the keys of he1gWebL into he1tKeys
+      repeat for each line he1tPeer in he1tKeys
+         he1heNetWebResend he1tPeer
+      end repeat
+   end if
+   put he1gWebRun into he1tRun
+   set the itemDelimiter to tab
+   repeat for each line he1tLine in he1tA["lines"]
+      set the itemDelimiter to tab
+      put item 1 of he1tLine into he1tFrom
+      put item 2 to -1 of he1tLine into he1tFrame
+      try
+         he1heNetWebIn "w" & he1tFrom, he1tFrame
+      catch he1tErr
+         put "poll   dropped a throwing web frame: " & he1tErr & return after he1gGame["netLog"]
+      end try
+      if he1tRun is not he1gWebRun then
+         exit he1heNetWebReply      -- one of them ended this table
+      end if
+   end repeat
+end he1heNetWebReply
+
+command he1heNetWebRefused pWhy, pWhat
+   -- the server's "no", by its reason
+   put 0 into he1gWeb["fly"]
+   switch pWhy
+      case "none"
+         if he1gWeb["met"] is not "true" then
+            he1heNetWebFail "That table is not open. The host may have closed it, or not opened it yet."
+            exit he1heNetWebRefused
+         end if
+         if he1gGame["gameOn"] is "true" or he1gGame["hostLost"] is "true" then
+            -- it may come back: keep looking, now and then
+            put the milliseconds + 10000 into he1gWeb["holdMs"]
+            if he1gGame["hostLost"] is not "true" and he1gWebL["whost"]["up"] is not "true" then
+               he1heNetHostLost "the host closed the table"
+            end if
+            exit he1heNetWebRefused
+         end if
+         he1heNetWebFail "The host has closed the table."
+         break
+      case "over"
+         -- the host said goodbye: this one does not come back
+         if he1gWeb["met"] is not "true" then
+            he1heNetWebFail "The host has closed that table. Ask for a new link."
+            exit he1heNetWebRefused
+         end if
+         he1heNetWebOver
+         break
+      case "full"
+         he1heNetWebFail "That table is full."
+         break
+      case "taken"
+         he1heNetWebFail "The table server knows somebody else by this copy's name there. Create or join again."
+         break
+      case "busy"
+         add 1 to he1gWeb["busyN"]
+         if he1gWeb["met"] is not "true" and he1gWeb["busyN"] > 3 then
+            he1heNetWebFail "The table server has as many tables as it can hold just now. Try again later."
+            exit he1heNetWebRefused
+         end if
+         put the milliseconds + 3000 into he1gWeb["holdMs"]
+         break
+      default
+         put "web    the table server refused a request: " & char 1 to 120 of pWhat & return after he1gGame["netLog"]
+         if he1gWeb["met"] is not "true" then
+            he1heNetWebFail "The table server refused: " & char 1 to 120 of pWhat & "."
+            exit he1heNetWebRefused
+         end if
+         -- never the same request for ever
+         put empty into he1gWeb["box"]
+         put the milliseconds + 3000 into he1gWeb["holdMs"]
+   end switch
+end he1heNetWebRefused
+
+command he1heNetWebFail pWhyTxt
+   -- fail closed, in words (he1heNetOnionFail's shape)
+   put "web    " & pWhyTxt & return after he1gGame["netLog"]
+   he1heNetStop
+   he1heUISetStatus pWhyTxt
+   he1heHudMark
+   he1heLobbyRefresh
+end he1heNetWebFail
+
+command he1heNetWebOver
+   -- the host closed the table while this player was at it. Before the game it is
+   -- back to the lobby; in the middle of one the table stays on the screen as
+   -- it stood, with the way out as its one button (he1heHudButtons)
+   if he1gGame["gameOn"] is not "true" and he1gGame["hostLost"] is not "true" then
+      he1heNetWebFail "The host has closed the table."
+      exit he1heNetWebOver
+   end if
+   if he1gGame["hostLost"] is not "true" then
+      he1heNetHostLost "the host closed the table"
+   end if
+   put "true" into he1gGame["over"]
+   he1heNetWebStop
+   he1heClockHide
+   he1heUISetStatus "The host has closed the table, so the game ends here."
+   he1heHudMark
+   he1heLobbyRefresh
+end he1heNetWebOver
+
+command he1heNetWebPut pPeer, pFrame
+   -- into the bag for the server's next collection
+   put char 2 to -1 of pPeer & tab & pFrame & return after he1gWeb["box"]
+end he1heNetWebPut
+
+command he1heNetWebTx pPeer, pPayloadTxt
+   -- one payload to a peer (he1heNetTxTo's web branch)
+   local he1tL
+   put he1gWebL[pPeer] into he1tL
+   if he1tL is not an array then
+      exit he1heNetWebTx
+   end if
+   put he1heLinkPut(he1tL, pPayloadTxt, the milliseconds) into he1tL
+   put he1tL into he1gWebL[pPeer]
+   he1heNetWebLine pPeer, he1tL["outN"] & tab & pPayloadTxt
+end he1heNetWebTx
+
+command he1heNetWebLine pPeer, pLine
+   -- a numbered payload on its way: directly when there is a direct way, else
+   -- by the server. Every one carries what has arrived, so an acknowledgement
+   -- of its own is seldom needed.
+   local he1tL, he1tFrame
+   put he1gWebL[pPeer] into he1tL
+   put "d" & tab & he1tL["inN"] & tab & pLine into he1tFrame
+   put he1tL["inN"] into he1gWebL[pPeer]["ackN"]
+   if he1tL["up"] is "true" and the number of chars of he1tFrame <= he1kHeWebDirectMax then
+      if he1heNetWebSay(he1tL["ch"], he1tFrame) then
+         exit he1heNetWebLine
+      end if
+      -- it is among the unacknowledged ones, which this sends by the server
+      he1heNetWebDrop pPeer, "a message could not be sent"
+      exit he1heNetWebLine
+   end if
+   he1heNetWebPut pPeer, he1tFrame
+end he1heNetWebLine
+
+command he1heNetWebResend pPeer
+   -- everything this peer has not said it has, once more. The link drops what
+   -- turns out to have arrived after all.
+   local he1tQ, he1tLine
+   put he1gWebL[pPeer]["outQ"] into he1tQ
+   put the milliseconds into he1gWebL[pPeer]["outMs"]
+   repeat for each line he1tLine in he1tQ
+      he1heNetWebLine pPeer, he1tLine
+   end repeat
+end he1heNetWebResend
+
+command he1heNetWebIn pPeer, pFrame
+   -- one frame from a peer, whichever way it came
+   local he1tKind, he1tL, he1tGot, he1tLine, he1tErr
+   set the itemDelimiter to tab
+   put item 1 of pFrame into he1tKind
+   put he1gWebL[pPeer] into he1tL
+   switch he1tKind
+      case "d"
+      case "a"
+         if he1tL is not an array then
+            if he1gGame["isHost"] is not "true" then
+               exit he1heNetWebIn
+            end if
+            if he1tKind is not "d" or ("n" & item 3 of pFrame) is not "n1" then
+               -- somebody this copy put away while they were gone
+               he1heNetWebPut pPeer, "z"
+               exit he1heNetWebIn
+            end if
+            put he1heLinkNew(the milliseconds) into he1tL
+         end if
+         put he1heLinkGet(he1tL, pFrame, the milliseconds) into he1tL
+         put he1tL["got"] into he1tGot
+         put empty into he1tL["got"]
+         put he1tL into he1gWebL[pPeer]
+         repeat for each line he1tLine in he1tGot
+            try
+               he1heNetOnMessage pPeer, textEncode(he1tLine, "utf-8")
+            catch he1tErr
+               put "poll   dropped a throwing web payload: " & he1tErr & return after he1gGame["netLog"]
+            end try
+            if he1gWebL[pPeer] is not an array then
+               exit he1heNetWebIn      -- a hello that was refused closed the link
+            end if
+         end repeat
+         break
+      case "o"
+         if he1gGame["isHost"] is "true" and he1tL is an array then
+            he1heNetWebOffer pPeer, item 2 of pFrame, item 3 of pFrame
+         end if
+         break
+      case "v"
+         if he1gGame["isHost"] is not "true" and he1tL is an array then
+            he1heNetWebAnswered pPeer, item 2 of pFrame, item 3 of pFrame
+         end if
+         break
+      case "z"
+         if he1gGame["isHost"] is not "true" and pPeer is "whost" then
+            he1heNetWebAgain
+         end if
+         break
+      case "x"
+         if he1gGame["isHost"] is "true" and he1tL is an array then
+            he1heNetWebGone pPeer
+         end if
+         break
+   end switch
+end he1heNetWebIn
+
+command he1heNetWebAgain
+   -- the host has put this link away (this copy was gone for minutes): begin
+   -- again, with a hello that names how far the record is here
+   if the milliseconds - he1gWebL["whost"]["bornMs"] < 5000 then
+      exit he1heNetWebAgain      -- the "z" of a frame that crossed the new hello
+   end if
+   he1heNetWebDrop "whost", "the host starts this connection again"
+   put empty into he1gWeb["box"]
+   put 0 into he1gWeb["fly"]
+   put he1heLinkNew(the milliseconds) into he1gWebL["whost"]
+   he1heNetWebHello
+   he1heNetSayAgain
+   he1heNetGameReact
+end he1heNetWebAgain
+
+command he1heNetWebGone pPeer
+   -- HOST: this player has left, or has been silent so long that the link is
+   -- put away. Their seat stays theirs (he1heNetPubLost says how it is treated).
+   local he1tPub, he1tPeersA, he1tLinksA
+   put he1gGame["peerPubA"][pPeer] into he1tPub
+   he1heNetWebDrop pPeer, "gone"
+   put he1gWebL into he1tLinksA
+   delete variable he1tLinksA[pPeer]
+   put he1tLinksA into he1gWebL
+   if he1tPub is empty then
+      exit he1heNetWebGone
+   end if
+   put he1gGame["peerPubA"] into he1tPeersA
+   delete variable he1tPeersA[pPeer]
+   put he1tPeersA into he1gGame["peerPubA"]
+   if he1gGame["peerByPub"][he1tPub] is pPeer then
+      put empty into he1gGame["peerByPub"][he1tPub]
+      if he1gGame["seenMsByPub"][he1tPub] is a number then
+         put min(he1gGame["seenMsByPub"][he1tPub], the milliseconds - (he1kHeSeatLiveSecs * 1000) - 1) into he1gGame["seenMsByPub"][he1tPub]
+      end if
+   end if
+   put "-peer  " & char 1 to 12 of he1tPub & "  (left)" & return after he1gGame["netLog"]
+   he1heLobbyRefresh
+end he1heNetWebGone
+
+command he1heNetWebLinks
+   -- what the clock has to say about each link, once a tick
+   local he1tNow, he1tKeys, he1tPeer, he1tL, he1tHost
+   put the milliseconds into he1tNow
+   put (he1gGame["isHost"] is "true") into he1tHost
+   put the keys of he1gWebL into he1tKeys
+   repeat for each line he1tPeer in he1tKeys
+      put he1gWebL[he1tPeer] into he1tL
+      if he1tHost and he1tNow - he1tL["seenMs"] > (he1kHeWebGoneSecs * 1000) then
+         he1heNetWebGone he1tPeer
+         next repeat
+      end if
+      if he1tL["up"] is "true" then
+         if he1tL["badMs"] is not empty and he1tNow - he1tL["badMs"] > 8000 then
+            he1heNetWebDrop he1tPeer, "the direct connection broke"
+         else if he1tL["outQ"] is not empty and he1tNow - he1tL["outMs"] > 12000 then
+            he1heNetWebDrop he1tPeer, "the direct connection went quiet"
+         else if he1tL["inN"] > he1tL["ackN"] then
+            put he1tL["inN"] into he1gWebL[he1tPeer]["ackN"]
+            if not he1heNetWebSay(he1tL["ch"], "a" & tab & he1tL["inN"]) then
+               he1heNetWebDrop he1tPeer, "a message could not be sent"
+            end if
+         end if
+         next repeat
+      end if
+      if he1tL["outQ"] is not empty and he1tNow - he1tL["outMs"] > 30000 and he1gWeb["fails"] is 0 and he1gWeb["box"] is empty then
+         he1heNetWebResend he1tPeer
+      end if
+      if he1gWeb["dcOn"] is not "true" then
+         next repeat
+      end if
+      if he1tL["rtc"] is "gather" and he1tNow - he1tL["rtcMs"] > he1kHeWebGatherMs then
+         he1heNetWebBlob he1tPeer      -- with the ways found so far
+      else if he1tL["rtc"] is "sent" and he1tNow - he1tL["rtcMs"] > (he1kHeWebDialSecs * 1000) then
+         he1heNetWebDrop he1tPeer, "no direct way; the server carries the messages"
+      else if he1tL["rtc"] is empty and not he1tHost and he1gWeb["met"] is "true" \
+            and he1tL["try"] < he1kHeWebTries and he1tNow > he1tL["againMs"] then
+         he1heNetWebDial
+      end if
+   end repeat
+end he1heNetWebLinks
+
+command he1heNetWebDial
+   local he1tDc, he1tCh, he1tErr
+   put empty into he1tCh
+   put he1heNetWebNewPeer("whost") into he1tDc
+   if he1tDc is empty then
+      exit he1heNetWebDial
+   end if
+   add 1 to he1gWebL["whost"]["try"]
+   try
+      put dcCreateChannel(he1tDc, "holdem") into he1tCh
+   catch he1tErr
+      put 0 into he1tCh
+   end try
+   if he1tCh is 0 then
+      he1heNetWebDrop "whost", "no channel"
+   end if
+end he1heNetWebDial
+
+function he1heNetWebNewPeer pPeer
+   -- a WebRTC connection for this link, in place of any it had; empty when
+   -- there can be none here
+   local he1tDc, he1tErr
+   if he1gWebL[pPeer]["dc"] is not empty then
+      he1heNetWebDrop pPeer, "a new try"
+   end if
+   try
+      put dcCreatePeer(he1kHeWebIce1 & return & he1kHeWebIce2) into he1tDc
+      put "true" into he1gWebDcUsed
+   catch he1tErr
+      put 0 into he1tDc
+      put "false" into he1gWeb["dcOn"]
+      put "web    no DataChannelXT here: everything goes through the server" & return after he1gGame["netLog"]
+   end try
+   if he1tDc is 0 or he1tDc is empty then
+      put the milliseconds + 60000 into he1gWebL[pPeer]["againMs"]
+      return empty
+   end if
+   put pPeer into he1gWebDc[he1tDc]
+   put he1tDc into he1gWebL[pPeer]["dc"]
+   put empty into he1gWebL[pPeer]["ch"]
+   put empty into he1gWebL[pPeer]["badMs"]
+   put "gather" into he1gWebL[pPeer]["rtc"]
+   put the milliseconds into he1gWebL[pPeer]["rtcMs"]
+   return he1tDc
+end he1heNetWebNewPeer
+
+command he1heNetWebBlob pPeer
+   -- this end's description, with every way to reach it that was found, on its
+   -- way through the server
+   local he1tDc, he1tTxt, he1tKind, he1tErr
+   put he1gWebL[pPeer]["dc"] into he1tDc
+   if he1tDc is empty or he1gWebL[pPeer]["rtc"] is not "gather" then
+      exit he1heNetWebBlob
+   end if
+   try
+      put dcLocalDescription(he1tDc) into he1tTxt
+   catch he1tErr
+      put empty into he1tTxt
+   end try
+   if he1tTxt is empty then
+      he1heNetWebDrop pPeer, "no description"
+      exit he1heNetWebBlob
+   end if
+   put "o" into he1tKind
+   if he1gGame["isHost"] is "true" then
+      put "v" into he1tKind
+   end if
+   put "sent" into he1gWebL[pPeer]["rtc"]
+   put the milliseconds into he1gWebL[pPeer]["rtcMs"]
+   he1heNetWebPut pPeer, he1tKind & tab & he1gWebL[pPeer]["try"] & tab & he1heWebWrap(he1tTxt)
+end he1heNetWebBlob
+
+command he1heNetWebOffer pPeer, pTry, pBlob
+   -- HOST: a player offers a direct way. Only from somebody whose hello was
+   -- good: nobody else is worth a connection.
+   local he1tDc, he1tSdp, he1tRes, he1tErr
+   if he1gGame["peerPubA"][pPeer] is empty or he1gWeb["dcOn"] is not "true" or he1heWebNum(pTry) is empty then
+      exit he1heNetWebOffer
+   end if
+   put he1heWebUnwrap(pBlob) into he1tSdp
+   if not (he1tSdp begins with "v=0") then
+      exit he1heNetWebOffer
+   end if
+   put he1heNetWebNewPeer(pPeer) into he1tDc
+   if he1tDc is empty then
+      exit he1heNetWebOffer
+   end if
+   put pTry into he1gWebL[pPeer]["try"]
+   try
+      put dcSetRemoteDescription(he1tDc, he1tSdp, "offer") into he1tRes
+   catch he1tErr
+      put he1tErr into he1tRes
+   end try
+   if he1tRes is not 0 then
+      he1heNetWebDrop pPeer, "an offer that could not be used"
+   end if
+end he1heNetWebOffer
+
+command he1heNetWebAnswered pPeer, pTry, pBlob
+   -- PLAYER: the host's answer to this try
+   local he1tSdp, he1tRes, he1tErr
+   if he1gWebL[pPeer]["rtc"] is not "sent" or ("n" & pTry) is not ("n" & he1gWebL[pPeer]["try"]) then
+      exit he1heNetWebAnswered
+   end if
+   put he1heWebUnwrap(pBlob) into he1tSdp
+   if not (he1tSdp begins with "v=0") then
+      exit he1heNetWebAnswered
+   end if
+   put "true" into he1gWebL[pPeer]["answered"]
+   try
+      put dcSetRemoteDescription(he1gWebL[pPeer]["dc"], he1tSdp, "answer") into he1tRes
+   catch he1tErr
+      put he1tErr into he1tRes
+   end try
+   if he1tRes is not 0 then
+      he1heNetWebDrop pPeer, "an answer that could not be used"
+   end if
+end he1heNetWebAnswered
+
+function he1heNetWebSay pCh, pFrame
+   -- a frame over an open channel; false when it did not go
+   local he1tRes, he1tErr
+   try
+      put dcSendText(pCh, pFrame) into he1tRes
+   catch he1tErr
+      put -1 into he1tRes
+   end try
+   return (he1tRes is 0)
+end he1heNetWebSay
+
+command he1heNetWebDrain
+   -- everything the direct connections have to say. One queue for the whole
+   -- engine: what is not ours is passed over.
+   local he1tEvents, he1tEv, he1tPeer, he1tErr, he1tRun
+   if he1gWeb["dcOn"] is not "true" or (the number of lines of (the keys of he1gWebDc)) is 0 then
+      exit he1heNetWebDrain
+   end if
+   try
+      put dcPoll() into he1tEvents
+   catch he1tErr
+      put empty into he1tEvents
+   end try
+   put he1gWebRun into he1tRun
+   repeat for each element he1tEv in he1tEvents
+      put he1gWebDc[he1tEv["peer"]] into he1tPeer
+      if he1tPeer is empty or he1gWebL[he1tPeer] is not an array then
+         next repeat
+      end if
+      try
+         he1heNetWebEvent he1tPeer, he1tEv
+      catch he1tErr
+         put "poll   dropped a throwing direct event: " & he1tErr & return after he1gGame["netLog"]
+      end try
+      if he1gWeb["on"] is not "true" then
+         exit he1heNetWebDrain
+      end if
+   end repeat
+end he1heNetWebDrain
+
+command he1heNetWebEvent pPeer, pEv
+   local he1tTxt
+   switch pEv["name"]
+      case "dcGatheringStateChange"
+         if pEv["state"] is 2 then
+            he1heNetWebBlob pPeer
+         end if
+         break
+      case "dcChannelOpen"
+         put pEv["channel"] into he1gWebL[pPeer]["ch"]
+         put "true" into he1gWebL[pPeer]["up"]
+         put "up" into he1gWebL[pPeer]["rtc"]
+         put empty into he1gWebL[pPeer]["badMs"]
+         put the milliseconds into he1gWebL[pPeer]["outMs"]
+         put "web    connected directly" & return after he1gGame["netLog"]
+         he1heLobbyRefresh
+         break
+      case "dcMessage"
+         put pEv["text"] into he1tTxt
+         -- only the game's frames: connecting is arranged through the server
+         if char 1 to 2 of he1tTxt is ("d" & tab) or char 1 to 2 of he1tTxt is ("a" & tab) or he1tTxt is "x" then
+            he1heNetWebIn pPeer, he1tTxt
+         end if
+         break
+      case "dcChannelClosed"
+         if he1gWebL[pPeer]["up"] is "true" then
+            he1heNetWebDrop pPeer, "the direct connection closed"
+         end if
+         break
+      case "dcStateChange"
+         if pEv["state"] is 2 then
+            put empty into he1gWebL[pPeer]["badMs"]
+         else if pEv["state"] is 3 then
+            put the milliseconds into he1gWebL[pPeer]["badMs"]
+         else if pEv["state"] > 3 then
+            he1heNetWebDrop pPeer, "no direct way; the server carries the messages"
+         end if
+         break
+   end switch
+end he1heNetWebEvent
+
+command he1heNetWebDrop pPeer, pWhyTxt
+   -- the end of one try or one open way. What it had not delivered goes by the
+   -- server, and a player tries again later, less often each time.
+   local he1tDc, he1tDcA, he1tErr, he1tWasUp, he1tTry
+   put he1gWebL[pPeer]["dc"] into he1tDc
+   if he1tDc is empty then
+      exit he1heNetWebDrop
+   end if
+   put (he1gWebL[pPeer]["up"] is "true") into he1tWasUp
+   put he1gWebDc into he1tDcA
+   delete variable he1tDcA[he1tDc]
+   put he1tDcA into he1gWebDc
+   put empty into he1gWebL[pPeer]["dc"]
+   put empty into he1gWebL[pPeer]["ch"]
+   put empty into he1gWebL[pPeer]["rtc"]
+   put empty into he1gWebL[pPeer]["badMs"]
+   put "false" into he1gWebL[pPeer]["up"]
+   put he1gWebL[pPeer]["try"] into he1tTry
+   if he1tTry is not a number then
+      put 1 into he1tTry
+   end if
+   put the milliseconds + (10000 * (2 ^ min(he1tTry, 5))) into he1gWebL[pPeer]["againMs"]
+   try
+      dcFreePeer he1tDc
+   catch he1tErr
+   end try
+   put "web    " & pWhyTxt & return after he1gGame["netLog"]
+   if he1tWasUp and he1gWeb["on"] is "true" then
+      he1heNetWebResend pPeer
+      put 0 into he1gWeb["lastMs"]
+   end if
+   he1heLobbyRefresh
+end he1heNetWebDrop
+
+command he1heNetWebDropAll
+   -- H1: no connection outlives its table
+   local he1tKeys, he1tDc, he1tErr
+   if he1gWebDc is not an array then
+      exit he1heNetWebDropAll
+   end if
+   put the keys of he1gWebDc into he1tKeys
+   put empty into he1gWebDc
+   repeat for each line he1tDc in he1tKeys
+      try
+         dcFreePeer he1tDc
+      catch he1tErr
+      end try
+   end repeat
+end he1heNetWebDropAll
+
+function he1heNetWebStatusTxt
+   -- the lobby's line about the connection, in words for a player
+   local he1tKeys, he1tPeer, he1tAll, he1tUp
+   if he1gGame["transport"] is not "web" or he1gGame["online"] is not "true" or he1gWeb["on"] is not "true" then
+      return empty
+   end if
+   if he1gWeb["fails"] > 2 then
+      return "The table server is not answering. Trying again..."
+   end if
+   if he1gWeb["met"] is not "true" then
+      if he1gGame["isHost"] is "true" then
+         return "Opening the table..."
+      end if
+      return "Looking for the table..."
+   end if
+   put 0 into he1tAll
+   put 0 into he1tUp
+   put the keys of he1gWebL into he1tKeys
+   repeat for each line he1tPeer in he1tKeys
+      if he1gGame["peerPubA"][he1tPeer] is not empty then
+         add 1 to he1tAll
+         if he1gWebL[he1tPeer]["up"] is "true" then
+            add 1 to he1tUp
+         end if
+      end if
+   end repeat
+   return he1heWebLineTxt((he1gGame["isHost"] is "true"), he1tAll, he1tUp)
+end he1heNetWebStatusTxt
+
+function he1heWebLineTxt pHost, pAll, pUp
+   -- PURE (H5)
+   if not pHost then
+      if pAll is 0 then
+         return "Waiting for the host to answer..."
+      end if
+      if pUp > 0 then
+         return "Connected directly to the host."
+      end if
+      return "Connected through the web site."
+   end if
+   if pAll is 0 then
+      return "Nobody has opened the link yet."
+   end if
+   if pUp is pAll then
+      return pAll & " connected directly."
+   end if
+   if pUp is 0 then
+      return pAll & " connected through the web site."
+   end if
+   return pUp & " connected directly, " & (pAll - pUp) & " through the web site."
+end he1heWebLineTxt
+
+command he1heNetWebPage
+   -- IN A BROWSER: keep the page's address the address of the table, so that
+   -- loading it again, or sharing it, comes back here; and let the page ask
+   -- before it is closed in the middle of a table (web/index.html reads
+   -- holdemTable). A host's page that goes anyway says goodbye for the table
+   -- (holdemBye), so that the players are told instead of left waiting.
+   -- Nothing at all on the desktop.
+   local he1tHash, he1tRole, he1tA, he1tBye
+   if not he1heInBrowser() then
+      exit he1heNetWebPage
+   end if
+   if he1gWeb["on"] is "true" then
+      put "#p" & he1kHeEnvV & "-" & he1gGame["tableIdHex"] into he1tHash
+      put "player" into he1tRole
+      if he1gGame["isHost"] is "true" then
+         put "host" into he1tRole
+         put empty into he1tHash       -- a host who loads the page again has no table to come back to
+         put he1gWeb into he1tA
+         put "bye" into he1tA["op"]
+         put he1heWebWrap(he1heWebRequest(he1tA, empty)) into he1tBye
+      end if
+   end if
+   get he1heJs("window.holdemTurn&&window.holdemTurn(false);window.holdemTable='" & he1tRole & "';window.holdemBye='" & he1tBye & "';history.replaceState(null,'',location.pathname+location.search+'" & he1tHash & "');''")
+end he1heNetWebPage
+
+command he1heNetWebTurn
+   -- IN A BROWSER: the page's title says when it is this player's turn, for one
+   -- who is looking at another tab meanwhile
+   local he1tKeyTxt, he1tMine
+   put he1gGame["turnKey"] into he1tKeyTxt
+   set the itemDelimiter to comma
+   put (he1gGame["gameOn"] is "true" and item 1 of he1tKeyTxt is "act" \
+         and ("n" & item 2 of he1tKeyTxt) is ("n" & he1heNetMySeat())) into he1tMine
+   if he1tMine is not he1gWeb["turn"] then
+      put he1tMine into he1gWeb["turn"]
+      get he1heJs("window.holdemTurn&&window.holdemTurn(" & he1tMine & ");''")
+   end if
+end he1heNetWebTurn
+
+command he1heWebFonts
+   -- IN A BROWSER, before the table opens: Arial is drawn by Arimo, which is as
+   -- wide to a letter and which the page brings along. The web engine
+   -- (OXT-Beyond 0.2.9) reads the fonts it brings only once its first stack is
+   -- open, and by then has settled on its one built-in face for every size that
+   -- stack uses. Asked for here, they are there in time.
+   local he1tFace, he1tFile
+   repeat for each item he1tFace in "Regular,Bold"
+      put "/boot/standalone/Arimo-" & he1tFace & ".ttf" into he1tFile
+      if there is a file he1tFile then
+         start using font file he1tFile
+      end if
+   end repeat
+end he1heWebFonts
+
+on he1heNetWebArrive
+   -- IN A BROWSER, as the game opens: fit the table to the page (the web
+   -- engine's Mobile Web library does it, and again when the page changes
+   -- size), lift the page's cover, and join, when the page's address is an
+   -- invite
+   local he1tHash, he1tLink, he1tInvA, he1tErr
+   set the defaultStack to the short name of this stack
+   try
+      mwFitStack the short name of this stack
+   catch he1tErr
+   end try
+   get he1heJs("window.holdemReady&&window.holdemReady();''")
+   put he1heJs("location.hash") into he1tHash
+   if char 1 to 2 of he1tHash is not "#p" then
+      exit he1heNetWebArrive
+   end if
+   put he1heWebHome() & he1tHash into he1tLink
+   put he1heInviteParse(he1tLink) into he1tInvA
+   he1heLobbyShow
+   if he1tInvA["err"] is empty then
+      set the text of field "heJoinCode" of group "heLobbyGrp" to he1tLink
+   end if
+   he1heTableJoin he1tLink
+end he1heNetWebArrive
 
 command he1heNetGameInit
    -- reset the online-game store (he1heTableCreate/he1heTableJoin + netsim contexts).
@@ -43142,6 +44549,9 @@ command he1heCfgFill
    if he1gCfg["transport"] is empty then
       put "rp1" into he1gCfg["transport"]     -- 2f
    end if
+   if he1gCfg["transport"] is not "web" and he1heInBrowser() then
+      put "web" into he1gCfg["transport"]     -- the only way out of a page
+   end if
    if he1gCfg["hostMode"] is empty then
       put "play" into he1gCfg["hostMode"]     -- Phase 3, v0.21.0
    end if
@@ -44687,7 +46097,11 @@ command he1heAskThen pDo
       exit he1heAskThen
    end if
    if he1gGame["online"] is "true" then
-      put "You are at an online table. This leaves it, and your seat folds." into he1tText
+      if he1gGame["isHost"] is "true" then
+         put "This is your table. If you leave, it ends for everybody." into he1tText
+      else
+         put "You are at an online table. This leaves it, and your seat folds." into he1tText
+      end if
    else
       put "The game on the table ends, and its chips and history are cleared." into he1tText
    end if
@@ -44773,6 +46187,9 @@ function he1heTransportLabel pMode
    if pMode is "onion" then
       return "Connect over Tor"
    end if
+   if pMode is "web" then
+      return "Web link"
+   end if
    return "Connect directly"
 end he1heTransportLabel
 
@@ -44820,10 +46237,13 @@ command he1heTransportCycle
    -- pasted into a stack without OnionXT fails closed in he1heJoinRefusal,
    -- never silently downgrades to the DHT.
    he1heCfgEnsure
-   if he1gCfg["transport"] is "onion" then
-      put "rp1" into he1gCfg["transport"]
-   else
+   -- v0.28.0: "web" is a table browsers can sit at, whose invite is a link
+   if he1gCfg["transport"] is "rp1" then
+      put "web" into he1gCfg["transport"]
+   else if he1gCfg["transport"] is "web" and not he1heInBrowser() then
       put "onion" into he1gCfg["transport"]
+   else if not he1heInBrowser() then
+      put "rp1" into he1gCfg["transport"]
    end if
    he1heLobbyRefresh
 end he1heTransportCycle
@@ -44832,7 +46252,7 @@ command he1heLobbyRefresh
    -- repaint identity, table line, roster, and the recent net activity from
    -- he1gGame -- called on every handshake and every ingested wire. No-op if the
    -- panel is not built or not up.
-   local he1tKeyPub, he1tRoster, he1tSeatRole, he1tNet, he1tNetAll, he1tCount
+   local he1tKeyPub, he1tRoster, he1tNet, he1tNetAll, he1tCount
    local he1tMyPub, he1tOnlineTxt, he1tOn, he1tIsHost
    if not (there is a field "heLobbyRoster") then
       exit he1heLobbyRefresh
@@ -44877,11 +46297,15 @@ command he1heLobbyRefresh
       he1heBtnLabel "heBtnActSecs", he1heActSecsLabel(he1gCfg["actSecs"])
    end if
    he1heEnableBtn "heBtnActSecs", not he1tOn
-   set the text of field "heTorLine" to he1heNetOnionStatusTxt()
-   set the visible of field "heTorLine" to (he1gCfg["transport"] is "onion" or he1gGame["transport"] is "onion")
+   if he1gGame["transport"] is "web" and he1tOn then
+      set the text of field "heTorLine" to he1heNetWebStatusTxt()
+   else
+      set the text of field "heTorLine" to he1heNetOnionStatusTxt()
+   end if
+   set the visible of field "heTorLine" to (the text of field "heTorLine" is not empty)
    he1heEnableBtn "heBtnCreate", not he1tOn
    he1heEnableBtn "heBtnJoin", not he1tOn
-   he1heEnableBtn "heBtnTransport", not he1tOn
+   he1heEnableBtn "heBtnTransport", (not he1tOn and not he1heInBrowser())
    he1heEnableBtn "heBtnHostMode", not he1tOn
    he1heEnableBtn "heBtnCopyCode", he1tOn
    -- the invite box is where a joiner pastes one; at an open table it holds
@@ -44898,22 +46322,20 @@ command he1heLobbyRefresh
    end if
    set the lockText of field "heJoinCode" to he1tOn
    he1heEnableBtn "heBtnLeave", he1tOn
-   -- roster from the admitted set (+ roles); this player and the host are named
-   put empty into he1tRoster
-   repeat for each key he1tKeyPub in he1gGame["admittedA"]
-      put he1gGame["roleByPub"][he1tKeyPub] into he1tSeatRole
-      put "Player " & he1heFingerprintOf(he1heHex2BinD(he1tKeyPub)) after he1tRoster
-      if he1heHexEq(he1tKeyPub, he1gGame["idPubHex"]) then
-         put "  (you)" after he1tRoster
+   -- who is at the table (v0.28.0): the host knows it from the handshakes. A
+   -- player is only ever connected to the host, so theirs is the host's signed
+   -- roster (it listed nobody but the host and themselves before)
+   put he1gGame["rosterBody"] into he1tRoster
+   if he1gGame["isHost"] is "true" or he1tRoster is empty then
+      put empty into he1tRoster
+      repeat for each key he1tKeyPub in he1gGame["admittedA"]
+         put he1tKeyPub & ":" & he1gGame["roleByPub"][he1tKeyPub] & comma after he1tRoster
+      end repeat
+      if he1tRoster is not empty then
+         delete char -1 of he1tRoster
       end if
-      if he1tSeatRole is not empty and he1tSeatRole is not "player" then
-         put ",  " & he1tSeatRole after he1tRoster
-      end if
-      put return after he1tRoster
-   end repeat
-   if he1tRoster is empty then
-      put "Nobody yet." into he1tRoster
    end if
+   put he1heRosterTxt(he1tRoster, he1gGame["idPubHex"]) into he1tRoster
    set the text of field "heLobbyRoster" to he1tRoster
    -- the last lines of network activity, newest at the bottom
    put he1gGame["netLog"] into he1tNetAll
@@ -46914,7 +48336,8 @@ command he1heClick pWho
       case "heBtnJoin"
          put word 1 of the text of field "heJoinCode" into he1tCode
          put he1heInviteParse(he1tCode) into he1tInvA
-         if he1heJoinRefusal(he1tInvA, he1heHasOnion()) is not empty then
+         if he1heJoinRefusal(he1tInvA, he1heHasOnion()) is not empty \
+               or (he1heInBrowser() and he1heWebJoinRefusal(he1tInvA, he1heWebHome()) is not empty) then
             he1heTableJoin he1tCode      -- which says what is wrong with it
             exit he1heClick
          end if
@@ -46944,8 +48367,20 @@ command he1heClick pWho
          if he1gGame["online"] is not "true" or he1gGame["tableIdHex"] is empty then
             he1heUISetStatus "There is no invite yet. Create a table first."
          else
-            set the clipboardData["text"] to he1heInviteTxt()
-            he1heUISetStatus "Invite copied. Send it to a friend, who pastes it into Join."
+            put he1heInviteTxt() into he1tCode
+            set the clipboardData["text"] to he1tCode
+            if he1gGame["transport"] is "web" then
+               if he1heInBrowser() then
+                  get he1heJs("window.holdemCopy&&window.holdemCopy('" & he1tCode & "');''")
+               end if
+               if he1heInBrowser() and he1gGame["isHost"] is "true" then
+                  he1heUISetStatus "Link copied. Send it to your friends, and keep this page open: the table is on it."
+               else
+                  he1heUISetStatus "Link copied. Send it to a friend: it opens the game in a browser, at your table."
+               end if
+            else
+               he1heUISetStatus "Invite copied. Send it to a friend, who pastes it into Join."
+            end if
          end if
          exit he1heClick
       case "heBtnStartGame"
@@ -49187,6 +50622,7 @@ command he1heTestRunAllSections
    he1heRunSection "he1heTestTableRun"
    he1heRunSection "he1heTestClockRun"
    he1heRunSection "he1heTestGoneRun"
+   he1heRunSection "he1heTestWebRun"
    he1heRunSection "he1heProbeSodium"
    put he1tActWas into he1gCfg["actSecs"]
    he1heTestTableBack he1tSlots
@@ -54534,6 +55970,297 @@ command he1heTestGoneRun
    put empty into he1gTNetAsideG
    put he1tSaved into he1gGame
 end he1heTestGoneRun
+
+command he1heTestWebRun
+   -- v0.28.0: the web transport (spec 10). What is a value is checked as one:
+   -- the link a friend opens, the words for the server, the link layer that
+   -- loses nothing. Then a host and a player meet through a server that is
+   -- played by this section, which forgets the table once and is told goodbye.
+   -- No request leaves this computer. web/table.php has its own checks
+   -- (tools/test-web-table.py), and a browser's part needs a browser.
+   local he1tSaved, he1tWebWas, he1tLinkWas, he1tDcWas, he1tHome, he1tCode, he1tLinkTxt, he1tA, he1tB, he1tTxt, he1tCase, he1tN
+   local he1tHostG, he1tHostWeb, he1tHostL, he1tPlayG, he1tPlayWeb, he1tPlayL, he1tHostPub, he1tHostSec, he1tPlayPub, he1tPlaySec, he1tMine
+   put return & "-- 29. a table on the web: its link, and what goes through its server" & return after he1gRpt
+   set the itemDelimiter to comma
+   put "https://example.org/holdem/" into he1tHome
+   put he1kKatTableHex into he1tCode
+
+   -- where a table may be, and the link to it
+   put empty into he1tTxt
+   repeat for each item he1tCase in "https://example.org/holdem/,http://127.0.0.1:8123/,http://localhost/,http://example.org/holdem/,https://example.org/holdem,https://a.b/x'y/,https://a.b/<i>/,ftp://example.org/x/"
+      put he1heWebHomeOk(he1tCase) & "," after he1tTxt
+   end repeat
+   he1heTAssert "web: a table is at an https address that cannot break out of a line of script", he1tTxt, \
+         "true,true,true,false,false,false,false,false,"
+   put he1heWebInviteTxt(he1tHome, he1tCode) into he1tLinkTxt
+   he1heTAssert "web: the invite is a link, the table's code after the #", he1tLinkTxt, he1tHome & "#p3-" & he1tCode
+   put he1heInviteParse(he1tLinkTxt) into he1tA
+   he1heTAssert "web: ...which Join takes apart", he1tA["err"] & "/" & he1tA["transport"] & "/" & he1tA["home"] & "/" & (he1tA["table"] is he1tCode), \
+         "/web/" & he1tHome & "/true"
+   put he1heInviteParse(he1tHome & "index.html#p3-" & toUpper(he1tCode) & ").") into he1tB
+   he1heTAssert "web: ...with the page's name, capitals, and what a message put behind it", \
+         he1tB["err"] & "/" & he1tB["home"] & "/" & (he1tB["table"] is he1tCode), "/" & he1tHome & "/true"
+   put he1heInviteParse(char 1 to -3 of he1tLinkTxt) into he1tB
+   he1heTContains "web: a link cut short is not whole", he1tB["err"], "not whole"
+   put he1heInviteParse(he1tLinkTxt & "a") into he1tB
+   he1heTContains "web: ...and neither is one with more code than there is", he1tB["err"], "not whole"
+   put he1heWebInviteParse(he1tHome) into he1tB
+   he1heTAssert "web: a link with no table is refused", (he1tB["err"] is not empty) & "/" & he1tB["table"], "true/"
+   put he1heInviteParse(he1tHome & "#p2-" & he1tCode) into he1tB
+   he1heTAssert "web: another version's link is refused by its number", (he1tB["err"] is not empty) & "/" & he1tB["ver"], "true/2"
+   put he1heInviteParse("http://example.org/holdem/#p3-" & he1tCode) into he1tB
+   he1heTContains "web: so is one that is not https", he1tB["err"], "not one of a holde-em table"
+
+   he1heTAssert "web: this copy has a site of its own to open tables at", he1heWebHomeOk(he1heWebHome()), true
+
+   -- what a browser cannot join, and a desktop can
+   put he1heInviteParse(he1kKatInviteTag & he1tCode) into he1tB
+   he1heTAssert "web: the desktop refuses nothing here", he1heWebJoinRefusal(he1tB, empty) & he1heWebJoinRefusal(he1tA, empty), empty
+   he1heTContains "web: a browser cannot join a desktop table", he1heWebJoinRefusal(he1tB, he1tHome), "for the desktop game"
+   he1heTContains "web: ...nor one of another site", he1heWebJoinRefusal(he1tA, "https://example.com/holdem/"), "another web site"
+   he1heTAssert "web: ...but its own site's", he1heWebJoinRefusal(he1tA, he1tHome), empty
+
+   -- the words for the server
+   he1heTAssert "web: whole numbers only", he1heWebNum("0") & "/" & he1heWebNum("12") & "/" & he1heWebNum("07") & he1heWebNum("-1") & he1heWebNum("x") & he1heWebNum(empty), \
+         "0/12/"
+   he1heTAssert "web: base64url", he1heWebWrap("HE1?>") & "/" & he1heWebWrap("a~?b~?") & "/" & he1heWebUnwrap(he1heWebWrap("a~?b~?")), "SEUxPz4/YX4_Yn4_/a~?b~?"
+   put empty into he1tTxt
+   repeat with he1tN = 1 to 40
+      put "line " & he1tN & tab & "abcdefghijklmnopqrstuvwxyz" & return after he1tTxt
+   end repeat
+   he1heTAssert "web: ...in one line, however long, and back", the number of lines of he1heWebWrap(he1tTxt) & "/" & (he1heWebUnwrap(he1heWebWrap(he1tTxt)) is he1tTxt), "1/true"
+   he1heTAssert "web: ...and nothing for what is not", he1heWebUnwrap("SEUx+z4=") & he1heWebUnwrap("a b"), empty
+   put "join" into he1tB["op"]
+   put "room" into he1tB["room"]
+   put "me" into he1tB["me"]
+   put "key" into he1tB["secret"]
+   put "e1" into he1tB["epoch"]
+   put 4 into he1tB["after"]
+   put 7 into he1tB["sent"]
+   he1heTAssert "web: a request", he1heWebRequest(he1tB, "host" & tab & "a" & tab & "3"), \
+         "HE1" & tab & "join" & tab & "room" & tab & "me" & tab & "key" & tab & "e1" & tab & 4 & tab & 7 & return & "host" & tab & "a" & tab & "3"
+   put he1heWebAnswer("ok" & tab & "e1" & tab & 9 & tab & 1 & return & 8 & tab & "host" & tab & "a" & tab & "3" & return & 9 & tab & "host" & tab & "z") into he1tB
+   he1heTAssert "web: an answer", he1tB["ok"] & "/" & he1tB["epoch"] & "/" & he1tB["last"] & "/" & he1tB["more"], "true/e1/9/1"
+   he1heTAssert "web: ...with what it brought", he1tB["lines"], "host" & tab & "a" & tab & "3" & return & "host" & tab & "z" & return
+   put he1heWebAnswer("no" & tab & "over") into he1tB
+   he1heTAssert "web: a no, and why", he1tB["ok"] & "/" & he1tB["why"], "false/over"
+   put he1heWebAnswer("<!DOCTYPE html>" & return & "<title>Sign in to the hotel</title>") into he1tB
+   he1heTAssert "web: some other page is no answer at all", he1tB["ok"] & "/" & he1tB["why"] & "/" & he1tB["lines"], "false//"
+   he1heTAssert "web: how long the server is left alone", he1heWebPollMs(true, true, 2, 1) & "," & he1heWebPollMs(true, false, 0, 0) & "," \
+         & he1heWebPollMs(true, true, 2, 2) & "," & he1heWebPollMs(false, true, 1, 0) & "," & he1heWebPollMs(false, true, 1, 1), "900,2000,5000,900,10000"
+   he1heTAssert "web: the lobby's line for the host", he1heWebLineTxt(true, 0, 0) & "|" & he1heWebLineTxt(true, 3, 3) & "|" & he1heWebLineTxt(true, 3, 0) & "|" & he1heWebLineTxt(true, 3, 2), \
+         "Nobody has opened the link yet.|3 connected directly.|3 connected through the web site.|2 connected directly, 1 through the web site."
+
+   -- THE LINK, both ends as values: whatever is lost, doubled or turned round
+   -- on the way, everything arrives once and in order
+   put he1heLinkNew(0) into he1tA
+   put he1heLinkNew(0) into he1tB
+   put he1heLinkPut(he1tA, "one", 5) into he1tA
+   put he1heLinkPut(he1tA, "two" & tab & "2", 6) into he1tA
+   put he1heLinkPut(he1tA, "three", 7) into he1tA
+   he1heTAssert "link: what is sent is kept", the number of lines of he1tA["outQ"] & "/" & he1tA["outMs"], "3/5"
+   put he1heLinkGet(he1tB, "d" & tab & 0 & tab & 1 & tab & "one", 8) into he1tB
+   he1heTAssert "link: the first arrives", he1tB["got"] & he1tB["inN"], "one" & return & 1
+   put he1heLinkGet(he1tB, "d" & tab & 0 & tab & 3 & tab & "three", 9) into he1tB
+   he1heTAssert "link: one beyond a gap waits", he1tB["got"] & "/" & he1tB["inN"] & "/" & he1tB["holdN"], "/1/1"
+   put he1heLinkGet(he1tB, "d" & tab & 0 & tab & 2 & tab & "two" & tab & "2", 10) into he1tB
+   he1heTAssert "link: and follows when the gap is filled", he1tB["got"] & he1tB["inN"] & "/" & he1tB["holdN"], "two" & tab & "2" & return & "three" & return & "3/0"
+   put 3 into he1tB["ackN"]
+   put he1heLinkGet(he1tB, "d" & tab & 0 & tab & 2 & tab & "two" & tab & "2", 11) into he1tB
+   he1heTAssert "link: one that comes twice is dropped, and acknowledged again", he1tB["got"] & "/" & he1tB["inN"] & "/" & (he1tB["inN"] > he1tB["ackN"]), "/3/true"
+   put he1heLinkGet(he1tA, "a" & tab & 2, 12) into he1tA
+   he1heTAssert "link: what is acknowledged is let go", he1tA["outQ"] & he1tA["outMs"], 3 & tab & "three" & return & 12
+   put he1heLinkGet(he1tA, "a" & tab & 9, 13) into he1tA
+   put he1heLinkGet(he1tA, "a" & tab & "x", 13) into he1tA
+   put he1heLinkGet(he1tA, "d" & tab & 3 & tab & "nonsense", 14) into he1tA
+   he1heTAssert "link: an acknowledgement of what was never sent does nothing", (he1tA["outQ"] is empty) & "/" & he1tA["inN"] & he1tA["got"], "true/0"
+   repeat with he1tN = 5 to he1kHeWebHoldMax + 40
+      put he1heLinkGet(he1tB, "d" & tab & 0 & tab & he1tN & tab & "x", 15) into he1tB
+   end repeat
+   he1heTAssert "link: what waits for a gap has its limit", he1tB["holdN"], he1kHeWebHoldMax
+
+   -- the players' list, from the roster every player has
+   he1heTAssert "roster: the host first, then this player", he1heRosterTxt(he1kKatIdPub2 & ":player," & he1kKatIdPub3 & ":player," & he1kKatIdPub1 & ":host", he1kKatIdPub3), \
+         "Player " & he1heFingerprintOf(he1heHex2BinD(he1kKatIdPub1)) & " (host)" & return & "Player " & he1heFingerprintOf(he1heHex2BinD(he1kKatIdPub3)) & " (you)" \
+         & return & "Player " & he1heFingerprintOf(he1heHex2BinD(he1kKatIdPub2))
+   he1heTAssert "roster: a host alone, and nobody", he1heRosterTxt(he1kKatIdPub1 & ":host", he1kKatIdPub1) & "|" & he1heRosterTxt(empty, he1kKatIdPub1), \
+         "Player " & he1heFingerprintOf(he1heHex2BinD(he1kKatIdPub1)) & " (you, host)|Nobody yet."
+
+   if not he1heHasSodium() then
+      he1heTSkip "web: a host and a player through a server", "SodiumXT not installed"
+      exit he1heTestWebRun
+   end if
+   he1heTAssert "web: the table's name at the server (pinned)", he1heWebRoomHex(he1kKatTableHex), he1kKatWebRoom
+
+   -- A HOST AND A PLAYER. Each side's three stores are swapped in turn; "busy"
+   -- keeps the real requests from going out, and this section carries the bags
+   put he1gGame into he1tSaved
+   put he1gWeb into he1tWebWas
+   put he1gWebL into he1tLinkWas
+   put he1gWebDc into he1tDcWas
+   put empty into he1gWebDc
+   sxSignKeypairFromSeed he1heHex2BinD(he1kKatIdSeed1), he1tHostPub, he1tHostSec
+   sxSignKeypairFromSeed he1heHex2BinD(he1kKatIdSeed2), he1tPlayPub, he1tPlaySec
+   put "00112233445566aa" into he1tMine
+   he1heTWebSide true, he1kKatIdPub1, he1tHostSec, "host"
+   he1heNetSendAction "cfg", he1kKatLobbyCfgBody
+   put he1gGame into he1tHostG
+   put he1gWeb into he1tHostWeb
+   put he1gWebL into he1tHostL
+   he1heTWebSide false, he1kKatIdPub2, he1tPlaySec, he1tMine
+   put he1heLinkNew(the milliseconds) into he1gWebL["whost"]
+   he1heNetWebHello
+   he1heTAssert "web: a player's first word is a hello to the host", \
+         (he1gWeb["box"] begins with ("host" & tab & "d" & tab & 0 & tab & 1 & tab & "h" & tab)) & "/" & the number of lines of he1gWeb["box"], "true/1"
+   put he1gWeb["box"] into he1tTxt
+   put 1 into he1gWeb["fly"]
+   he1heNetWebReply true, "ok" & tab & "e1" & tab & 0 & tab & 0
+   he1heTAssert "web: ...gone when the server has it, and kept until the host does", \
+         he1gWeb["box"] & "/" & he1gWeb["sent"] & "/" & he1gWeb["met"] & "/" & the number of lines of (he1gWebL["whost"]["outQ"]), "/1/true/1"
+   put he1gGame into he1tPlayG
+   put he1gWeb into he1tPlayWeb
+   put he1gWebL into he1tPlayL
+
+   put he1tHostG into he1gGame
+   put he1tHostWeb into he1gWeb
+   put he1tHostL into he1gWebL
+   he1heNetWebReply true, "ok" & tab & "e1" & tab & 1 & tab & 0 & return & he1heTWebBag(he1tTxt, he1tMine)
+   he1heTAssert "web: the host admits them", he1gGame["admittedA"][he1kKatIdPub2] & "/" & he1gGame["peerPubA"]["w" & he1tMine], "true/" & he1kKatIdPub2
+   put he1gWeb["box"] into he1tTxt
+   he1heTAssert "web: ...and sends the table's record", (the number of lines of he1tTxt >= 2) & "/" & (item 1 of he1tTxt begins with (he1tMine & tab & "d" & tab & 1 & tab & 1 & tab)), "true/true"
+   -- the server loses the table before the player has collected any of it. The
+   -- next answer comes from a table with another epoch
+   put empty into he1gWeb["box"]
+   he1heNetWebReply true, "ok" & tab & "e2" & tab & 0 & tab & 0
+   he1heTAssert "web: a server that has forgotten the table is told everything again", he1heTWebBag(he1gWeb["box"], "host"), he1heTWebBag(he1tTxt, "host")
+   put he1gWeb["box"] & he1gWeb["box"] into he1tTxt      -- and twice, as after a lost answer
+   put he1gGame into he1tHostG
+   put he1gWeb into he1tHostWeb
+   put he1gWebL into he1tHostL
+
+   put he1tPlayG into he1gGame
+   put he1tPlayWeb into he1gWeb
+   put he1tPlayL into he1gWebL
+   he1heNetWebReply true, "ok" & tab & "e1" & tab & 9 & tab & 0 & return & he1heTWebBag(he1tTxt, "host")
+   he1heTAssert "web: the player has the host's record, once", \
+         he1heHexEq(he1gGame["chainHeadHex"], he1tHostG["chainHeadHex"]) & "/" & he1gGame["lastSeq"] & "/" & he1heHexEq(he1gGame["hostPubHex"], he1kKatIdPub1), "true/2/true"
+   he1heTAssert "web: ...and their hello is off the list", he1gWebL["whost"]["outQ"] contains (tab & "h" & tab), false
+   he1heTAssert "web: both are in the players' list, wherever it is read", the number of lines of he1heRosterTxt(he1gGame["rosterBody"], he1kKatIdPub2), 2
+
+   -- the server goes silent, answers with a page, and answers again
+   put he1gWeb["box"] into he1tTxt
+   he1heNetWebReply false, "timeout"
+   he1heNetWebReply true, "<html>error</html>"
+   he1heTAssert "web: no answer: nothing is lost, and the next try waits", \
+         he1gWeb["fails"] & "/" & (he1gWeb["box"] is he1tTxt) & "/" & (he1gWeb["holdMs"] > the milliseconds) & "/" & he1gGame["online"], "2/true/true/true"
+   he1heNetWebReply true, "ok" & tab & "e1" & tab & 9 & tab & 0
+   he1heTAssert "web: an answer ends that", he1gWeb["fails"], 0
+
+   put he1gGame into he1tPlayG
+   put he1gWeb into he1tPlayWeb
+   put he1gWebL into he1tPlayL
+
+   -- a player who leaves, and a link the host has put away meanwhile
+   put he1tHostG into he1gGame
+   put he1tHostWeb into he1gWeb
+   put he1tHostL into he1gWebL
+   put "true" into he1gWeb["met"]
+   he1heTAssert "web: the host's lobby says how they are connected", he1heNetWebStatusTxt(), "1 connected through the web site."
+   he1heNetWebIn "w" & he1tMine, "x"
+   he1heTAssert "web: a player who leaves is off the host's list", he1gGame["peerPubA"]["w" & he1tMine] & "/" & (he1gWebL["w" & he1tMine] is an array) & "/" & he1heNetWebStatusTxt(), \
+         "/false/Nobody has opened the link yet."
+   put empty into he1gWeb["box"]
+   he1heNetWebIn "w" & he1tMine, "d" & tab & 3 & tab & 7 & tab & "k"
+   he1heTAssert "web: one the host does not know any more is told to begin again", he1gWeb["box"], he1tMine & tab & "z" & return
+   he1heNetWebIn "w" & he1tMine, "o" & tab & 1 & tab & "x"
+   he1heNetWebIn "w" & he1tMine, "nonsense"
+   he1heTAssert "web: ...and nothing else moves the host", he1gWeb["box"], he1tMine & tab & "z" & return
+   put he1tPlayG into he1gGame
+   put he1tPlayWeb into he1gWeb
+   put he1tPlayL into he1gWebL
+   put the milliseconds - 6000 into he1gWebL["whost"]["bornMs"]
+   he1heNetWebIn "whost", "z"
+   he1heTAssert "web: ...which they do, from what they have", he1gWeb["box"] begins with ("host" & tab & "d" & tab & 0 & tab & 1 & tab & "h" & tab), true
+   set the itemDelimiter to tab
+   put item -1 of (line 1 of he1gWeb["box"]) into he1tN
+   set the itemDelimiter to comma
+   he1heTAssert "web: ...naming the last thing they have", he1tN, he1gGame["lastSeq"]
+
+   -- the host says goodbye in the middle of a game
+   put he1gGame into he1tA
+   put he1gWeb into he1tB
+   put "true" into he1gGame["gameOn"]
+   he1heNetWebReply true, "no" & tab & "over"
+   he1heTAssert "web: a table its host closed is over for the player", he1gGame["over"] & "/" & he1gGame["hostLost"] & "/" & he1gGame["gameOn"] & "/" & he1gWeb["on"], "true/true/false/false"
+   he1heTContains "web: ...in words", he1gGame["statusTxt"], "has closed the table"
+   -- ...and before one
+   put he1tA into he1gGame
+   put he1tB into he1gWeb
+   he1heNetWebReply true, "no" & tab & "over"
+   he1heTAssert "web: before a game it is back to the lobby", he1gGame["online"] & "/" & he1gWeb["on"] & "/" & he1gGame["over"], "false/false/"
+   -- a link to a table that is not there
+   put he1tA into he1gGame
+   put he1tB into he1gWeb
+   put "false" into he1gWeb["met"]
+   he1heNetWebReply true, "no" & tab & "none"
+   he1heTContains "web: an old link says so", he1gGame["statusTxt"], "That table is not open"
+
+   put he1tDcWas into he1gWebDc
+   put he1tLinkWas into he1gWebL
+   put he1tWebWas into he1gWeb
+   put he1tSaved into he1gGame
+end he1heTestWebRun
+
+command he1heTWebSide pHost, pPubHex, pSecData, pMe
+   -- a fresh table of he1kKatTableHex over the web, for one of the two sides. No
+   -- url, so that a goodbye has nowhere to go
+   put empty into he1gGame
+   put "web" into he1gGame["transport"]
+   put "true" into he1gGame["online"]
+   put "false" into he1gGame["isHost"]
+   put "player" into he1gGame["roleByPub"][pPubHex]
+   if pHost then
+      put "true" into he1gGame["isHost"]
+      put pPubHex into he1gGame["hostPubHex"]
+      put "host" into he1gGame["roleByPub"][pPubHex]
+   end if
+   put pPubHex into he1gGame["idPubHex"]
+   put pSecData into he1gGame["idSecData"]
+   put he1kKatTableHex into he1gGame["tableIdHex"]
+   put 0 into he1gGame["handNum"]
+   put 0 into he1gGame["seqCounter"]
+   put 0 into he1gGame["syncCooldown"]
+   put he1kHeGenesisPrev into he1gGame["chainHeadHex"]
+   put 0 into he1gGame["lastSeq"]
+   put empty into he1gGame["wireBuf"]
+   put 0 into he1gGame["wireBufN"]
+   put "true" into he1gGame["admittedA"][pPubHex]
+   put empty into he1gWeb
+   put empty into he1gWebL
+   put "true" into he1gWeb["on"]
+   put "true" into he1gWeb["busy"]
+   put pMe into he1gWeb["me"]
+   put "e1" into he1gWeb["epoch"]
+   put 0 into he1gWeb["after"]
+   put 0 into he1gWeb["sent"]
+   put 0 into he1gWeb["fly"]
+   put 0 into he1gWeb["fails"]
+   put 0 into he1gWeb["holdMs"]
+end he1heTWebSide
+
+function he1heTWebBag pBox, pFrom
+   -- one side's bag ("to, tab, frame") as the server hands it to the other:
+   -- "number, tab, from, tab, frame"
+   local he1tLine, he1tN, he1tOut
+   set the itemDelimiter to tab
+   put 0 into he1tN
+   repeat for each line he1tLine in pBox
+      add 1 to he1tN
+      put he1tN & tab & pFrom & tab & item 2 to -1 of he1tLine & return after he1tOut
+   end repeat
+   delete char -1 of he1tOut
+   return he1tOut
+end he1heTWebBag
 
 function he1heTBotDeal
    -- a fixed deal for the bot hands: two cards per seat from 23 up, the

@@ -20,7 +20,9 @@ link.** The spec is explicit about what that does and does not buy (sections 2 a
 - A 2-9 player no-limit hold'em table with **no server**: peers meet over the DHT,
   talk over `rp1`, and every action lives in a hash-chained, ed25519-signed transcript
   any client can replay and verify. **As built the table is 2-6** (`kHeMinSeats` /
-  `kHeMaxSeats`; six seat spots); 7-9 has no code behind it. **6-max is the reference
+  `kHeMaxSeats`; six seat spots); 7-9 has no code behind it. A browser cannot be called
+  up, so a table with browsers at it (v0.28.0, section 10) meets at a small script on a
+  web site: a post office, trusted with nothing. **6-max is the reference
   configuration** for every budget and exit; anything that only works heads-up is a bug.
 - A **deal protocol ladder** (section 7): the same game runs at three security levels,
   from "friendly table, rotating host" up to a **ristretto255 mental-poker deal** where
@@ -76,6 +78,7 @@ threat profitable. Read section 13 before attaching value.
 | Messaging | TorrentXT | `rp1` (`btRp1Enable` / `btRp1SetToken` / `btRp1Send` / `btRp1Poll`): opaque bytes, ~1 s flush, 60000-byte cap, far above every message here |
 | Identity, crypto | SodiumXT | ed25519 identities, sealed boxes for private lanes, `sxHash` commitments, `sxRandomBytes` entropy; Level 2 rides the `sxRistretto*` surface (ABI 8, plus ABI 9 for DLEQ and the batch step; section 14) |
 | Profiles, standings | TorrentXT + SodiumXT | BEP44 mutable records signed externally (`btDhtBep44SignBuf` + `sxSignDetached` + `btDhtPutSigned`), the key never crossing the FFI. **Specified, not built:** no BEP44 call exists in the stack |
+| Tables in a browser | DataChannelXT + `web/table.php` | the direct connection between two players of a web table, and the web site's script they meet at (section 10) |
 | Anonymous transport | OnionXT | optional: the whole table over onion streams; hosting the Level 1 oracle as a v3 onion service. Carried inside the stack |
 | Presentation | none (the stack draws itself) | the table, the cards, the chips and their movement (section 11) |
 
@@ -90,7 +93,7 @@ never *requires* better than rp1's ~1 s.
   it orders messages and cannot forge them (each is signer-signed).
 - **Deck oracle** (Level 1 only): a non-playing host; see 7.2.
 
-Topology is a star through the host (rp1 or onion). A full mesh is never required; any
+Topology is a star through the host (rp1, onion or web). A full mesh is never required; any
 player unreachable peer-to-peer still plays via relay.
 
 **The game is a deterministic state machine over the transcript.** Client UI state is a
@@ -760,6 +763,35 @@ value layer must consume receipts and nothing but receipts** (section 13).
     named and its stream closed (section 6).
   - Onion tables touch no DHT. Tor is assumed on SOCKS 9050 / control 9051, probed
     fail-closed through watchdogged states on a lobby status line.
+- **Web tables** (v0.28.0; identical envelopes, the same star of players around the
+  host): the way to a table for a page in a browser, which can neither join a swarm nor be
+  called up, and for a desktop copy beside one.
+  - The invite is a link, `<home>#p3-<64hex-table>`: `<home>` is the folder of the page and
+    its table server (https, a plain set of characters, a slash at the end;
+    `heWebHomeOk`), and the part after the `#` never leaves the browser, so no server log
+    holds it. Another protocol's link is refused by name, as an invite of any kind is.
+  - **The table server is `web/table.php`, a post office** and no more: a player writes to
+    the host, the host to anybody, each collects what waits. The room's name is
+    `sxHash("HOLDEM-WEBROOM-v1|" || tableId)`, so the server cannot make the invite from it.
+    An address in a room belongs to the first secret it came with. The server learns the
+    players' internet addresses, when they play and how much they send; it can lose, delay
+    or close a table, exactly as a network can. It is trusted for NOTHING else: every
+    envelope is signed, every hole sealed, and admission is the token's (section 5).
+  - **The link** (`heLinkNew`, `heLinkPut`, `heLinkGet`), one a peer: every payload is
+    numbered and kept until the other end has it, and is handed on once and in order
+    whichever way it came. So the way can change in the middle of a hand.
+  - **The direct way** is a WebRTC data channel (DataChannelXT), offered by the player
+    through the server and tried up to six times, 20 seconds each; while there is none the
+    link's payloads go through the server. Two STUN servers tell each end its own public
+    address; no TURN server is used, so a pair of networks that allows no direct
+    connection plays through `table.php`. A direct connection shows the two ends each
+    other's internet address. `uHeWebDirect` "false" makes none.
+  - The first payload on a link is the hello of an onion stream (the admission token, then
+    the last seq held), and the host answers it with its own before the replay.
+  - A browser player's identity seed is kept by the browser (one a tab, held by a lock), and
+    a hand's box key and seeds are derived from it, so a page that is loaded again comes
+    back to its seat, its cards and its reveals. The host's table is in the host's page: a
+    host that closes it says so to the server, and the players' tables end by name.
 - **Direct-TCP upgrade** (optional, unbuilt): pairwise `btMapPort` + engine sockets for
   sub-100 ms action UX; protocol-equivalent, falling back to rp1 silently.
 

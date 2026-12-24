@@ -554,6 +554,26 @@ HOLDEM_WORKLIST = {
          "heNetTxTo", "heOnionPeer", "heOnionStatus", "heOnionStreamEvt",
          "heProbeTorrent", "heTableCreate", "heTableJoin"],
     ),
+    # The web transport (spec 10, v0.28.0). Section 29 plays a whole meeting
+    # through heNetWebReply, heNetWebHello, heNetWebIn and heNetSendAction, so
+    # most of these RUN there; they are here because no test names them, and
+    # because the leg that matters in each is past a real server, a real
+    # WebRTC peer or a page, which the harness has none of. What does have
+    # them: tools/test-web-table.py for the server, and a browser for the page.
+    "web-transport": (
+        "sends to or collects from the table server, works a datachannelxt "
+        "peer, or asks the page it is in; section 29 runs the parts that need "
+        "none of the three, through their callers",
+        ["heInBrowser", "heJs", "heNetStartWeb", "heNetWebAgain",
+         "heNetWebAnswered", "heNetWebArrive", "heNetWebBlob", "heNetWebBye",
+         "heNetWebCollect", "heNetWebDial", "heNetWebDrain", "heNetWebDrop",
+         "heNetWebDropAll", "heNetWebEvent", "heNetWebFail", "heNetWebGo",
+         "heNetWebGone", "heNetWebLine", "heNetWebLinks", "heNetWebNewPeer",
+         "heNetWebOffer", "heNetWebOver", "heNetWebPage", "heNetWebPost",
+         "heNetWebPut", "heNetWebRefused", "heNetWebResend", "heNetWebSay",
+         "heNetWebStop", "heNetWebTick", "heNetWebTurn", "heNetWebTx",
+         "heWebFonts"],
+    ),
     # Drawing the cards and chips (graphics in a hidden group, `export
     # snapshot`), `import`/`play audioClip`, or `the filename of this stack`.
     # The drawing is hard-blocked rather than merely awkward: check 7d refuses

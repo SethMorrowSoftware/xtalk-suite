@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Texas Hold'em</title>
+<meta name="description" content="No-limit Texas Hold'em for two to six friends, in the browser. Open a table, send the link, play.">
+<meta property="og:title" content="Texas Hold'em">
+<meta property="og:description" content="Open a table, send the link, play.">
+<meta name="theme-color" content="#11151a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' rx='80' fill='%231c7a4e'/%3E%3Cpath fill='%23fff' d='M200 60c40 55 130 95 130 170 0 60-75 75-112 32 3 40 15 62 42 78H140c27-16 39-38 42-78-37 43-112 28-112-32 0-75 90-115 130-170z'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; background: #11151a; color: #f0f2f4; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #stack { margin: 0 auto; }
+  #canvas { display: block; border: 0 none; padding: 0; outline: none; }
+  #cover { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #11151a; z-index: 10; padding: 1.5rem; }
+  #cover[hidden] { display: none; }
+  #card { width: 100%; max-width: 21rem; text-align: center; }
+  #card h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .35rem; }
+  #card p { margin: 0 0 1.5rem; color: #9ea8b4; }
+  #bar { height: 8px; border-radius: 4px; background: #262d35; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: #f4ce60; }
+  #say { margin: .75rem 0 0; color: #9ea8b4; font-size: .95rem; min-height: 1.5em; }
+  #say.bad { color: #ffb4a6; }
+  #turn { position: fixed; left: 0; right: 0; bottom: max(1rem, env(safe-area-inset-bottom)); display: none; justify-content: center; z-index: 9; pointer-events: none; }
+  #turn span { background: #1a2027; border: 1px solid #3e4854; border-radius: 999px; padding: .45rem 1rem; font-size: .95rem; }
+  @media (max-width: 600px) and (orientation: portrait) { #turn { display: flex; } }
+  #full { position: fixed; right: max(.75rem, env(safe-area-inset-right)); bottom: max(.75rem, env(safe-area-inset-bottom)); display: none; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 1px solid #3e4854; border-radius: 12px; background: #1a2027; color: #f0f2f4; z-index: 9; }
+  #full svg { width: 22px; height: 22px; }
+  /* a phone held sideways: the bars of the browser take a good part of its height */
+  @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 2/1) { #full.can { display: flex; } }
+</style>
+</head>
+<body>
+<div id="cover">
+  <div id="card">
+    <h1>Texas Hold'em</h1>
+    <p id="sub">No limit. Two to six players.</p>
+    <div id="bar"><i id="fill"></i></div>
+    <p id="say" role="status">Loading the game...</p>
+    <noscript><p>The game needs JavaScript.</p></noscript>
+  </div>
+</div>
+<div id="turn"><span>Turn your phone sideways for a bigger table.</span></div>
+<button id="full" type="button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>
+<div id="stack"><canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas></div>
+<script data-cfasync="false">
+(function () {
+  'use strict';
+  // filled in by make-site.py, which packs the engine as well (holdem-engine.bin)
+  var STAMP = '@STAMP@', SIZE = { engine: @ENGINE_SIZE@, game: @GAME_SIZE@ };
+  function el(id) { return document.getElementById(id); }
+
+  // --- who is playing -----------------------------------------------------
+  // The player's key is made here and kept by the browser, so that coming back
+  // to a table (the page loaded again, the phone put away for a while) is coming
+  // back to the same seat. Two tabs are two players: each tab holds the lock of
+  // the key it uses for as long as it is open.
+  window.holdemSeed = '';
+  window.holdemTable = '';
+  function fresh() {
+    var a = new Uint8Array(32), s = '';
+    crypto.getRandomValues(a);
+    for (var i = 0; i < 32; i++) s += (a[i] + 256).toString(16).slice(1);
+    return s;
+  }
+  function kept(store, name) {
+    var v = null;
+    try { v = store.getItem(name); } catch (e) { }
+    if (!/^[0-9a-f]{64}$/.test(v || '')) {
+      v = fresh();
+      try { store.setItem(name, v); } catch (e) { }
+    }
+    return v;
+  }
+  function storage(name) { try { return window[name]; } catch (e) { return { getItem: function () { return null; }, setItem: function () { } }; } }
+  function whoAmI() {
+    if (!navigator.locks) return Promise.resolve(kept(storage('sessionStorage'), 'holdem.key'));
+    function take(n) {
+      return new Promise(function (done) {
+        navigator.locks.request('holdem.key.' + n, { ifAvailable: true }, function (lock) {
+          if (!lock) { done(n < 12 ? take(n + 1) : fresh()); return; }
+          done(kept(storage('localStorage'), 'holdem.key.' + n));
+          return new Promise(function () { });     // held until this tab goes
+        }).catch(function () { done(kept(storage('sessionStorage'), 'holdem.key')); });
+      });
+    }
+    return take(1);
+  }
+
+  // Leaving in the middle of a table is asked about once. For the host it ends
+  // the table for everybody, and a player who comes back sits down again.
+  window.addEventListener('beforeunload', function (e) {
+    if (window.holdemTable === 'host') { e.preventDefault(); e.returnValue = ''; }
+  });
+  window.addEventListener('pagehide', function (e) {
+    if (window.holdemTable !== 'host' || !window.holdemBye || e.persisted || !navigator.sendBeacon) return;
+    navigator.sendBeacon('table.php', new URLSearchParams({ m: window.holdemBye }));
+  });
+  // A link to a table that is opened while the game is already here
+  window.addEventListener('hashchange', function () {
+    if (/^#p\d+-/.test(location.hash) && !window.holdemTable) location.reload();
+  });
+
+  // Full screen, for a phone held sideways (an iPhone's Safari has none to give)
+  function canFull() { el('full').className = document.fullscreenEnabled && !document.fullscreenElement ? 'can' : ''; }
+  el('full').addEventListener('click', function () {
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(function () { });
+  });
+  document.addEventListener('fullscreenchange', canFull);
+  canFull();
+
+  // The invite. A browser that does not let the page copy it shows it instead.
+  window.holdemCopy = function (link) {
+    function show() { window.prompt('Copy this link and send it to your friends:', link); }
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { setTimeout(show, 0); return; }
+    navigator.clipboard.writeText(link).catch(show);
+  };
+
+  // --- in a tab that nobody is looking at ----------------------------------
+  // The game tells the page when it is this player's turn.
+  var TITLE = document.title;
+  window.holdemTurn = function (mine) { document.title = mine ? 'Your turn! ' + TITLE : TITLE; };
+  // In the background a browser slows a page's clock down, Chrome to one tick a
+  // minute, which would stop a table whose host is reading something else. A
+  // worker's clock goes on, so while nobody is looking at a table the page
+  // takes the time from one.
+  (function () {
+    var pageSet = window.setTimeout, pageClear = window.clearTimeout, FIRST = 1e9, last = FIRST, waiting = {}, worker = null;
+    try {
+      worker = new Worker(URL.createObjectURL(new Blob(['var t={};onmessage=function(e){var i=e.data[0],w=e.data[1];' +
+        'if(w<0){clearTimeout(t[i]);delete t[i]}else t[i]=setTimeout(function(){delete t[i];postMessage(i)},w)}'], { type: 'text/javascript' })));
+    } catch (e) { return; }
+    worker.onmessage = function (e) {
+      var go = waiting[e.data];
+      delete waiting[e.data];
+      if (go) go();
+    };
+    window.setTimeout = function (go, wait) {
+      if (!document.hidden || !window.holdemTable || typeof go !== 'function') return pageSet.apply(window, arguments);
+      var id = ++last, more = Array.prototype.slice.call(arguments, 2);
+      waiting[id] = function () { go.apply(window, more); };
+      worker.postMessage([id, Math.max(0, +wait || 0)]);
+      return id;
+    };
+    window.clearTimeout = function (id) {
+      if (!(id > FIRST)) { pageClear.call(window, id); return; }
+      if (waiting[id]) { delete waiting[id]; worker.postMessage([id, -1]); }
+    };
+  })();
+
+  // --- loading ------------------------------------------------------------
+  var got = { engine: 0, game: 0 }, over = false;
+  function show() {
+    var part = Math.min(1, (got.engine + got.game) / (SIZE.engine + SIZE.game));
+    el('fill').style.width = Math.round(part * 100) + '%';
+    if (part >= 1 && !over) say('Setting the table...');
+  }
+  function say(text, bad) { el('say').textContent = text; el('say').className = bad ? 'bad' : ''; }
+  function stop(text) { over = true; el('cover').hidden = false; say(text, true); }
+  if (/^#p\d+-/.test(location.hash)) el('sub').textContent = 'A friend has asked you to their table.';
+
+  if (typeof WebAssembly !== 'object' || typeof BigInt64Array === 'undefined'
+      || typeof DecompressionStream !== 'function') {
+    stop('This browser is too old for the game. It needs an up-to-date Chrome, Edge, Firefox or Safari.');
+    return;
+  }
+  // One of the big files as a stream, counted for the bar as it comes
+  function counted(name) {
+    return fetch('holdem-' + name + '.bin?v=' + STAMP).then(function (r) {
+      if (!r.ok) throw new Error('the server answered ' + r.status);
+      var reader = r.body.getReader();
+      return new ReadableStream({
+        pull: function (c) {
+          return reader.read().then(function (x) {
+            if (x.done) { got[name] = SIZE[name]; show(); c.close(); return; }
+            got[name] += x.value.length; show(); c.enqueue(x.value);
+          });
+        }
+      });
+    });
+  }
+  function failed(e) {
+    console.error(e);
+    stop('The game could not be loaded (' + (e && e.message || e) + '). Check the connection and load the page again.');
+  }
+
+  var engine = counted('engine').then(function (s) {
+    return new Response(s.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
+  });
+  var game = counted('game').then(function (s) { return new Response(s).blob(); }), blobUrl = null;
+  Promise.all([whoAmI(), game]).then(function (both) {
+    window.holdemSeed = both[0];
+    blobUrl = URL.createObjectURL(both[1]);
+    window.Module = {
+      canvas: el('canvas'),
+      print: function (t) { console.log(t); },
+      printErr: function (t) { console.warn(t); },
+      setStatus: function () { },
+      livecodePersistent: false,
+      locateFile: function (name) { return name === 'standalone.zip' ? blobUrl : name; },
+      instantiateWasm: function (imports, receive) {
+        engine.then(function (r) {
+          return WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(r, imports)
+            : r.arrayBuffer().then(function (b) { return WebAssembly.instantiate(b, imports); });
+        }).then(function (x) { receive(x.instance, x.module); }).catch(failed);
+        return {};
+      }
+    };
+    // the game calls this when its menu is up
+    window.holdemReady = function () { over = true; el('cover').hidden = true; el('canvas').focus(); if (blobUrl) URL.revokeObjectURL(blobUrl); };
+    var s = document.createElement('script');
+    s.src = 'holdem-engine.js?v=' + STAMP;
+    s.setAttribute('data-cfasync', 'false');
+    s.onerror = function () { failed(new Error('the engine\'s script did not arrive')); };
+    document.body.appendChild(s);
+  }).catch(failed);
+  engine.catch(failed);
+
+  function crashed(e) {
+    if (typeof WebAssembly === 'object' && WebAssembly.RuntimeError && e instanceof WebAssembly.RuntimeError) {
+      window.holdemTable = '';
+      stop('The game stopped in this browser. Load the page again to go on. (' + e.message + ')');
+    }
+  }
+  window.addEventListener('error', function (e) { crashed(e.error); });
+  window.addEventListener('unhandledrejection', function (e) { crashed(e.reason); });
+})();
+</script>
+</body>
+</html>

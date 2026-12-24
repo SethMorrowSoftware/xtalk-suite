@@ -1352,6 +1352,10 @@ def compute_all():
     # a tagged invite by format, this build refuses an untagged one by name
     out["invite_tag"] = "p%d:" % ENV_V
 
+    # a web table's name at its server (spec 10): a hash of the invite's code,
+    # so that a name in the server's log is not an invite
+    out["web_room"] = H(("HOLDEM-WEBROOM-v1|" + out["table"]).encode("utf-8")).hex()
+
     # Host-trust fixture: a ckpt over the transcript head, and a TWO-hand
     # settlement-receipt chain that all three players sign.
     out["ckpt_sig"] = ckpt_sig(heads[5], ID_SEEDS[1])   # player 2 checkpoints head 6
@@ -2129,7 +2133,8 @@ PINNED = {
  # invite.
  "admit_sig_v1": "17cf45eeecf27a3e9b63e1e0ff47ae1ea337430cb135fb499944a60681fcd1e949a7a88f532b2f888c0ea32364e93e9aa2f569419f27e8034b695a4ee94d5e0b",
  "env_version": "3",
- "invite_tag": "p3:"
+ "invite_tag": "p3:",
+ "web_room": "e55082add29d34e11a75910b9afe80e567f135ab1fa422e21dab33e0af901320"
 }
 
 
@@ -2173,6 +2178,7 @@ def main():
         print('constant kKatAdmitSig = "%s"' % got["admit_sig"])
         print('constant kKatAdmitSigV1 = "%s"' % got["admit_sig_v1"])
         print('constant kKatInviteTag = "%s"' % got["invite_tag"])
+        print('constant kKatWebRoom = "%s"' % got["web_room"])
         print('constant kKatIdPub2 = "%s"' % got["id_pubs"][1])
         print('constant kKatLobbyCfgBody = "%s"' % got["lobby_cfg_body"])
         print('constant kKatRosterBody = "%s"' % got["roster_body"])

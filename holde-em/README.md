@@ -44,6 +44,28 @@ and no file beside it.
 5. **The self-test rides in the same stack:** `heRunSelftest` in the message box for
    the report panel, or `heSelfTest()` for the same report as a value.
 
+## Putting it on a web site
+
+The web version is a folder that is copied to a web site: about 14 MB for a player to load
+the first time. The site needs https and PHP 7 or newer, as any shared hosting has; there is
+no database and nothing to configure.
+
+1. In an [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond) IDE (0.2.9 or
+   newer) with this stack saved and open, run the command in
+   [`web/build-web.livecodescript`](web/build-web.livecodescript); its header says how.
+2. `python3 web/make-site.py BUILT SITE --zip holdem-web.zip` puts the page, the engine and
+   the table server into one folder.
+3. Copy the folder to the site and open `table.php` there once: it tests itself and says
+   what is wrong when something is. Then open the folder's own address and play.
+
+The players of a table meet at [`web/table.php`](web/table.php) and then connect to each
+other directly; where a network does not allow that, the same script passes the game's
+messages along. It never sees a card: hands are sealed to their players and every message is
+signed before it leaves a computer. It does see the players' internet addresses and when they
+play, as any web server does, and players who are connected directly see each other's. The
+host's own page is the table, so it has to stay open. A desktop copy uses
+`https://openxtalk.org/holdem/` unless the stack's `uHeWebHome` names another folder.
+
 ## What it does
 
 - **A table you can read (v0.26.0).** Cards are dealt, turned and folded, chips slide to
@@ -82,6 +104,11 @@ and no file beside it.
   other is called off and every bet goes back. The next hand is dealt without them, and they
   can sit back in when they return. New players can join between hands, and a table with too
   few players waits instead of ending.
+- **In a web browser (v0.28.0).** The whole game runs in a page, with nothing to install,
+  and so do online tables: the host's invite is a link that sits a friend down, browsers
+  and desktop copies share a table, and a page that is loaded again gets its seat and its
+  cards back ([one table in a browser window and on a phone-sized page](docs/web.png)).
+  [Putting it on a web site](#putting-it-on-a-web-site) takes one folder and PHP.
 - **Onion tables** with a deterministic address (the invite survives a host restart)
   and bounded auto-redial on stream loss.
 - **"Host only deals"** (Level 1): the same stack deals as a non-playing oracle.
@@ -96,6 +123,15 @@ conservation, no negative stacks, termination) over ~90k fuzzed configs, includi
 dead-button rule.
 
 ## Status
+
+**v0.28.0 (harness 52), 2026-12-24.** The web version, and tables between browsers and
+desktop copies. The wire is v0.27.0's (table protocol 3), so the two play together over the
+older transports. Run on OXT-Beyond 0.2.9 on Linux: the self-test read **1230/0/5**, section
+29 (the web transport) included; and in Chromium, at a desktop's and at a phone's size, whole
+hands among browsers and a desktop copy, connected directly and by the server alone, with
+players and pages leaving and coming back. All of that was ONE machine and PHP's own test
+server. Not run: Safari and Firefox, a real phone, two networks, and a real web host:
+verified statically; needs an OXT pass.
 
 **v0.27.0 (harness 51), 2026-12-23.** The turn clock is shown, the host chooses its length,
 and a table goes on without a player who has gone. The wire changed (table protocol 3), so
@@ -155,7 +191,7 @@ human work.
 | Phase (milestone) | Built | Engine evidence | Exit still owed |
 |---|---|---|---|
 | 1 hotseat (M0) | evaluator, betting and side pots, deal, table UI, harness; 1d card and chip movement v0.26.0 | harness green folded; six-seat hotseat session of four hands, 2026-09-26 (the table before v0.26.0); v0.26.0's table on Linux, 2026-12-23 | a person's eye on v0.26.0's table on Windows and macOS |
-| 2 online (M1) | 2a identity (BEP44 profiles not built); 2b-2d v0.17.0; 2e v0.18.0, v0.21.0, v0.23.0 (corrected v0.24.0); 2f onion v0.20.0 | headless slices green folded; first two-machine 2d contact 2026-08-27 dealt under the lobby overlay; three whole games between two copies on one machine 2026-12-23; the turn clock and players cut off mid-hand among three copies there the same day (v0.27.0) | multi-machine rp1 session, timed liveness session, two-machine tor session with a redial |
+| 2 online (M1) | 2a identity (BEP44 profiles not built); 2b-2d v0.17.0; 2e v0.18.0, v0.21.0, v0.23.0 (corrected v0.24.0); 2f onion v0.20.0 | headless slices green folded; first two-machine 2d contact 2026-08-27 dealt under the lobby overlay; three whole games between two copies on one machine 2026-12-23; the turn clock and players cut off mid-hand among three copies there the same day (v0.27.0); web tables among browsers and desktop copies on one machine (v0.28.0) | multi-machine rp1 session, timed liveness session, two-machine tor session with a redial |
 | 3 oracle (M2) | v0.21.0 | oracle section green folded | three-machine round, oracle killed mid-hand |
 | Workstream U | SodiumXT ABI 8 and 9 (2026-08-15) | ran 2026-08-17 (Windows) and 2026-08-18 (Linux) | none |
 | 4 mental poker (M3) | 4a-4c v0.19.0, 4d/4e v0.22.0, batch step v0.25.0 | sections 16 and 19 green folded 2026-08-17; batch path 2026-08-24 | played-hand wiring, 4f, 6-max Level 2 sessions |

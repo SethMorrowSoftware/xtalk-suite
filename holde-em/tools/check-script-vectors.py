@@ -214,6 +214,7 @@ SECTIONS = [
     ("heTestTableRun", 111, 0),         # v0.26.0 the table on screen: values in, values out
     ("heTestClockRun", 40, 0),          # v0.27.0 what the clocks show, what a hand waits for
     ("heTestGoneRun", 59, 0),           # v0.27.0 three contexts, players cut off: about 2 minutes
+    ("heTestWebRun", 56, 0),            # v0.28.0 the web transport, its server played by the section
 ]
 TOTAL_FLOOR = 600
 
@@ -354,6 +355,14 @@ class HeInterp(DB.DemoInterp):
             self.assign(m.group(3), _t(sk), env)
             return i + 1
         return super()._exec_stmt(body, i, env)
+
+    def eval_expr(self, s, env):
+        # leaving a table looks through the pending messages for its own poll
+        # tick (heNetStop). No message is ever pending here: `send ... in` is
+        # noted and not run, so the honest list is the empty one.
+        if "pendingmessages" in s.lower():
+            s = re.sub(r"\bthe pendingMessages\b", "empty", s, flags=re.I)
+        return super().eval_expr(s, env)
 
 
 def _with_he_builtins(base):
