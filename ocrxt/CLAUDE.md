@@ -94,6 +94,15 @@ expect, the doc block); `--source <build>/_deps` checks the fetched checkouts.
 3. **`bitAnd` and `does not contain`**: in an engine test, `bitAnd` is an operator
    (`a bitAnd b`), and `not (a contains b)` is the portable spelling.
 4. **The server engine exits 0 when a test script does not compile**; read its SUMMARY line.
+5. **printf and strtod follow LC_NUMERIC**, and an engine built on GTK may leave the user's
+   locale in place: `ocx_items` writes a confidence with a "." whatever the locale says
+   (the smoke test runs it under de_DE where that locale is installed; the Linux lane
+   installs it and sets `OCRXT_REQUIRE_COMMA_LOCALE`). A new decimal in a result needs the
+   same.
+6. **A picture file's size is read from its header before it is decoded**
+   (`pixReadHeader`, `pixReadHeaderMem`): decoding is what allocates, so the 200 million
+   pixel bound is asked first. A header Leptonica cannot read is left to `pixRead`, whose
+   refusal says why.
 
 ## Status
 

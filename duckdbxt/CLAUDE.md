@@ -79,6 +79,12 @@ its ancestors; their CLAUDE.md files hold the reasons behind the shared shape.
 - **`DUCKDBXT_DUCKDB_BUILD=<folder>`** reuses a finished DuckDB build for another build of the
   shim (the Release and ASan builds share one). It must have been made with this file's
   options; nothing checks that it was.
+- **DuckDB's source is edited before it is built** (`src/duckdb_edits.cmake`, at configure). As
+  released, 1.5.6 could end an Android app as it opened a database: an unchecked `stat()` of the
+  cgroup's `memory.max`, a throw when that file could not be read, and a destructor that then
+  threw. No `guard()` can catch a throw from a destructor, so it had to be corrected there.
+  `tests/cgroup_test.c` answers the library's `stat()` and `open()` itself to hold it. DuckDB 2.0
+  needs none of the edits: a bump to it deletes them.
 - **No amalgamation.** DuckDB's single-file amalgamation has neither Parquet nor JSON, and
   the 2.0 releases publish none. That is why 1.5.6 and its own CMake.
 - **No Excel extension.** duckdb-excel needs expat, minizip-ng and zlib through vcpkg. Excel

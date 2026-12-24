@@ -282,6 +282,10 @@ typedef struct {
     jsx_rejection *rejections;
     int rejection_count;
     int rejection_room;
+
+    /* DataView.prototype's own getters for buffer, byteOffset and
+     * byteLength, taken before any script ran (see result_bytes_find) */
+    JSValue view_getters[3];
 } jsx_context;
 
 static jsx_context s_contexts[JSX_MAX_HANDLES];
@@ -977,6 +981,10 @@ static void context_destroy(jsx_context *c)
             JS_FreeValue(c->context, c->rejections[i].reason);
         }
         c->rejection_count = 0;
+        for (i = 0; i < 3; i++) {
+            JS_FreeValue(c->context, c->view_getters[i]);
+            c->view_getters[i] = JS_UNDEFINED;
+        }
         /* Collect what is unreachable WHILE the context is alive. Left to
          * JS_FreeRuntime's own collection, QuickJS-ng 0.18.0 frees a
          * context's modules before the functions that still hold one: a
@@ -1009,6 +1017,37 @@ static void context_destroy(jsx_context *c)
     c->last = NULL;
     c->current = NULL;
     c->used = 0;
+}
+
+/* DataView.prototype's getters for buffer, byteOffset and byteLength, kept
+ * for result_bytes_find. Taken here, before any script has run, so they are
+ * the engine's own. 1, or 0. */
+static int context_view_getters(jsx_context *c)
+{
+    static const char *const k_names[3] = { "buffer", "byteOffset", "byteLength" };
+    JSContext *x = c->context;
+    JSValue global = JS_GetGlobalObject(x);
+    JSValue view = JS_GetPropertyStr(x, global, "DataView");
+    JSValue prototype = JS_IsException(view) ? JS_EXCEPTION : JS_GetPropertyStr(x, view, "prototype");
+    int i, ok = !JS_IsException(prototype);
+    for (i = 0; i < 3 && ok; i++) {
+        JSPropertyDescriptor found;
+        JSAtom atom = JS_NewAtom(x, k_names[i]);
+        if (atom == JS_ATOM_NULL || JS_GetOwnProperty(x, &found, prototype, atom) <= 0) {
+            ok = 0;
+        } else {
+            if (JS_IsFunction(x, found.getter)) c->view_getters[i] = JS_DupValue(x, found.getter); else ok = 0;
+            JS_FreeValue(x, found.value);
+            JS_FreeValue(x, found.getter);
+            JS_FreeValue(x, found.setter);
+        }
+        if (atom != JS_ATOM_NULL) JS_FreeAtom(x, atom);
+    }
+    JS_FreeValue(x, prototype);
+    JS_FreeValue(x, view);
+    JS_FreeValue(x, global);
+    if (!ok) drop_exception(c);
+    return ok;
 }
 
 /* The globals a context starts with beyond the language's own: console,
@@ -1062,6 +1101,7 @@ JSX_API int jsx_context_create(void)
     memset(c, 0, sizeof *c);
     c->result = JS_UNDEFINED;
     c->pending = JS_UNDEFINED;
+    c->view_getters[0] = c->view_getters[1] = c->view_getters[2] = JS_UNDEFINED;
     c->runtime = JS_NewRuntime();
     if (c->runtime != NULL) c->context = JS_NewContext(c->runtime);
     if (c->context == NULL) {
@@ -1080,7 +1120,7 @@ JSX_API int jsx_context_create(void)
     JS_SetHostPromiseRejectionTracker(c->runtime, rejection_tracker, c);
     /* Atomics.wait would park the engine's only thread. */
     JS_SetCanBlock(c->runtime, false);
-    if (!context_globals(c)) {
+    if (!context_view_getters(c) || !context_globals(c)) {
         context_destroy(c);
         set_error("out of memory for a JavaScript context");
         return 0;
@@ -1474,16 +1514,28 @@ static uint8_t *result_bytes_find(jsx_context *c, size_t *length)
     if (JS_GetTypedArrayType(c->result) >= 0) {
         buffer = JS_GetTypedArrayBuffer(c->context, c->result, &offset, &size, &each);
     } else {
+        /* A DataView. QuickJS has no C call for its window, and READING its
+         * properties is a script's to answer: a view with its own `buffer`
+         * getter handed back an ArrayBuffer made on the spot, freed before
+         * the binding copied from it (a read of freed memory), and one
+         * whose `byteLength` lied was read past its end. So the window is
+         * asked of DataView.prototype's OWN getters, taken when the context
+         * was made: they are native code, they read the view's internal
+         * slots, and no script can stand in for them. */
         JSValue v;
         double number = 0.0;
-        buffer = JS_GetPropertyStr(c->context, c->result, "buffer");
-        v = JS_GetPropertyStr(c->context, c->result, "byteOffset");
+        buffer = JS_Call(c->context, c->view_getters[0], c->result, 0, NULL);
+        v = JS_Call(c->context, c->view_getters[1], c->result, 0, NULL);
         if (!JS_IsException(v) && JS_ToFloat64(c->context, &number, v) == 0 && number >= 0.0) offset = (size_t)number;
         JS_FreeValue(c->context, v);
-        v = JS_GetPropertyStr(c->context, c->result, "byteLength");
+        v = JS_Call(c->context, c->view_getters[2], c->result, 0, NULL);
         if (!JS_IsException(v) && JS_ToFloat64(c->context, &number, v) == 0 && number >= 0.0) size = (size_t)number;
         JS_FreeValue(c->context, v);
-        if (JS_HasException(c->context)) drop_exception(c);
+        if (JS_HasException(c->context)) {
+            drop_exception(c);
+            JS_FreeValue(c->context, buffer);
+            return NULL;
+        }
     }
     if (JS_IsException(buffer)) {
         drop_exception(c);

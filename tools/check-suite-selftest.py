@@ -543,10 +543,13 @@ def main(argv):
                 "one-session-per-process rule is a property of the paste, not of "
                 "any one handler, and naming only heNetStart would let a future "
                 "section wire the probe up and take the core's session with it",
-            "he1heKitTryInit":
-                "it starts a b2k physics world and loads card atlases, which "
-                "would collide with the world box2dxt's folded harness "
-                "hand-steps a few sections earlier",
+            "he1heArtInit":
+                "it draws the whole deck: groups of graphics on the host's "
+                "card, fifty-seven snapshots, and the pictures kept in a "
+                "property of the host's stack",
+            "he1heArtBench":
+                "it creates the hidden groups holde-em draws its cards and "
+                "chips in, on whatever card this paste is running on",
         }
         # A NAMED HAZARD THAT NO LONGER EXISTS IS A STALE EXCUSE, and this repo
         # has already paid for one gate that could not tell "checked" from
@@ -645,13 +648,14 @@ def main(argv):
     # the STACK around it is not. preOpenStack is the loud one: two lines that
     # set this stack's rect and title, so left in it would silently turn the
     # suite's window into a 1024x640 stack called "holde-em" the moment the
-    # paste opened. The five scrollbar messages belong to the bet slider and
-    # guard on a control name; they are inert here only because nothing in the
-    # suite window happens to be called "heBetSlider".
+    # paste opened. The mouse and keyboard messages (v0.26.0) act only on its
+    # own control names; they are inert here only because nothing in the suite
+    # window happens to be called "heBtnFold", and a stray rawKeyDown would read
+    # the suite window's keys as poker.
     for gone in ("he1preOpenStack", "he1openStack", "he1closeStack",
-                 "he1mouseUp", "he1scrollbarDrag", "he1scrollbarLineInc",
-                 "he1scrollbarLineDec", "he1scrollbarPageInc",
-                 "he1scrollbarPageDec"):
+                 "he1mouseUp", "he1mouseEnter", "he1mouseLeave",
+                 "he1mouseDown", "he1mouseDoubleDown", "he1mouseDoubleUp",
+                 "he1mouseRelease", "he1textChanged", "he1rawKeyDown"):
         if re.search(r'^(?:command|on|function)\s+' + gone + r'\b', src, re.M):
             fail("7e", f"{gone} survived the fold; holde-em's own stack "
                        f"chrome would run on the suite's window")

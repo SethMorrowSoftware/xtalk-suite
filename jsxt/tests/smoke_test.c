@@ -195,6 +195,21 @@ static void test_values(void)
         CHECK(run(h, "new Uint16Array([258]).buffer") == 1 && jsx_result_type(h) == T_BYTES && jsx_result_bytes_length(h) == 2, "an ArrayBuffer");
         CHECK(run(h, "new DataView(new Uint8Array([9,8,7,6]).buffer, 1, 2)") == 1 && jsx_result_type(h) == T_BYTES
               && jsx_result_bytes_length(h) == 2 && memcmp(jsx_result_bytes(h), "\x08\x07", 2) == 0, "a DataView");
+        /* A DataView whose window is a script's to answer. Its own `buffer`
+         * getter made an ArrayBuffer on the spot, freed before it was read
+         * (ASan: heap-use-after-free, 2026-12-23), and its `byteLength` was
+         * believed. The view's real window is what comes out. */
+        CHECK(run(h, "var liar = new DataView(new Uint8Array([9,8,7,6]).buffer, 1, 2);"
+                     "Object.defineProperty(liar, 'buffer', { get() { return new ArrayBuffer(100000) } });"
+                     "Object.defineProperty(liar, 'byteOffset', { get() { return 50000 } });"
+                     "Object.defineProperty(liar, 'byteLength', { get() { return 100000 } }); liar") == 1
+              && jsx_result_type(h) == T_BYTES && jsx_result_bytes_length(h) == 2
+              && memcmp(jsx_result_bytes(h), "\x08\x07", 2) == 0, "a DataView with getters of its own gives its real window");
+        CHECK(run(h, "var ran = 0; for (const k of ['buffer', 'byteOffset', 'byteLength'])"
+                     "  Object.defineProperty(DataView.prototype, k, { get() { ran++; return k === 'buffer' ? new ArrayBuffer(100000) : 100000 } });"
+                     "new DataView(new Uint8Array([5,4,3]).buffer, 1)") == 1
+              && jsx_result_bytes_length(h) == 2 && memcmp(jsx_result_bytes(h), "\x04\x03", 2) == 0
+              && run(h, "ran") == 1 && text_is(h, "0"), "replacing DataView.prototype's getters changes nothing here, and runs no script");
         CHECK(run(h, "new Uint8Array(0)") == 1 && jsx_result_type(h) == T_BYTES && jsx_result_bytes_length(h) == 0
               && jsx_result_bytes(h) != NULL, "no bytes is a length of 0 and still a pointer");
         CHECK(jsx_set_global_bytes(h, "none", NULL, 0) == 1 && run(h, "none.length") == 1 && text_is(h, "0"), "empty data in");

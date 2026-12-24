@@ -7,7 +7,8 @@ libraries below inside it. This file is what a package ships as the notice of al
 ## DuckDB 1.5.6
 
 Built from source at commit `069cc9f9b5be802405797faecc284961b07c70ef` (the commit the `v1.5.6` tag names), with
-its core functions, Parquet and JSON compiled in (`src/duckdbxt_extensions.cmake`).
+its core functions, Parquet and JSON compiled in (`src/duckdbxt_extensions.cmake`) and the small
+corrections in `src/duckdb_edits.cmake`.
 https://github.com/duckdb/duckdb - MIT license:
 
 ```

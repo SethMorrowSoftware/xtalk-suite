@@ -162,6 +162,14 @@ static void test_open(void)
     check("an option that is not name=value", ddx_open("", "threads") == 0 && has(ddx_last_error(), "name=value"),
           ddx_last_error());
     check("a folder that is not there", ddx_open("no/such/folder/x.duckdb", "") == 0, "");
+    /* Refused before the database has its allocator: DuckDB 1.5.6 as released
+     * ends the process here (src/duckdb_edits.cmake, edit 3). A 32-bit
+     * DuckDB has no such allocator and ignores the option, as does one whose
+     * system will not reserve the memory: the database then opens. */
+    db = ddx_open("", "block_allocator_memory=100000TB");
+    check("an option refused early is an error, not the end of the process",
+          db > 0 || has(ddx_last_error(), "block_allocator"), ddx_last_error());
+    ddx_close(db);
 
     remove("smoke.duckdb");
     remove("smoke.duckdb.wal");

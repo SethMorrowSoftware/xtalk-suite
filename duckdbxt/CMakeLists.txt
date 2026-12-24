@@ -64,6 +64,11 @@ FetchContent_Declare(duckdb
     SOURCE_SUBDIR  duckdbxt-builds-it-separately)
 FetchContent_MakeAvailable(duckdb)
 
+# Three faults of 1.5.6 that could end an Android app as it opened a database,
+# corrected in the fetched source; the file says what each one was.
+include("${CMAKE_CURRENT_SOURCE_DIR}/src/duckdb_edits.cmake")
+ddx_edit_duckdb("${duckdb_SOURCE_DIR}")
+
 include(ExternalProject)
 
 get_property(_ddx_multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
@@ -151,6 +156,9 @@ if(NOT DUCKDBXT_DUCKDB_BUILD)
         INSTALL_COMMAND  ""
         BUILD_BYPRODUCTS ${_ddx_libs}
         USES_TERMINAL_BUILD TRUE)
+    # ExternalProject does not watch the source: a changed edit rebuilds it.
+    ExternalProject_Add_StepDependencies(duckdb_build build
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/duckdb_edits.cmake")
 endif()
 
 add_library(duckdbxt SHARED src/duckdb_shim.cpp)
@@ -241,4 +249,20 @@ if(DUCKDBXT_BUILD_TESTS)
         target_link_options(duckdbxt_smoke PRIVATE -fsanitize=address,undefined)
     endif()
     add_test(NAME smoke COMMAND duckdbxt_smoke WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+    # Opening a database where the system refuses the process its cgroup's
+    # limits, as Android does (src/duckdb_edits.cmake). The test answers the
+    # library's stat() and open() itself, so its own must be exported.
+    if(UNIX AND NOT APPLE)
+        add_executable(duckdbxt_cgroup tests/cgroup_test.c)
+        set_target_properties(duckdbxt_cgroup PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON
+                                                         ENABLE_EXPORTS ON
+                                                         C_VISIBILITY_PRESET default)
+        target_compile_options(duckdbxt_cgroup PRIVATE -Wall -Wextra)
+        target_link_libraries(duckdbxt_cgroup PRIVATE duckdbxt ${CMAKE_DL_LIBS})
+        if(DUCKDBXT_SANITIZE STREQUAL "address")
+            target_link_options(duckdbxt_cgroup PRIVATE -fsanitize=address,undefined)
+        endif()
+        add_test(NAME cgroup COMMAND duckdbxt_cgroup WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    endif()
 endif()

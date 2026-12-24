@@ -105,6 +105,12 @@ those missing.
 6. **The test speech model has placeholder weights**: on a real recording it writes nonsense
    until its limit, half a minute of one core. The fuzz test and the engine self-test cancel
    that job; the smoke test runs one to its end.
+7. **printf and strtod follow LC_NUMERIC**, and an engine built on GTK may leave the user's
+   locale in place. Every decimal crosses the ABI with a ".": options and vectors are read
+   by `read_number`, embeddings, times and messages written by `write_number` (the smoke
+   test runs them under de_DE where that locale is installed; the sanitizer lane installs
+   it and sets `AIXT_REQUIRE_COMMA_LOCALE`). Never `strtod`, `%f` or `%g` on text that
+   crosses.
 
 ## Status
 

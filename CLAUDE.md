@@ -317,11 +317,11 @@ because a harness once ran against a stale in-memory library and reported failur
   `buildStUI`; `keep_names` keeps `b2kFell`, `b2kSensorEnter` and `b2kContact` unprefixed, because
   the Kit dispatches them by literal name.
 - **holde-em's fold** carries the whole application, prefixed. `drop_extra` drops nine chrome
-  handlers (`preOpenStack` would resize the suite window). An `@PREFIX@` rewrite widens its
+  handlers (`preOpenStack` would resize the suite window; the other eight answer the mouse and keys). An `@PREFIX@` rewrite widens its
   pending-message sweep from `begins with "heNet"` to the member prefix: a fragment of a name is not
   a name, and nothing renames it. Check 7d's reachability closure from `he1heSelfTest` refuses
-  `heNetStart` (a second libtorrent session), `heRunSelftest`, `heBuildTable`, `heReportShow` and
-  `heKitTryInit`; reachable `heNetStop` only ever sees an empty `gGame["session"]` (only
+  `heNetStart` (a second libtorrent session), `heRunSelftest`, `heBuildTable`, `heReportShow`,
+  `heArtInit` and `heArtBench`; reachable `heNetStop` only ever sees an empty `gGame["session"]` (only
   `heNetStart` writes it). The closure creates and deletes no control, never resizes or retitles,
   never touches `clipboardData`; check 7e refuses the dropped chrome coming back.
 - **One line can take the whole paste:** the fold's first engine pass (2026-08-09) died on
