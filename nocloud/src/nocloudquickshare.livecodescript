@@ -5871,7 +5871,7 @@ command qsStart
       put qsJs("window.nc.can('folders')") into sUi["pageFolders"]
       put qsJs("window.nc.can('share')") into sUi["pageShare"]
       qsRefreshXfers
-      send "qsPageUp 6" to me in 50 milliseconds
+      get qsJs("window.nc.ready();''")
       send "qsPageNews" to me in 0 milliseconds
       send "qsDashOnce" to me in 500 milliseconds
       exit qsStart
@@ -16150,17 +16150,6 @@ on qsPageNews
    end repeat
    send "qsPageNews" to me in 200 milliseconds
 end qsPageNews
-
--- The page takes its cover off the window. The engine loses a press that comes
--- before it has settled (its first moments after openStack), so this lets it go
--- round its loop a few times first, however slow the computer is.
-on qsPageUp pTurns
-   if pTurns > 0 then
-      send "qsPageUp" && (pTurns - 1) to me in 50 milliseconds
-      exit qsPageUp
-   end if
-   get qsJs("window.nc.ready();''")
-end qsPageUp
 
 command qsPageLine pLine
    local tA, tText, tLine
