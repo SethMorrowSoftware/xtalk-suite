@@ -6,7 +6,8 @@ CMake 3.22+, a C++17 compiler (and a C compiler for the smoke test), Python 3 (D
 runs it), and network access on the first configure: DuckDB is fetched from its repository at
 the commit `CMakeLists.txt` pins. To build with no network, clone it yourself, check the
 pinned commit out and pass `-DFETCHCONTENT_SOURCE_DIR_DUCKDB=<path>`. Nothing else is needed:
-everything DuckDB uses is inside its own tree.
+everything DuckDB uses is inside its own tree. Configuring corrects three faults in that source
+(`src/duckdb_edits.cmake`), in a checkout given by hand too.
 
 DuckDB is large. Its first build takes some minutes on a fast machine, longer on a slow one,
 and a few GB of disk. It is built by its own CMake, through ExternalProject, into its own
@@ -28,6 +29,10 @@ end, one interrupted, one cancelled and one left running when its database close
 from text, with a refused row rolling the rest back; and stale, zero and wrong-kind handles
 refused by every export. It writes its files in the directory it is run from, under names
 beginning `smoke`, and removes them.
+
+On Linux and Android it runs `cgroup` too (`tests/cgroup_test.c`): a database opened where the
+system refuses the process its own memory and processor limits, which Android does to apps and
+which could end the app before `src/duckdb_edits.cmake`.
 
 Under the sanitizers (a shim change is done when this is green):
 
@@ -111,7 +116,9 @@ bash tools/run-gates.sh
 `tools/run-gates.sh` is the member's whole compiler-free list. After changing the shim's
 exports, run `python3 tools/check-smoke-coverage.py --write` (the smoke test's declaration
 block) and `python3 tools/check-lcb-signatures.py --write` (the engine sweep); after changing
-a doc block, `python3 tools/build-api-reference.py`. After bumping the pin, change the commit
+a doc block, `python3 tools/build-api-reference.py`. A pin bump starts in a fresh build folder,
+because the fetched source is edited there; `src/duckdb_edits.cmake` stops the configure when a
+text it corrects has moved, and DuckDB 2.0 needs none of it. After bumping the pin, change the commit
 and version in `CMakeLists.txt`, `THIRD-PARTY-LICENSES.md`, the smoke test, the engine
 self-test and the binding's example together: `tools/check-pins.py` names whichever was
 missed, and with `--source <checkout>` it also reads the fetched tree (its commit, and every

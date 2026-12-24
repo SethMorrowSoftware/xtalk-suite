@@ -1648,6 +1648,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's duckdbxt row has a pill and a Run |
 | 6 | A demo stack: a CSV or Parquet file opened, queried and charted, with a long query stepped and stopped | coding | - | the demo's drive passes on the Linux desktop engine |
 | 7 | The suite board on an engine with duckdbxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | duckdbxt's name shows whole in the band, and the band ends above the members caption |
+| 8 | Release libraries with `duckdbxt/src/duckdb_edits.cmake` in them (2026-12-24): every committed library is still DuckDB 1.5.6 as released, which can end an Android app as it opens a database (OXT-Beyond's Android check, 2026-12-16 and 2026-12-24) and any app given an option refused early, such as `block_allocator_memory=100000TB`. Then OXT-Beyond's pin | a release-binaries dispatch, `build: named`, `members: duckdbxt` | - | all ten libraries are rebuilt, `smoke` and `cgroup` pass in the native lane's Android job, and OXT-Beyond pins the new files |
 
 ### 2.23 aixt
 
