@@ -16,6 +16,7 @@
  */
 #include "aix_exports.h"
 
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -601,6 +602,67 @@ static void test_embed(int m) {
     check("similarity with a zero vector is 0", aix_similarity("0,0", "1,1") == 0.0, NULL);
 }
 
+/* ------------------------------------------------------------------ */
+/* Numbers cross with a "." whatever the locale says: an engine that    */
+/* leaves the user's locale in place has a decimal comma in half of     */
+/* Europe, where strtod stops at the "." of 0.8 and printf writes 0,5.  */
+/* ------------------------------------------------------------------ */
+static void test_locale(int m) {
+    static const char *const names[] = { "de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8",
+                                         "fr_FR.utf8", "German_Germany.1252", "French_France.1252", NULL };
+    const char *set = NULL;
+    char *a, *v;
+    char detail[200];
+    int i, job = 0, commas = 0;
+    const char *p;
+    double s;
+    for (i = 0; names[i] && !set; i++)
+        if (setlocale(LC_NUMERIC, names[i]) && localeconv()->decimal_point[0] == ',') set = names[i];
+    if (!set) {
+        setlocale(LC_NUMERIC, "C");
+        if (getenv("AIXT_REQUIRE_COMMA_LOCALE")) check("a decimal-comma locale is installed", 0, "none of de_DE, fr_FR");
+        else printf("SKIP  the decimal-comma locale checks: no such locale is installed\n");
+        return;
+    }
+    printf("locale: %s for numbers\n", set);
+
+    a = run_to_end(m, "the cat", "maxTokens\x1f" "4\x1etemperature\x1f" "0.8\x1etopP\x1f" "0.95\x1eseed\x1f" "7\x1e", &job);
+    check("an option with a decimal point is read under a decimal comma", job != 0, aix_last_error());
+    free(a);
+    if (job) {
+        v = job_field(job, "seconds");
+        check("  ...and the time it took has no comma", strlen(v) > 0 && !strchr(v, ','), v);
+        free(v);
+        v = job_field(job, "tokensPerSecond");
+        check("  ...nor the speed", strlen(v) > 0 && !strchr(v, ','), v);
+        free(v);
+        aix_job_free(job);
+    }
+    check("a decimal comma is not a number there either", aix_generate(m, "x", "temperature\x1f" "0,8\x1e") == 0, NULL);
+    refused("  ...says so", "the option temperature is not a number: 0,8");
+    check("an option out of its range", aix_generate(m, "x", "topP\x1f" "1.5\x1e") == 0, NULL);
+    refused("  ...is named with a point", "the option topP is 1.5, outside 0 to 1");
+
+    a = dup(aix_embed(m, "the cat sat"));
+    for (p = a; *p; p++)
+        if (*p == ',') commas++;
+    snprintf(detail, sizeof detail, "%d numbers", commas + 1);
+    check("an embedding is still the model's 32 numbers", commas == 31, detail);
+    check("  ...each with a point", strchr(a, '.') != NULL, a);
+    s = aix_similarity(a, a);
+    check("  ...and is read back: similarity 1 with itself", fabs(s - 1.0) < 1e-6, aix_last_error());
+    free(a);
+    s = aix_similarity("0.5,0.5", "1,1");
+    check("similarity of vectors with decimal points", fabs(s - 1.0) < 1e-12, aix_last_error());
+    s = aix_similarity("0.6, 0.8", "-0.8,0.6");
+    check("  ...at right angles", fabs(s) < 1e-12 && aix_last_error()[0] == 0, aix_last_error());
+    s = aix_similarity("1.5e0,.5,2.", "3,1,4");
+    check("  ...in every shape a number has", fabs(s - 1.0) < 1e-12, aix_last_error());
+    check("two lengths are still two lengths", aix_similarity("0.5,0.5", "0.5,0.5,0.5") == 0.0, NULL);
+    refused("  ...saying so", "the two vectors are not the same length (2 and 3)");
+    setlocale(LC_NUMERIC, "C");
+}
+
 static void test_speech(void) {
     char *v, *info;
     int sp, job;
@@ -791,6 +853,7 @@ int main(void) {
         test_chat(m);
         test_generate(m);
         test_embed(m);
+        test_locale(m);
     }
     test_speech();
     {

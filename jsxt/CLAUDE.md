@@ -89,6 +89,12 @@ binding, and a line in the engine self-test's `sweepEveryHandler`.
     browser that unwinds the whole web engine. The numbers behind the limit are in the
     comment at `JSX_DEFAULT_STACK_LIMIT`; `tests/smoke_test.c` runs the deep cases (nested
     source, a nested value through `JSON.stringify`) on every platform.
+12. **A script owns every property the shim could read.** A `DataView` with a `buffer`
+    getter of its own, or a replaced `DataView.prototype.byteLength`, once handed
+    `jsx_result_bytes` a buffer already freed. The shim reads a view's window by calling
+    DataView.prototype's own getters, taken (`context_view_getters`) before any script ran;
+    a new read of a result goes through a C API call or a kept native function, never
+    `JS_GetPropertyStr`.
 
 ## Status
 

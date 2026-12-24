@@ -67,11 +67,15 @@ jobs:
       - name: Acquire toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc g++ cmake ninja-build
+          sudo apt-get install -y gcc g++ cmake ninja-build locales
+          # A decimal-comma locale, so the smoke test's locale checks RUN
+          # here rather than print SKIP (numbers cross the ABI with a ".").
+          sudo locale-gen de_DE.UTF-8
       - name: Configure + build + test under sanitizers
         env:
           CC: gcc
           CXX: g++
+          AIXT_REQUIRE_COMMA_LOCALE: "1"
         run: |
           cmake -S . -B build-asan -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
