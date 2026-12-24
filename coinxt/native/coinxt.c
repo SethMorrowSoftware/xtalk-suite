@@ -815,11 +815,14 @@ int cnx_bip39_wordlist(unsigned char *out, size_t outlen) {
  * THE CONTEXT. Upstream needs a secp256k1_context. It is created ONCE, on
  * first use, and kept in a file-static pointer: creation is not free, and the
  * family's alternative - a handle through script - is exactly what CLAUDE.md
- * says not to build for a stateless library. It is never destroyed, which is
- * correct rather than sloppy: it is one small allocation reachable from a
- * global for the life of the process (so ASan's leak checker does not report
- * it), CoinXT has no shutdown call and by design never will, and freeing it
- * would create a use-after-free window for exactly zero benefit.
+ * says not to build for a stateless library. It is never destroyed at
+ * shutdown, which is correct rather than sloppy: it is one small allocation
+ * reachable from a global for the life of the process (so ASan's leak checker
+ * does not report it), and CoinXT has no shutdown call and by design never
+ * will. Since 2026-12-24 ONE thing does destroy it: a context that fails its
+ * self-check, or whose answers disagree, is replaced by a new one (see "A
+ * WRONG ANSWER NEVER LEAVES THIS SECTION" below), inside one synchronous call
+ * and with no pointer to the old one left anywhere.
  *
  * THREADING. The context is created and re-randomized without a lock, which is
  * sound here for the same reason the rest of this member is: CoinXT is called
@@ -892,34 +895,233 @@ static secp256k1_context *cnx_secp_ctx = NULL;
  * randomizes the projective Z coordinate on every scalar multiply. What
  * `randomize = 0` buys is that a public-key operation on an ALREADY-created
  * context spends no entropy and cannot fail for the lack of it. */
+/* ---- A WRONG ANSWER NEVER LEAVES THIS SECTION (2026-12-24) ----------------
+ *
+ * WHY THIS EXISTS. Everything above treats libsecp256k1's arithmetic as
+ * exact, which on every native build it has been. On 2026-12-24 it was
+ * OBSERVED not to be in one host: this shim compiled to WebAssembly and run by
+ * the WebKit that Playwright 1.56.0 ships for Linux (x86-64 machines of three
+ * processor families) gave a wrong libsecp256k1 answer on 31 of 277 page
+ * loads, 400 answers of each kind asked for on each page. The SHA-256 and the
+ * trezor-crypto public key asked for beside them were never wrong, and the
+ * same WebKit built for macOS gave about 16,000 right answers of each kind.
+ * Why that engine miscalculates is not established. What it showed about THIS
+ * file is, and it is true on any platform a fault can happen on:
+ *
+ *   (a) ONE WRONG ANSWER. An x-only public key, a signature or a verdict came
+ *       out wrong once and was right when asked again. Nothing here noticed:
+ *       the wrong bytes went back to the script as the answer.
+ *   (b) A POISONED CONTEXT. From some call on, EVERY x-only key and EVERY
+ *       signature on that page was wrong, while verification stayed right.
+ *       secp256k1_context_randomize computes the new blinding point with the
+ *       OLD blinding, so one bad calculation inside it leaves the context's
+ *       blinding values inconsistent with each other, and each later
+ *       re-randomization inherits that. Verification never reads them, which
+ *       is why it alone kept working. The context lived as long as the
+ *       process, so nothing but a restart cured it.
+ *
+ * A wallet library that hands back a public key that is not the key's, an
+ * address made from it, or a signature that does not verify, has lost money
+ * for someone. So three checks, none of which is new cryptography (each is an
+ * upstream call made again and a comparison of bytes):
+ *
+ *   1. AFTER EVERY RANDOMIZATION the context is asked for the public key of
+ *      the secret key 1, which is the generator G and a constant of the curve.
+ *      Every multiplication by G goes through the blinding, so a context that
+ *      is inconsistent gets it wrong. A context that does is DESTROYED and
+ *      built again from nothing, CNX_SECP_TRIES times at most; then the call
+ *      fails closed with CNX_ERR_INTERNAL. This is (b)'s cure, and it is why
+ *      the context is no longer strictly "never destroyed".
+ *   2. EVERY KEY THIS SECTION RETURNS IS COMPUTED TWICE and returned only when
+ *      both runs agree byte for byte (cnx_secp_agree). The second run of a
+ *      secret operation uses a fresh blinding, so it is a different
+ *      calculation of the same value, not the same steps repeated. Runs that
+ *      disagree are thrown away, the context is rebuilt and the pair is run
+ *      again; after CNX_SECP_TRIES pairs the call fails closed.
+ *   3. EVERY SIGNATURE IS VERIFIED BEFORE IT IS RETURNED, against the public
+ *      key of the keypair that made it (see cnx_schnorr_sign).
+ *
+ * What these do NOT do: they do not make a faulty machine correct, they make
+ * this shim refuse to pass its mistakes on. Two runs that go wrong in exactly
+ * the same way would still agree. The trezor-crypto entry points above are
+ * not covered: no wrong answer of theirs was observed, and they are a
+ * different codebase with different arithmetic.
+ *
+ * COST: one multiplication by G per randomization, each key computed twice, a
+ * verification per signature. Microseconds natively. No result changes for
+ * any input on a machine that computes correctly, and every KAT still pins
+ * the bytes. */
+#define CNX_SECP_TRIES 3
+
+/* FAULT INJECTION, FOR THE SELF-TEST ONLY. The checks above answer faults that
+ * no test can produce on demand on a machine that works, and a check that has
+ * never seen what it checks for is not known to work (root CLAUDE.md: fixture
+ * before gate). Built with -DCNX_FAULT_INJECTION, the points below let `skip`
+ * passes go by and then spoil an intermediate result on each of the next
+ * `count`, differently each time (two runs spoiled alike would agree, and no
+ * check here claims to catch that). That is what (a) looked like from
+ * outside; a wrong self-check answer stands in for (b).
+ * `native/build.sh asan` defines it; NO shipped build does, and cnxtest_fault
+ * is then not compiled at all, so it cannot be reached from a script. The two
+ * hooks are NOT named cnx_*: that prefix is the shipped surface, and the
+ * suite's check-binary-freshness.py holds every cnx_ function in this file
+ * to an export of every committed library. */
+#define CNX_FAULT_SELFCHECK 1 /* the context's answer for G */
+#define CNX_FAULT_KEY 2       /* a computed key, before it is compared */
+#define CNX_FAULT_SIG 3       /* a signature, before it is verified */
+#define CNX_FAULT_VERDICT 4   /* a verification's verdict */
+#ifdef CNX_FAULT_INJECTION
+static int cnx_fault_kind = 0;
+static int cnx_fault_skip = 0;
+static int cnx_fault_left = 0;
+static int cnx_fault_seq = 0;
+static int cnx_ctx_builds = 0;
+void cnxtest_fault(int kind, int skip, int count);
+int cnxtest_context_builds(void);
+void cnxtest_fault(int kind, int skip, int count) {
+  cnx_fault_kind = kind;
+  cnx_fault_skip = skip;
+  cnx_fault_left = count;
+}
+/* how many times a context was created: the self-test reads that a poisoned
+ * one really was rebuilt, not just reported on */
+int cnxtest_context_builds(void) { return cnx_ctx_builds; }
+static int cnx_fault_now(int kind) {
+  if (cnx_fault_kind != kind) return 0;
+  if (cnx_fault_skip > 0) {
+    cnx_fault_skip--;
+    return 0;
+  }
+  if (cnx_fault_left <= 0) return 0;
+  cnx_fault_left--;
+  return 1;
+}
+#define CNX_FAULT_BYTES(kind, buf) \
+  do { \
+    if (cnx_fault_now(kind)) (buf)[0] ^= (unsigned char)(1 + (cnx_fault_seq++ & 0x3f)); \
+  } while (0)
+#define CNX_FAULT_FLAG(kind, flag) \
+  do { if (cnx_fault_now(kind)) (flag) = !(flag); } while (0)
+#define CNX_COUNT_BUILD() (cnx_ctx_builds++)
+#else
+#define CNX_FAULT_BYTES(kind, buf) ((void)0)
+#define CNX_FAULT_FLAG(kind, flag) ((void)0)
+#define CNX_COUNT_BUILD() ((void)0)
+#endif
+
+/* The generator G in its 33-byte form: the public key of the secret key 1
+ * (SEC 2, section 2.4.1). A constant of the curve, not a test vector. */
+static const unsigned char cnx_secp_g33[33] = {
+    0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0,
+    0x62, 0x95, 0xce, 0x87, 0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d,
+    0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16, 0xf8, 0x17, 0x98};
+
+/* Do two buffers differ? Every byte is read whatever the answer, because one
+ * caller compares private keys. */
+static int cnx_bytes_differ(const unsigned char *a, const unsigned char *b, size_t n) {
+  unsigned char acc = 0;
+  size_t i;
+  for (i = 0; i < n; i++) acc |= (unsigned char)(a[i] ^ b[i]);
+  return acc != 0;
+}
+
+/* Throw the context away, so that the next cnx_secp_ready builds one from
+ * nothing. Safe for the reason THREADING gives above: one thread, synchronous
+ * calls, and no caller keeps the pointer across a call that can reach here. */
+static void cnx_secp_reset(void) {
+  if (cnx_secp_ctx != NULL) {
+    secp256k1_context_destroy(cnx_secp_ctx);
+    cnx_secp_ctx = NULL;
+  }
+}
+
+/* Check 1: does this context still multiply by G correctly? 1 = yes. */
+static int cnx_secp_selfcheck(void) {
+  static const unsigned char one[32] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                        0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+  secp256k1_pubkey pk;
+  unsigned char got[33];
+  size_t wrote = sizeof got;
+  if (!secp256k1_ec_pubkey_create(cnx_secp_ctx, &pk, one)) return 0;
+  if (!secp256k1_ec_pubkey_serialize(cnx_secp_ctx, got, &wrote, &pk,
+                                     SECP256K1_EC_COMPRESSED) ||
+      wrote != sizeof got) {
+    return 0;
+  }
+  CNX_FAULT_BYTES(CNX_FAULT_SELFCHECK, got);
+  return !cnx_bytes_differ(got, cnx_secp_g33, sizeof got);
+}
+
 static int cnx_secp_ready(int randomize) {
   unsigned char seed[32];
-  int fresh = 0;
+  int attempt;
   int ok = 0;
-  if (cnx_secp_ctx == NULL) {
-    cnx_secp_ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
-    if (cnx_secp_ctx == NULL) return CNX_ERR_INTERNAL;
-    fresh = 1;
-    randomize = 1; /* a brand-new context has never been randomized */
-  }
-  if (!randomize) return CNX_OK;
-  if (!cnx_entropy_fill(seed, sizeof seed)) {
-    if (fresh) {
-      secp256k1_context_destroy(cnx_secp_ctx);
-      cnx_secp_ctx = NULL;
+  /* An existing context asked for a public-key operation: nothing to do. Its
+   * blinding has not changed since it last passed the self-check. */
+  if (cnx_secp_ctx != NULL && !randomize) return CNX_OK;
+  for (attempt = 0; attempt < CNX_SECP_TRIES; attempt++) {
+    if (cnx_secp_ctx == NULL) {
+      cnx_secp_ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+      if (cnx_secp_ctx == NULL) return CNX_ERR_INTERNAL;
+      CNX_COUNT_BUILD();
     }
-    return CNX_ERR_ENTROPY;
-  }
-  ok = secp256k1_context_randomize(cnx_secp_ctx, seed);
-  memzero(seed, sizeof seed);
-  if (!ok) {
-    if (fresh) {
-      secp256k1_context_destroy(cnx_secp_ctx);
-      cnx_secp_ctx = NULL;
+    /* a brand-new context has never been randomized, so it always is */
+    if (!cnx_entropy_fill(seed, sizeof seed)) {
+      /* Never leave a context that may be unblinded behind: the next call
+       * starts from scratch. */
+      cnx_secp_reset();
+      return CNX_ERR_ENTROPY;
     }
-    return CNX_ERR_INTERNAL;
+    ok = secp256k1_context_randomize(cnx_secp_ctx, seed);
+    memzero(seed, sizeof seed);
+    if (ok && cnx_secp_selfcheck()) return CNX_OK;
+    /* Refused, or randomized into a state that gets G wrong: this context is
+     * not used again by anyone. */
+    cnx_secp_reset();
   }
-  return CNX_OK;
+  return CNX_ERR_INTERNAL;
+}
+
+/* Check 2: a key is returned only when two runs agree.
+ *
+ * `rc` and `out` are the FIRST run's, made by the caller straight into the
+ * caller's buffer, so every guard, every status and every zeroing a refusal
+ * does is exactly what it was before this check existed: a call that is
+ * refused is not run again. `redo` runs the same operation into a scratch
+ * buffer. A later run that FAILS where the first succeeded is a disagreement
+ * too (the inputs did not change), bar the entropy source going away, which
+ * keeps its own status. */
+typedef int (*cnx_redo_fn)(const void *args, unsigned char *buf);
+static int cnx_secp_agree(int rc, unsigned char *out, size_t outlen,
+                          cnx_redo_fn redo, const void *args) {
+  unsigned char a[33];
+  unsigned char b[33];
+  int attempt;
+  if (rc != CNX_OK) return rc;
+  if (outlen > sizeof a) return CNX_ERR_INTERNAL; /* unreachable: 32 or 33 */
+  memcpy(a, out, outlen);
+  for (attempt = 0; attempt < CNX_SECP_TRIES; attempt++) {
+    if (attempt > 0) {
+      /* the last pair disagreed and nothing says which half was wrong, so
+       * neither is kept and the context they shared is not trusted either */
+      cnx_secp_reset();
+      rc = redo(args, a);
+      if (rc != CNX_OK) break;
+    }
+    rc = redo(args, b);
+    if (rc != CNX_OK) break;
+    if (!cnx_bytes_differ(a, b, outlen)) {
+      memcpy(out, a, outlen);
+      memzero(a, sizeof a);
+      memzero(b, sizeof b);
+      return CNX_OK;
+    }
+  }
+  memzero(a, sizeof a);
+  memzero(b, sizeof b);
+  memzero(out, outlen);
+  return rc == CNX_ERR_ENTROPY ? CNX_ERR_ENTROPY : CNX_ERR_INTERNAL;
 }
 
 /* The BIP-341 tweak scalar: t = hash_TapTweak(bytes(P) || merkle_root).
@@ -1009,18 +1211,31 @@ static int cnx_root_ok(const unsigned char *root, size_t rootlen) {
  * aux, which is one line and is what the vectors do.
  *
  * Upstream's sign32 does not itself verify the signature it produced (its
- * header says so and suggests verifying manually). This shim does not add that
- * check either: it would double the cost of every signature to defend against
- * a fault in code the KATs pin byte for byte, and the caller that wants it can
- * call cnx_schnorr_verify - which is exported, and which coin-kat.py runs over
- * every signature this function makes. */
+ * header says so and suggests verifying manually). Until 2026-12-24 this shim
+ * did not either, on the reasoning that the KATs pin the code byte for byte.
+ * They pin the CODE; they say nothing about the machine running it, and that
+ * day one was observed returning signatures that did not verify (see "A WRONG
+ * ANSWER NEVER LEAVES THIS SECTION"). So every signature is now verified
+ * against the public key of the keypair that made it, before it is returned.
+ * That one check catches a wrong signature AND a wrong public key inside the
+ * keypair: BIP-340 hashes the public key into the challenge, so a signature
+ * made over a key that is not sk*G cannot satisfy s*G = R + e*P for it.
+ *
+ * A signature that fails is ZEROED, never returned, and the whole operation
+ * is run again on a rebuilt context with the SAME aux. That is safe for the
+ * reason it would not be if the bad one got out: a correct and a faulty
+ * signature over one nonce are exactly what a fault attack needs, and the
+ * faulty half never leaves this function. After CNX_SECP_TRIES the call fails
+ * closed with CNX_ERR_INTERNAL. */
 int cnx_schnorr_sign(const unsigned char *sk, size_t sklen,
                      const unsigned char *msg, size_t msglen,
                      const unsigned char *aux, size_t auxlen,
                      unsigned char *sig, size_t siglen) {
   secp256k1_keypair kp;
+  secp256k1_xonly_pubkey pk;
   unsigned char aux32[32];
   int rc = CNX_OK;
+  int attempt;
   if (sk == NULL || msg == NULL || sig == NULL) return CNX_ERR_NULL;
   if (sklen != 32 || msglen != 32 || siglen != 64) return CNX_ERR_BADLEN;
   if (aux == NULL) {
@@ -1033,21 +1248,28 @@ int cnx_schnorr_sign(const unsigned char *sk, size_t sklen,
   } else if (!cnx_entropy_fill(aux32, sizeof aux32)) {
     return CNX_ERR_ENTROPY;
   }
-  rc = cnx_secp_ready(1); /* a SECRET-key operation: re-randomize the context */
-  if (rc != CNX_OK) {
-    memzero(aux32, sizeof aux32);
-    return rc;
-  }
-  if (!secp256k1_keypair_create(cnx_secp_ctx, &kp, sk)) {
-    memzero(aux32, sizeof aux32);
-    memzero(&kp, sizeof kp);
-    memzero(sig, siglen);
-    return CNX_ERR_BADKEY;
-  }
-  if (!secp256k1_schnorrsig_sign32(cnx_secp_ctx, sig, msg, &kp, aux32)) {
+  for (attempt = 0; attempt < CNX_SECP_TRIES; attempt++) {
+    rc = cnx_secp_ready(1); /* a SECRET-key operation: re-randomize the context */
+    if (rc != CNX_OK) break;
+    if (!secp256k1_keypair_create(cnx_secp_ctx, &kp, sk)) {
+      rc = CNX_ERR_BADKEY; /* the key's own fault: asking again changes nothing */
+      break;
+    }
     rc = CNX_ERR_INTERNAL;
+    if (secp256k1_schnorrsig_sign32(cnx_secp_ctx, sig, msg, &kp, aux32)) {
+      CNX_FAULT_BYTES(CNX_FAULT_SIG, sig);
+      if (secp256k1_keypair_xonly_pub(cnx_secp_ctx, &pk, NULL, &kp) &&
+          secp256k1_schnorrsig_verify(cnx_secp_ctx, sig, msg, 32, &pk) == 1) {
+        rc = CNX_OK;
+        break;
+      }
+    }
+    /* signed wrongly, or could not sign: nothing of this attempt is kept */
     memzero(sig, siglen);
+    memzero(&kp, sizeof kp);
+    cnx_secp_reset();
   }
+  if (rc != CNX_OK) memzero(sig, siglen);
   /* kp holds the private key; aux32 is nonce input. Neither stays on the
    * stack (the same discipline as bignum256 k in cnx_seckey_verify). */
   memzero(&kp, sizeof kp);
@@ -1080,11 +1302,25 @@ int cnx_schnorr_sign(const unsigned char *sk, size_t sklen,
  * would REJECT VALID SIGNATURES - failing closed in the wrong direction, which
  * is not safety, it is a wrong answer. Signing stays narrow because signing is
  * where blind-signing risk lives; verifying is where interoperability lives. */
+/* One parse and one verification: 1 = the signature is good. The caller has
+ * checked every pointer and length and made the context ready. */
+static int cnx_schnorr_verify_once(const unsigned char *xonly,
+                                   const unsigned char *msg, size_t msglen,
+                                   const unsigned char *sig) {
+  secp256k1_xonly_pubkey pk;
+  int good = 0;
+  if (secp256k1_xonly_pubkey_parse(cnx_secp_ctx, &pk, xonly)) {
+    good = secp256k1_schnorrsig_verify(cnx_secp_ctx, sig, msg, msglen, &pk) == 1;
+  }
+  CNX_FAULT_FLAG(CNX_FAULT_VERDICT, good);
+  return good;
+}
+
 int cnx_schnorr_verify(const unsigned char *xonly, size_t xonlylen,
                        const unsigned char *msg, size_t msglen,
                        const unsigned char *sig, size_t siglen) {
-  secp256k1_xonly_pubkey pk;
   int rc = CNX_OK;
+  int good = 0;
   if (xonly == NULL || sig == NULL) return CNX_ERR_NULL;
   if (xonlylen != 32 || siglen != 64) return CNX_ERR_BADLEN;
   if (msg == NULL) {
@@ -1093,10 +1329,19 @@ int cnx_schnorr_verify(const unsigned char *xonly, size_t xonlylen,
   }
   rc = cnx_secp_ready(0); /* public data only: no secret scalar to blind */
   if (rc != CNX_OK) return rc;
-  if (!secp256k1_xonly_pubkey_parse(cnx_secp_ctx, &pk, xonly)) return CNX_ERR_BADSIG;
-  return secp256k1_schnorrsig_verify(cnx_secp_ctx, sig, msg, msglen, &pk) == 1
-             ? CNX_OK
-             : CNX_ERR_BADSIG;
+  /* A "NO" IS ASKED FOR TWICE (2026-12-24). A good signature was observed
+   * answered "no" once and "yes" on the next call (see "A WRONG ANSWER NEVER
+   * LEAVES THIS SECTION"), and a wallet that is told a payment's signature is
+   * bad acts on it. A "yes" is taken at once: a fault cannot make one, since
+   * a wrong calculation would have to land on the one x coordinate in 2^256
+   * the signature names. So "yes" costs what it did, a true "no" costs two
+   * verifications, and when the first two disagree a third decides. */
+  good = cnx_schnorr_verify_once(xonly, msg, msglen, sig);
+  if (good) return CNX_OK;
+  good = cnx_schnorr_verify_once(xonly, msg, msglen, sig);
+  if (!good) return CNX_ERR_BADSIG;
+  good = cnx_schnorr_verify_once(xonly, msg, msglen, sig);
+  return good ? CNX_OK : CNX_ERR_BADSIG;
 }
 
 /* The 32-byte x-only public key for a private key: BIP-340's bytes(P), which
@@ -1111,7 +1356,7 @@ int cnx_schnorr_verify(const unsigned char *xonly, size_t xonlylen,
  * they agree is a property of the curve, not of the encoding, and a caller
  * should not have to know that. Upstream's keypair machinery states it
  * directly, so this is a call rather than a slice. */
-int cnx_xonly_pubkey_from_seckey(const unsigned char *sk, size_t sklen,
+static int cnx_xonly_pubkey_from_seckey_once(const unsigned char *sk, size_t sklen,
                                  unsigned char *out, size_t outlen) {
   secp256k1_keypair kp;
   secp256k1_xonly_pubkey pk;
@@ -1138,7 +1383,26 @@ int cnx_xonly_pubkey_from_seckey(const unsigned char *sk, size_t sklen,
     return CNX_ERR_INTERNAL;
   }
   memzero(&kp, sizeof kp);
+  CNX_FAULT_BYTES(CNX_FAULT_KEY, out);
   return CNX_OK;
+}
+
+struct cnx_xonly_pubkey_from_seckey_args {
+  const unsigned char *sk;
+};
+static int cnx_xonly_pubkey_from_seckey_redo(const void *args, unsigned char *buf) {
+  const struct cnx_xonly_pubkey_from_seckey_args *a = (const struct cnx_xonly_pubkey_from_seckey_args *)args;
+  return cnx_xonly_pubkey_from_seckey_once(a->sk, 32, buf, 32);
+}
+/* The exported entry point: the operation above, returned only when two runs
+ * of it agree (check 2 of "A WRONG ANSWER NEVER LEAVES THIS SECTION"). */
+int cnx_xonly_pubkey_from_seckey(const unsigned char *sk, size_t sklen,
+                                 unsigned char *out, size_t outlen) {
+  struct cnx_xonly_pubkey_from_seckey_args a;
+  int rc = cnx_xonly_pubkey_from_seckey_once(sk, sklen, out, outlen);
+  if (rc != CNX_OK) return rc;
+  a.sk = sk;
+  return cnx_secp_agree(rc, out, outlen, cnx_xonly_pubkey_from_seckey_redo, &a);
 }
 
 /* BIP-341: Q = P + int(hash_TapTweak(bytes(P) || merkle_root)) * G.
@@ -1157,7 +1421,7 @@ int cnx_xonly_pubkey_from_seckey(const unsigned char *sk, size_t sklen,
  *
  * See cnx_taproot_tweak_scalar for why an absent merkle root is length 0 and
  * NOT 32 zero bytes. */
-int cnx_taproot_tweak_pubkey(const unsigned char *internal, size_t internallen,
+static int cnx_taproot_tweak_pubkey_once(const unsigned char *internal, size_t internallen,
                              const unsigned char *root, size_t rootlen,
                              unsigned char *out, size_t outlen) {
   secp256k1_xonly_pubkey ipk;
@@ -1202,7 +1466,31 @@ int cnx_taproot_tweak_pubkey(const unsigned char *internal, size_t internallen,
     return CNX_ERR_INTERNAL;
   }
   out[32] = (unsigned char)(parity ? 1 : 0);
+  CNX_FAULT_BYTES(CNX_FAULT_KEY, out);
   return CNX_OK;
+}
+
+struct cnx_taproot_tweak_pubkey_args {
+  const unsigned char *key;
+  const unsigned char *root;
+  size_t rootlen;
+};
+static int cnx_taproot_tweak_pubkey_redo(const void *args, unsigned char *buf) {
+  const struct cnx_taproot_tweak_pubkey_args *a = (const struct cnx_taproot_tweak_pubkey_args *)args;
+  return cnx_taproot_tweak_pubkey_once(a->key, 32, a->root, a->rootlen, buf, 33);
+}
+/* The exported entry point: the operation above, returned only when two runs
+ * of it agree (check 2 of "A WRONG ANSWER NEVER LEAVES THIS SECTION"). */
+int cnx_taproot_tweak_pubkey(const unsigned char *internal, size_t internallen,
+                             const unsigned char *root, size_t rootlen,
+                             unsigned char *out, size_t outlen) {
+  struct cnx_taproot_tweak_pubkey_args a;
+  int rc = cnx_taproot_tweak_pubkey_once(internal, internallen, root, rootlen, out, outlen);
+  if (rc != CNX_OK) return rc;
+  a.key = internal;
+  a.root = root;
+  a.rootlen = rootlen;
+  return cnx_secp_agree(rc, out, outlen, cnx_taproot_tweak_pubkey_redo, &a);
 }
 
 /* The spending half of the same tweak: the private key for the output key
@@ -1221,7 +1509,7 @@ int cnx_taproot_tweak_pubkey(const unsigned char *internal, size_t internallen,
  * tools/coin-kat.py closes that loop end to end: tweak the key, sign with it,
  * and verify against the x-only OUTPUT key that cnx_taproot_tweak_pubkey
  * produced from the internal key alone. */
-int cnx_taproot_tweak_seckey(const unsigned char *sk, size_t sklen,
+static int cnx_taproot_tweak_seckey_once(const unsigned char *sk, size_t sklen,
                              const unsigned char *root, size_t rootlen,
                              unsigned char *out, size_t outlen) {
   secp256k1_keypair kp;
@@ -1268,7 +1556,31 @@ int cnx_taproot_tweak_seckey(const unsigned char *sk, size_t sklen,
     return CNX_ERR_INTERNAL;
   }
   memzero(&kp, sizeof kp);
+  CNX_FAULT_BYTES(CNX_FAULT_KEY, out);
   return CNX_OK;
+}
+
+struct cnx_taproot_tweak_seckey_args {
+  const unsigned char *key;
+  const unsigned char *root;
+  size_t rootlen;
+};
+static int cnx_taproot_tweak_seckey_redo(const void *args, unsigned char *buf) {
+  const struct cnx_taproot_tweak_seckey_args *a = (const struct cnx_taproot_tweak_seckey_args *)args;
+  return cnx_taproot_tweak_seckey_once(a->key, 32, a->root, a->rootlen, buf, 32);
+}
+/* The exported entry point: the operation above, returned only when two runs
+ * of it agree (check 2 of "A WRONG ANSWER NEVER LEAVES THIS SECTION"). */
+int cnx_taproot_tweak_seckey(const unsigned char *sk, size_t sklen,
+                             const unsigned char *root, size_t rootlen,
+                             unsigned char *out, size_t outlen) {
+  struct cnx_taproot_tweak_seckey_args a;
+  int rc = cnx_taproot_tweak_seckey_once(sk, sklen, root, rootlen, out, outlen);
+  if (rc != CNX_OK) return rc;
+  a.key = sk;
+  a.root = root;
+  a.rootlen = rootlen;
+  return cnx_secp_agree(rc, out, outlen, cnx_taproot_tweak_seckey_redo, &a);
 }
 
 /* ---- ABI 7: point addition -------------------------------------------------
@@ -1310,7 +1622,7 @@ int cnx_taproot_tweak_seckey(const unsigned char *sk, size_t sklen,
  * such a transaction. A key that does not parse is CNX_ERR_BADKEY too. */
 #define CNX_COMBINE_MAX 65536
 
-int cnx_pubkey_combine(const unsigned char *keys, size_t keyslen,
+static int cnx_pubkey_combine_once(const unsigned char *keys, size_t keyslen,
                        unsigned char *out, size_t outlen) {
   secp256k1_pubkey *parsed = NULL;
   const secp256k1_pubkey **ptrs = NULL;
@@ -1360,6 +1672,27 @@ int cnx_pubkey_combine(const unsigned char *keys, size_t keyslen,
   free(parsed);
   free(ptrs);
   if (rc != CNX_OK) memzero(out, outlen);
+  if (rc == CNX_OK) CNX_FAULT_BYTES(CNX_FAULT_KEY, out);
   return rc;
+}
+
+struct cnx_pubkey_combine_args {
+  const unsigned char *keys;
+  size_t keyslen;
+};
+static int cnx_pubkey_combine_redo(const void *args, unsigned char *buf) {
+  const struct cnx_pubkey_combine_args *a = (const struct cnx_pubkey_combine_args *)args;
+  return cnx_pubkey_combine_once(a->keys, a->keyslen, buf, 33);
+}
+/* The exported entry point: the operation above, returned only when two runs
+ * of it agree (check 2 of "A WRONG ANSWER NEVER LEAVES THIS SECTION"). */
+int cnx_pubkey_combine(const unsigned char *keys, size_t keyslen,
+                       unsigned char *out, size_t outlen) {
+  struct cnx_pubkey_combine_args a;
+  int rc = cnx_pubkey_combine_once(keys, keyslen, out, outlen);
+  if (rc != CNX_OK) return rc;
+  a.keys = keys;
+  a.keyslen = keyslen;
+  return cnx_secp_agree(rc, out, outlen, cnx_pubkey_combine_redo, &a);
 }
 

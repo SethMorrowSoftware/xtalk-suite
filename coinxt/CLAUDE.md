@@ -115,6 +115,19 @@ LAW here, not carried-for-later. Change nothing without a very good reason.
 - **The libsecp256k1 context is re-randomized before every secret-key operation**; one that cannot be randomized is
   destroyed. Public-only calls skip it, but CREATING the context needs entropy once. Only the script thread calls in;
   a multi-threaded host would need a lock around `cnx_secp_ready()` and nothing else.
+- **A wrong libsecp256k1 answer never leaves the shim (2026-12-24).** The WebAssembly build was observed, in the
+  WebKit Playwright ships for Linux, returning a wrong x-only key, signature or verdict now and then, and after one
+  bad calculation inside `secp256k1_context_randomize` wrong ones for the rest of the page (31 of 277 page loads; the
+  macOS build of that WebKit none; the hashes and trezor-crypto never). Why that engine miscalculates is not
+  established. So: after every randomization the context must still answer G for the secret key 1, or it is destroyed
+  and rebuilt; every key the libsecp256k1 section returns is computed twice and returned only when the runs agree;
+  every signature is verified before it is returned; a verification's "no" is asked for twice. Three tries, then
+  `CNX_ERR_INTERNAL`. No export, status or result changed, so the ABI stays 7. Held by the `asan` self-test's
+  fault-injection cases (`-DCNX_FAULT_INJECTION`, compiled into no shipped build). It answers ONE fault: two runs
+  wrong in the same way would agree. trezor-crypto's entry points are not covered. Verified natively under
+  ASan/UBSan, and the web archive passes the self-test under node (without the fault cases, which it does not
+  carry); verified statically otherwise; needs an OXT pass. The desktop and Android libraries are still the
+  earlier builds until a release dispatch rebuilds them.
 - **Schnorr aux: absent means FRESH, never all-zero.** `auxlen == 32` is deterministic (what the BIP-340 vectors pin);
   `auxlen == 0` draws 32 OS bytes and fails closed; anything else is `CNX_ERR_BADLEN`. The KAT asserts both ways: two
   absent-aux signatures differ, both verify, and neither equals the zero-aux one.
@@ -643,6 +656,7 @@ brief says the release lane does; the work plan carries that).
 | 2026-08-27 | release run 12 | the first `universal-mac` dylib, both slices KAT-driven on the mac runner; all five platforms ship |
 | 2026-09-10 | local, ABI 7 (commit `dca02b0`) | all five rebuilt here; the mac one cross-built (Zig + `ld64.lld`, trap 7) with exactly 44 `_cnx_*` names, verified by export trie, ABI constant and slices, not executed |
 | 2026-09-12 | release run 34657390798 (commit `421bab3`) | replaced all five at ABI 7 |
+| 2026-12-24 | local, emsdk 6.0.12 (`native/build.sh web`) | the web archive alone, rebuilt for the self-checking libsecp256k1 section; the same toolchain first rebuilt the archive it replaces byte for byte from the unchanged source. Self-test run by node. The other ten files are unchanged and do not carry the checks |
 
 CI executes the committed x86_64-linux library's vectors on every push (`native-coinxt.yml`), and that library met an
 engine on 2026-09-25 and again on 2026-09-26 (the ledger above; 64-bit, by the maintainer's account). The 2026-09-12 `x86_64-win32` DLL met one
