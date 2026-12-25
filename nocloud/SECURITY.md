@@ -21,19 +21,39 @@ are made on a best-effort basis.
 
 ## Security model in brief
 
-No Cloud Quick Share is a peer-to-peer file-sharing tool built on the BitTorrent
-protocol (via the TorrentXT extension). The design goal is to move a file from one
-person to another **without any central server, account, or cloud storage** holding
-the file or the metadata.
+No Cloud Quick Share is a peer-to-peer file-sharing tool: links over WebRTC data
+channels (DataChannelXT), codes over BitTorrent (TorrentXT), Tor onion services (OnionXT)
+and a small web server of its own. The design goal is to move a file from one person to
+another **without an account or cloud storage** holding the file or knowing what it is.
 
-- **Peer-to-peer, no server.** There is no No Cloud Quick Share backend. A share is a
-  torrent (or a Tor onion service, or a direct web link) served from the sender's own
-  machine to the receiver's. Nothing is uploaded to a service the project operates; the
-  share "code" locates the data in the swarm and is not a link to a server we run.
+- **Peer-to-peer.** The bytes go from the sender's machine to the receiver's. Codes, web
+  pages and Tor shares involve no server of anybody's. A **link** needs a meeting point,
+  one PHP file on a web site (`web/share.php`), and what follows says how little that is
+  trusted with.
 
-- **Optional end-to-end encryption.** If the sender types a passphrase before sharing,
-  the file is encrypted **end-to-end** on the sender's machine before it ever enters the
-  swarm. Encryption is provided by the optional **SodiumXT** extension
+- **Links: the server is not trusted with content.** The secret is 128 bits from
+  libsodium's generator, written as 26 characters after the `#` of the link, a part no
+  browser sends to a server. Three separate values are made from it with keyed BLAKE2b:
+  the room's name at the server, the key that seals the two sides' notes, and the key
+  that seals the files and their list. So the server can neither read a note, nor put one
+  in, nor learn a name or a file; it can refuse, delay or drop them. Every piece of a file
+  is sealed together with its place in the whole (XChaCha20-Poly1305), so pieces cannot
+  be changed, swapped or left out unnoticed. With a
+  **passphrase** the files' key is made from the secret *and* an Argon2id key, and the
+  list of files is sealed with it too: the link alone shows nothing.
+  - A received name is somebody else's text: `qlSafePath` strips separators, `..`,
+    control and direction marks and the names Windows reserves, and nothing that exists
+    is overwritten. Pinned by the golden, with seeded defects.
+  - A member of a room proves itself to the server with a secret of its own, so nobody
+    with the room's name can speak for somebody else in it.
+  - The server limits what it holds, by link, by address and in all (the numbers are at
+    the top of `share.php`), and never runs, names or serves anything a visitor sent.
+  - The page in the browser is code from the site. Whoever controls the site can change
+    it; the desktop app does not depend on that code (`docs/what-it-hides.md`).
+
+- **Codes: optional end-to-end encryption.** If the sender types a passphrase before
+  sharing by code, the file is encrypted **end-to-end** on the sender's machine before it
+  ever enters the swarm. Encryption is provided by the **SodiumXT** extension
   (`org.openxtalk.library.sodium`, libsodium):
   - The key is derived from the passphrase with **Argon2id** (a memory-hard KDF) over a
     fresh random 16-byte salt. The salt travels inside the share code, not the passphrase.
@@ -52,8 +72,8 @@ the file or the metadata.
   convenience/failure-closed check; the real integrity guarantee is the authenticated
   `crypto_secretstream` on decryption.
 
-- **Capability-token gate on web shares.** When a file or folder is served over a plain
-  web link, every request must carry an unguessable random **capability token** (128
+- **Capability-token gate on web pages.** When a file or folder is served as a plain
+  web page, every request must carry an unguessable random **capability token** (128
   bits) as the first path segment: `http://<ip>:<port>/<token>/...`. An open port is
   therefore not an open directory - a port scanner that finds the port but not the token
   sees nothing. The token is the access-control boundary for anonymous web recipients.
@@ -117,9 +137,9 @@ the file or the metadata.
 These are deliberate boundaries of what No Cloud Quick Share protects. Read them before
 relying on it for anything sensitive.
 
-- **Your IP address is visible on non-Tor paths.** A BitTorrent swarm or a direct web
-  link exposes your IP address to the people you share with (and, in a swarm, to other
-  peers). Only the Tor path hides both ends. Encryption hides the *contents* of a file,
+- **Your IP address is visible on non-Tor paths.** A link, a BitTorrent swarm or a web
+  page exposes your IP address to the people you share with (in a swarm, to other peers;
+  with a link, to the site it is on and to the two STUN servers a direct connection asks). Only the Tor path hides both ends. Encryption hides the *contents* of a file,
   not *that* you are sharing or *where you are*. `docs/what-it-hides.md` covers each
   path in full.
 
@@ -132,8 +152,7 @@ relying on it for anything sensitive.
   passphrase verifier, the editor password AND the whole Private / Tor path depend on
   SodiumXT (`org.openxtalk.library.sodium`) being installed. If SodiumXT is absent, those
   features are unavailable and **fail closed**: a passphrase share cannot be created (the
-  app tells you to install SodiumXT rather than sharing in the clear silently at that
-  step), the editor cannot be enabled, and the Tor path is not offered. Unencrypted
-  sharing by Share code and Web link continues to work without SodiumXT, but it is
-  exactly that - unencrypted. If you need confidentiality, install SodiumXT and set a
+  app says so rather than sharing in the clear silently), links are off, the editor cannot
+  be enabled, and the Tor path is not offered. Sharing by Code and Web page continues to
+  work without SodiumXT, but it is exactly that - unencrypted. If you need confidentiality, install SodiumXT and set a
   passphrase.

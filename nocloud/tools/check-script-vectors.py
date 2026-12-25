@@ -46,7 +46,8 @@ once under engine_is_folds, where `is` folds case as the engine's does by defaul
 qsSameText's exact stage answers as it would on the engine, and fails). Both
 passes read the tables through the model's folded array keys, and fill them
 through the script's own writers. The second pass was added the same day, when
-all three of those reverts were found to pass the first alone.
+all three of those reverts were found to pass the first alone. The web link's
+pure half (drive_link, 2026-12-24) is driven twice for the same reason.
 
 THE SPELLINGS, AND WHERE THEY LIVE. nocloud writes nine forms the shared
 interpreter had never modelled: `repeat for each char`, a bare `repeat` (the
@@ -60,9 +61,10 @@ controls`, with the note that a second writer would promote them. holde-em
 turned out to be that second writer the same day, so they live in riptide's
 runner now (DemoExpr / DemoInterp / install_engine_functions), beside `div`,
 `mod` and the word chunk, and this file keeps only the write interception
-below. Each model states its engine rule beside it there; `the round of`
-rounds half AWAY from zero, the engine's rule and the golden's _round1, NOT
-python's round().
+below. Each model states its engine rule beside it there; `round` and `the
+round of` round half AWAY from zero, the engine's rule and the golden's _round,
+NOT python's round(). `repeat for each codepoint` and matchText joined them
+there on 2026-12-24, for the web link's names and numbers.
 
 WHAT IS DELIBERATELY NOT DRIVEN, each with the reason - a partial gate read as
 a whole one is worse than none:
@@ -75,6 +77,9 @@ a whole one is worse than none:
                                        real file I/O the interpreter models
                                        nowhere, and the golden's mirror is of
                                        the ARITHMETIC, not the I/O
+  - the link's sealing (qlBox, qlOpenBox): SodiumXT's XChaCha20-Poly1305, which
+                                       the model does not have; the notes, the
+                                       connection and the disk are the engine's
   - {{now}} in qsTemplateValue        the mirror returns "" for the clock token
                                        by its own comment; here it is asserted
                                        against the modelled clock directly
@@ -88,14 +93,15 @@ qsHttpParseHead keeping the FIRST Content-Length, qsEditSafePath admitting a
 ".." segment, and qsFsSendText sending a body for HEAD were each caught. The
 same four are held by tools/test-script-vectors.py so the discrimination is
 re-proven on every push rather than remembered, beside twelve for the
-case-exact route table and the declared-method token (2026-09-25; that file
-lists them). One check here is STRUCTURAL, and says so in its label:
+case-exact route table and the declared-method token (2026-09-25) and six for
+the web link (2026-12-24); that file lists them. One check here is STRUCTURAL, and says so in its label:
 qsLoadUserRoutes reads a file and parses JSON, which the model cannot run, so
 check_load_refuses_methods holds where its method refusal sits.
 
 Run from the member directory or anywhere:  python3 tools/check-script-vectors.py
 """
 import contextlib
+import hashlib
 import importlib.util
 import os
 import re
@@ -149,8 +155,9 @@ if not os.path.isfile(RUNNER):
 # 380 on 2026-09-25, when the route-table rows added about a hundred checks: the
 # old floor would have let every one of them stop unseen; raised again the same
 # day, to below the count with the route layer's second pass (drive_routes under
-# engine_is_folds, about 220 checks), so a run without that pass fails.
-FLOOR = 700
+# engine_is_folds, about 220 checks), so a run without that pass fails. Raised from 700
+# on 2026-12-24 with the web link's rows (drive_link, about 350 in its two passes).
+FLOOR = 1100
 
 
 def _load(name, path):
@@ -596,21 +603,116 @@ def drive_own_code(c, ip):
     share flow writes, and qsIsOwnCode only reads them."""
     call = named_calls(c, ip)
     h1, h2, hx = "0e" + "1" * 38, "0e" + "2" * 38, "ab" * 20
-    for code, share, by_handle, active in [
-            (h2, h1, [], ""), (h2, "", [h1], ""), (h2, "", [], h1), (h1, h1, [], ""),
-            (hx.upper(), hx, [], ""), (hx, "", ["x", hx], ""), (hx, "", [], hx),
-            (hx, h1, [h2], "zz")]:
+    link = "https://a.example/q/#q1-" + "0" * 26
+    for code, share, by_handle, active, links in [
+            (h2, h1, [], "", []), (h2, "", [h1], "", []), (h2, "", [], h1, []),
+            (h1, h1, [], "", []), (hx.upper(), hx, [], "", []), (hx, "", ["x", hx], "", []),
+            (hx, "", [], hx, []), (hx, h1, [h2], "zz", []),
+            # a link this copy sends by is its own; one it is receiving by is not
+            (link, h1, [h2], "zz", [("join", "x"), ("host", link)]),
+            (link, h1, [h2], "zz", [("join", link), ("host", link + "0")])]:
         ip.globals["ssharecode"] = share
         ip.globals["ssharecodebyhandle"] = ({"h%d" % i: v for i, v in enumerate(by_handle)}
                                             if by_handle else "")
         ip.globals["sactiveshare"] = {"code": active} if active else ""
-        c.ck("qsIsOwnCode(%r...) over %r / %d retained / %r" % (code[:6], share[:6],
-                                                                  len(by_handle), active[:6]),
+        ip.globals["sql"] = ({"e%d" % i: {"role": role, "link": text}
+                              for i, (role, text) in enumerate(links)} if links else "")
+        c.ck("qsIsOwnCode(%r...) over %r / %d retained / %r / %d links"
+             % (code[:6], share[:6], len(by_handle), active[:6], len(links)),
              boolish(call("qsIsOwnCode", [code])),
-             G.is_own_code(code, share, by_handle, active))
+             G.is_own_code(code, share, by_handle, active, links))
+    ip.globals["sql"] = ""
     ip.globals["ssharecode"] = ""
     ip.globals["ssharecodebyhandle"] = ""
     ip.globals["sactiveshare"] = ""
+
+
+def install_hashes():
+    """What qlKey asks of SodiumXT: sxHashKeyed is keyed BLAKE2b, which the standard
+    library has too (the golden pins it to what libsodium answered on an engine), and
+    sxBin2Hex, which answers bytes. The sealing itself (sxAeadEncrypt) is modelled
+    nowhere: what a tampered box does is an engine matter (CLAUDE.md section 4)."""
+    def raw(v):
+        return str(LCS._disp(v)).encode("latin-1")
+
+    LCS.HASHES.update({
+        "sxhashkeyed": lambda a: hashlib.blake2b(
+            raw(a[0]), key=raw(a[1]), digest_size=int(LCS._n(a[2]))).digest().decode("latin-1"),
+        "sxbin2hex": lambda a: raw(a[0]).hex(),
+    })
+
+
+def drive_link(c, ip):
+    """The web link's pure half: its servers, codes, keys, wire, names, lists and waits.
+    Driven under both models of `is`, as the route layer is: a stranger's names are
+    compared here, and the engine folds what the model does not."""
+    call = named_calls(c, ip)
+    own = "https://my.example/q/"
+    good = "https://openxtalk.org/quickshare/"
+    for url in [good, "http://127.0.0.1:8090/", "http://localhost:80/q/", "https://a.bc/",
+                "HTTPS://A.BC/", "http://openxtalk.org/quickshare/", good[:-1], "https://x/",
+                "https://" + "a" * 192 + "/", "https://" + "a" * 191 + "/", "ftp://a.example/",
+                "", "https://a.example/';alert(1)//", "https://a.example/?q=/",
+                'https://a.example/"/', "https://a example/", "https://user@a.example/",
+                "https://a.example/\n/", "https://a.example/\u00e9/"]:
+        if url != "HTTPS://A.BC/":      # `begins with` folds on the engine, in neither model
+            c.ck("qlHomeOk(%r)" % url, boolish(call("qlHomeOk", [url])), G.link_home_ok(url))
+    for secret, code in G.LINK_CODES:
+        c.ck("qlCode(%s)" % secret.hex(), call("qlCode", [b(secret)]), G.link_code(secret))
+        c.ck("qlSecret(%s)" % code, call("qlSecret", [code]), G.link_secret(code))
+        c.ck("qlRoom(%s)" % secret.hex(), call("qlRoom", [b(secret)]), G.link_room(secret))
+        for use in ["note", "file"]:
+            c.ck("qlKey(%s,%s)" % (secret.hex(), use), call("qlKey", [b(secret), use, ""]),
+                 G.link_key(secret, use))
+            c.ck("qlKey(%s,%s) locked" % (secret.hex(), use),
+                 call("qlKey", [b(secret), use, b(bytes(range(32)))]),
+                 G.link_key(secret, use, bytes(range(32))))
+    for code in ["OOOG4OR4OM3OE2O9I85GR38ELW", "", "0" * 25, "0" * 27, "0" * 25 + "u",
+                 "0" * 25 + "-"]:
+        c.ck("qlSecret(%r)" % code, call("qlSecret", [code]), G.link_secret(code))
+    code = G.LINK_CODES[1][1]
+    for text in [good + "#q1-" + code, good + "index.html#q1-" + code,
+                 good + "#q1-" + code.upper() + ").", good + "#q1-" + code + "&x=1",
+                 "q1-" + code, good + "#q1-" + code[:-1], good + "#q1-" + code + "0",
+                 "http://evil.example/#q1-" + code, "https://e.example/'+x+'/#q1-" + code,
+                 "#q1-" + code, "q1-", ""]:
+        c.ck("qlLinkParse(%r)" % text, call("qlLinkParse", [text, own]), G.link_parse(text, own))
+        c.ck("qlLooksLikeLink(%r)" % text, boolish(call("qlLooksLikeLink", [text])),
+             G.looks_like_link(text))
+    for data in [b"\x00", b"\x00\x01", b"\xfb\xff\xbf", bytes(range(200)) * 3]:
+        c.ck("qlWrap(%r)" % data[:8], call("qlWrap", [b(data)]), G.link_wrap(data))
+        c.ck("qlUnwrap of %r" % data[:8], call("qlUnwrap", [G.link_wrap(data)]), data)
+    for text in ["", "A+B/", "AA==", "A B", "\u00e9A"]:
+        c.ck("qlUnwrap(%r)" % text, call("qlUnwrap", [text]), G.link_unwrap(text))
+    for text in ["0", "7", "49152", "999999999999999", "1000000000000000", "", "01", "1e3",
+                 "-1", "+1", "1.0", " 1", "0x1f", "inf"]:
+        c.ck("qlNum(%r)" % text, call("qlNum", [text]), G.link_num(text))
+    for text in ["000000000049152", "000000000000000", "7"]:
+        c.ck("qlUnpad(%r)" % text, call("qlUnpad", [text]), G.link_unpad(text))
+    for path, _ in G.LINK_PATHS:
+        c.ck("qlSafePath(%r)" % path, call("qlSafePath", [path]), G.link_safe_path(path))
+    for path, n in [("report.pdf", 2), ("a/b.c/report", 3), ("a/x.tar.gz", 2),
+                    ("v1.a long ending", 2), (".x", 2)]:
+        c.ck("qlNumbered(%r)" % path, call("qlNumbered", [path, n]), G.link_numbered(path, n))
+    c.ck("qlListText", call("qlListText", ["My\tphotos\n2", 5, 1, "5\ta.txt"]),
+         G.link_list_text("My\tphotos\n2", 5, 1, "5\ta.txt"))
+    for text, _ in G.LINK_LISTS:
+        c.ck("qlListRead(%r)" % text[:60], call("qlListRead", [text]), G.link_list_read(text))
+    # how many files a list may hold: the number is pinned, then lowered for one row,
+    # because five thousand lines take this model half a minute
+    c.ck("kQlMaxFiles", ip.constants.get("kQlMaxFiles"), G.LINK_MAX_FILES)
+    ip.constants["kQlMaxFiles"], held = 2, ip.constants["kQlMaxFiles"]
+    try:
+        for n in [2, 3]:
+            got = call("qlListRead", ["1\t0\t%d\tT\n" % n + "\n".join("0\tf%d" % i for i in range(n))])
+            c.ck("qlListRead of %d files where 2 may be" % n, isinstance(got, dict), n == 2)
+    finally:
+        ip.constants["kQlMaxFiles"] = held
+    for lines in ["5\ta.txt", "1\td/a\n2\td/e/b", "1\ta\n2\tb", "1\td/a\n2\tD/b"]:
+        c.ck("qlOneTop(%r)" % lines, call("qlOneTop", [lines]), G.link_one_top(lines))
+    for role, age, busy, up, _ in G.LINK_POLLS:
+        c.ck("qlPollMs(%s,%d,%s,%s)" % (role, age, busy, up),
+             call("qlPollMs", [role, age, busy, up]), G.link_poll_ms(role, age, busy, up))
 
 
 def drive(c, ip, world, sandbox):
@@ -736,6 +838,19 @@ def drive(c, ip, world, sandbox):
     for s in ["hello", 'a"b', "c:\\path", "a\r\nb", "x\ty", '\\"']:
         c.ck("qsJsonEscape(%r)" % s, call("qsJsonEscape", [s]), G.json_escape(s))
 
+    # -- the three path rules of the folder server that sit inside handlers this model
+    # cannot run whole (2026-12-24): the rest behind the token, the anchored Tor path,
+    # the editor's dot paths --
+    for path, _ in G.CW_RESTS:
+        c.ck("qsCwRest(%r)" % path, call("qsCwRest", [path]), G.cw_rest(path))
+    for raw, _ in G.FS_PATHS:
+        c.ck("qsFsPath(%r)" % raw, call("qsFsPath", [raw]), G.fs_path(raw))
+    for name, coded in G.URL_NAMES:
+        c.ck("qsFsPathEncode(%r)" % name, call("qsFsPathEncode", [name]), G.path_encode(name))
+        c.ck("qsUrlText(%r)" % coded, call("qsUrlText", [coded]), G.url_text(coded))
+    for rel, _ in G.EDIT_HIDDEN:
+        c.ck("qsEditHidden(%r)" % rel, boolish(call("qsEditHidden", [rel])), G.edit_hidden(rel))
+
     # -- the editor's write-path confinement, THE linchpin --
     R = "/srv"
     for rel in ["index.html", "css/app.css", "/css/app.css", "a//b.txt", "./a.txt",
@@ -754,11 +869,19 @@ def drive(c, ip, world, sandbox):
                  "caf\u00e9.png", "", "\x01\x02"]:
         c.ck("qsSafeFilename(%r)" % name, call("qsSafeFilename", [name]), G.safe_filename(name))
 
-    # -- transfer-row formatting --
-    for bps in [0, -5, 512, 1024, 1536, 1048576, 1300000, 1073741824, 2000]:
-        c.ck("qsRateShort(%d)" % bps, call("qsRateShort", [bps]), G.rate_short(bps))
-    for secs in [-1, 0, 45, 59, 60, 125, 3599, 3600, 3725, 86399, 86400, 200000, 44.9]:
-        c.ck("qsEtaShort(%r)" % secs, call("qsEtaShort", [secs]), G.eta_short(secs))
+    # -- what the window says: sizes, times and rates --
+    for n in [0, -5, "", 1, 2.4, 999, 1000, 1049, 1050, 9949, 9950, 999499, 999500, 1234567,
+              200000000, 4700000000, 2500000000000, 3000000000000000]:
+        c.ck("qsSize(%r)" % n, call("qsSize", [n]), G.say_size(n))
+    for count, n in [(1, 5000), ("", 5000), (12, 34000000)]:
+        c.ck("qsWhat(%r,%r)" % (count, n), call("qsWhat", [count, n]), G.say_what(count, n))
+    for secs in [-1, "", 0, 4.9, 5, 44.5, 89, 90, 150, 5399, 5400, 172800, 172801]:
+        c.ck("qsLeft(%r)" % secs, call("qsLeft", [secs]), G.say_left(secs))
+    for done, total, rate in [(0, 0, 0), (0, "", ""), (50, 100, 0), (999, 1000, 0),
+                              (1000, 1000, 0), (50000000, 100000000, 1250000),
+                              (1, 1000000000000, 1000), (3, 7, "")]:
+        c.ck("qsMoving(%r,%r,%r)" % (done, total, rate), call("qsMoving", [done, total, rate]),
+             G.say_moving(done, total, rate))
 
     # -- the editor's LAN-first gate --
     for conn in ["cw:192.168.1.5:52000", "cw:10.0.0.9:1234", "cw:127.0.0.1:5000",
@@ -771,7 +894,7 @@ def drive(c, ip, world, sandbox):
 
     # -- query-string values --
     for query, name in [("path=css/app.css", "path"), ("path=a%2Fb.txt", "path"),
-                        ("path=a%20b.txt", "path"), ("path=a+b.txt", "path"),
+                        ("path=a%20b.txt", "path"), ("path=a+b.txt", "path"), ("path=caf%C3%A9.txt", "path"),
                         ("path=a%2Bb.txt", "path"), ("x=1&path=main.js", "path"),
                         ("path=main.js&x=1", "path"), ("path=x=y", "path"), ("path=", "path"),
                         ("q=hello", "path"), ("", "path"), ("foo=bar&foo=baz", "foo")]:
@@ -794,6 +917,11 @@ def drive(c, ip, world, sandbox):
     with engine_is_folds():
         drive_routes(Tagged(c, ENGINE_IS), ip)
         drive_own_code(Tagged(c, ENGINE_IS), ip)
+    # -- the web link, twice too --
+    install_hashes()
+    drive_link(c, ip)
+    with engine_is_folds():
+        drive_link(Tagged(c, ENGINE_IS), ip)
     # -- conditional GET --
     c.ck("qsHttpWeakETag", call("qsHttpWeakETag", [1000, 42, 0]), G.http_weak_etag(1000, 42, 0))
     et = G.http_weak_etag(1000, 42, 3)
@@ -815,7 +943,8 @@ def drive(c, ip, world, sandbox):
     for path in ["movie.mp4", "a/b/c.txt", "a\\b\\x.png", "/abs/dir/f.pdf", "dir/"]:
         c.ck("qsFsLeaf(%r)" % path, call("qsFsLeaf", [path]), G.fs_leaf(path))
     for formime, headers in [("a/movie.mp4", {"__query": ""}), ("movie.mp4", {"__query": "dl=1"}),
-                             ('a"b.txt', {"__query": ""})]:
+                             ('a"b.txt', {"__query": ""}), ("caf\u00e9.png", {"__query": ""}),
+                             ("\u6587 \u4ef6.txt", {"__query": "dl=1"}), ("a//", {"__query": ""})]:
         c.ck("qsHttpDisposition(%r)" % formime, call("qsHttpDisposition", [formime, headers]),
              G.http_disposition(formime, headers))
 

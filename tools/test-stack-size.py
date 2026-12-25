@@ -16,6 +16,11 @@ legs are:
 Leg 3 is the one that would have caught the original bug, and legs 1 and 2 both
 pass against the blind version - which is why all three are here.
 
+The fixtures were cut into nocloud's own line until 2026-12-24, when that app
+left the kit and with it `uiChrome`. They are cut into sodium-demo's now, and
+leg 1 writes the parenthesised title there, so that spelling stays proven with
+no shipped stack using it.
+
 USAGE
     python3 tools/test-stack-size.py
 """
@@ -29,14 +34,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-NOCLOUD = os.path.join(ROOT, "nocloud", "src", "nocloudquickshare.livecodescript")
+HOST = os.path.join(ROOT, "sodiumxt", "examples", "sodium-demo.livecodescript")
 
 spec = importlib.util.spec_from_file_location(
     "css", os.path.join(HERE, "check-stack-size.py"))
 GATE = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(GATE)
 
-CHROME = 'uiChrome ("No Cloud Quick Share " & kQsAppVersion), 1100, 640, 56'
+CHROME = 'uiChrome "SodiumXT - authenticated crypto for xTalk", 820, 640'
 
 
 def run():
@@ -48,7 +53,10 @@ def run():
 
 CASES = [
     ("STRICT: an oversize window it CAN read",
-     lambda t: t.replace(CHROME, CHROME.replace("1100, 640", "1600, 1200"), 1),
+     lambda t: t.replace(CHROME, CHROME.replace("820, 640", "1600, 1200"), 1),
+     "exceeds the 720p budget"),
+    ("STRICT: the same behind a title in parentheses, with a band height",
+     lambda t: t.replace(CHROME, 'uiChrome ("SodiumXT " & kVersion), 1600, 1200, 56', 1),
      "exceeds the 720p budget"),
     ("LOOSE: a sizing line it CANNOT read is a failure, not a skip",
      lambda t: t.replace(CHROME, 'uiChrome tTitle, tW, tH, 56', 1),
@@ -105,19 +113,22 @@ def main():
     # line at kPvWidth x kPvHeight (1180 x 630). (It first carried one
     # uiChrome call at that size, then left the kit for OXT-Beyond's dark
     # look the same day.)
-    if "69 stack window dimension" not in out:
-        print("test-stack-size: expected 69 measured dimensions, got:\n" + out)
+    # 70 since 2026-12-24: nocloud left the kit, so its one uiChrome call
+    # became a width line and a height line at kQsWinWidth x kQsWinHeight
+    # (1040 x 640).
+    if "70 stack window dimension" not in out:
+        print("test-stack-size: expected 70 measured dimensions, got:\n" + out)
         return 1
 
-    original = open(NOCLOUD, encoding="utf-8").read()
+    original = open(HOST, encoding="utf-8").read()
     if CHROME not in original:
-        print("test-stack-size: fixture stale - nocloud's uiChrome line changed")
+        print("test-stack-size: fixture stale - sodium-demo's uiChrome line changed")
         return 1
 
     bad = 0
     try:
         for label, mutate, expect in CASES:
-            open(NOCLOUD, "w", encoding="utf-8").write(mutate(original))
+            open(HOST, "w", encoding="utf-8").write(mutate(original))
             rc, out = run()
             if rc == 0:
                 bad += 1
@@ -127,7 +138,7 @@ def main():
                 print("  MISDIAGNOSED: %s\n      wanted %r in the output, got:\n%s"
                       % (label, expect, out))
     finally:
-        open(NOCLOUD, "w", encoding="utf-8").write(original)
+        open(HOST, "w", encoding="utf-8").write(original)
 
     # STALE: an excuse whose line has gone is a failure
     GATE.LOOSE_LINE_EXEMPT[(GATE.ORB, "set the width of this stack to tGone")] = "a test"
@@ -144,7 +155,7 @@ def main():
         return 1
     rc, _ = run()
     if rc != 0:
-        print("test-stack-size: nocloud was NOT restored")
+        print("test-stack-size: sodium-demo was NOT restored")
         return 1
     print("test-stack-size: OK (%d leg(s), each fires and names its own reason, "
           "tree restored)" % (len(CASES) + 1))

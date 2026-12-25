@@ -34,6 +34,11 @@ Static file serving (both transports):
   qsSafeFilename  -> safe_filename()    (Content-Disposition filename sanitiser)
   qsSiteSpaTarget -> spa_is_route()     (SPA fallback: a route vs a missing asset)
   qsCwServe       -> capability_route() (clearweb: the /<token>/ capability gate)
+  qsCwRest        -> cw_rest()          (what stands behind the token; 2026-12-24)
+  qsFsPath        -> fs_path()          (a Tor visitor's path, anchored at the share's
+                                         root; 2026-12-24)
+  qsUrlText       -> url_text()         (what a URL says, its bytes read as UTF-8; 2026-12-24)
+  qsFsPathEncode  -> path_encode()      (a name as one segment of a URL's path; 2026-12-24)
 
 HTTP framing, headers, and conditional GET:
   qsHttpHeaderEnd -> http_header_end()  (byte index of the CRLFCRLF head terminator)
@@ -63,6 +68,7 @@ HTTP framing, headers, and conditional GET:
 
 The web editor (the WRITE path):
   qsEditSafePath  -> edit_safe_path()   (write-path confinement - THE linchpin)
+  qsEditHidden    -> edit_hidden()      (a write to a dot path, whichever slash; 2026-12-24)
   qsEditIsLocal   -> edit_is_local()    (LAN-first gate - the other linchpin; + qsIsPrivateIp)
   qsEditParentDirs -> edit_parent_dirs() (the folder chain a write must create first)
   qsEditLoginWait -> edit_login_wait()  (login brute-force backoff)
@@ -104,15 +110,41 @@ The Receive box's clipboard offer:
                                          equality, case-folded as `is` folds, never a
                                          number compare; 2026-09-26)
 
-Transfers-row formatting:
-  qsRateShort     -> rate_short()
-  qsEtaShort      -> eta_short()
+What the window says (sizes, times and rates in words):
+  qsSize          -> say_size()         (1 MB is a million bytes, as a file window counts)
+  qsWhat          -> say_what()         ("12 files, 34 MB")
+  qsLeft          -> say_left()
+  qsMoving        -> say_moving()       (what every moving row says)
+
+The web link (https://<site>/<folder>/#q1-<code>; the browser's half of the lists is
+web/page.js, held by tools/test-web-page.js on inputs of its own):
+  qlHomeOk        -> link_home_ok()     (the only server addresses a request may go to)
+  qlCode          -> link_code()        (16 bytes as 26 letters: Crockford's alphabet)
+  qlSecret        -> link_secret()      (and back; O, I and L read as the digits)
+  qlLinkParse     -> link_parse()       (a pasted link; what a message put behind it cut)
+  qlLooksLikeLink -> looks_like_link()
+  qlKey           -> link_key()         (keyed BLAKE2b, held to the standard library's;
+                                         a passphrase is mixed into the file's key only)
+  qlRoom          -> link_room()
+  qlWrap          -> link_wrap()        (base64url with no padding)
+  qlUnwrap        -> link_unwrap()
+  qlNum           -> link_num()         (a whole number, written the one way it can be)
+  qlUnpad         -> link_unpad()
+  qlSafePath      -> link_safe_path()   (a stranger's file name onto this disk - the
+                                         linchpin of receiving; pinned adversarially)
+  qlListText      -> link_list_text()
+  qlListRead      -> link_list_read()   (the sealed list of files, none of it believed)
+  qlNumbered      -> link_numbered()    ("report (2).pdf")
+  qlOneTop        -> link_one_top()
+  qlPollMs        -> link_poll_ms()     (how often the server is asked)
 
     python3 tests/fileserver_golden.py     # exit 0 = OK, 1 = mismatch
 """
+import base64
+import hashlib
 import sys
 from email.utils import formatdate
-from urllib.parse import unquote, unquote_plus
+from urllib.parse import quote, unquote, unquote_to_bytes
 
 _fail = []
 
@@ -296,47 +328,301 @@ def file_size_probe(size, cap=8589934592):
 
 # ---- qsSafeFilename: Content-Disposition filename sanitiser ------------------
 # Printable ASCII only, minus quote and backslash, so the name is safe inside a
-# quoted-string without RFC 5987 encoding. Empty -> "download". Mirrors qsSafeFilename.
+# quoted-string; a name that loses something here goes along whole in filename*
+# (http_disposition). Empty -> "download". Mirrors qsSafeFilename.
 
 def safe_filename(name):
     out = "".join(c for c in name if 32 <= ord(c) <= 126 and c not in '"\\')
     return out if out else "download"
 
 
-# ---- qsRateShort / qsEtaShort: compact Transfers-row stats -------------------
-# Compact data-rate ("1.2M/s") and ETA ("1h2m") strings that fit the narrow progress
-# column. Mirror qsRateShort / qsEtaShort. _round1 reproduces LiveCode's
-# `the round of (v*10)/10` (round half away from zero, number formatted with no .0).
+# ---- what the window says: sizes, times, rates --------------------------------
+# Mirrors qsSize / qsWhat / qsLeft / qsMoving. xTalk's round() rounds half AWAY
+# from zero (Python's rounds half to even), and a number shows no ".0".
 
-def _round1(v):
+def _round(v):
     import math
-    x = v * 10.0
-    r = (math.floor(x + 0.5) if x >= 0 else math.ceil(x - 0.5)) / 10.0
-    return "%g" % r
+    return math.floor(v + 0.5) if v >= 0 else math.ceil(v - 0.5)
 
 
-def rate_short(bps):
-    if isinstance(bps, bool) or not isinstance(bps, (int, float)) or bps <= 0:
-        return "0B/s"
-    units = ["B", "K", "M", "G", "T"]
-    v, u = float(bps), 0
-    while v >= 1024 and u < len(units) - 1:
-        v /= 1024
-        u += 1
-    return _round1(v) + units[u] + "/s"
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def eta_short(secs):
-    if isinstance(secs, bool) or not isinstance(secs, (int, float)) or secs < 0:
+def say_size(n):
+    if not _is_num(n) or n < 1:
+        return "0 bytes"
+    if n < 1000:
+        return "1 byte" if n == 1 else "%d bytes" % _round(n)
+    v, unit = n, 0
+    while v >= 999.5 and unit < 4:          # 999,500 bytes is "1 MB", never "1000 KB"
+        v, unit = v / 1000, unit + 1
+    text = "%g" % (_round(v * 10) / 10) if v < 9.95 else "%d" % _round(v)
+    return text + " " + ["KB", "MB", "GB", "TB"][unit - 1]
+
+
+def say_what(count, n):
+    return say_size(n) if count in (1, "") else "%d files, %s" % (count, say_size(n))
+
+
+def say_left(secs):
+    if not _is_num(secs) or secs < 0 or secs > 172800:
         return ""
-    s = int(secs)                                  # trunc toward zero (LiveCode trunc)
-    if s < 60:
-        return "%ds" % s
-    if s < 3600:
-        return "%dm" % (s // 60)
-    if s < 86400:
-        return "%dh%dm" % (s // 3600, (s % 3600) // 60)
-    return ">1d"
+    if secs < 5:
+        return "a few seconds left"
+    if secs < 90:
+        return "%d s left" % _round(secs)
+    if secs < 5400:
+        return "%d min left" % _round(secs / 60)
+    return "%d h left" % _round(secs / 3600)
+
+
+def say_moving(done, total, rate):
+    if not _is_num(total) or total <= 0:
+        return "Starting..."
+    parts = ["%d%%" % int(done * 100 / total)]
+    if _is_num(rate) and rate >= 1000:
+        parts.append(say_size(rate) + " a second")
+        left = say_left((total - done) / rate)
+        if left:
+            parts.append(left)
+    return ", ".join(parts)
+
+
+# ---- the web link --------------------------------------------------------------
+
+LINK_MARK = "#q1-"
+LINK_LETTERS = "0123456789abcdefghjkmnpqrstvwxyz"
+LINK_MAX_FILES = 5000
+LINK_NOT = "That is not a link from No Cloud Quick Share."
+LINK_CUT = "That link is not whole. Ask for it again, and copy all of it."
+_LOWER_NUM = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def link_home_ok(url):
+    if not 12 <= len(url) <= 200 or not url.endswith("/"):
+        return False
+    if not url.startswith(("https://", "http://127.0.0.1:", "http://localhost:")):
+        return False
+    return all(c.lower() in _LOWER_NUM + "-._~:/%" for c in url)
+
+
+def link_code(secret):
+    """The bits left to right, five to a letter, the last letter filled with zeros."""
+    bits = "".join("{:08b}".format(x) for x in secret)
+    bits += "0" * (-len(bits) % 5)
+    return "".join(LINK_LETTERS[int(bits[i:i + 5], 2)] for i in range(0, len(bits), 5))
+
+
+def link_secret(code):
+    code = code.lower().replace("o", "0").replace("i", "1").replace("l", "1")
+    if len(code) != 26 or any(c not in LINK_LETTERS for c in code):
+        return b""
+    bits = "".join("{:05b}".format(LINK_LETTERS.index(c)) for c in code)
+    return bytes(int(bits[i:i + 8], 2) for i in range(0, 128, 8))
+
+
+def link_parse(text, my_home):
+    at = text.find(LINK_MARK)
+    if at >= 0:
+        home, code = text[:at], text[at + len(LINK_MARK):]
+        while len(home) > 8 and not home.endswith("/"):
+            home = home[:-1]
+    else:
+        home, code = my_home, text[3:]
+    if not link_home_ok(home):
+        return {"home": "", "code": "", "err": LINK_NOT}
+    clean = ""
+    for c in code:
+        if c.lower() not in _LOWER_NUM:
+            break
+        clean += c
+    if len(clean) != 26:
+        return {"home": "", "code": "", "err": LINK_CUT}
+    return {"home": home, "code": clean.lower(), "err": ""}
+
+
+def looks_like_link(text):
+    return LINK_MARK in text or (text.startswith("q1-") and len(text) == 29)
+
+
+def link_key(secret, use, pass_key=b""):
+    """sxHashKeyed is libsodium's crypto_generichash with a key: BLAKE2b as RFC 7693
+    writes it, which the standard library has too."""
+    word = "nocloud-q1 locked " if pass_key else "nocloud-q1 "
+    return hashlib.blake2b((word + use).encode("utf-8"), key=secret + pass_key,
+                           digest_size=32).digest()
+
+
+def link_room(secret):
+    return link_key(secret, "room").hex()
+
+
+def link_wrap(data):
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def link_unwrap(text):
+    if not text or not all(c.isascii() and (c.isalnum() or c in "-_") for c in text):
+        return b""
+    try:
+        return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except ValueError:
+        return b""
+
+
+def link_num(text):
+    text = str(text)
+    if not text or len(text) > 15 or not all(c in "0123456789" for c in text):
+        return ""
+    return "" if len(text) > 1 and text[0] == "0" else int(text)
+
+
+def link_unpad(digits):
+    return digits.lstrip("0") or "0"
+
+
+# names Windows keeps for devices, whatever stands behind the first dot
+_DEVICES = set(["con", "prn", "aux", "nul"]
+               + ["com%d" % i for i in range(1, 10)] + ["lpt%d" % i for i in range(1, 10)])
+
+
+def _unseen(c):
+    n = ord(c)
+    return (n < 32 or n == 127 or n in (0x200E, 0x200F)
+            or 0x202A <= n <= 0x202E or 0x2066 <= n <= 0x2069)
+
+
+def link_safe_path(path):
+    """In the engine a char is a grapheme, here a codepoint: the 120 a part may hold are
+    counted differently for names with combining marks, which no row pins."""
+    parts = []
+    for raw in path.replace("\\", "/").split("/"):
+        part = "".join("_" if c in '<>:|?*"' else c for c in raw if not _unseen(c))
+        part = part.lstrip(" ").rstrip(" .")
+        if not part:
+            continue
+        if part[0] == ".":
+            part = "_" + part[1:]
+        if part.split(".")[0].lower() in _DEVICES:
+            part = "_" + part
+        if len(part) > 120:
+            tail = part.rsplit(".", 1)[1] if "." in part else ""
+            part = part[:100] + "." + tail if "." in part and len(tail) < 12 else part[:120]
+        parts.append(part)
+    return "/".join(parts) if len(parts) <= 32 else ""
+
+
+def link_numbered(path, n):
+    folder, slash, leaf = path.rpartition("/")
+    stem, dot, kind = leaf.rpartition(".")
+    if not dot or len(kind) >= 12:
+        stem, dot, kind = leaf, "", ""
+    return "%s%s%s (%d)%s%s" % (folder, slash, stem, n, dot, kind)
+
+
+def link_list_text(title, total, count, lines):
+    title = title.replace("\t", " ").replace("\n", " ")
+    return "1\t%s\t%s\t%s\n%s" % (total, count, title, lines)
+
+
+def link_list_read(text):
+    """Answers None where the script answers empty. One line break at the end of a text is
+    ignored (suite engine note 2.2), first the list's own and then the one left by
+    `line 2 to -1 of`; a third is a line with nothing in it, which is no file."""
+    head, _, body = text.removesuffix("\n").partition("\n")
+    body = body.removesuffix("\n")
+    fields = head.split("\t") + ["", "", "", ""]
+    if fields[0] != "1" or link_num(fields[1]) == "" or link_num(fields[2]) == "":
+        return None
+    seen, lines, total = set(), [], 0
+    for line in body.split("\n") if body else []:
+        fs = line.split("\t") + [""]
+        size = link_num(fs[0])
+        if size == "":
+            return None
+        path = link_safe_path(fs[1]) or "file"
+        name, n = path, 1
+        while name.lower() in seen:
+            n += 1
+            name = link_numbered(path, n)
+        seen.add(name.lower())
+        lines.append("%d\t%s" % (size, name))
+        total += size
+    if (not 1 <= len(lines) <= LINK_MAX_FILES or len(lines) != int(fields[2])
+            or total != int(fields[1])):
+        return None
+    title = link_safe_path(fields[3]).replace("/", "_")
+    if len(lines) == 1 and "/" not in lines[0]:
+        title = lines[0].split("\t")[1]
+    return {"title": title or "Shared files", "total": total, "count": len(lines),
+            "lines": "\n".join(lines)}
+
+
+def link_one_top(lines):
+    tops = set(ln.split("\t")[1].split("/")[0] for ln in lines.split("\n"))
+    return tops.pop() if len(tops) == 1 else ""
+
+
+def link_poll_ms(role, age_ms, busy, up):
+    if busy:
+        return 700
+    if role == "join":
+        return 20000 if up else 1200 if age_ms < 60000 else 4000
+    return 1500 if age_ms < 180000 else 3000 if age_ms < 900000 else 8000
+
+
+# The link's rows that tools/check-script-vectors.py drives the shipped script on too.
+LINK_CODES = [
+    (bytes(16), "0" * 26),
+    (bytes(range(16)), "000g40r40m30e209185gr38e1w"),
+    (b"\xff" * 16, "z" * 25 + "w"),
+    (bytes.fromhex("0123456789abcdeffedcba9876543210"), "04hmasw9nf6yzzpwqac7cn1j20"),
+]
+LINK_ROOM = "a9724d7d8547f52a07a11df801610776a4f7b9995fba725c41f6ec6037c03bfe"
+LINK_LOCKED = "afaa14d05aaab822e323e711effbf2d811d37689eb5bfafea077f95ac0769936"
+LINK_PATHS = [
+    ("report.pdf", "report.pdf"), ("photos/2024/a b.jpg", "photos/2024/a b.jpg"),
+    ("../../etc/passwd", "etc/passwd"), ("a/../../b", "a/b"), ("/abs/x", "abs/x"),
+    ("\\\\srv\\share\\x", "srv/share/x"), ("C:\\Windows\\win.ini", "C_/Windows/win.ini"),
+    ("", ""), ("..", ""), ("...", ""), (". .", ""), ("/", ""), (" ", ""), ("\u202e", ""),
+    (".ssh/config", "_ssh/config"), (".receiving-0123456789abcdef/x", "_receiving-0123456789abcdef/x"),
+    ("..x", "_.x"), ("a//b", "a/b"), ("a/./b", "a/b"),
+    ("con", "_con"), ("CON.txt", "_CON.txt"), ("d/lpt9.tar.gz", "d/_lpt9.tar.gz"),
+    ("console.txt", "console.txt"), ("com0", "com0"),
+    ('a<b>c:d|e?f*g"h', "a_b_c_d_e_f_g_h"), ("x. . .", "x"), ("  x", "x"), (" .x", "_x"),
+    ("photo_\u202egpj.exe", "photo_gpj.exe"), ("a\u2066b\u200f.txt", "ab.txt"),
+    ("nul\x00l.txt", "null.txt"), ("a\tb\nc\x7f", "abc"),
+    ("r\u00e9sum\u00e9 \u6587.pdf", "r\u00e9sum\u00e9 \u6587.pdf"),
+    ("n" * 130 + ".jpeg", "n" * 100 + ".jpeg"), ("n" * 130, "n" * 120),
+    ("n" * 130 + ". a long ending", "n" * 120),
+    ("/".join("d" * 32), "/".join("d" * 32)), ("/".join("d" * 33), ""),
+]
+LINK_LISTS = [
+    ("1\t5\t1\tPhotos\n5\ta.txt", {"title": "a.txt", "total": 5, "count": 1, "lines": "5\ta.txt"}),
+    ("1\t5\t1\tPhotos\n5\tp/a.txt",
+     {"title": "Photos", "total": 5, "count": 1, "lines": "5\tp/a.txt"}),
+    # two names that are one on a Windows or a Mac disk, and two that are one once clean
+    ("1\t10\t2\tT\n5\ta.txt\n5\tA.TXT",
+     {"title": "T", "total": 10, "count": 2, "lines": "5\ta.txt\n5\tA (2).TXT"}),
+    ("1\t3\t3\t../x\n1\t../a\n1\ta\n1\t..",
+     {"title": "x", "total": 3, "count": 3, "lines": "1\ta\n1\ta (2)\n1\tfile"}),
+    ("1\t0\t2\t\n0\ta\n0\tb", {"title": "Shared files", "total": 0, "count": 2,
+                               "lines": "0\ta\n0\tb"}),
+    ("1\t2\t2\ta/b\n1\ta\n1\tb", {"title": "a_b", "total": 2, "count": 2, "lines": "1\ta\n1\tb"}),
+    ("", None), ("2\t5\t1\tT\n5\ta", None), ("1\t5\t1\tT", None), ("1\t5\t1\tT\n", None),
+    ("1\t6\t1\tT\n5\ta", None), ("1\t5\t2\tT\n5\ta", None), ("1\t5\t1\tT\n05\ta", None),
+    ("1\t5\t1\tT\n-5\ta", None), ("1\t5e0\t1\tT\n5\ta", None),
+    ("1\t5\t1\tT\n5\ta\n\n", {"title": "a", "total": 5, "count": 1, "lines": "5\ta"}),
+    ("1\t5\t1\tT\n5\ta\n\n\n", None), ("1\t5\t1\tT\n\n5\ta", None),
+]
+LINK_POLLS = [
+    ("host", 0, False, False, 1500), ("host", 179999, False, True, 1500),
+    ("host", 180000, False, False, 3000), ("host", 900000, False, False, 8000),
+    ("host", 900000, True, False, 700), ("join", 0, False, False, 1200),
+    ("join", 60000, False, False, 4000), ("join", 0, False, True, 20000),
+    ("join", 0, True, True, 700),
+]
 
 
 # ---- fsHtmlEscape: & first, then the rest -----------------------------------
@@ -545,10 +831,35 @@ def edit_is_local(conn):
 # ---- qsQueryParam: one URL-decoded query value ------------------------------
 # Splits on '&' then '=' (first match wins); a value may itself contain '='. NOTE
 # LiveCode's urlDecode form-decodes '+' to a space (it is the inverse of urlEncode),
-# so the faithful Python mirror is unquote_plus, NOT unquote. (The editor's JS client
+# and url_text does the same. (The editor's JS client
 # sends paths via encodeURIComponent, which emits '%2B' for a literal '+' and '%20'
 # for a space, so a real filename still round-trips; the '+'->space rule only bites a
 # hand-crafted URL.) The '+' handling cannot synthesise '..'/':' so it is traversal-neutral.
+
+def url_text(raw):
+    """Mirror qsUrlText: '+' is a space, "%xx" is a BYTE, and the bytes are UTF-8. Until
+    2026-12-24 the script stopped at urlDecode, which answers the bytes as the system's
+    own letters, while this mirror decoded UTF-8: it said "caf\u00e9.txt" was found, and on
+    an engine it was not. The gate could not see it, because the runner's urlDecode
+    decoded UTF-8 too. (Bytes that are no UTF-8 are dropped by the engine and marked by
+    the runner, so no vector carries any.)"""
+    return unquote_to_bytes(raw.replace("+", " ")).decode("utf-8", errors="replace")
+
+
+def path_encode(name):
+    """Mirror qsFsPathEncode: UTF-8, every byte but RFC 3986's unreserved ones as "%XX"."""
+    return quote(name, safe="")
+
+
+# Driven on the shipped script by tools/check-script-vectors.py too.
+URL_NAMES = [
+    ("plain-name_1.0~x.txt", "plain-name_1.0~x.txt"), ("a b+c.txt", "a%20b%2Bc.txt"),
+    ("a/b", "a%2Fb"), ("100%.txt", "100%25.txt"), ("it's,\"x\"&<y>", "it%27s%2C%22x%22%26%3Cy%3E"),
+    ("caf\u00e9.png", "caf%C3%A9.png"), ("\u20ac", "%E2%82%AC"),
+    ("\u6587 \u4ef6.txt", "%E6%96%87%20%E4%BB%B6.txt"), ("\U0001f600.txt", "%F0%9F%98%80.txt"),
+    ("", ""),
+]
+
 
 def query_param(query, name):
     if query == "":
@@ -556,7 +867,7 @@ def query_param(query, name):
     for pair in query.split("&"):
         items = pair.split("=")
         if items[0] == name:
-            return unquote_plus("=".join(items[1:])) if len(items) >= 2 else ""
+            return url_text("=".join(items[1:])) if len(items) >= 2 else ""
     return ""
 
 
@@ -583,8 +894,44 @@ def capability_route(decoded_path, token):
         return "forbidden"
     items = p.split("/")                 # "/tok/a/b" -> ["", "tok", "a", "b"]
     tok = items[1] if len(items) >= 2 else ""
-    rest = "/" + "/".join(items[2:]) if len(items) >= 3 else "/"
-    return (tok == token, rest)
+    return (tok == token, cw_rest(p))
+
+
+def cw_rest(path):
+    """What stands behind "/<token>", from its "/" on: the text, so that a folder keeps
+    its trailing slash. The script lost it until 2026-12-24 (`item 3 to -1`, and the
+    engine ignores one trailing delimiter); this mirror always kept it, and the execution
+    gate had no way to say so while the decision sat inside qsCwServe."""
+    items = path.split("/")
+    return "/" + "/".join(items[2:]) if len(items) >= 3 else "/"
+
+
+def fs_path(raw):
+    """The share root's text is joined to this, so it must begin with "/": without it
+    "-old/x" named a folder beside the shared one."""
+    path = url_text(raw).replace("\\", "/")
+    return path if path.startswith("/") else "/" + path
+
+
+def edit_hidden(rel):
+    return has_dot_segment(rel.replace("\\", "/"))
+
+
+# Driven on the shipped script by tools/check-script-vectors.py too.
+CW_RESTS = [
+    ("/tok", "/"), ("/tok/", "/"), ("/tok/a", "/a"), ("/tok/docs/", "/docs/"),
+    ("/tok/docs//", "/docs//"), ("/tok/a/b/", "/a/b/"), ("X/tok/f", "/f"), ("X/tok", "/"),
+    ("/", "/"), ("", "/"), ("abc", "/"), ("//a", "/a"),
+]
+FS_PATHS = [
+    ("", "/"), ("/", "/"), ("/docs/", "/docs/"), ("/a%20b", "/a b"), ("-old/secret.txt", "/-old/secret.txt"),
+    ("%2dold/", "/-old/"), ("\\a\\b", "/a/b"), ("%5Ca", "/a"), ("http://x/y", "/http://x/y"),
+    ("/caf%C3%A9/%E6%96%87.txt", "/caf\u00e9/\u6587.txt"), ("/%F0%9F%98%80", "/\U0001f600"),
+]
+EDIT_HIDDEN = [
+    ("a.txt", False), (".env", True), ("sub/.x/y", True), ("\\.env", True),
+    ("sub\\.hidden\\x", True), ("sub\\a.b", False), ("", False),
+]
 
 
 # ---- qsHttpDate: epoch (UTC seconds) -> HTTP-date / IMF-fixdate --------------
@@ -682,9 +1029,9 @@ def same_text(a, b):
 # and "0e2..." are both 0), so the script compares each side behind a letter. The fold stays:
 # a hash pasted in upper case is the same hash.
 
-def is_own_code(code, share_code, by_handle, active_code):
-    """Mirror qsIsOwnCode: is `code` the current share's, any retained share's, or the
-    active share's? Case-folded TEXT equality. An empty code against an empty field
+def is_own_code(code, share_code, by_handle, active_code, links=()):
+    """Mirror qsIsOwnCode: is `code` the current share's, any retained share's, the
+    active share's, or a link this copy is sending by (`links`: role, link)? Case-folded TEXT equality. An empty code against an empty field
     answers true, as the script always has (its caller never passes an empty code)."""
     def same(a, b):
         return a.lower() == b.lower()
@@ -692,7 +1039,9 @@ def is_own_code(code, share_code, by_handle, active_code):
         return True
     if any(same(v, code) for v in by_handle):
         return True
-    return same(active_code, code)
+    if same(active_code, code):
+        return True
+    return any(role == "host" and same(link, code) for role, link in links)
 
 
 def rk(readable):
@@ -957,9 +1306,12 @@ def fs_leaf(path):
 
 def http_disposition(formime, headers):
     """Mirror qsHttpDisposition: inline by default, attachment when the request
-    carries a non-empty ?dl= value; the filename is the sanitised leaf."""
+    carries a non-empty ?dl= value; the filename is the sanitised leaf, and where that
+    lost something the whole name follows in RFC 6266's filename*."""
     kind = "attachment" if query_param(headers.get("__query", ""), "dl") != "" else "inline"
-    return 'Content-Disposition: %s; filename="%s"\r\n' % (kind, safe_filename(fs_leaf(formime)))
+    leaf = fs_leaf(formime)
+    whole = "; filename*=UTF-8''" + path_encode(leaf) if leaf and safe_filename(leaf) != leaf else ""
+    return 'Content-Disposition: %s; filename="%s"%s\r\n' % (kind, safe_filename(leaf), whole)
 
 
 def http_extra_headers(epoch):
@@ -1318,6 +1670,16 @@ def main():
     ]:
         check("capability_route(%r)" % path, capability_route(path, tok), want)
 
+    for path, want in CW_RESTS:
+        check("cw_rest(%r)" % path, cw_rest(path), want)
+    for raw, want in FS_PATHS:
+        check("fs_path(%r)" % raw, fs_path(raw), want)
+    for name, want in URL_NAMES:
+        check("path_encode(%r)" % name, path_encode(name), want)
+        check("url_text(%r)" % want, url_text(want), name)
+    for rel, want in EDIT_HIDDEN:
+        check("edit_hidden(%r)" % rel, edit_hidden(rel), want)
+
     # -- SPA fallback: is an unresolved path a client-side route or a missing asset? --
     for path, want in [
         ("/dashboard", True),                      # a route -> index.html
@@ -1492,25 +1854,122 @@ def main():
         ('a"b.txt', "ab.txt"),                     # drop the quote
         ("back\\slash", "backslash"),             # drop the backslash
         ("nau\x00gh\tty", "naughty"),             # drop control bytes
-        ("café.png", "caf.png"),             # drop non-ASCII (no RFC 5987 needed)
+        ("café.png", "caf.png"),             # drop non-ASCII (filename* carries it)
         ("", "download"),                          # nothing left -> a default
         ("\x01\x02", "download"),
     ]:
         check("safe_filename(%r)" % name, safe_filename(name), want)
 
-    # -- compact transfer-row rate + ETA formatting --
-    for bps, want in [
-        (0, "0B/s"), (-5, "0B/s"), (512, "512B/s"), (1024, "1K/s"),
-        (1536, "1.5K/s"), (1048576, "1M/s"), (1300000, "1.2M/s"),
-        (1073741824, "1G/s"), (2000, "2K/s"),
+    # -- what the window says: sizes, times, rates --
+    for n, want in [
+        (0, "0 bytes"), (-5, "0 bytes"), ("", "0 bytes"), (1, "1 byte"), (999, "999 bytes"),
+        (1000, "1 KB"), (1049, "1 KB"), (1050, "1.1 KB"), (9949, "9.9 KB"), (9950, "10 KB"),
+        (999499, "999 KB"), (999500, "1 MB"), (1234567, "1.2 MB"), (200000000, "200 MB"),
+        (4700000000, "4.7 GB"), (2.5e12, "2.5 TB"), (3e15, "3000 TB"),
     ]:
-        check("rate_short(%d)" % bps, rate_short(bps), want)
+        check("say_size(%r)" % n, say_size(n), want)
+    for count, n, want in [(1, 5000, "5 KB"), ("", 5000, "5 KB"), (12, 34000000, "12 files, 34 MB")]:
+        check("say_what(%r,%r)" % (count, n), say_what(count, n), want)
     for secs, want in [
-        (-1, ""), (0, "0s"), (45, "45s"), (59, "59s"), (60, "1m"), (125, "2m"),
-        (3599, "59m"), (3600, "1h0m"), (3725, "1h2m"), (86399, "23h59m"),
-        (86400, ">1d"), (200000, ">1d"), (44.9, "44s"),
+        (-1, ""), ("", ""), (0, "a few seconds left"), (4.9, "a few seconds left"),
+        (5, "5 s left"), (89, "89 s left"), (90, "2 min left"), (150, "3 min left"),
+        (5399, "90 min left"), (5400, "2 h left"), (172800, "48 h left"), (172801, ""),
     ]:
-        check("eta_short(%r)" % secs, eta_short(secs), want)
+        check("say_left(%r)" % secs, say_left(secs), want)
+    for done, total, rate, want in [
+        (0, 0, 0, "Starting..."), (0, "", "", "Starting..."),
+        (50, 100, 0, "50%"), (999, 1000, 0, "99%"), (1000, 1000, 0, "100%"),
+        (50000000, 100000000, 1250000, "50%, 1.3 MB a second, 40 s left"),
+        (1, 10 ** 12, 1000, "0%, 1 KB a second"),
+    ]:
+        check("say_moving(%r,%r,%r)" % (done, total, rate), say_moving(done, total, rate), want)
+
+    # -- the web link: which servers, the code, the keys --
+    for url, want in [
+        ("https://openxtalk.org/quickshare/", True), ("http://127.0.0.1:8090/", True),
+        ("http://localhost:80/q/", True), ("https://a.bc/", True),
+        ("http://openxtalk.org/quickshare/", False),    # the page would not be allowed to connect
+        ("https://openxtalk.org/quickshare", False), ("https://x/", False),
+        ("https://" + "a" * 192 + "/", False), ("ftp://a.example/", False), ("", False),
+        ("https://a.example/';alert(1)//", False), ("https://a.example/?q=/", False),
+        ('https://a.example/"/', False), ("https://a example/", False),
+        ("https://user@a.example/", False), ("https://a.example/\n/", False),
+    ]:
+        check("link_home_ok(%r)" % url, link_home_ok(url), want)
+    for secret, code in LINK_CODES:
+        check("link_code(%s)" % secret.hex(), link_code(secret), code)
+        check("link_secret(%s)" % code, link_secret(code), secret)
+    check("link_secret reads O, I and L", link_secret("OOOG4OR4OM3OE2O9I85GR38ELW"),
+          bytes(range(16)))
+    for code in ["", "0" * 25, "0" * 27, "0" * 25 + "u", "0" * 25 + "-"]:
+        check("link_secret(%r)" % code, link_secret(code), b"")
+    # keyed BLAKE2b from two implementations: these were read off libsodium 1.0.22 on an
+    # engine (SodiumXT 0.1.0 in OXT-Beyond 0.2.9, 2026-12-24)
+    _sec = bytes(range(16))
+    check("link_room", link_room(_sec), LINK_ROOM)
+    check("link_key locked", link_key(_sec, "file", bytes(range(32))).hex(), LINK_LOCKED)
+    check("a passphrase makes another key", link_key(_sec, "file") != link_key(_sec, "file", b"k" * 32),
+          True)
+    _c = LINK_CODES[1][1]
+    _h = "https://openxtalk.org/quickshare/"
+    for text, home, code, err in [
+        (_h + "#q1-" + _c, _h, _c, ""),
+        (_h + "index.html#q1-" + _c, _h, _c, ""),        # the page's file is not the folder
+        (_h + "#q1-" + _c.upper() + ").", _h, _c, ""),   # as a message ends it
+        (_h + "#q1-" + _c + "&x=1", _h, _c, ""),
+        ("q1-" + _c, "https://my.example/q/", _c, ""),    # the code alone: this copy's server
+        (_h + "#q1-" + _c[:-1], "", "", LINK_CUT),
+        (_h + "#q1-" + _c + "0", "", "", LINK_CUT),
+        ("http://evil.example/#q1-" + _c, "", "", LINK_NOT),
+        ("https://e.example/'+x+'/#q1-" + _c, "", "", LINK_NOT),
+        ("#q1-" + _c, "", "", LINK_NOT),
+    ]:
+        check("link_parse(%r)" % text, link_parse(text, "https://my.example/q/"),
+              {"home": home, "code": code, "err": err})
+    for text, want in [(_h + "#q1-x", True), ("q1-" + _c, True), ("q1-" + _c + "0", False),
+                       (_c, False), ("", False)]:
+        check("looks_like_link(%r)" % text, looks_like_link(text), want)
+
+    # -- the wire: base64url, whole numbers --
+    for data, want in [(b"\x00", "AA"), (b"\x00\x01", "AAE"), (b"\xfb\xff\xbf", "-_-_"),
+                       (bytes(range(200)), base64.urlsafe_b64encode(bytes(range(200)))
+                        .decode().rstrip("="))]:
+        check("link_wrap(%r)" % data[:8], link_wrap(data), want)
+        check("link_unwrap(%r)" % want[:12], link_unwrap(want), data)
+    for text in ["", "A+B/", "AA==", "A B", "\u00e9A"]:
+        check("link_unwrap(%r)" % text, link_unwrap(text), b"")
+    for text, want in [("0", 0), ("7", 7), ("49152", 49152), ("999999999999999", 999999999999999),
+                       ("1000000000000000", ""), ("", ""), ("01", ""), ("1e3", ""), ("-1", ""),
+                       ("+1", ""), ("1.0", ""), (" 1", ""), ("0x1f", ""), ("inf", "")]:
+        check("link_num(%r)" % text, link_num(text), want)
+    for text, want in [("000000000049152", "49152"), ("000000000000000", "0"), ("7", "7")]:
+        check("link_unpad(%r)" % text, link_unpad(text), want)
+
+    # -- a stranger's name onto this disk (adversarial): never above the folder, never
+    # hidden, nothing Windows trips over, none of the marks that turn text round --
+    for path, want in LINK_PATHS:
+        check("link_safe_path(%r)" % path, link_safe_path(path), want)
+    for path, want in LINK_PATHS:       # and nothing it answers is changed by asking again
+        check("link_safe_path twice(%r)" % path, link_safe_path(want), want)
+    for path, n, want in [
+        ("report.pdf", 2, "report (2).pdf"), ("a/b.c/report", 3, "a/b.c/report (3)"),
+        ("a/x.tar.gz", 2, "a/x.tar (2).gz"), ("v1.a long ending", 2, "v1.a long ending (2)"),
+    ]:
+        check("link_numbered(%r)" % path, link_numbered(path, n), want)
+
+    # -- the sealed list of files: read by somebody who believes none of it --
+    check("link_list_text", link_list_text("My\tphotos\n2", 5, 1, "5\ta.txt"),
+          "1\t5\t1\tMy photos 2\n5\ta.txt")
+    for text, want in LINK_LISTS:
+        check("link_list_read(%r)" % text[:60], link_list_read(text), want)
+    check("link_list_read of too many", link_list_read(
+        "1\t0\t5001\tT\n" + "\n".join("0\tf%d" % i for i in range(5001))), None)
+    for lines, want in [("5\ta.txt", "a.txt"), ("1\td/a\n2\td/e/b", "d"), ("1\ta\n2\tb", ""),
+                        ("1\td/a\n2\tD/b", "")]:
+        check("link_one_top(%r)" % lines, link_one_top(lines), want)
+    for role, age, busy, up, want in LINK_POLLS:
+        check("link_poll_ms(%s,%d,%s,%s)" % (role, age, busy, up),
+              link_poll_ms(role, age, busy, up), want)
 
     # -- editor LAN-first gate (only local peers may reach the editor) --
     for conn, want in [
@@ -1541,6 +2000,7 @@ def main():
         ("path=a%2Bb.txt", "path", "a+b.txt"),    # %2B -> a literal '+' (what the JS sends)
         ("x=1&path=main.js", "path", "main.js"),  # second param
         ("path=main.js&x=1", "path", "main.js"),  # first param
+        ("path=caf%C3%A9.txt", "path", "caf\u00e9.txt"),  # the bytes are UTF-8
         ("path=x=y", "path", "x=y"),              # value may contain '='
         ("path=", "path", ""),                    # present but empty
         ("q=hello", "path", ""),                  # absent -> empty
@@ -1657,7 +2117,11 @@ def main():
     check("http_disposition ?dl", http_disposition("movie.mp4", {"__query": "dl=1"}),
           'Content-Disposition: attachment; filename="movie.mp4"\r\n')
     check("http_disposition sanitised", http_disposition('a"b.txt', {"__query": ""}),
-          'Content-Disposition: inline; filename="ab.txt"\r\n')
+          'Content-Disposition: inline; filename="ab.txt"; filename*=UTF-8\'\'a%22b.txt\r\n')
+    check("http_disposition other letters", http_disposition("caf\u00e9.png", {"__query": ""}),
+          'Content-Disposition: inline; filename="caf.png"; filename*=UTF-8\'\'caf%C3%A9.png\r\n')
+    check("http_disposition no leaf", http_disposition("a//", {"__query": ""}),
+          'Content-Disposition: inline; filename="download"\r\n')
     _fh_get = {"__method": "GET", "__query": "", "range": "", "if-none-match": ""}
     # a plain full GET: 200, the whole file, the complete head byte-for-byte
     _fh = http_file_head(1000, "movie.mp4", _fh_get, "", "", 42, 0, _fh_epoch)
@@ -1849,6 +2313,8 @@ def main():
         ("", "", [], "", True),                    # the script's empty answer, kept
     ]:
         check("is_own_code(%r...)" % code[:6], is_own_code(code, share, by_handle, active), want)
+    for links, want in [([("host", "L")], True), ([("join", "L")], False), ([], False)]:
+        check("is_own_code of a link, %r" % links, is_own_code("L", "", [], "x", links), want)
 
     # -- HEAD route lookup: HEAD is GET-without-a-body, so it must reach the GET route --
     # Until 2026-08-17 the lookup key was built from the literal method, so a HEAD matched
@@ -2162,13 +2628,14 @@ def main():
     print("fileserver_golden: OK (range parse, traversal guard, MIME, icon classify, "
           "HTML escape, capability gate, SPA fallback, HTTP framing, keep-alive req "
           "length, JSON escape, editor confinement, LAN-first gate, query parse, size "
-          "probe, filename sanitise, rate + ETA format, HTTP-date, Allow header, "
+          "probe, filename sanitise, sizes, times and rates in words, HTTP-date, Allow header, "
           "editor login backoff, user-route path + method + header sanitise, template "
           "render + escape, CORS preflight, conditional-GET ETag, shared file-head plan, "
           "redirect mount re-prefix, editor parent-dirs, param patterns + reserved "
           "backstop + pattern Allow/preflight, reserved-namespace predicate, HEAD route "
           "lookup, case-exact route keys + fold rows, one-shot text reply + HEAD body "
-          "suppression all match)")
+          "suppression, and the web link's servers, codes, keys, names, lists and "
+          "waits all match)")
     return 0
 
 

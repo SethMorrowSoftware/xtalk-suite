@@ -342,7 +342,7 @@ main { display: block; }
 }
 
 /* ------------------------------------------------------------------ ways to share */
-.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2em; margin-top: 1.8em; }
+.ways { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.2em; margin-top: 1.8em; }
 .way { display: flex; flex-direction: column; overflow: hidden; }
 .way h3 { margin: .7em 0 .3em; font-size: 1.18em; font-weight: 720; letter-spacing: -.015em; }
 .way p { margin: 0 0 1em; font-size: .92em; line-height: 1.55; }
@@ -352,6 +352,7 @@ main { display: block; }
   color: #fff; background: var(--grad-solid);
 }
 .way-badge::before { content: ""; width: .5em; height: .5em; border-radius: 50%; background: rgba(255,255,255,.9); }
+.way-badge.link { background: linear-gradient(120deg, #059669, #0e9f6e); }
 .way-badge.code { background: linear-gradient(120deg, #2563eb, #4f46e5); }
 .way-badge.tor  { background: linear-gradient(120deg, #7c3aed, #9333ea); }
 .way-badge.web  { background: linear-gradient(120deg, #0e9f9f, #0891b2); }
@@ -406,6 +407,7 @@ main { display: block; }
   margin-right: .5em; vertical-align: baseline; background: currentColor;
 }
 .dotchip { display: inline-block; width: .6em; height: .6em; border-radius: 50%; margin-right: .55em; vertical-align: baseline; }
+.dotchip.link { background: #10b981; }
 .dotchip.code { background: var(--blue); }
 .dotchip.tor  { background: var(--violet); }
 .dotchip.web  { background: var(--cyan); }
@@ -428,7 +430,7 @@ main { display: block; }
   background: var(--grad); transform: rotate(45deg);
 }
 .tech-notes b { color: var(--ink); }
-.deps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1em; margin-top: 2em; }
+.deps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1em; margin-top: 2em; }
 .dep {
   padding: 1em 1.1em; border-radius: var(--r-sm); background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--hair);

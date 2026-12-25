@@ -1017,7 +1017,10 @@ class DemoInterp(LCS.Interp):
         # evaluator harness), element the same day (holde-em). A key comes
         # back in its STORED spelling, the first one written (the base's
         # key fold, engine notes 2.7), exactly as `the keys of` answers it.
-        m = _rxi(r'repeat\s+for\s+each\s+(key|element|line|char|word)'
+        # codepoint joined 2026-12-24 (nocloud's qlSafePath). This model's
+        # char IS a codepoint; the engine's is a grapheme, so a script that
+        # tests codepoints one by one has to say so there.
+        m = _rxi(r'repeat\s+for\s+each\s+(key|element|line|char|codepoint|word)'
                      r'\s+(\w+)\s+in\s+(.+)$').match(line)
         if m:
             kind, var = m.group(1).lower(), m.group(2).lower()
@@ -1028,7 +1031,7 @@ class DemoInterp(LCS.Interp):
             elif kind == "element":
                 items = ([LCS._copy(x) for x in src.values()]
                          if isinstance(src, dict) else [])
-            elif kind == "char":
+            elif kind in ("char", "codepoint"):
                 items = list(str(LCS._disp(src)))
             elif kind == "word":
                 items = str(LCS._disp(src)).split()
@@ -1513,7 +1516,7 @@ def install_engine_functions(world):
     and a gate that reads it cannot flake; min/max take numbers or one
     comma list, as the engine does."""
     import random as _random
-    from urllib.parse import unquote_plus
+    from urllib.parse import unquote_to_bytes
     world.rng = _random.Random(20260911)
 
     def _s(a):
@@ -1524,17 +1527,43 @@ def install_engine_functions(world):
             return [LCS._n(x) for x in LCS._split_chunks(_s(a), LCS.ITEM_DELIMITER[0])]
         return [LCS._n(x) for x in a]
 
+    def _codepoint_to_num(a):
+        # one codepoint only: the engine throws on "e" & a combining accent,
+        # one char of two codepoints (OBSERVED 2026-12-24, OXT-Beyond 0.2.9
+        # on Linux). Until that day this answered the first one's number.
+        text = _s(a)
+        if len(text) > 1:
+            raise Thrown("codepointToNum: %r is more than one codepoint" % text)
+        return ord(text) if text else ""
+
+    def _match_text(a):
+        # matchText(text, pattern), the two-parameter form alone: the engine
+        # writes captures into further parameters, which a function here
+        # cannot, so those are refused. PCRE and Python's re agree on the
+        # plain classes and anchors the corpus uses, and in both `$` also
+        # stands before one last line break (OBSERVED on the engine the same
+        # day: matchText("12" & return, "^[0-9]+$") is true).
+        if len(a) != 2:
+            raise RuntimeError("matchText with captures is not modelled")
+        return re.search(str(LCS._disp(a[1])), _s(a)) is not None
+
     LCS.HASHES.update({
         "toupper": lambda a: _s(a).upper(),
         "tolower": lambda a: _s(a).lower(),
-        # the engine's urlDecode turns '+' into a space as well as %xx
-        "urldecode": lambda a: unquote_plus(_s(a)),
+        # the engine's urlDecode turns '+' into a space as well as %xx, and
+        # answers BYTES, one char each: "%C3%BC" is two chars, not one
+        # (OBSERVED 2026-12-24, OXT-Beyond 0.2.9 on Linux). Until that day
+        # this decoded UTF-8 as well, and hid that nocloud's file server
+        # never found a name with an umlaut in it.
+        "urldecode": lambda a: unquote_to_bytes(
+            _s(a).replace("+", " ")).decode("latin-1"),
         "byteoffset": lambda a: str(LCS._disp(a[1])).find(_s(a)) + 1,
         "min": lambda a: LCS._exact(min(_nums(a))),
         "max": lambda a: LCS._exact(max(_nums(a))),
         "abs": lambda a: LCS._exact(abs(LCS._n(a[0]))),
         "numtocodepoint": lambda a: chr(int(LCS._n(a[0]))),
-        "codepointtonum": lambda a: ord(_s(a)[0]) if _s(a) else "",
+        "codepointtonum": _codepoint_to_num,
+        "matchtext": _match_text,
         "random": lambda a: world.rng.randint(1, max(1, int(LCS._n(a[0])))),
         # round(x[, digits]) - half AWAY from zero, like `the round of`
         "round": lambda a: _round_away(LCS._n(a[0]),

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # run-gates.sh - nocloud's OWN gate list: what CI and a contributor run.
-# Compiler-free: python3 is all it needs.
+# Compiler-free: python3 is all it needs. The two gates of the web version
+# (web/) also run PHP and Node, as its server and its page do; without them
+# they say SKIP and pass, and CI's runners have both.
 #
 # ONE LIST. The suite's tools/build-all.sh delegates to this script rather
 # than carrying a probe-by-filename copy of it, so a gate runs in the suite
@@ -72,3 +74,10 @@ echo "== nocloud: tools/test-script-vectors.py =="
 python3 tools/test-script-vectors.py
 echo "== nocloud: tools/check-script-vectors.py =="
 python3 tools/check-script-vectors.py --check
+
+# The web version: the meeting point of the links on PHP's own server, and the
+# half of the page's script that needs no browser in Node.
+echo "== nocloud: tools/test-web-share.py =="
+python3 tools/test-web-share.py
+echo "== nocloud: tools/test-web-page.py =="
+python3 tools/test-web-page.py
