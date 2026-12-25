@@ -724,7 +724,8 @@ function nq_page()
 </div>
 <noscript><p>This page needs JavaScript to test the server.</p></noscript>
 </main>
-<script>
+<script data-cfasync="false">
+// (the attribute: behind Cloudflare, its Rocket Loader would take this script and never run it)
 (function () {
   var F = <?php echo json_encode($facts, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
   var bad = 0;
