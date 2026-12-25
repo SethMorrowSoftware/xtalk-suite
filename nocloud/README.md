@@ -98,10 +98,12 @@ side on one computer: links (to 200 MB, broken off and resumed, through the site
 passphrase, to several people), codes, a web page (91 checks of its answers, 44 of its
 editor), and Private over a Tor network of its own on that computer. The web version ran in
 **Chromium**: browser to browser, browser to and from the desktop app, and with a phone's
-screen. CLAUDE.md section 4 is the dated record.
+screen. On 2026-12-25 Private ran on **Windows** over the **public Tor network**, two copies on
+one computer: a file, a locked file, and a folder read through Tor the way Tor Browser does.
+CLAUDE.md section 4 is the dated record.
 
-**Not run yet:** Windows and macOS, Firefox and Safari, a real phone, two computers on two
-networks, the public Tor network. Until they are, those are "verified statically; needs an
+**Not run yet:** the rest of the app on Windows, macOS, Firefox and Safari, a real phone, a
+direct link between two networks. Until they are, those are "verified statically; needs an
 OXT pass", and [docs/oxt-pass-checklist.md](docs/oxt-pass-checklist.md) is the sheet for it.
 
 ## Documentation
