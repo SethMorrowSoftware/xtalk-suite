@@ -26,9 +26,8 @@ WHY THIS EXISTS
            folder; no -Werror, see above), code/<platform-id>/<library> for
            every committed platform (the IDE maps the one for its platform
            into revLibraryMapping, the standalone builder copies the one for
-           the target), the Visual C++ runtime DLLs a Windows library
-           imports (enetxt, box2dxt; below), licenses/. A pure LCB module
-           (native=False: it binds no library of its own) has no code/.
+           the target), licenses/. A pure LCB module (native=False: it binds
+           no library of its own) has no code/.
       LCS  <stack>.livecodescript (a `script "<stack>"` first line added
            where the file has none, and an extensionInitialize /
            extensionFinalize pair appended, because the IDE loads a script
@@ -44,18 +43,15 @@ WHY THIS EXISTS
     fixed time, manifest.xml first (the Extension Manager refuses a zip
     whose first entry is a folder: extensionValidateLCEPackage).
 
-THE VISUAL C++ RUNTIME
-    enetxt.dll imports MSVCP140.dll, VCRUNTIME140.dll and (x86-64)
-    VCRUNTIME140_1.dll, box2dxt.dll VCRUNTIME140.dll: those two members
-    build with the dynamic runtime, and a PC without the Visual C++
-    Redistributable lacks the DLLs, so the library would not load. As in
-    Beyond's builder, every DLL a Windows library imports that is neither a
-    Windows system DLL nor next to it is copied from --vc-runtime (a folder
-    with x64/ and x86/, the CRT folders of Visual Studio's redistributable;
-    the workflow's vc-runtime job makes it on windows-2022) and checked
-    against VC_RUNTIME_PINS, the pins Beyond's builder uses. Without
-    --vc-runtime the packages are built WITHOUT the runtime and say so
-    loudly; --release refuses that, and refuses an unpinned copy.
+NO WINDOWS LIBRARY NEEDS THE VISUAL C++ RUNTIME (2026-12-25)
+    Every member links the C and C++ runtime statically (/MT), so its
+    library loads on a PC without the Visual C++ Redistributable. Until this
+    date enetxt.dll and box2dxt.dll did not, and their packages held copies
+    of Microsoft's DLLs. Those are not free software, and the GPL does not
+    let them go along with a GPL engine (they are no part of Windows), which
+    is what a standalone built with such a package is. So `table` refuses a
+    Windows library that imports a DLL Windows itself does not have, and
+    nothing here copies one in.
 
 EVERY EXTENSION HAS A PACKAGE (2026-11-21)
     The owner's standing rule: every extension the suite makes is published
@@ -107,11 +103,11 @@ WHAT BEYOND'S DOCS PARSER SAYS (2026-11-21)
 USAGE
     python3 tools/build-lce-packages.py table
         the gate: every PACKAGES row matches the tree (files present,
-        versions read, script headers agree, every Windows library's
-        non-system imports known), every extension member is packaged and
+        versions read, script headers agree, no Windows library needing a
+        DLL that Windows lacks), every extension member is packaged and
         the workflow's paths cover them. No compiler, no network.
     python3 tools/build-lce-packages.py stage --bin DIR --out STAGE
-            [--vc-runtime DIR] [--openssl-licence FILE] [--release]
+            [--openssl-licence FILE]
         one folder per package in STAGE; DIR holds lc-compile and
         modules/lci (OXT-Beyond's <platform>-bin folder, or an IDE's).
     python3 tools/build-lce-packages.py pack STAGE --out DIR [--release]
@@ -167,7 +163,8 @@ PLATFORMS = ('x86_64-win32', 'x86-win32', 'x86_64-linux', 'x86-linux', 'arm64-li
 # libraries arrive by their own release dispatch, after this table knows the
 # ids. A package carries them when the member does
 ANDROID = ('arm64-android', 'armv7-android', 'x86_64-android', 'x86-android')
-WINDOWS = collections.OrderedDict([('x86_64-win32', ('x64', 0x8664)), ('x86-win32', ('x86', 0x14c))])
+# ...and the PE machine number of each Windows one
+WINDOWS = {'x86_64-win32': 0x8664, 'x86-win32': 0x14c}
 
 # DLLs every supported Windows has (Beyond's builder's SYSTEM_DLLS):
 # api-ms-win-crt-* is the Universal CRT, part of Windows 10 and later;
@@ -193,28 +190,10 @@ SYSTEM_DLLS = frozenset(('kernel32.dll', 'user32.dll', 'advapi32.dll', 'ws2_32.d
                          'rstrtmgr.dll', 'oleaut32.dll'))
 SYSTEM_DLL_PREFIXES = ('api-ms-win-crt-',)
 
-# The runtime DLLs copied next to the libraries that import them, as
-# Beyond's xtalk-extensions.json "vc_runtime" pins them: Visual Studio
-# 2022 17.14's redistributable 14.44.35112 (file version 14.44.35211.0),
-# the one on the windows-2022 runner image
-VC_RUNTIME_REDIST = '14.44.35112'
-VC_RUNTIME_PINS = {
-    'x86_64-win32': {
-        'msvcp140.dll': ('0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9', 557728),
-        'vcruntime140.dll': ('d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066', 124544),
-        'vcruntime140_1.dll': ('1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f', 49792),
-    },
-    'x86-win32': {
-        'msvcp140.dll': ('97e71a3c697fb1ab3af777db39009e4602525e8c3aff0837ecc7031cba188165', 447616),
-        'vcruntime140.dll': ('a9d7732a3c3de09f0601a7fa2555093dcb49f08e2fc62a86091461f0f38393ed', 91216),
-    },
-}
-VC_RUNTIME_NOTICE = 'Microsoft-Visual-C++-Runtime.txt'
-
-# OpenSSL 3 is statically linked into torrentxt and into the Windows and
-# macOS datachannelxt libraries; neither member's licence files carry its
-# text, so the packages take OpenSSL's own (openssl-3.6.4's LICENSE.txt,
-# the blob Beyond's builder pins)
+# OpenSSL 3 is statically linked into most libraries of torrentxt,
+# datachannelxt, curlxt and mssqlxt (each member's own page says which); the
+# packages take OpenSSL's own text (openssl-3.6.4's LICENSE.txt, the blob
+# Beyond's builder pins)
 OPENSSL_LICENCE_URL = ('https://raw.githubusercontent.com/openssl/openssl/'
                        'd3c1b1169b3569ff3069e5b399f47b2b28e03d79/LICENSE.txt')
 OPENSSL_LICENCE_SHA256 = '7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a'
@@ -278,7 +257,8 @@ LICENCES = {
                ('native/vendor/hasher.c', 'trezor-crypto-hasher-NOTICE.txt', 'leading-comment')],
     'curlxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None),
                (OPENSSL, 'OpenSSL-LICENSE.txt', None)],
-    # Box3D's MIT text is in the member's LICENSE, below its own
+    # Box3D's MIT text, and those of the three small libraries inside it, are
+    # in the member's LICENSE, below its own
     'box3dxt': [('LICENSE', None, None)],
     # miniaudio's terms (the public domain or MIT No Attribution, its
     # author's choice of two) are in the member's LICENSE, below its own
@@ -288,11 +268,11 @@ LICENCES = {
     # libxlsxwriter (and the FreeBSD, tmpfileplus and MD5 code it carries),
     # zlib with its minizip, and Expat: each one's terms are in this file
     'xlsxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
-    # SDL 3's zlib terms, and the BSD terms of the HIDAPI copy SDL carries,
-    # are in the member's LICENSE, below its own
+    # SDL 3's zlib terms, and the BSD terms of the HIDAPI and yuv2rgb copies
+    # SDL carries, are in the member's LICENSE, below its own
     'gamepadxt': [('LICENSE', None, None)],
     # PDFium's own licence and those of what it compiles in, from the
-    # licenses/ folder of the pinned archives
+    # licenses/ folder of the pinned archives, and the two that folder omits
     'pdfxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     # libwebp's BSD terms, and the patent grant that comes with it, are in
     # the member's LICENSE, below its own
@@ -308,7 +288,8 @@ LICENCES = {
     # llama.cpp's, ggml's and whisper.cpp's MIT texts, and miniaudio's MIT
     # No Attribution, are in the member's LICENSE, below its own
     'aixt': [('LICENSE', None, None)],
-    # QuickJS-ng's MIT text is in the member's LICENSE
+    # QuickJS-ng's MIT text and the Unicode License of its character tables
+    # are in the member's LICENSE
     'jsxt': [('LICENSE', None, None)],
     # mjansson/mdns is public domain; its text is in the member's LICENSE
     'lanxt': [('LICENSE', None, None)],
@@ -780,7 +761,7 @@ def is_system_dll(name):
 def runtime_needs(platform, path):
     """The non-system DLLs a Windows library imports, lower-cased."""
     machine, imports = pe_machine_and_imports(read(path), path)
-    want = WINDOWS[platform][1]
+    want = WINDOWS[platform]
     if machine != want:
         raise Problem('%s: PE machine 0x%04x, expected 0x%04x for %s' % (path, machine, want, platform))
     return sorted(d.lower() for d in imports if not is_system_dll(d))
@@ -864,7 +845,7 @@ def check_table():
 def check_libraries(where, libs, desktop=PLATFORMS):
     """An active LCB row's committed libraries: every desktop platform the
     row owes (all of them unless its desktop= names fewer), none it does not,
-    Android all or none, and no Windows import nobody bundles.
+    Android all or none, and no Windows import that Windows itself lacks.
 
     desktop= (aixt, 2026-11-30) is for a member that is 64-bit only BY
     DESIGN, with the reason in its own CLAUDE.md: its package then carries
@@ -887,10 +868,11 @@ def check_libraries(where, libs, desktop=PLATFORMS):
                       % (where, ', '.join(missing)))
     for platform, lib in libs:
         if platform in WINDOWS:
-            for dll in runtime_needs(platform, lib):
-                if dll not in VC_RUNTIME_PINS[platform]:
-                    raise Problem('%s: %s imports %s, which is neither a system DLL nor a pinned '
-                                  'runtime DLL' % (where, os.path.relpath(lib, ROOT), dll))
+            needs = runtime_needs(platform, lib)
+            if needs:
+                raise Problem('%s: %s imports %s, which Windows itself does not have: link the C '
+                              'runtime statically (CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded), and '
+                              'every other library too' % (where, os.path.relpath(lib, ROOT), ', '.join(needs)))
 
 
 def check_registry():
@@ -1081,63 +1063,6 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def add_runtime(folder, platform, vc_runtime, release, warnings):
-    """Copy into a package's code/<platform> folder the runtime DLLs its
-    library imports. Returns the names copied."""
-    copied = []
-    for name in sorted(os.listdir(folder)):
-        if not name.lower().endswith('.dll'):
-            continue
-        present = {n.lower() for n in os.listdir(folder)}
-        for dll in runtime_needs(platform, os.path.join(folder, name)):
-            if dll in present:
-                continue
-            if vc_runtime is None:
-                warnings.append('%s/%s needs %s: NOT bundled (no --vc-runtime); it cannot load on a PC '
-                                'without the Visual C++ Redistributable' % (platform, name, dll))
-                continue
-            src_dir = os.path.join(vc_runtime, WINDOWS[platform][0])
-            match = [n for n in os.listdir(src_dir) if n.lower() == dll] if os.path.isdir(src_dir) else []
-            if not match:
-                raise Problem('%s/%s imports %s, which is not in %s' % (platform, name, dll, src_dir))
-            target = os.path.join(folder, match[0])
-            shutil.copyfile(os.path.join(src_dir, match[0]), target)
-            pin = VC_RUNTIME_PINS[platform].get(dll)
-            got = (sha256_file(target), os.path.getsize(target))
-            if pin != got:
-                msg = ('%s/%s from %s is SHA-256 %s, %d bytes; the pin (redistributable %s) is %s'
-                       % (platform, match[0], src_dir, got[0], got[1], VC_RUNTIME_REDIST, pin))
-                if release:
-                    raise Problem(msg)
-                warnings.append(msg + ' (kept: not a release build)')
-            copied.append(match[0])
-            present.add(dll)
-    return copied
-
-
-def write_runtime_notice(folder, copies):
-    lines = [
-        'Microsoft Visual C++ runtime',
-        '',
-        'These files of this extension are the Microsoft Visual C++ runtime, copied',
-        'from Visual Studio 2022\'s redistributable %s so that the library next to' % VC_RUNTIME_REDIST,
-        'them loads on a PC without the Visual C++ Redistributable installed:',
-        '',
-    ] + ['  ' + c for c in copies] + [
-        '',
-        'They are Microsoft\'s Distributable Code, under neither this extension\'s',
-        'licence nor the GPL: Microsoft\'s terms for Visual Studio 2022 apply',
-        '(https://visualstudio.microsoft.com/license-terms/, and the list of files',
-        'that may be redistributed at',
-        'https://learn.microsoft.com/visualstudio/releases/2022/redistribution).',
-        'The latest redistributable is at',
-        'https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist',
-        '',
-    ]
-    with open(os.path.join(folder, LICENCE_DIR, VC_RUNTIME_NOTICE), 'wb') as f:
-        f.write('\r\n'.join(lines).encode('utf-8'))
-
-
 def compile_lcb(row, folder, source_name, lc_compile, lci_dir, scratch, version):
     cmd = [lc_compile, '--modulepath', lci_dir, '--interface', os.path.join(scratch, row['id'] + '.lci'),
            '--manifest', 'manifest.xml', '--output', 'module.lcm', source_name]
@@ -1166,14 +1091,10 @@ def cmd_stage(args):
     lci_dir = os.path.join(bin_dir, 'modules', 'lci')
     if lc_compile is None or not os.path.isdir(lci_dir):
         raise Problem('%s has no lc-compile and modules/lci' % bin_dir)
-    if args.release and not args.vc_runtime:
-        raise Problem('--release needs --vc-runtime: a release package must load without the Visual C++ '
-                      'Redistributable')
     out = os.path.abspath(args.out)
     if os.path.exists(out):
         shutil.rmtree(out)
     os.makedirs(out)
-    warnings = []
     for ident, why in waiting().items():
         log('%s waits: %s' % (ident, why))
     rows = active()
@@ -1200,21 +1121,8 @@ def cmd_stage(args):
                 with open(os.path.join(folder, 'manifest.xml'), 'wb') as f:
                     f.write(lcs_manifest(row, version))
             add_licences(row, folder, args.openssl_licence)
-            copies = []
-            for platform in WINDOWS:
-                code = os.path.join(folder, 'code', platform)
-                if os.path.isdir(code):
-                    copies += ['code/%s/%s' % (platform, n)
-                               for n in add_runtime(code, platform, args.vc_runtime, args.release, warnings)]
-            if copies:
-                write_runtime_notice(folder, copies)
-                log('  bundled the Visual C++ runtime: ' + ', '.join(copies))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    for w in warnings:
-        log('WARNING: ' + w)
-        if os.environ.get('GITHUB_ACTIONS'):
-            log('::warning title=lce packages::' + w)
     log('staged %d packages in %s' % (len(rows), out))
 
 
@@ -1581,9 +1489,7 @@ def main(argv=None):
     s = sub.add_parser('stage')
     s.add_argument('--bin', required=True)
     s.add_argument('--out', required=True)
-    s.add_argument('--vc-runtime')
     s.add_argument('--openssl-licence')
-    s.add_argument('--release', action='store_true')
     p = sub.add_parser('pack')
     p.add_argument('stage')
     p.add_argument('--out', required=True)

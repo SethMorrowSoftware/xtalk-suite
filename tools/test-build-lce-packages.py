@@ -186,15 +186,23 @@ def test_table():
     expect('pdfium.dll is not a system DLL', not lce.is_system_dll('pdfium.dll'))
     # DuckDB inside duckdbxt imports the Restart Manager, by the case MSVC gives it
     expect('RstrtMgr.dll counts as a system DLL', lce.is_system_dll('RstrtMgr.dll'))
-    expect('a pinned runtime DLL is not a system DLL', not lce.is_system_dll('vcruntime140.dll'))
-    pins = copy.deepcopy(lce.VC_RUNTIME_PINS)
-    try:
-        del lce.VC_RUNTIME_PINS['x86_64-win32']['vcruntime140_1.dll']
-        expect('table sees a Windows import that is neither system nor pinned',
-               any('vcruntime140_1.dll' in p for p in lce.check_table()))
-    finally:
-        lce.VC_RUNTIME_PINS.clear()
-        lce.VC_RUNTIME_PINS.update(pins)
+    # Microsoft's runtime DLLs are no part of Windows, and the packages carry
+    # no copy (the GPL does not let one go along with a GPL engine), so a
+    # library that needs one is refused, whichever member's it is
+    for dll in ('VCRUNTIME140.dll', 'VCRUNTIME140_1.dll', 'MSVCP140.dll'):
+        expect('%s is not a system DLL' % dll, not lce.is_system_dll(dll))
+    real = lce.pe_machine_and_imports
+    for platform, member in (('x86_64-win32', 'enetxt'), ('x86-win32', 'box2dxt')):
+        def with_runtime(data, what, tail=os.path.join(member, 'src', 'code', platform, member + '.dll')):
+            machine, names = real(data, what)
+            return machine, names + ['VCRUNTIME140.dll'] if what.endswith(tail) else names
+        lce.pe_machine_and_imports = with_runtime
+        try:
+            problems = [q for q in lce.check_table() if 'vcruntime140.dll' in q]
+            expect('table refuses %s for %s when it needs the Visual C++ runtime' % (member, platform),
+                   len(problems) == 1 and '%s/src/code/%s/' % (member, platform) in problems[0])
+        finally:
+            lce.pe_machine_and_imports = real
 
 
 def test_wrap():
@@ -685,8 +693,6 @@ def test_publish(tmp):
            re.search(r'permissions:\n\s+contents: write[^\n]*\n\s+actions: write[^\n]*\n\s+steps:', job) is not None)
     expect('publish: ...after the plan says there is something to publish',
            "if: steps.plan.outputs.release == 'true'" in job and '--github-output "$GITHUB_OUTPUT"' in job)
-    expect('publish: a push to main builds as a release does (the pinned Visual C++ runtime or nothing)',
-           "(github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--release'" in text)
     expect('publish: LCE_AUTO_PUBLISH is set', re.search(r"\n  LCE_AUTO_PUBLISH: '(true|false)'\n", text) is not None)
     if block is None or not shutil.which('bash'):
         print('SKIP publish: no bash here; the block is not run')

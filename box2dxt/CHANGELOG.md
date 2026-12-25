@@ -8,6 +8,11 @@ The native shim's ABI is tracked separately by `b2Version()` (currently `4`).
 
 ## [Unreleased]
 
+- **The Windows libraries need no Visual C++ runtime** (2026-12-25). Both
+  DLLs now link it in, as the suite's other libraries do, so they load on a
+  PC that never had Microsoft's Visual C++ Redistributable, and a package
+  carries none of its files. No handler and no result changed.
+
 - **The platformer: a second act in every level from 1 to 7** (2026-12-08).
   Past where each level's flag used to stand there is now a run of puzzle
   rooms on the level's own ground, and the flag at their far end: a crate
