@@ -530,6 +530,98 @@ int main(void) {
     keys[0] = 0x02; for (i = 1; i < 33; i++) keys[i] = 0xff;
     if (cnx_pubkey_combine(keys, 33, sum, 33) != -4) { printf("combine off-curve guard FAIL\n"); return 1; }
   }
+#ifdef CNX_FAULT_INJECTION
+  /* ---- a wrong answer never leaves the secp256k1 section (2026-12-24) -----
+   * Only the `asan` build has the injection points (coinxt.c, "FAULT
+   * INJECTION"): each case arms a fault with cnxtest_fault(kind, skip,
+   * count), makes a call, and reads that the caller got the RIGHT bytes or a
+   * refusal, never the wrong ones. Kinds: 1 the context's self-check, 2 a
+   * computed key, 3 a signature, 4 a verification's verdict. */
+  {
+    extern void cnxtest_fault(int, int, int);
+    extern int cnxtest_context_builds(void);
+    unsigned char sk[32] = {0}, msg[32] = {0}, aux[32] = {0}, xo[32], sig[64], want[64];
+    unsigned char ipub[32], tout[33], tref[33], tsk[32], tskref[32], keys[66], sum[33], sumref[33];
+    unsigned char one[32] = {0}, g33[33], two33[33];
+    int i, skip, builds;
+    const char *xwant = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
+    sk[31] = 3; one[31] = 1;
+    unhex("e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca8215"
+          "25f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0", want);
+    /* references, made with nothing armed */
+    unhex("d6889cb081036e0faefa3a35157ad71086b123b2b144b649798b494c300a961d", ipub);
+    if (cnx_taproot_tweak_pubkey(ipub, 32, NULL, 0, tref, 33) != 0 ||
+        cnx_taproot_tweak_seckey(sk, 32, NULL, 0, tskref, 32) != 0 ||
+        cnx_pubkey_from_seckey(one, 32, 1, g33, 33) != 0 ||
+        cnx_pubkey_tweak_add(g33, 33, one, 32, two33, 33) != 0) { printf("fault: references FAIL\n"); return 1; }
+    memcpy(keys, g33, 33); memcpy(keys + 33, two33, 33);
+    if (cnx_pubkey_combine(keys, 66, sumref, 33) != 0) { printf("fault: combine reference FAIL\n"); return 1; }
+
+    /* A POISONED CONTEXT: the self-check answers wrong once. The context is
+     * built again and the caller sees the right key. */
+    builds = cnxtest_context_builds();
+    cnxtest_fault(1, 0, 1);
+    if (cnx_xonly_pubkey_from_seckey(sk, 32, xo, 32) != 0 || !eq(xo, xwant)) { printf("fault: selfcheck recover FAIL\n"); return 1; }
+    if (cnxtest_context_builds() != builds + 1) { printf("fault: poisoned context not rebuilt FAIL\n"); return 1; }
+    /* Wrong every time: both secret operations fail closed (-8), no
+     * signature is left in the buffer, and the NEXT call works. */
+    cnxtest_fault(1, 0, 1000);
+    if (cnx_xonly_pubkey_from_seckey(sk, 32, xo, 32) != -8) { printf("fault: selfcheck closed FAIL\n"); return 1; }
+    memset(sig, 0xAA, 64);
+    if (cnx_schnorr_sign(sk, 32, msg, 32, aux, 32, sig, 64) != -8) { printf("fault: selfcheck closed sign FAIL\n"); return 1; }
+    for (i = 0; i < 64; i++) if (sig[i] != 0) { printf("fault: selfcheck closed sign left bytes FAIL\n"); return 1; }
+    cnxtest_fault(0, 0, 0);
+    if (cnx_xonly_pubkey_from_seckey(sk, 32, xo, 32) != 0 || !eq(xo, xwant)) { printf("fault: after selfcheck FAIL\n"); return 1; }
+
+    /* ONE WRONG KEY, in the first run (skip 0) and then in the second (skip
+     * 1), for each of the four calls that return a key. */
+    for (skip = 0; skip <= 1; skip++) {
+      cnxtest_fault(2, skip, 1);
+      if (cnx_xonly_pubkey_from_seckey(sk, 32, xo, 32) != 0 || !eq(xo, xwant)) { printf("fault: xonly recover FAIL\n"); return 1; }
+      cnxtest_fault(2, skip, 1);
+      if (cnx_taproot_tweak_pubkey(ipub, 32, NULL, 0, tout, 33) != 0 || memcmp(tout, tref, 33) != 0) { printf("fault: tweak pubkey recover FAIL\n"); return 1; }
+      cnxtest_fault(2, skip, 1);
+      if (cnx_taproot_tweak_seckey(sk, 32, NULL, 0, tsk, 32) != 0 || memcmp(tsk, tskref, 32) != 0) { printf("fault: tweak seckey recover FAIL\n"); return 1; }
+      cnxtest_fault(2, skip, 1);
+      if (cnx_pubkey_combine(keys, 66, sum, 33) != 0 || memcmp(sum, sumref, 33) != 0) { printf("fault: combine recover FAIL\n"); return 1; }
+    }
+    /* Wrong every time, each run differently: refused (-8) and zeroed. */
+    cnxtest_fault(2, 0, 1000);
+    memset(xo, 0xAA, 32); memset(tout, 0xAA, 33); memset(tsk, 0xAA, 32); memset(sum, 0xAA, 33);
+    if (cnx_xonly_pubkey_from_seckey(sk, 32, xo, 32) != -8 ||
+        cnx_taproot_tweak_pubkey(ipub, 32, NULL, 0, tout, 33) != -8 ||
+        cnx_taproot_tweak_seckey(sk, 32, NULL, 0, tsk, 32) != -8 ||
+        cnx_pubkey_combine(keys, 66, sum, 33) != -8) { printf("fault: key closed FAIL\n"); return 1; }
+    for (i = 0; i < 32; i++) if (xo[i] != 0 || tsk[i] != 0) { printf("fault: key closed left bytes FAIL\n"); return 1; }
+    for (i = 0; i < 33; i++) if (tout[i] != 0 || sum[i] != 0) { printf("fault: key closed left bytes 33 FAIL\n"); return 1; }
+    cnxtest_fault(0, 0, 0);
+    if (cnx_xonly_pubkey_from_seckey(sk, 32, xo, 32) != 0 || !eq(xo, xwant)) { printf("fault: after key FAIL\n"); return 1; }
+
+    /* ONE WRONG SIGNATURE: verified, thrown away, made again. What comes
+     * back is BIP-340 vector 0's, byte for byte. */
+    cnxtest_fault(3, 0, 1);
+    if (cnx_schnorr_sign(sk, 32, msg, 32, aux, 32, sig, 64) != 0 || memcmp(sig, want, 64) != 0) { printf("fault: sign recover FAIL\n"); return 1; }
+    /* Wrong every time: refused and zeroed, never returned. */
+    cnxtest_fault(3, 0, 1000);
+    memset(sig, 0xAA, 64);
+    if (cnx_schnorr_sign(sk, 32, msg, 32, aux, 32, sig, 64) != -8) { printf("fault: sign closed FAIL\n"); return 1; }
+    for (i = 0; i < 64; i++) if (sig[i] != 0) { printf("fault: sign closed left bytes FAIL\n"); return 1; }
+    cnxtest_fault(0, 0, 0);
+    if (cnx_schnorr_sign(sk, 32, msg, 32, aux, 32, sig, 64) != 0 || memcmp(sig, want, 64) != 0) { printf("fault: sign after FAIL\n"); return 1; }
+
+    /* ONE WRONG VERDICT. A good signature answered "no" once is asked again
+     * and is good; a bad one whose SECOND verdict flips to "yes" is still
+     * bad, because the third decides. */
+    cnxtest_fault(4, 0, 1);
+    if (cnx_schnorr_verify(xo, 32, msg, 32, sig, 64) != 0) { printf("fault: verify recover FAIL\n"); return 1; }
+    sig[5] ^= 1;
+    cnxtest_fault(4, 1, 1);
+    if (cnx_schnorr_verify(xo, 32, msg, 32, sig, 64) != -5) { printf("fault: verify bad sig FAIL\n"); return 1; }
+    cnxtest_fault(0, 0, 0);
+    if (cnx_schnorr_verify(xo, 32, msg, 32, sig, 64) != -5) { printf("fault: verify bad sig unarmed FAIL\n"); return 1; }
+  }
+#endif
+
   /* Says what THIS build was: the same source is the `asan` lane's (built
    * with the sanitizers), and the `selftest` and `web` builds' (built
    * without), and a run without them must not print that it was clean
@@ -750,7 +842,7 @@ case "${1:-lib}" in
     # Upstream's units are instrumented too: the point of this lane is that the
     # NEW code runs under ASan + UBSan, and half of it is upstream's.
     secp_objs=$(compile_secp "$tmp" cc -fsanitize=address,undefined)
-    cc $warn $secp_cppflags -fsanitize=address,undefined $inc "$tmp/selftest.c" \
+    cc $warn $secp_cppflags -DCNX_FAULT_INJECTION -fsanitize=address,undefined $inc "$tmp/selftest.c" \
        "$here/coinxt.c" $vendor_src $secp_objs -o "$tmp/cnx_selftest"
     "$tmp/cnx_selftest"
     rm -rf "$tmp"

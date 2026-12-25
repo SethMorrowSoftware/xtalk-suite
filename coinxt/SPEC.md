@@ -78,7 +78,7 @@ the rest, and the two tables), every file blob-verified against the pin and hash
 `native/MANIFEST.sha256`; only the `schnorrsig` and `extrakeys` modules enabled (`ecdh`, `recovery`,
 `musig`, `ellswift` and `silentpayments` are neither compiled nor vendored); one long-lived object, a
 file-static `secp256k1_context` created on first use, re-randomized before every secret-key operation,
-never exposed and never freed; one entry point that is not a pure function of its inputs (section 4);
+never exposed, and freed only to be rebuilt when it fails its own check (section 4); one entry point that is not a pure function of its inputs (section 4);
 and simpler licensing, MIT throughout, one entry in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
 
 **The BIP-341 script layer on top** (2026-08-23; engine-proven 2026-08-24 in coinxt's 290/290):
@@ -120,6 +120,9 @@ depend on. Two facts qualify "no ambient RNG in the shim"; neither is nonce gene
 1. **Side-channel blinding.** `vendor/ecdsa.c` draws OS entropy on every scalar multiply and it cancels
    algebraically, which is why the signatures stay KAT-pinnable; the libsecp256k1 context is
    re-randomized before every secret-key operation, upstream's own recommendation.
+   Since 2026-12-24 the libsecp256k1 entry points also check their own work (the context after each
+   randomization, each key by a second run, each signature by verifying it) and fail closed with
+   `CNX_ERR_INTERNAL` rather than return an answer the checks refuse. No result changes.
 2. **The ONE non-reproducible output.** `cnx_schnorr_sign` with an ABSENT aux (zero-length) draws 32 OS
    bytes rather than the all-zero aux upstream's NULL would mean: silently picking the least-protected
    option when the caller says nothing is the fail-open shape this member refuses. BIP-340's nonce is
