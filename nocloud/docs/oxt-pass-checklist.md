@@ -255,8 +255,13 @@ computer with `share.php` on PHP's own server.
       settings in) -> up to 25 MB goes "through <the site>, in sealed pieces"; more than that is
       refused in words.
 - [x] Stop on either side, the site gone and back -> the other side says what happened.
-- [ ] **Two computers on two networks**, one of them a phone's hotspot.
-- [ ] **openxtalk.org/quickshare/ itself:** `share.php` opened in a browser says everything works.
+- [ ] **Two computers on two networks**, one of them a phone's hotspot. (2026-12-25, page to page
+      on openxtalk.org, 3 MB, byte for byte: two tabs on one Windows computer directly, and that
+      computer to a cloud machine through the site, that machine's network allowing no direct way.
+      A direct way between two networks is still owed.)
+- [x] **openxtalk.org/quickshare/ itself:** `share.php` opened in a browser says everything works
+      (2026-12-25, Chrome on Windows; at first it stood at "Testing this server", because
+      Cloudflare's Rocket Loader took its script).
 - [ ] A computer that slept in the middle of a transfer.
 
 ## 10. The web version

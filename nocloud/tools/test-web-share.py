@@ -368,6 +368,9 @@ def test_page():
     check(status == 200 and b"Testing this server" in text, "a person sees the test page")
     check("connect-src 'self'" in head.get("Content-Security-Policy", ""), "which can talk to this server only")
     check(b"Warning" not in text and b"Notice" not in text, "and shows no PHP warning")
+    # openxtalk.org, 2026-12-25: Rocket Loader took the script and "Testing this server" stayed
+    check(text.count(b"<script") == text.count(b'<script data-cfasync="false"') == 1,
+          "whose script Cloudflare's Rocket Loader leaves alone")
 
 
 def main():
