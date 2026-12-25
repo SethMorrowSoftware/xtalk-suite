@@ -202,6 +202,10 @@ The gates whose reason is not in their name:
   through the frame MSVC keeps around a shim's try/catch guard too (2026-09-25; before, it
   SKIPped enetxt's, datachannelxt's and torrentxt's), held by `test-binary-freshness.py`, whose
   recorded-build anchor lapses with a NOTE when a dispatch rebuilds the DLLs.
+  `check-bundled-notices.py` (2026-12-25, fixture `test-bundled-notices.py`): a project whose mark is
+  inside a committed library is named in the licence files that member's package ships, and the
+  names a library cannot show (`WRITTEN`: files with a notice of their own) stay there. A new or
+  moved pin means reading its SOURCES for such files; a project's own licence file leaves them out.
   `check-handler-calls.py`: every cross-member call resolves.
   `check-shim-scaffold-drift.py`: one handle table in three C++ shims (rule 4).
   `check-stack-size.py`: every window fits 1200 x 640 (720p); holde-em's controls are held by

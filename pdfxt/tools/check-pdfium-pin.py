@@ -18,7 +18,9 @@ what a reader cannot check by eye and what is written a second time:
   3. THIRD-PARTY-LICENSES.md has a section for every library the pinned
      archives carry a licence for (the list below, read from the archives'
      licenses/ folders when the pin was taken: moving the pin means reading
-     that folder again and editing BOTH);
+     that folder again and editing BOTH), and for the parts of the library
+     that folder leaves out (UNLISTED: found on 2026-12-25 by looking inside
+     the pinned libraries for the texts of what a PDFium is made with);
   4. any PDFium library committed under src/code/<platform>/ is the pinned
      one, byte for byte.
 
@@ -43,6 +45,8 @@ LICENSED = ["PDFium", "Abseil", "Anti-Grain Geometry", "dragonbox", "fast_float"
             "HarfBuzz", "Highway", "ICU", "Little CMS", "libjpeg-turbo", "OpenJPEG", "libpng",
             "LLVM libc", "simdutf", "zlib", "Catapult", "cpu_features", "libunwind",
             "pdfium-binaries"]
+# In the libraries, and with no file in the archives' licenses/ folder.
+UNLISTED = ["Brotli", "libyuv"]
 
 # Files that write the release by hand, relative to the member root.
 REPEATS = ["README.md", os.path.join("docs", "building.md"), "THIRD-PARTY-LICENSES.md"]
@@ -111,7 +115,7 @@ def check(pin_text, repeats, committed):
                 problems.append("%s names %s, but the pin is %s" % (path, other, release))
     licences = repeats.get("THIRD-PARTY-LICENSES.md", "")
     headings = [l[3:] for l in licences.split("\n") if l.startswith("## ")]
-    for name in LICENSED:
+    for name in LICENSED + UNLISTED:
         if not any(h.startswith(name) for h in headings):
             problems.append("THIRD-PARTY-LICENSES.md has no section for %s" % name)
     for pid, have in sorted(committed.items()):
@@ -162,7 +166,7 @@ def main():
     release, rows, _ = parse_pin(pin_text)
     print("check-pdfium-pin: OK (%s: %d platform rows, %d files that repeat the release, "
           "%d licence sections, %d committed PDFium libraries each the pinned one)"
-          % (release, len(rows), len(repeats), len(LICENSED), len(committed)))
+          % (release, len(rows), len(repeats), len(LICENSED + UNLISTED), len(committed)))
     return 0
 
 
