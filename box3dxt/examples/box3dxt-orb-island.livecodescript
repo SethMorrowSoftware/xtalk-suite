@@ -3790,7 +3790,7 @@ end oiCheckpoint
 -- life out of sight costs the frame next to nothing.
 --
 -- The creatures are made here, from a few points each, by oiFlatObj: an
--- original low-poly gull, songbird, butterfly and fish (Seth Morrow's,
+-- original low-poly gull, songbird, butterfly and fish (this suite's own,
 -- like the rest of the game; not Kenney's), flat-shaded, a face its own
 -- colour.
 -- =====================================================================
@@ -24982,7 +24982,7 @@ local sPlayT, sPlayOn, sPlayCut, sPlayAirLeft, sPlaySteer, sPlayOld, sPlayRode
 
 /**
 Title: Box3Dxt Kit
-Author: Seth Morrow
+Author: xTalk Suite contributors
 Description:
 A pure-script 3D game toolkit over the box3dxt extension (Box3D physics).
 You work in metres and degrees with y pointing up; the Kit runs the world on

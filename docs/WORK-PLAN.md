@@ -1346,7 +1346,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   the site's builder, and the self-test passed in the standalone engine. No engine has
   loaded the mac, 32-bit or ARM libraries. No Android build (`tools/build-android.sh`'s
   `DESKTOP_ONLY`: none has run yet).
-- The showcase, `examples/osc-show-surface.livecodescript` (2026-11-21, by Seth Morrow;
+- The showcase, `examples/osc-show-surface.livecodescript` (2026-11-21;
   OXT-Beyond's dark look by the owner's request): its engine tests passed on OXT-Beyond's
   headless Linux engine the same day; with oscxt loaded, its window, look and feel are
   verified statically; need an OXT pass (row 7). It opened without oscxt in OXT-Beyond
@@ -1416,7 +1416,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   browser's Web MIDI (`tests/web/fake-web-midi.js`), and the `ships` row lists it. No web
   engine links it yet (row 7) and no browser has run it: verified statically; needs a pass
   in a browser.
-- The showcase, `examples/midi-stage.livecodescript` (2026-11-21, by Seth Morrow): its
+- The showcase, `examples/midi-stage.livecodescript` (2026-11-21): its
   engine tests passed on OXT-Beyond's headless Linux engine the same day, over the mock
   library and over the real one with no MIDI service (where it decodes and says why). On
   2026-11-22, with midixt installed, it opened hidden in the IDE on the maintainer's Linux
@@ -1479,7 +1479,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   desktop IDE and first Windows engine (runbook section 8). The self-test has not run in an
   IDE, and no hardware node: verified statically; needs an OXT pass.
 - Binaries: none, ever; there is no `src/code/`. An lce package carries the module alone.
-- The showcase, `examples/artnet-light-board.livecodescript` (2026-11-21, by Seth Morrow):
+- The showcase, `examples/artnet-light-board.livecodescript` (2026-11-21):
   its engine tests passed on OXT-Beyond's headless Linux engine the same day; its look and
   feel on a Mac and on Linux, and a real node or desk, are verified statically; need an OXT
   pass (row 7). On Windows the same day it ran, the rig lighting from what the board sent

@@ -69,7 +69,7 @@ use com.livecode.foreign
 foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
 
 metadata title is "Gamepads for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.1.0"
 metadata summary is "Game controllers for xTalk via SDL3: buttons, sticks, triggers, rumble, hot-plug, virtual pads."
 

@@ -82,7 +82,7 @@ foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pCount as CUInt, 
 foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
 
 metadata title is "Audio for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.1.2"
 metadata summary is "Mixing, streaming, tones, 3D sound and microphone capture for xTalk via miniaudio (WAV, FLAC, MP3)."
 

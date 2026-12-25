@@ -357,17 +357,17 @@ PACKAGES = [
       'btLastError()', '^$'),
     P('lcs', 'torrentxt', 'torrentHelpers', 'examples/torrent-helpers.livecodescript', 'torrentxt-helpers',
       'btFormatBytes(2048)', r'^2(\.0+)? KiB$', stack='torrentHelpers', title='TorrentXT helpers',
-      author='Seth Morrow Software', requires=['org.openxtalk.library.torrent']),
+      author='xTalk Suite contributors', requires=['org.openxtalk.library.torrent']),
     P('lcb', 'enetxt', 'org.openxtalk.library.enet', 'src/enet.lcb', 'enetxt',
       'enLibraryVersion()', '^enet [0-9]'),
     P('lcs', 'enetxt', 'enetHelpers', 'examples/enet-helpers.livecodescript', 'enetxt-helpers',
       'enFormatBytes(2048)', r'^2(\.0+)? KiB$', stack='enetHelpers', title='enetxt helpers',
-      author='Seth Morrow Software', requires=['org.openxtalk.library.enet']),
+      author='xTalk Suite contributors', requires=['org.openxtalk.library.enet']),
     P('lcb', 'datachannelxt', 'org.openxtalk.library.datachannel', 'src/datachannel.lcb', 'datachannelxt',
       'dcLibraryVersion()', '^libdatachannel v?[0-9]'),
     P('lcs', 'datachannelxt', 'dataChannelHelpers', 'examples/datachannel-helpers.livecodescript',
       'datachannelxt-helpers', 'dcFormatBytes(2048)', r'^2(\.0+)? KiB$', stack='dataChannelHelpers',
-      title='DataChannelXT helpers', author='Seth Morrow Software',
+      title='DataChannelXT helpers', author='xTalk Suite contributors',
       requires=['org.openxtalk.library.datachannel']),
     P('lcb', 'box2dxt', 'org.openxtalk.box2dxt', 'src/box2dxt.lcb', 'box2dxt', 'b2Version()', '^4$'),
     P('lcs', 'box2dxt', 'box2dxt-kit', 'src/box2dxt-kit.livecodescript', 'box2dxt-kit',
@@ -377,17 +377,17 @@ PACKAGES = [
       'cxKeccak256Len()', '^32$'),
     P('lcs', 'coinxt', 'coinxt', 'src/coinxt.livecodescript', 'coinxt-script',
       'cxHexEncode(numToByte(0))', '^00$', stack='coinxt', title='CoinXT script layer',
-      author='Seth Morrow Software', requires=['org.openxtalk.library.coin']),
+      author='xTalk Suite contributors', requires=['org.openxtalk.library.coin']),
     # curlxt (2026-11-14): libcurl, its helpers, and the tsNet calls over
     # them. cuWaitingCount() and tsNetVersion() need no request at all.
     P('lcb', 'curlxt', 'org.openxtalk.library.curl', 'src/curl.lcb', 'curlxt',
       'cuLibraryVersion()', '^curlxt ABI [0-9]+; libcurl/[0-9]'),
     P('lcs', 'curlxt', 'curlHelpers', 'src/curl-helpers.livecodescript', 'curlxt-helpers',
       'cuWaitingCount()', '^0$', stack='curlHelpers', title='curlxt helpers',
-      author='Seth Morrow Software', requires=['org.openxtalk.library.curl']),
+      author='xTalk Suite contributors', requires=['org.openxtalk.library.curl']),
     P('lcs', 'curlxt', 'tsNetCompat', 'src/tsnet.livecodescript', 'curlxt-tsnet',
       'tsNetVersion()', r'^1\.4\.5$', stack='tsNetCompat', title='tsNet calls (curlxt)',
-      author='Seth Morrow Software', requires=['curlHelpers']),
+      author='xTalk Suite contributors', requires=['curlHelpers']),
     # LiveCode Create Classic 11's liburlHttpRequest calls over the helpers
     # (2026-11-29). liburlHttpVersion() makes no request.
     P('lcs', 'curlxt', 'liburlHttp', 'src/liburlhttp.livecodescript', 'curlxt-liburlhttp',
@@ -406,7 +406,7 @@ PACKAGES = [
     # is loaded, which it asks for at run time, so it requires only box3dxt).
     # Its author is the Kit's own doc block's.
     P('lcs', 'box3dxt', 'box3dxt-kit', 'src/box3dxt-kit.livecodescript', 'box3dxt-kit',
-      'b3kVersion()', '^1$', stack='box3dxt-kit', title='Box3Dxt Kit', author='Seth Morrow',
+      'b3kVersion()', '^1$', stack='box3dxt-kit', title='Box3Dxt Kit', author='xTalk Suite contributors',
       requires=['org.openxtalk.library.boxthreed']),
     # audioxt (2026-11-21, the day its libraries were committed, #198):
     # miniaudio's mixing, streaming, 3-D sound and microphone capture,
@@ -499,23 +499,23 @@ PACKAGES = [
     P('lcb', 'ocrxt', 'org.openxtalk.library.ocrxt', 'src/ocrxt.lcb', 'ocrxt',
       'ocrLibraryVersion()', '^ocrxt ABI [0-9]+; tesseract [0-9]+\\.[0-9]+'),
     P('lcs', 'onionxt', 'onionxt', 'src/onionxt.livecodescript', 'onionxt',
-      'oxVersion()', r'^[0-9]+\.[0-9]+', stack='onionxt', title='OnionXT', author='Seth Morrow Software',
+      'oxVersion()', r'^[0-9]+\.[0-9]+', stack='onionxt', title='OnionXT', author='xTalk Suite contributors',
       requires=[]),
     # onion-httpd has only commands, so the probe looks for one in the
     # stack's handler list
     P('lcs', 'onionxt', 'onion-httpd', 'src/onion-httpd.livecodescript', 'onionxt-httpd',
       '"oxhServe" is among the words of the revAvailableHandlers of stack "onion-httpd"', '^true$',
-      stack='onion-httpd', title='OnionXT HTTP server', author='Seth Morrow Software', requires=['onionxt']),
+      stack='onion-httpd', title='OnionXT HTTP server', author='xTalk Suite contributors', requires=['onionxt']),
     P('lcs', 'nostrxt', 'nostrxt', 'src/nostrxt.livecodescript', 'nostrxt',
-      'nxVersion()', '^NostrXT [0-9]', stack='nostrxt', title='NostrXT', author='Seth Morrow Software',
+      'nxVersion()', '^NostrXT [0-9]', stack='nostrxt', title='NostrXT', author='xTalk Suite contributors',
       requires=[]),
     P('lcs', 'nostrxt', 'nostr-relay', 'src/nostr-relay.livecodescript', 'nostrxt-relay',
       'nxrVersion()', '^NostrXT relay NostrXT [0-9]', stack='nostr-relay', title='NostrXT relay client',
-      author='Seth Morrow Software', requires=['nostrxt']),
+      author='xTalk Suite contributors', requires=['nostrxt']),
     # docxt is one script library with no native code, so its package is the
     # library and its licence; the probe is its version handler.
     P('lcs', 'docxt', 'docxt', 'src/docxt.livecodescript', 'docxt',
-      'docxVersion()', '^docxt [0-9]', stack='docxt', title='docxt', author='Seth Morrow Software',
+      'docxVersion()', '^docxt [0-9]', stack='docxt', title='docxt', author='xTalk Suite contributors',
       requires=[]),
     # mailxt (2026-11-30): one script library over the engine's own sockets,
     # so it needs no other package. mailVersion() opens no connection.
@@ -1502,7 +1502,7 @@ def plan_notes(changes, baseline, commit='', run=''):
     built = ' built from %s' % commit if commit else ''
     if run:
         built += ' by run %s' % run
-    lines = ['The xTalk Suite extensions by Seth Morrow, as .lce packages%s.' % built, '']
+    lines = ['The xTalk Suite extensions, as .lce packages%s.' % built, '']
     shown = [c for c in changes if c[0] in PUBLISHING and c[0] != 'REBUILT']
     if shown:
         lines.append('New since %s:' % baseline if baseline else 'In this first release:')

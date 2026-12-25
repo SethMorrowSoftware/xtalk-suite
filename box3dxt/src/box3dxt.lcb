@@ -77,7 +77,7 @@ foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as C
 foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, out rData as Data) returns CBool binds to "<builtin>"
 
 metadata title is "Box3D for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.1.0"
 metadata summary is "3D rigid-body physics for xTalk via Box3D (bodies, shapes, joints, ray casts, events)."
 

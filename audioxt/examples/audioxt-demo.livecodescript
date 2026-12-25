@@ -484,7 +484,7 @@ on adBuildUI
 
    -- the header: the family's name, the stage's, what it is, and whose
    adLabel "Brand", "OXT-BEYOND", "16,8,400,26", 11, kAdAccent, "bold"
-   adLabel "Credit", "by Seth Morrow", "560,8,944,26", 12, kAdSoft, "plain"
+   adLabel "Credit", "an xTalk Suite demo", "560,8,944,26", 12, kAdSoft, "plain"
    set the textAlign of field "Credit" to "right"
    adLabel "Heading", "Sound Stage", "12,22,250,58", 22, kAdInk, "bold"
    adLabel "Sub", "Sound made in script and mixed live by audioxt: a beat, a sound that flies round you, a synth, a tape and your microphone.", \

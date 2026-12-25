@@ -41,7 +41,7 @@ local sPollDrains       -- drains attempted, so a failure can name which
 
 /**
 Title: dataChannelXT Helpers
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The poll dispatcher and small helpers for DataChannelXT. Put the
 dataChannelHelpers stack in use (start using stack "dataChannelHelpers")

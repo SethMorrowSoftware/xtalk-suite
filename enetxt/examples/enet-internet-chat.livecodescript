@@ -84,7 +84,7 @@ local sEnPolling          -- "true" while the timer loop is armed
 
 /**
 Title: enetxt Helpers
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The poll pump and small helpers for enetxt. Put the enetHelpers stack in
 use (start using stack "enetHelpers") and register each host with
@@ -460,7 +460,7 @@ local sPolling          -- "true" while the timer loop is armed
 /**
 Title: TorrentXT Helpers
 
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 
 Description:
 The script-side poll loop and formatting helpers for TorrentXT. Put this

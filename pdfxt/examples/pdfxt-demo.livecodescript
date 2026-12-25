@@ -303,7 +303,7 @@ on pvBuildUI
    pvLabel "ui:title", "PDF Viewer", "16,19,156,56", 22, kPvInk, "bold"
    pvLabel "ui:about", "Pages drawn, searched and read by PDFium, in an ordinary image." \
          && "The two sample PDFs are inside this stack.", "160,29,960,51", 12, kPvSoft, empty
-   pvLabel "ui:credit", "by Seth Morrow", "960,29,1164,51", 12, kPvInk, empty
+   pvLabel "ui:credit", "an xTalk Suite demo", "960,29,1164,51", 12, kPvInk, empty
    set the textAlign of field "ui:credit" to "right"
 
    pvButton "tb:open", "Open a PDF...", "16,58,124,84"

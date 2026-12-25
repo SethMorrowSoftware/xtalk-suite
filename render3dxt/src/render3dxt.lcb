@@ -84,7 +84,7 @@ foreign handler MCDataGetLength(in pData as Data) returns CUInt binds to "<built
 foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pCount as CUInt, out rData as Data) returns CBool binds to "<builtin>"
 
 metadata title is "render3dxt: 3D Renderer for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.4.0"
 metadata summary is "A textured 3D renderer that draws into an image: models (OBJ), textures, lights, a camera, picking. Draws what box3dxt simulates."
 

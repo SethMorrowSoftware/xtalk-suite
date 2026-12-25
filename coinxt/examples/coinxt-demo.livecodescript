@@ -306,7 +306,7 @@ end cxCompareBytes
 /**
 Title: CoinXT Script Library
 
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 
 Description:
 The script half of CoinXT: hex, Base58Check, bech32 and SegWit addresses,

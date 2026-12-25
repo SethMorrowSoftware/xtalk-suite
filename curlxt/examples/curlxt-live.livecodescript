@@ -134,7 +134,7 @@ local sCuWsOpened       -- array: socket handle -> "true" once "open" was sent
 
 /**
 Title: curlxt Helpers
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The everyday calls for curlxt. Put the curlHelpers stack in use (start
 using stack "curlHelpers"), then make a request with <cuRequestSync>,
@@ -883,7 +883,7 @@ local sTsnxStatusArmed   -- "true" while the status timer runs
 
 /**
 Title: tsNet compatibility
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The tsNet calls (tsNetGet, tsNetPostSync, tsNetSmtpSync and the rest),
 for stacks written for LiveCode's tsNet external, built on curlxt.
@@ -2308,7 +2308,7 @@ command cdBuild
    cdLabel "cdBrand", "OXT-BEYOND  /  THE CURLXT EXTENSION", "16,6,600,24", 11, kCdAccent, "bold"
    cdLabel "cdTitle", "curlxt Live", "16,24,220,56", 22, kCdInk, "bold"
    cdLabel "cdSub", "Web requests and WebSockets from xTalk, through libcurl, against a server this stack runs itself.", "214,32,990,52", 12, kCdSoft, "plain"
-   cdLabel "cdBy", "by Seth Morrow", "994,32,1164,52", 12, kCdSoft, "plain"
+   cdLabel "cdBy", "an xTalk Suite demo", "994,32,1164,52", 12, kCdSoft, "plain"
    set the textAlign of field "cdBy" to "right"
    cdLabel "uiStatus", empty, "16,58,1164,78", 12, kCdSoft, "plain"
    -- the stage, where a scene draws

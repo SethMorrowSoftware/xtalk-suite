@@ -91,7 +91,7 @@ local sNxrWebPolling         -- true while a browser-transport drain is pending
 
 /**
 Title: NostrXT Relay Client
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The NostrXT Relay Client is a websocket (RFC 6455) client over engine
 sockets that speaks the NIP-01 relay protocol: it sends REQ, CLOSE,

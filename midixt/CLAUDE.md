@@ -16,7 +16,7 @@ self-test. On the web the same shim runs over `src/midi_web.c`, midixt's own Web
 (no RtMidi code), in ONE wasm object, `src/code/wasm32-emscripten/midixt.a`, which a web
 engine links in (As built, below).
 
-`examples/midi-stage.livecodescript` is the showcase (2026-11-21, by Seth Morrow): OXT-Beyond's dark look
+`examples/midi-stage.livecodescript` is the showcase (2026-11-21): OXT-Beyond's dark look
 (EXEMPT from the suite's UI kit by the owner's request), a player and a stage joined by a virtual port, a loopback driver's pair, or, with neither, `midiDecode`. It CARRIES
 `examples/midi-helpers.livecodescript` between the embed markers: edit the helper, then run the suite's
 `tools/sync-demo-embeds.py`, never the copy. Its tests: `tests/lcs/demo_test.livecodescript` over the mock (the stage draws only what arrives, against the mock's log of what left) and `demo_hw_test.livecodescript` over the real library. It builds its window with messages locked, then centres it: built unlocked it held

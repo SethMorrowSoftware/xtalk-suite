@@ -161,7 +161,7 @@ def main():
         "as a new element named 'it'"))
     results.append(mutate_case(
         "a library block line led by an unknown word fails", LCS,
-        once(r"^(Author: Seth Morrow Software\n)", "\\1closeStack: there is no automatic unload.\n", re.M),
+        once(r"^(Author: xTalk Suite contributors\n)", "\\1closeStack: there is no automatic unload.\n", re.M),
         "of the library block as a new element named 'closeStack'"))
     results.append(mutate_case(
         "a second Description: line in one block fails", LCB,

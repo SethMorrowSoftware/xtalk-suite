@@ -52,7 +52,7 @@ local sTsnxStatusArmed   -- "true" while the status timer runs
 
 /**
 Title: tsNet compatibility
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 The tsNet calls (tsNetGet, tsNetPostSync, tsNetSmtpSync and the rest),
 for stacks written for LiveCode's tsNet external, built on curlxt.

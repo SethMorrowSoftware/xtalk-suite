@@ -114,7 +114,7 @@ stack hears is out of bounds.
 `examples/audioxt-demo.livecodescript` (Sound Stage) wears OXT-Beyond's showcase look, which
 the owner asked of every new extension's demo (2026-11-21), not the suite's light UI kit
 (the suite's `check-ui-kit-drift.py` exempts it, naming the drive): a dark stage, the
-header with OXT-Beyond's name, the demo's, one line on what it does and "by Seth Morrow";
+header with OXT-Beyond's name, the demo's, one line on what it does and "an xTalk Suite demo";
 straight into motion on open; scenes of 5 to 15 seconds; ONE timer, the screen locked per
 frame and nothing waiting; long work a piece a frame with its progress shown. Every field
 and button gets its own text and background colours (a system in dark mode gives a control

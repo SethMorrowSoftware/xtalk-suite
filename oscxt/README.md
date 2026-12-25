@@ -58,7 +58,7 @@ end mouseUp
 
 ## The showcase: OSC Show Surface
 
-`examples/osc-show-surface.livecodescript` (by Seth Morrow) is a control surface and a
+`examples/osc-show-surface.livecodescript` is a control surface and a
 virtual rig in one window, talking real OSC over UDP on this computer only. It opens
 straight into motion and plays five scenes by itself: faders feeding meters, an XY pad
 steering a spotlight, address patterns lighting exactly the lamps OSC 1.0 says they name,

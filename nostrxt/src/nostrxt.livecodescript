@@ -125,7 +125,7 @@ local sNxJsonDepth
 
 /**
 Title: NostrXT
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 NostrXT is the client side of the Nostr protocol for OpenXTalk, written in
 pure script: NIP-01 events (build, canonical serialization, id, BIP-340 sign

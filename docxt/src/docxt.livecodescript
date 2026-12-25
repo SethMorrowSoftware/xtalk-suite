@@ -73,7 +73,7 @@ local sDxR, sDxXml, sDxCtx, sDxDepth, sDxMissing
 
 /**
 Title: docxt
-Author: Seth Morrow Software
+Author: xTalk Suite contributors
 Description:
 docxt fills in Word documents from your stack. Make a template in Word
 with tags in double braces where the words should go, such as

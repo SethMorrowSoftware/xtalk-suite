@@ -53,7 +53,7 @@ end scrollbarDrag
 
 ## The showcase: Art-Net Light Board
 
-`examples/artnet-light-board.livecodescript` (by Seth Morrow) is a lighting board and a
+`examples/artnet-light-board.livecodescript` is a lighting board and a
 virtual rig in one window, talking real Art-Net over UDP on this computer only (it never
 broadcasts). It opens straight into motion and plays five scenes by itself: a colour
 wash, a chase, two moving heads, all 512 channels of a universe, and node discovery, where

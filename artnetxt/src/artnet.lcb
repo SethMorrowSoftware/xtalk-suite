@@ -59,7 +59,7 @@ Tags: Networking, Art-Net, DMX, Lighting, Show control, Library
 library org.openxtalk.library.artnet
 
 metadata title is "Art-Net compatible DMX for OpenXTalk"
-metadata author is "Seth Morrow Software"
+metadata author is "OpenXTalk"
 metadata version is "0.1.0"
 
 private constant kOpDmx       is 20480   -- 0x5000

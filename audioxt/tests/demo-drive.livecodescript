@@ -308,7 +308,7 @@ command drWindow
    drCheck the width of stack kStack is 960 and the height of stack kStack is 600, "the window is 960 x 600 (it fits 1200 x 640)", \
          the rect of stack kStack
    drCheck the title of stack kStack is "Sound Stage - audioxt", "its title", the title of stack kStack
-   drCheck drField("Brand") is "OXT-BEYOND" and drField("Heading") is "Sound Stage" and drField("Credit") is "by Seth Morrow" \
+   drCheck drField("Brand") is "OXT-BEYOND" and drField("Heading") is "Sound Stage" and drField("Credit") is "an xTalk Suite demo" \
          and drField("Sub") is not empty, "the header: the family, the stage's name, what it does, and whose", drField("Credit")
    drCheck the backgroundColor of stack kStack is "#12151F", "a dark stage", the backgroundColor of stack kStack
    drLook
