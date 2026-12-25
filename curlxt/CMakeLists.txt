@@ -19,8 +19,7 @@ option(CURLXT_BUILD_TESTS "Build the smoke test" OFF)
 
 # Windows: the STATIC C/C++ runtime (/MT) for every target, libcurl and
 # libssh2 included, so curlxt.dll imports no MSVCP140/VCRUNTIME140 and loads on
-# a PC without the Visual C++ Redistributable (enetxt and box2dxt need it
-# bundled beside them; this library does not). Set before FetchContent so the
+# a PC without the Visual C++ Redistributable. Set before FetchContent so the
 # dependencies inherit it; CMP0091 is NEW under cmake_minimum_required 3.16.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # libssh2 asks for cmake 3.7, where CMP0091 would be OLD and the variable

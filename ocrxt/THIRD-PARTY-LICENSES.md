@@ -259,6 +259,9 @@ names), reading PNG, JPEG, BMP and PNM. https://github.com/DanBloomberg/leptonic
  *====================================================================*/
 ```
 
+Its `pngio.c` also holds code that is Copyright (C) 2017 Milner Technologies, Inc., given under
+the same terms.
+
 ## libjpeg-turbo 3.1.4.1
 
 Built from source at commit `9217719d3a58633923b096af4c1d50d304768a64` (the commit the `3.1.4.1` tag

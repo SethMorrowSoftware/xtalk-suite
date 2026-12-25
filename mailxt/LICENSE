@@ -22,6 +22,6 @@ SOFTWARE.
 
 ---
 
-artnetxt contains no third-party code. Art-Net(TM) Designed by and Copyright
-Artistic Licence Holdings Ltd.; artnetxt implements the published protocol and
-is Art-Net compatible, not a product of Artistic Licence.
+mailxt contains no third-party code: it is pure LiveCodeScript that speaks the
+published mail protocols over the engine's own sockets. Gmail and Microsoft 365
+are trademarks of Google and Microsoft; mailxt is not a product of either.
