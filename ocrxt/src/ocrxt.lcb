@@ -61,7 +61,7 @@ foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<bu
 
 metadata title is "OCR for OpenXTalk"
 metadata author is "OpenXTalk"
-metadata version is "0.1.0"
+metadata version is "0.1.1"
 metadata summary is "Read the text in pictures and scanned pages, via Tesseract OCR."
 
 -- =====================================================================

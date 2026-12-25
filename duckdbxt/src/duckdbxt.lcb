@@ -64,7 +64,7 @@ foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<bu
 
 metadata title is "DuckDB for OpenXTalk"
 metadata author is "OpenXTalk"
-metadata version is "0.1.0"
+metadata version is "0.1.1"
 metadata summary is "Query CSV, Parquet and JSON files and database files with SQL, in process, via DuckDB."
 
 

@@ -77,7 +77,7 @@ foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pLength as CUInt,
 
 metadata title is "JavaScript for OpenXTalk"
 metadata author is "OpenXTalk"
-metadata version is "0.1.0"
+metadata version is "0.1.1"
 metadata summary is "Run JavaScript, and libraries written in it, inside a stack, via QuickJS-ng."
 
 -- =====================================================================
