@@ -1946,7 +1946,8 @@ The desktop engine was asked five of them (`1,5`, `5,2`, `8,7`, `2,-1`,
 `15,40`) and answered each as the server engine did. OXT-Beyond 0.2.10
 (9.7.1-BeyondEngine, Linux x86-64), released the same day, was asked the same
 of both engines and gave the same answers, `5,2` ending it as before. Its
-pull request 829, open that day, makes such a range flag nothing.
+pull request 829, merged that day after the release, makes such a range flag
+nothing; no release has it yet, and every engine before it ends.
 **Why:** not read in the engine's source. A range whose end is its start
 less one is an empty range and is dropped; one whose end is further back
 than that is the one that kills.
@@ -2636,8 +2637,10 @@ the systems before Mac OS X (`__CR__` in `libfoundation/include/foundation.h`).
 What the server engine prints ends so (`MCServerOutputLineEnding`,
 `engine/src/srvoutput.cpp`), and so does text put into a `url "file:"` or
 written to a file opened for text (`MCFilesTextLineEndingStyle`,
-`engine/src/exec-files.cpp`). The file half was seen on Linux (LF) and on the
-Windows engine (CR LF) that day, not yet on a Mac.
+`engine/src/exec-files.cpp`). The file half was OBSERVED that day in the lane's
+next run (51932308128): `url "file:"` ended a line with a CR on the Mac, for
+the Apple silicon and the Intel program alike, with CR LF on Windows and with
+LF on Linux.
 **Rule:** in what reads an engine's output make a CR a line's end
 (`tr '\r' '\n'`, Python's `splitlines()`), never drop it. Write a file that
 anything but an engine will read with `url "binfile:"`; OXT-Beyond 0.2.10 also

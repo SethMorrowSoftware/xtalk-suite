@@ -68,8 +68,8 @@ endif()
 # Fetch Hunspell, pinned to the COMMIT of its v1.7.6 tag (a tag can be moved;
 # a commit id cannot). Bump SPELLXT_HUNSPELL_COMMIT to update, then rebuild
 # every platform (suite rule 5) and re-run the tests. The licenses were read
-# at this commit: license.hunspell (MPL 1.1 / GPL 2.0+ / LGPL 2.1+, used here
-# under the MPL), license.myspell (BSD) and the note in phonet.cxx; all are
+# at this commit: license.hunspell (MPL 1.1 / GPL 2.0+ / LGPL 2.1+, the choice
+# left open), license.myspell (BSD) and the note in phonet.cxx; all are
 # carried in THIRD-PARTY-LICENSES.md, with where the source is.
 # -DFETCHCONTENT_SOURCE_DIR_HUNSPELL=<checkout> builds from a local copy with
 # no network.

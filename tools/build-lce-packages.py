@@ -321,8 +321,9 @@ LICENCES = {
     'camxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     # no code of anyone else's is inside: the member's own MIT text is all
     'serialxt': [('LICENSE', None, None)],
-    # Hunspell's MPL 1.1 text in full, with where its source is, and the
-    # Unicode license of the letter tables
+    # Hunspell's notices and its MPL 1.1 text in full (its GPL and LGPL
+    # choices stay open), with where its source is, and the Unicode license
+    # of the letter tables
     'spellxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full

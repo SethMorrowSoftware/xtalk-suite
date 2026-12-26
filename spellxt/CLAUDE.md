@@ -5,8 +5,8 @@ Where anything disagrees, the code and this file win.
 
 ## What this is
 
-**spellxt** is spell checking for OXT. Hunspell (MPL 1.1 / GPL 2.0+ / LGPL 2.1+, used under
-the MPL; the eleven `.cxx` files of its library, compiled UNCHANGED at the COMMIT of its
+**spellxt** is spell checking for OXT. Hunspell (MPL 1.1 / GPL 2.0+ / LGPL 2.1+, the choice
+left open; the eleven `.cxx` files of its library, compiled UNCHANGED at the COMMIT of its
 v1.7.6 tag) -> the C++ shim `src/spell_shim.cpp` (exports `spx_*`, **ABI 1**:
 `SPX_ABI_VERSION` there equals the literal in `checkABI()` of the binding) ->
 `spellxt.{so,dll,dylib}` (bare token, one file; `spellxt.a` for the web) -> the LCB binding
@@ -25,12 +25,15 @@ files hold the reasons behind the shared shape.
    the tests write small dictionaries of their own, and a real one reaches them through
    `tools/fetch-dictionary.py` and `SPELLXT_TEST_DICTIONARIES`. A second catalog source, or
    bundling a dictionary, is a decision to ask about first.
-2. **Hunspell's files are compiled unchanged, and that is a license term.** Used under the
-   MPL 1.1, an unmodified Hunspell asks for its notices and for where its source is
-   (`THIRD-PARTY-LICENSES.md`, which every package ships). A patched file would be a
+2. **Hunspell's files are compiled unchanged, and that is a license term.** Under any of
+   its three licenses an unmodified Hunspell asks for its notices and for where its source
+   is (`THIRD-PARTY-LICENSES.md`, which every package ships). A patched file would be a
    Modification whose source has to be published with every library. So never patch it from
-   CMake: work around a problem in the shim, or move the pin. Hunspell's own CMake is not
-   used; `CMakeLists.txt` lists the eleven files and stops if the folder holds another.
+   CMake: work around a problem in the shim, or move the pin. And keep the choice of
+   license open in every text that names it: the MPL 1.1 does not go together with the GPL
+   of OXT-Beyond, HyperXTalk and LiveCode Community, and Hunspell's GPL 2.0+ does.
+   Hunspell's own CMake is not used; `CMakeLists.txt` lists the eleven files and stops if
+   the folder holds another.
 3. **No thread and no callback** (suite rule 1): every export runs to its end. Nothing here
    may call out of the library.
 4. **The exception firewall.** Hunspell is C++ and so is the shim: every export's body runs
@@ -112,8 +115,11 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
   one** (`dictionary_form`, `with_apostrophes_of`): asked as typed, Italian "dell’acqa" gave
   "acquarella" and no "dell’acqua".
 - **An 8-bit dictionary** is asked in its own bytes through the generated tables (17
-  encodings under Hunspell's names). ISCII is refused by name: Python has no codec to
-  generate it from.
+  encodings under Hunspell's names). A word it cannot write as typed is given to it as it
+  can: without its joiners, and with the plain apostrophe where none of its own words has
+  one (`dictionary_form`). Until 2026-12-26 "geht’s", typed with the apostrophe a phone
+  puts there, could not be added to a German dictionary in ISO 8859-1. ISCII is refused by
+  name: Python has no codec to generate it from.
 - **Answers are remembered** per speller (`SPX_CACHE_WORDS`), and forgotten whenever that
   speller's words change.
 - **Both files are looked at before Hunspell reads them** (`look_at_file`, `dic_has_count`),
@@ -188,17 +194,17 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
 
 ## Status
 
-Verified natively on x86_64 Linux (the smoke test 14225/0 with the real English dictionary,
+Verified natively on x86_64 Linux (the smoke test 14621/0 with the real English dictionary,
 and the fuzz test, both clean under ASan/UBSan; the same counts built as 32-bit x86 there),
-as the wasm32 archive under node (the same 14225/0), and on OXT-Beyond 0.2.7-rc.6's headless
-Linux server engine (`tests/engine-selftest.lc` 227/0 and `tests/engine-demo.lc` 76/0,
+as the wasm32 archive under node (the same 14621/0), and on OXT-Beyond 0.2.7-rc.6's headless
+Linux server engine (`tests/engine-selftest.lc` 227/0 and `tests/engine-demo.lc` 159/0,
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
 release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
 same results; 0.2.10's Linux IDE installed a package of local builds there, ran the demo and
 uninstalled it. The native lane ran the self-test and the demo on 0.2.7-rc.6's Windows
-server engine, on a real Windows, over Visual C++'s build (225/0 and 75/0), the self-test on
-its macOS one (Apple silicon, 225/0), and the native tests on all six desktop platforms and,
-for the two x86 ABIs, on an Android 5.0 emulator. The web archive is committed (placed by
-hand that day); no desktop or Android library is yet, and no web engine has linked the
-archive. On every other platform, it is verified statically; needs an OXT pass. Open work is
-in the suite's `docs/WORK-PLAN.md`.
+server engine, on a real Windows, over Visual C++'s build, and on its macOS one, on Apple
+silicon (227/0 and 76/0 on each; the self-test there as an Intel program too), and the
+native tests on all six desktop platforms and, for the two x86 ABIs, on an Android 5.0
+emulator. The web archive is committed (placed by hand that day); no desktop or Android
+library is yet, and no web engine has linked the archive. On every other platform, it is
+verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

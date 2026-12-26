@@ -115,7 +115,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   the shim: dictionaries in UTF-8 and in 8-bit encodings, words, suggestions, a person's
   words, the options, texts of every kind with a test playing the engine's part in counting
   chars, the catalog, refusals of every kind, stale handles. With the real English dictionary
-  it passes 14225/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
+  it passes 14621/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
   calls on live and dead spellers, with words and texts glued from fragments, random bytes
   and wrong lengths, and dictionaries opened after a few random wounds) is clean under
   ASan/UBSan too. Built as 32-bit x86 on the same machine (`-m32`), both tests passed with
@@ -132,25 +132,26 @@ Joined the suite on 2026-12-26. What has run, and where:
   three alphabets, and every public handler was called. 0.2.10's server engine
   (9.7.1-BeyondEngine), released that day, gave the same 227/0.
 - **The demo**, the same day: `tests/engine-demo.lc` opened
-  `examples/spellxt-demo.livecodescript` on that server engine and passed 76/0, and 82/0 with
-  the stack's own download of the English dictionary from the internet. On the same
-  release's DESKTOP engine, on a virtual screen (Xvfb, no window manager), the window was
-  drawn and looked at in a snapshot, and it was typed into and clicked with real key and
-  mouse events sent through X: the underlines came after the keys rested, a click in a word
-  listed its suggestions, a click on one replaced the word, and Add kept a word. On 0.2.10's
-  two engines the demo did the same: 76/0 and 82/0, and the same keys and clicks on the
-  virtual screen, where the word added in the earlier run was still known. The real pointer
-  also found a fault, on both releases, that no message sent by a script shows: after a
-  click in the list of languages an EMPTY text took no more keys. The stack now puts the
-  caret back after every click in a list.
+  `examples/spellxt-demo.livecodescript` on that server engine and passed 159/0, and 165/0 with
+  the stack's own download of the English dictionary from the internet. On the same release's
+  DESKTOP engine, on a virtual screen (Xvfb, no window manager), the window was drawn and
+  looked at in a snapshot, and it was typed into and clicked with real key and mouse events
+  sent through X: the underlines came after the keys rested, a click in a word listed its
+  suggestions, a click on one replaced the word, and Add kept a word. On 0.2.10's two engines
+  the demo did the same: 159/0 and 165/0, and the same keys and clicks on the virtual screen,
+  where the word added in the earlier run was still known. The real pointer also found a fault,
+  on both releases, that no message sent by a script shows: after a click in the list of
+  languages an EMPTY text took no more keys. The stack now puts the caret back after every
+  click in a list.
 - **The Windows engine**, the same day, in the native lane (run 51925070005): OXT-Beyond
   0.2.7-rc.6's 64-bit Windows server engine, on GitHub's Windows machine and over the library
   as Visual C++ builds it, passed the self-test 225/0, the folder named in three alphabets
   included, and the demo 75/0. A server engine draws no window, so nobody has seen one there.
-- **The Mac's engine**, the same day, in the same run: 0.2.7-rc.6's server engine on GitHub's
-  Apple silicon Mac passed the self-test 225/0 over the library that lane built. The demo and
-  the Intel half had not had their turn there: the lane had misread the engine's line ends (a
-  CR alone, the old Mac way) and stopped.
+- **The Mac's engine**, the same day: 0.2.7-rc.6's server engine on GitHub's Apple silicon Mac
+  passed the self-test and the demo over the library the lane built, and the self-test again as
+  an Intel program (run 51932308128: 227/0, 76/0 and 227/0). The run before had passed the
+  first of them (225/0 then) and stopped, because the lane misread the engine's line ends, a CR
+  alone.
 - **The Windows engine, under Wine**, the same day: the 64-bit Windows server engines of both
   releases ran on Linux over a MinGW build of the library. The demo passed 76/0, and pressed
   its own download. The self-test passed 226 of 227: Hunspell opens a path as UTF-8 only
@@ -169,7 +170,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   opened once more.
 - **For the web**, the same day: the archive OXT-Beyond's web engine would link
   (`src/code/wasm32-emscripten/spellxt.a`, built with Emscripten 6.0.12) passed the same two
-  tests under node, the smoke test 14225/0 with the real English dictionary. Three builds of
+  tests under node, the smoke test 14621/0 with the real English dictionary. Three builds of
   it, in different folders and from a fresh download of Hunspell, gave the same bytes.
 - **Not yet:** no desktop or Android library is committed (`src/code/` holds the web archive
   alone until the suite's release dispatch builds them). No desktop engine on a real Windows
@@ -204,12 +205,14 @@ the sanitizer build, the engine tests and each platform.
 
 ## License
 
-spellxt's own code is MIT (see [LICENSE](LICENSE)). Hunspell is linked into its library and
-is used under the Mozilla Public License 1.1 (it is offered under the MPL 1.1, the GPL 2.0 or
-later, or the LGPL 2.1 or later); its files are compiled unchanged, and
-[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) says where their source is and carries
-every notice in full, with the Unicode license of the letter tables. A dictionary is not part
-of spellxt: each one has the license its authors gave it.
+spellxt's own code is MIT (see [LICENSE](LICENSE)). Hunspell is linked into its library, its
+files unchanged. Its authors offer it under the MPL 1.1, the GPL 2.0 or later, or the LGPL 2.1
+or later, and the library is passed on with all three choices open: by itself it is used under
+the MPL 1.1, and together with a program under the GPL (OXT-Beyond, HyperXTalk, LiveCode
+Community, an app built with one of them) under the GPL 2.0 or later.
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) says where its source is and carries every
+notice in full, with the Unicode license of the letter tables. A dictionary is not part of
+spellxt: each one has the license its authors gave it.
 
 <!-- ==== SUITE RELATIONSHIP BEGIN (generated by tools/sync-member-readmes.py in the xTalk suite from tools/member-registry.py and the carried-copy registries; do not edit inside the markers) ==== -->
 

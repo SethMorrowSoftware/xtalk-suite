@@ -23,15 +23,21 @@ are compiled into the library as they are: spellxt changes none of them.
 
 Hunspell is offered under three licenses, and whoever uses it picks one: the Mozilla Public
 License 1.1, the GNU General Public License 2 or later, or the GNU Lesser General Public License
-2.1 or later. **spellxt uses Hunspell under the Mozilla Public License 1.1**, whose text is the
-last part of this section.
+2.1 or later. **This library is passed on with all three choices open.** By itself it is used
+under the Mozilla Public License 1.1, whose text is the last part of this section. Together with
+a program under the GNU GPL, such as OXT-Beyond, HyperXTalk, LiveCode Community or an app built
+with one of them, it is used under the GNU General Public License, version 2 or later, whose
+text such a program carries: the Mozilla Public License 1.1 alone does not go together with the
+GNU GPL (https://www.gnu.org/licenses/license-list.html#MPL).
 
-**Where the source code is (Mozilla Public License 1.1, section 3.6).** The source code of the
-Hunspell files inside this library is available under the terms of the Mozilla Public License
-1.1 at https://github.com/hunspell/hunspell, commit
-`15faca15532b34db3106d50f162e5edc2503d6d6`. This library is built from those files unchanged:
-`CMakeLists.txt` fetches that commit and compiles it, so nothing here is a Modification of
-them. spellxt's own files are separate files under the MIT license.
+**Where the source code is** (Mozilla Public License 1.1, section 3.6; the GNU GPL asks for it
+too). The source code of the Hunspell files inside this library is available under the terms of
+the Mozilla Public License 1.1, and of its other two licenses, at
+https://github.com/hunspell/hunspell, commit `15faca15532b34db3106d50f162e5edc2503d6d6`. This
+library is built from those files unchanged: `CMakeLists.txt` fetches that commit and compiles
+it, so nothing here is a Modification of them. spellxt's own files are separate files under the
+MIT license, and their source is https://github.com/SethMorrowSoftware/xtalk-suite, the folder
+`spellxt/`.
 
 ### The notice Hunspell's files carry
 
@@ -165,8 +171,8 @@ From `license.myspell`; most of Hunspell's files carry this notice too.
 ### The phonetic code
 
 `src/hunspell/phonet.cxx` and `phonet.hxx` carry the notice below. Its changelog records their
-release under Hunspell's three licenses (2007-07-26); they are used here under the Mozilla
-Public License 1.1 like the rest.
+release under Hunspell's three licenses (2007-07-26); the choice among them is open here as it
+is for the rest.
 
 ```
 /*  phonetic.c - generic replacement aglogithms for phonetic transformation
