@@ -1043,6 +1043,10 @@ command spStart
    if field "spText" is empty then
       put spSample() into field "spText"
    end if
+   -- what a check before this left in the window: the text may be checked
+   -- by another dictionary now, or by none
+   set the flaggedRanges of field "spText" to empty
+   put empty into field "spWord"
    put empty into field "spSuggest"
    put empty into field "spCount"
    put empty into field "spLicense"
@@ -1059,7 +1063,6 @@ command spStart
    put spFirstChoice() into tFirst
    if tFirst is empty then
       spSelect "en"
-      spShowDictionary
       put "Choose a language on the right to begin." into field "spWord"
       uiStatus "No dictionary on this computer yet: choose a language on the right and press Download and use (English is half a megabyte)", "warn"
       exit spStart
@@ -1128,11 +1131,10 @@ end spInstalled
 
 -- Makes a folder and every folder above it that is not there yet.
 command spEnsureFolder pPath
-   local tOld, tSoFar, tIndex
+   local tSoFar, tIndex
    if there is a folder pPath then
       exit spEnsureFolder
    end if
-   put the itemDelimiter into tOld
    set the itemDelimiter to "/"
    -- item 1 is empty for a path from the root, and a drive on Windows
    put item 1 of pPath into tSoFar
@@ -1142,7 +1144,6 @@ command spEnsureFolder pPath
          create folder tSoFar
       end if
    end repeat
-   set the itemDelimiter to tOld
 end spEnsureFolder
 
 function spSize pBytes
@@ -1397,7 +1398,6 @@ command spShowLicense pShow
                & "Its license file is downloaded with it, and shown here once it is on this computer. Before that, it can be read at" & return & return \
                & spellDictionaryURL(tTag, "license") into field "spLicense"
       end if
-      set the vScroll of field "spLicense" to 0
       set the label of button "spLicenseBtn" to "Back to the list"
    else
       set the label of button "spLicenseBtn" to "Read its license"
@@ -1427,7 +1427,12 @@ command spCheckNow
    -- this arrives by `send ... in`: pin the stack before naming a control
    -- (the suite's engine note 5.3)
    set the defaultStack to the short name of this stack
-   put empty into sSpPending
+   -- a button or a suggestion comes here at once, and a key pressed just
+   -- before it has a check on its way: this is that check
+   if sSpPending is not empty then
+      cancel sSpPending
+      put empty into sSpPending
+   end if
    if sSpHave is not true or sSpSpeller is 0 or there is no field "spText" then
       exit spCheckNow
    end if
@@ -1613,12 +1618,14 @@ function spThemed
       end if
    end repeat
    repeat for each item tName in "spText,spSuggest,spDicts,spLicense,spLog,spWord,spCount,spWordsCap,spDictInfo,uiFooter,uiStatus,uiTitle"
+      if there is no field tName then
+         put tName & "(missing)" & space after tList
+         next repeat
+      end if
       if the foregroundColor of field tName is empty then
          put tName & space after tList
       end if
-   end repeat
-   repeat for each item tName in "spText,spSuggest,spDicts,spLicense,spLog"
-      if the backgroundColor of field tName is empty then
+      if tName is among the items of "spText,spSuggest,spDicts,spLicense,spLog" and the backgroundColor of field tName is empty then
          put tName & "(ground)" & space after tList
       end if
    end repeat
