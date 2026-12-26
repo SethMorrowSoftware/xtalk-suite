@@ -52,7 +52,7 @@ local sOCR
 
 on openStack
    local tFolder, tFile
-   put specialFolderPath("support") & "/MyStack" into tFolder
+   put specialFolderPath("documents") & "/MyStack" into tFolder
    if there is not a folder tFolder then create folder tFolder
    put tFolder & "/eng.traineddata" into tFile
    if there is not a file tFile then
