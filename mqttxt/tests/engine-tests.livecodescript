@@ -542,13 +542,18 @@ function openOne
    return tSock
 end openOne
 
--- The same for a client that was made just now: its socket is opened a
--- moment after mqttConnect (__mqttOpenSoon in the library). The answer is
--- taken as soon as there is one, before the engine has any more to say.
+-- The same for a client that was made just now: the library's timer opens
+-- its socket, a moment after mqttConnect (__mqttOpenSoon). Its handler is
+-- called from here, so that the test has the socket before the engine has
+-- looked at it. Where nothing listens, a slow computer could otherwise
+-- have the refusal first.
 function openedOne
    local tUntil
    put the milliseconds + 5000 into tUntil
-   wait until openOne() is not empty or the milliseconds > tUntil with messages
+   repeat until openOne() is not empty or the milliseconds > tUntil
+      keepBusy 60
+      mqttOnTick
+   end repeat
    return openOne()
 end openedOne
 
