@@ -216,6 +216,10 @@ that day, and both tests passed again over them on both releases' Linux engines,
 server's and the app's, on 0.2.10's 32-bit Linux app engine, and on a Windows 11 PC on the
 app engines of OXT-Beyond 0.2.9 and LiveCode Community 9.6.3 (64-bit and 32-bit) and of
 OpenXTalk Lite 1.15; the lane runs both tests in an app's engine on Linux, Windows and macOS.
+The package from the extensions page passed its self-test that day (212/0, the checks that
+want no real dictionary) on 0.2.8's server engines for Linux, on x86_64 and ARM, for Windows
+and for macOS, on Apple silicon and as an Intel program, and was installed and used in
+0.2.10's Linux IDE, with a restart in between.
 The web archive was placed by hand, and no web engine has linked it. On every other
 platform, it is verified statically; needs an OXT pass. Open work is in the
 suite's `docs/WORK-PLAN.md`.

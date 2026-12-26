@@ -19,8 +19,10 @@
 #
 # WHY IT IS SAFE: it checks out main's tools, reads only release assets of
 # this repository (every package checked against SHA256SUMS and GitHub's own
-# digest, or no page is built), escapes every word a package brings, and the
-# deploy job alone holds pages: write and the OIDC token Pages needs.
+# digest, or no page is built) and whether each member's own repository has
+# a README to link (an answer that is only yes or no), escapes every word a
+# package brings, and the deploy job alone holds pages: write and the OIDC
+# token Pages needs.
 #
 # ONE-TIME SETUP: Settings > Pages > Build and deployment > Source: GitHub
 # Actions. Until then the deploy job fails with "Pages site not found".

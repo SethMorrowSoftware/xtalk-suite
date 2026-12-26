@@ -211,6 +211,10 @@ The gates whose reason is not in their name:
   (`oxSetStreamCallback`, `nxrSetCallback`, `oxhRoute`, ...); reachability is a same-file closure
   plus the kit, stopping at a pin. Pin at the timer entry point; the kit half lives in the ui-kit
   master.
+- `check-saved-stack-state.py`: a window is built once, stamped, and saved with its controls; its
+  script locals end with the session. So a local that only the build fills is empty when the stack
+  is opened from its file another day: `start-here` then listed every stack and answered no click
+  (2026-12-26). Fill it on the way past the stamp too (`slRefill`).
 - `check-lcb-signatures.py`: every foreign bind against its C definition (arity, return and
   parameter types); box2dxt runs its own, which adds the name bijection.
 - `check-binary-freshness.py`: rule 5's automated half (a shim export change without a rebuilt

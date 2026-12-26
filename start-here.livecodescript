@@ -61,10 +61,14 @@ script "SuiteStartHere"
 -- timers to double-arm, no session to re-open. Every demo's build is
 -- idempotent and version-guarded on top of that.
 --
--- HONESTY (the suite convention): this launcher is verified statically
--- and needs an OXT pass - but its launch mechanism is no longer a bet:
--- create-stack + set-script + openStack is the exact ritual every
--- recorded engine pass has performed by hand.
+-- HONESTY (the suite convention): on 2026-12-26 this launcher ran on
+-- OXT-Beyond's Linux engines. Pasted, saved, and opened from its file in a
+-- new session, it listed, described and opened a stack on 0.2.10's and
+-- 0.2.4-rc.6's app engines, with no window; and freshly pasted in 0.2.10's
+-- IDE, on a virtual screen, it opened mqttxt's demo and spellxt's. On
+-- Windows and macOS it is verified statically; needs an OXT pass. Its launch
+-- mechanism is no bet there either: create-stack + set-script + openStack
+-- is the exact ritual every recorded engine pass has performed by hand.
 --
 -- THE LOOK is the suite UI kit, carried verbatim between the marker lines
 -- (master: tools/ui-kit.livecodescript; the drift gate holds every copy
@@ -98,12 +102,9 @@ script "SuiteStartHere"
 -- files resolve, the session index built) instead of a human judgement.
 
 -- Bump when the generated UI changes so a saved stack rebuilds its controls.
--- The directory list is filled only at a build, so a registry row added
--- without a bump stays invisible in a saved launcher: "start-here-4" is
--- render3dxt's demo (2026-11-20), curlxt Live, audioxt's Sound Stage, xlsxt's
--- Spreadsheet Studio and the three ShowControl showcases (2026-11-21);
--- "start-here-5" is mqttxt's MQTT Desk, "start-here-6" serialxt's Serial
--- Bench and "start-here-7" spellxt's demo (all three 2026-12-26).
+-- A registry row needs no bump: the directory list is filled on every open
+-- since 2026-12-26 (slRefill). Until then a build alone filled it, which
+-- "start-here-4" to "start-here-7" were for.
 constant kSlUiVersion = "start-here-7"
 
 -- ---- script-local state (declared at top) ------------------------------------
@@ -619,6 +620,7 @@ end mouseDoubleUp
 -- ---- self-building UI (idempotent; rebuilds on a version bump) ----------------
 command slBuild
    if the uSlUiVersion of this stack is kSlUiVersion and there is a field "slList" then
+      slRefill
       exit slBuild
    end if
    slClearGeneratedUI
@@ -752,7 +754,7 @@ function slRegistry
    put "midixt/examples/midi-stage.livecodescript||the midixt extension (org.openxtalk.library.midi)|Nothing to set up on macOS or Linux (it makes a virtual port); on Windows a loopMIDI port carries it, and without one it decodes on the spot. It plays aloud only when you press Sound. Self-contained: carries midi-helpers.|Realtime MIDI from xTalk: a player and a stage - notes, chords, eight knobs, pitch bend, drums and program changes, each drawn as it arrives; a keyboard plugged in plays in blue." & return after tR
    put "artnetxt/examples/artnet-light-board.livecodescript||the artnetxt extension (org.openxtalk.library.artnet)|Nothing to set up: the board and its virtual rig talk over UDP on this computer only, and it never broadcasts. Self-contained: carries artnet-helpers.|Art-Net lighting from xTalk: colour washes, a chase, moving heads, the whole 512-channel universe and node discovery - the rig lit only by the packets that arrive." & return after tR
    put "mqttxt/examples/mqtt-desk.livecodescript||nothing to install; an MQTT broker to talk to, yours or Mosquitto on this computer|It connects nowhere until you press Connect, and then only to the address in its field, which is not saved. Self-contained: carries mqttxt.|MQTT from xTalk, the language of Home Assistant and of ESP32 and Arduino boards: connect to a broker, subscribe with wildcards and watch what arrives, publish at any quality of service, and a pretend thermometer and lamp that live in the stack as a second client, switched through the broker; pull its plug and the broker tells its last will." & return after tR
-   put "spellxt/examples/spellxt-demo.livecodescript||the spellxt extension (org.openxtalk.library.spellxt)|No dictionary comes with it: one is downloaded when you press Download and use, checked against the catalog, and kept with its license in a folder in your Documents. Without the extension the window still opens and says so.|Spell checking from xTalk: a box checked as you type, the misspelled words underlined by the field itself, suggestions for the word the caret is in, words of your own remembered, and 92 dictionaries to choose from by name." & return after tR
+   put "spellxt/examples/spellxt-demo.livecodescript||the spellxt extension (org.openxtalk.library.spellxt)|No dictionary comes with it: one is downloaded when you press Download and use, checked against the catalog, and kept with its license in a folder in your Documents. Without the extension the window still opens and says so.|Spell checking from xTalk: a box checked as you type, the misspelled words underlined by the field itself, suggestions for the word the caret is in, words of your own remembered, and a dictionary for each of dozens of languages, chosen by its name." & return after tR
    put "tests/preflight.livecodescript||every extension you have (absent ones SKIP, not fail)|GENERATED from the C shims' ABI macros. Nothing to install first, no start-using step. It TAKES the one torrent session and gives it straight back, so run it BEFORE any SESSION stack in this OXT launch.|Answers the pass's first question - can this machine run it at all? - in the first minute: one table of LOADED/ABSENT rows, each extension's own ABI guard doing the checking." & return after tR
    put "tests/suite-selftest.livecodescript||every extension you have (absent ones SKIP, not fail)|SESSION: starts the one torrent session. GENERATED from the member harnesses.|The whole suite's self-test in one window, the demos' look: a row per member with a harness (a pill, its counts, Run for that member alone, and Show), the others named in a band under the rows; a filter (All, Failures, Skips, Boot check); the window's own boot check. TEN folded harnesses plus the cross-member sections. Run all is the record: copy it after its summary. Engine-run since 2026-08-08, the board's Run all since 2026-09-24; a row's Run, Show and the filters need an OXT pass." & return after tR
    put "tests/suite-closing-pass.livecodescript||varies by section (each says what it needs)|Two machines for sections B-E; a tor binary for F. SESSION.|The remaining runbook legs as a checklist: ENet chat, torrent resume-from-disk, rp1 chat, DHT-signalled WebRTC, live Tor." & return after tR
@@ -809,6 +811,31 @@ command slFillList
    end repeat
    set the itemDelimiter to tOldDelim
 end slFillList
+
+-- The same list again, for a launcher that was SAVED with its controls: they
+-- come back with it, and sLineEntry, which says what row a line of the list
+-- is, does not, because a script local ends with the session. Without this a
+-- launcher saved once and opened another day listed every stack and did
+-- nothing when one was clicked (seen on an engine, 2026-12-26). The row whose
+-- card it was saved with is chosen again, so Open opens what the card shows.
+command slRefill
+   local tShown, tScroll, tLine
+   lock screen
+   put field "slPath" into tShown
+   put the vScroll of field "slList" into tScroll
+   slFillList
+   set the vScroll of field "slList" to tScroll
+   if tShown is not empty then
+      repeat for each key tLine in sLineEntry
+         if sLineEntry[tLine] begins with (tShown & "|") then
+            set the hilitedLine of field "slList" to tLine
+            slShowDetail tLine
+            exit repeat
+         end if
+      end repeat
+   end if
+   unlock screen
+end slRefill
 
 -- ---- the probe: does the tree around this file look like the repo? -----------
 command slProbe
@@ -1266,8 +1293,8 @@ command slOpenSelected
    end if
    -- a RAISE for a window that is already up; a genuine OPEN otherwise,
    -- kept invisible so the reveal below stays flicker-free (`go invisible
-   -- stack` is the documented spelling for opening without showing; it
-   -- shares the OXT pass the rest of this launcher needs). slPrepareStack
+   -- stack` is the documented spelling for opening without showing, and it
+   -- opened demos so on Linux engines on 2026-12-26). slPrepareStack
    -- parks a fresh stack CLOSED - see the why there - so this go is a
    -- real open and the engine fires preOpenStack/preOpenCard/openStack/
    -- openCard itself. That is what builds BOTH lifecycle families; the

@@ -187,9 +187,17 @@ Joined the suite on 2026-12-26. What has run, and where:
   server's and the app's; on 0.2.10's 32-bit Linux app engine; and on 0.2.7-rc.6's two 64-bit
   Windows engines under Wine, the folder named in three alphabets included. Their package, made
   as the suite makes it, was installed, loaded and asked by the suite's own check.
-- **Not yet:** no IDE on Windows or macOS has loaded it, no engine on ARM Linux, Android or the
-  web has, HyperXTalk was not tried, and no person has used it at a real screen: there, it is
-  verified statically; needs an OXT pass.
+- **The package from the extensions page** (`v2026.12.26.5`), the same day: its self-test passed
+  212/0 on each of OXT-Beyond 0.2.8's five desktop server engines: Linux on x86_64 and on ARM,
+  Windows, and macOS on Apple silicon and as an Intel program (run 51978036417; the other 15
+  checks want the real English dictionary, which that run does not download). In 0.2.10's Linux
+  IDE, on the virtual screen, it was installed, and the demo downloaded German by its button; a
+  mistake typed with real keys was underlined, and the suggestion clicked took its place. After
+  the IDE was quit and started again the library loaded by itself, the saved demo opened with
+  German still chosen, and the suite's `start-here` opened the demo from its row.
+- **Not yet:** no IDE on Windows or macOS has loaded it, nor LiveCode Community's or
+  OpenXTalk's own, no engine on Android or the web has, HyperXTalk was not tried, and no person
+  has used it at a real screen: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 
