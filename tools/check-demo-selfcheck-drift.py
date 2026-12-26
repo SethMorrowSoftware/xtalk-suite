@@ -83,6 +83,8 @@ ADOPTERS = {
                  "curlxt-live.livecodescript"): "cd",
     os.path.join("render3dxt", "examples",
                  "render3d-physics-demo.livecodescript"): "rd",
+    # mqttxt's desk (2026-12-26)
+    os.path.join("mqttxt", "examples", "mqtt-desk.livecodescript"): "md",
     # the suite paste's hand-written half, since D-23 (2026-09-24)
     os.path.join("tests", "suite-selftest.core.livecodescript"): "su",
     # spellxt's demo (2026-12-26)

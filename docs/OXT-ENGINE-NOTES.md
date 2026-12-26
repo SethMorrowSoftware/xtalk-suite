@@ -2015,6 +2015,38 @@ it follows this rule and is no check of it.
 **Does NOT mean:** a person's typing or clicking, which send both; or
 `the selectedChunk of field`, which answers for that field alone.
 
+### 5.26 After a click in a list that takes no focus, what is typed into an empty field goes nowhere
+
+**Symptom:** nothing is said. In serialxt's Serial Bench, in the OXT-Beyond
+0.2.10 IDE: type a line and send it, click a port in the list, click the line
+again (it is empty now) and type: no letter appears, and Return sends nothing.
+It goes on until the caret is put back by script or the focus has been
+elsewhere.
+**Evidence:** OBSERVED 2026-12-26, Linux x86_64 on a virtual display: in that
+IDE with the system's mouse and keyboard (xdotool), and in a stack of two
+fields, with `click at` and `type`, on the desktop engines of OXT-Beyond
+0.2.7-rc.6 (9.7.1-OXT) and 0.2.10. The field is still sent `keyDown` and is
+still `the focusedObject`; `the selectedField` is empty. Clicking the field
+again does not help, nor does `focus on` it. The UI kit's `uiInput` beside its
+`uiTable` did the same.
+**Why:** DOCUMENTED, engine source. Keys are typed only into the active field
+(`MCField::kdown`, `engine/src/field.cpp`). A press in a list makes the field
+that was typed into inactive, and a list whose `traversalOn` is false does not
+become the active one in its place (`MCField::startselection`,
+`engine/src/fieldf.cpp`; the comment there is dated 2014-12-08, so later
+LiveCode engines should do it too: not tried). A press on a field that still
+has the focus makes it active again by starting a selection in it, and an empty
+field is passed over there (`MCField::mdown`).
+**Rule:** where such a list stands beside a line to type in, put the caret back
+when the list was clicked: `select after text of field "..."` in `mouseUp`, and
+in `mouseRelease` for a press let go of elsewhere.
+**Gate:** none suite-wide (work plan, suite-wide #36); Serial Bench's
+`serialxt/tests/demo-drive.livecodescript` clicks and types on a display.
+**Does NOT mean:** a list whose `traversalOn` is true (it takes the focus, and a
+click on the line takes it back), a line with words in it (a click on it brings
+the caret back), or a click on a button whose `traversalOn` is false (the caret
+stays where it was).
+
 ## 6. Sockets and processes
 
 ### 6.1 `socketTimeout` REPEATS while a read or write is pending
@@ -2542,6 +2574,52 @@ the showcases listen on their own fixed ports, whatever `--port-base` says
 **Does NOT mean:** a port held by a program that does not set
 `SO_REUSEPORT` is shared: there, by Linux's rule for the option, the second
 `bind` fails and `the result` says so (6.12; not run here).
+
+### 6.23 The server engine's `wait` keeps a processor core busy when its standard input is at its end
+**OBSERVED 2026-12-26** (Linux x86_64, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT): a `.lc` file whose one statement of note was
+`wait 2 seconds` used 2.0 seconds of processor time (0.7 user, 1.3 system)
+with its standard input `/dev/null`, a regular file or a pipe whose writer had
+gone, and 0.04 seconds with an open pipe or with standard input closed.
+`wait ... with messages` did the same. Under `strace` the busy one made 11,826
+calls of `pselect6`, each returning at once with descriptor 0 readable. The
+wait still ended on time. It put serialxt's own port thread under suspicion,
+which had made 2,384 polls in 17 seconds of the same kind of run.
+**Why:** DOCUMENTED, engine source `engine/src/dsklnx.cpp`, `Poll`: unless
+the engine was started with `-ui` it adds the descriptor it is given to the
+set it selects on, which with no display is 0, and nothing reads from it
+there. At its end, standard input is always ready to read, so the select
+never sleeps.
+**Rule:** do not read a busy core in a server-engine run as the extension's:
+start the same script with `sleep 60 |` in front of it, or with `<&-` after
+it, and measure again. **Gate:** none.
+**Does NOT mean:** that a wait there is wrong or late, nor that the desktop
+engine does it: started with `-ui` (6.16) it used 0.03 seconds with the same
+`/dev/null`. A web server gives a script its own standard input, and what one
+gives was not examined here.
+
+### 6.24 On a Linux machine without GLib the server engine crashes at its first `wait`
+**OBSERVED 2026-12-26** (Linux x86_64, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT): `server-community exiting on signal 11`, and
+exit status 255, at the first `wait` of a `.lc` file, `wait 10 milliseconds`
+included, on a machine that has no `libglib-2.0.so.0`. What the script had
+put before the `wait` came out; a script with no `wait` ran to its end. With
+the library there the same file runs. It stopped the engine in serialxt's
+virtual machine (`serialxt/tests/vm/run.py`), which held what `ldd` names for
+the engine: `ldd` does not name GLib.
+**Why:** DOCUMENTED, engine source: every wait calls `g_main_context_prepare`
+(`engine/src/dsklnx.cpp`, `Poll`), one of the functions the engine looks up by
+name in a library that may not be there (`engine/src/linux.stubs`), and an
+empty pointer when it was not. Nothing asks first, though the server build
+means to run without GLib (the comment in `MCNewFontlist::create`,
+`engine/src/lnxflst.cpp`).
+**Rule:** install GLib beside the server engine (`libglib2.0-0t64` on Ubuntu
+24.04, `libglib2.0-0` on Debian 12), above all in a small container image,
+which seldom has it. **Gate:** none; the virtual machine's builder stops by
+name when the machine it runs on has no GLib to give.
+**Does NOT mean:** that the server engine needs a display or GTK: it ran every
+serialxt test with GLib and no display. The desktop engine was not tried
+without it.
 
 ## 7. How to add to this file
 

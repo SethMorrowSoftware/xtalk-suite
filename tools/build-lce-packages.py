@@ -250,6 +250,7 @@ VERSION_FROM = {
     'lanxt': ('src/lanxt.lcb', LCB_VERSION),
     'gpioxt': ('src/gpioxt.lcb', LCB_VERSION),
     'camxt': ('src/camxt.lcb', LCB_VERSION),
+    'serialxt': ('src/serialxt.lcb', LCB_VERSION),
     'spellxt': ('src/spellxt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
@@ -258,6 +259,7 @@ VERSION_FROM = {
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
     'mailxt': ('src/mailxt.livecodescript', r'^\s*constant\s+kMailVersion\s*=\s*"([^"]+)"'),
+    'mqttxt': ('src/mqttxt.livecodescript', r'^\s*constant\s+kMqttVersion\s*=\s*"([^"]+)"'),
 }
 
 # A member's licence files: (path in the member or OPENSSL, name in
@@ -317,6 +319,8 @@ LICENCES = {
     'gpioxt': [('LICENSE', None, None)],
     # openpnp-capture (MIT) and, in the Linux libraries, libjpeg-turbo
     'camxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
+    # no code of anyone else's is inside: the member's own MIT text is all
+    'serialxt': [('LICENSE', None, None)],
     # Hunspell's MPL 1.1 text in full, with where its source is, and the
     # Unicode license of the letter tables
     'spellxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -333,6 +337,7 @@ LICENCES = {
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
     'mailxt': [('LICENSE', None, None)],
+    'mqttxt': [('LICENSE', None, None)],
 }
 
 
@@ -526,6 +531,12 @@ PACKAGES = [
     P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
       'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
       requires=[]),
+    # mqttxt (2026-12-26): one script library, an MQTT client over the
+    # engine's own sockets (and the browser's WebSocket in a web page), so
+    # it needs no other package. mqttVersion() opens no connection.
+    P('lcs', 'mqttxt', 'mqttxt', 'src/mqttxt.livecodescript', 'mqttxt',
+      'mqttVersion()', r'^mqttxt [0-9]', stack='mqttxt', title='mqttxt', author='xTalk Suite contributors',
+      requires=[]),
     # jsxt (2026-12-06): JavaScript run inside a stack through QuickJS-ng,
     # compiled in. It joined with no library committed, so this row WAITS
     # until its first release-binaries dispatch lands them.
@@ -554,6 +565,14 @@ PACKAGES = [
     # opens no camera.
     P('lcb', 'camxt', 'org.openxtalk.library.camxt', 'src/camxt.lcb', 'camxt',
       'camLibraryVersion()', '^camxt ABI [0-9]+; openpnp-capture [0-9]+\\.[0-9]+'),
+    # serialxt (2026-12-26): serial ports through the operating system's own
+    # calls, with nothing vendored, and simulated ports. Desktop only. It
+    # joined with no library committed, so this row WAITS until its first
+    # release-binaries dispatch lands them. serialLibraryVersion() checks
+    # the ABI first and opens no port; it ends with the system's name, and
+    # the probe runs on Linux.
+    P('lcb', 'serialxt', 'org.openxtalk.library.serialxt', 'src/serialxt.lcb', 'serialxt',
+      'serialLibraryVersion()', '^serialxt ABI [0-9]+; Linux$'),
     # spellxt (2026-12-26): spelling checked and words suggested through
     # Hunspell, compiled in. No dictionary is in a package: a stack
     # downloads the ones it uses, each with its authors' own license. It

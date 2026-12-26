@@ -1,0 +1,157 @@
+<?lc
+-- engine-ports.lc - serialxt on a REAL engine over the REAL drivers of a
+-- Linux kernel, with devices that are made up.
+--
+-- Run by run.py, beside this file, inside its virtual machine, when it was
+-- given an engine to run it on:
+--
+--   server-community engine-ports.lc MODULE LIBRARY PULL
+--      MODULE   serialxt.lcm, compiled from src/serialxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--      PULL     a file to make when the two boards are to be pulled out
+--
+-- tests/engine-selftest.lc proves the binding on the simulated ports, and
+-- tests/vm/drivers_test.c proves the library on these drivers. This is the
+-- two together, the way a stack meets them: two Arduino Unos on USB (each
+-- the other's far end) and an FTDI adapter are found by what they are, and
+-- opened, talked through, set and pulled out by the public handlers alone.
+--
+-- Every check prints PASS or FAIL; the last line says how many there were,
+-- in the words run.py wants, and the exit status is the number of failures.
+
+local sPassed, sFailed
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+   end if
+end check
+
+-- The next line a port has, waited for as a stack would
+function nextLine pPort
+   local tUntil
+   put the milliseconds + 5000 into tUntil
+   repeat while the milliseconds < tUntil
+      if serialLineCount(pPort) > 0 then return serialReadLine(pPort)
+      wait 5 milliseconds with messages
+   end repeat
+   return "(no line came)"
+end nextLine
+
+-- The next event of a kind, others passed over: its "on" (or, for an event
+-- that has none, its kind), or "none came"
+function nextOf pPort, pKind
+   local tUntil, tEvent
+   put the milliseconds + 5000 into tUntil
+   repeat while the milliseconds < tUntil
+      repeat while serialEventCount(pPort) > 0
+         put serialNextEvent(pPort) into tEvent
+         if tEvent["kind"] is not pKind then next repeat
+         if pKind is among the items of "cts,dsr,dcd,ring" then return tEvent["on"]
+         return pKind
+      end repeat
+      wait 5 milliseconds with messages
+   end repeat
+   return "none came"
+end nextOf
+
+command testPorts pPull
+   local tUnos, tInfo, tOther, tOne, tTwo, tAdapter, tAll, tIndex, tUntil, tSet, tStatus, tChanged
+
+   -- found by what they are
+   put serialFindPorts("2341:0043") into tUnos
+   check "two Unos are found by their numbers", the number of lines of tUnos is 2, tUnos
+   check "and by their name", serialFindPorts("arduino uno") is tUnos, serialFindPorts("arduino uno")
+   put serialPortInfo(line 1 of tUnos) into tInfo
+   put serialPortInfo(line 2 of tUnos) into tOther
+   check "an Uno's description", tInfo["description"] is "Arduino Uno", tInfo["description"]
+   check "its maker", tInfo["manufacturer"] is "Arduino (www.arduino.cc)", tInfo["manufacturer"]
+   check "its numbers", tInfo["vendorID"] is "2341" and tInfo["productID"] is "0043", tInfo["vendorID"] && tInfo["productID"]
+   check "how it is connected", tInfo["transport"] is "usb" and tInfo["location"] is not empty, tInfo["transport"] && tInfo["location"]
+   check "each board has a serial number of its own", tInfo["serialNumber"] is not empty and \
+         tInfo["serialNumber"] is not tOther["serialNumber"], tInfo["serialNumber"]
+   check "and is found by it", serialFindPorts(tInfo["serialNumber"]) is line 1 of tUnos, serialFindPorts(tInfo["serialNumber"])
+
+   -- opened, and words both ways
+   put serialOpen(line 1 of tUnos, 115200) into tOne
+   put serialOpen(line 2 of tUnos, 115200) into tTwo
+   check "both open", tOne > 0 and tTwo > 0, serialLastError()
+   check "one that is open is not opened twice", serialOpen(line 1 of tUnos, 9600) is 0, "it was"
+   check "a line is written", serialWriteText(tOne, "temperature 21.5" & return), serialLastError()
+   check "and read at the other board", nextLine(tTwo) is "temperature 21.5", serialAvailable(tTwo)
+   check "a line in other alphabets", serialWriteText(tTwo, "é ß 日本" & return), serialLastError()
+   check "comes whole", nextLine(tOne) is "é ß 日本", serialAvailable(tOne)
+
+   -- every byte value, twice over
+   repeat with tIndex = 0 to 511
+      put numToByte((tIndex * 7 + 3) mod 256) after tAll
+   end repeat
+   check "bytes are written", serialWrite(tOne, tAll), serialLastError()
+   put the milliseconds + 5000 into tUntil
+   repeat while serialAvailable(tTwo) < 512 and the milliseconds < tUntil
+      wait 5 milliseconds with messages
+   end repeat
+   check "and every value of a byte arrives", serialRead(tTwo, 0) is tAll, serialAvailable(tTwo)
+
+   -- the lines, a break, the settings
+   check "an open port has DTR on, and the other board sees it", nextOf(tTwo, "dsr") is true, "it does not"
+   check "DTR goes off", serialSetDTR(tOne, false) and nextOf(tTwo, "dsr") is false, serialLastError()
+   check "and on", serialSetDTR(tOne, true) and nextOf(tTwo, "dsr") is true, serialLastError()
+   check "a break is sent and heard", serialSendBreak(tOne, 20) and nextOf(tTwo, "break") is "break", serialLastError()
+   check "another format is taken", serialSetFormat(tOne, 7, "even", 2), serialLastError()
+   put serialSettings(tOne) into tSet
+   check "and is what the settings say", tSet["baud"] is 115200 and tSet["dataBits"] is 7 and tSet["parity"] is "even" and \
+         tSet["stopBits"] is 2, tSet["baud"] && tSet["dataBits"] && tSet["parity"] && tSet["stopBits"]
+
+   -- the adapter: a speed no list has, and one its driver does not do
+   put serialOpen(serialFindPorts("0403:6001"), 9600) into tAdapter
+   check "the FTDI adapter is found and opened", tAdapter > 0, serialLastError()
+   check "a speed of a stack's own", serialSetBaud(tAdapter, 31250), serialLastError()
+   check "a speed too high is refused", serialSetBaud(tAdapter, 4000000) is false, "it was taken"
+   check "in words", serialLastError() is "the port cannot do 4000000 baud", serialLastError()
+
+   -- the boards are pulled out
+   check "nothing has changed so far", serialPortsChanged() is false, "it has"
+   put "now" into url ("binfile:" & pPull)
+   check "a board that is pulled out says so", nextOf(tOne, "lost") is "lost", "it did not"
+   put serialStatus(tOne) into tStatus
+   check "with a reason", tStatus["connected"] is false and tStatus["lostReason"] is "the device was disconnected", tStatus["lostReason"]
+   check "and takes nothing more", serialWriteText(tOne, "anyone?" & return) is false, "it did"
+   -- the system takes a port off its list a moment after it hangs up, and
+   -- the second board goes a moment after the first
+   put the milliseconds + 5000 into tUntil
+   put false into tChanged
+   repeat until tChanged or the milliseconds > tUntil
+      put serialPortsChanged() into tChanged
+      wait 5 milliseconds with messages
+   end repeat
+   check "the list of ports has changed", tChanged, "it has not"
+   repeat while serialFindPorts("2341:0043") is not empty and the milliseconds < tUntil
+      wait 5 milliseconds with messages
+   end repeat
+   check "and has no Uno in it", serialFindPorts("2341:0043") is empty, serialFindPorts("2341:0043")
+   check "all three close", serialCloseAll() is 3 and serialOpenCount() is 0, serialOpenCount()
+end testPorts
+
+put 0 into sPassed
+put 0 into sFailed
+try
+   set the revLibraryMapping["serialxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty, the result
+   if sFailed is 0 then testPorts $2
+catch tError
+   replace return with " " in tError
+   check "the run finished", false, tError
+end try
+if sFailed is 0 then
+   put "serialxt engine test: OK - " & sPassed & " checks" & return
+else
+   put "serialxt engine test: " & sFailed & " of " & (sPassed + sFailed) & " checks FAILED" & return
+end if
+quit sFailed
+?>

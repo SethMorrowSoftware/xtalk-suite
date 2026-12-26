@@ -1,0 +1,1391 @@
+/*
+ * serial_posix.c
+ * ----------------------------------------------------------------------------
+ * The serial ports of Linux and macOS, as serial_internal.h asks for them: a
+ * device opened and set, ONE thread per open device that moves bytes between
+ * it and the shim's buffers, and the list of the ports the machine has.
+ *
+ * WHAT THE DEVICE IS ASKED FOR
+ *   - opened non-blocking, never as this program's controlling terminal, and
+ *     for this program alone (an advisory lock AND TIOCEXCL: two programs on
+ *     one port read each other's bytes);
+ *   - raw: every byte as it arrived and nothing added. A byte that came with
+ *     a framing or parity error is still delivered (INPCK is off, so the
+ *     line discipline passes it), and the error is COUNTED where the system
+ *     counts it (Linux, TIOCGICOUNT). A break adds no byte (IGNBRK);
+ *   - VMIN 1, VTIME 0: a read with nothing waiting says EAGAIN, so a read
+ *     that returns 0 can only mean the device is gone;
+ *   - HUPCL left as the system has it: by default the last close drops DTR.
+ *
+ * WHAT THE THREAD DOES. It waits (poll on Linux; select on macOS, whose poll
+ * does not do devices) on the device and on a pipe the stack's thread writes
+ * to (srxi_native_wake), reads and writes WITHOUT the lock, and takes the
+ * lock only to hand bytes over. About forty times a second it also reads
+ * the signal lines, the system's error counts and the two queues: nothing
+ * portable announces a change in those.
+ *
+ * SPEEDS. A speed with a B constant goes through termios. Any other goes by
+ * the system's own door: termios2 and BOTHER on Linux (in
+ * serial_linux_termios2.c, because the kernel's header and the C library's
+ * cannot be included together), IOSSIOSPEED on macOS.
+ * ----------------------------------------------------------------------------
+ */
+#if !defined(_WIN32)
+
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+    #define _GNU_SOURCE /* pipe2, CMSPAR, CRTSCTS */
+#endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+    #define _DARWIN_C_SOURCE /* CRTSCTS, flock */
+#endif
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <termios.h>
+#include <unistd.h>
+
+#if defined(__APPLE__)
+    #include <CoreFoundation/CoreFoundation.h>
+    #include <IOKit/IOBSD.h>
+    #include <IOKit/IOKitLib.h>
+    #include <IOKit/serial/IOSerialKeys.h>
+    #include <IOKit/serial/ioss.h>
+    #include <sys/select.h>
+#else
+    #include <linux/serial.h>
+    #include <poll.h>
+#endif
+
+#include "serial_internal.h"
+
+#if defined(__linux__)
+/* serial_linux_termios2.c */
+int srxi_linux_set_speed(int fd, int baud);
+int srxi_linux_get_speed(int fd);
+#endif
+
+/* How often the thread looks at the lines, the error counts and the queues. */
+#define SRX_TICK_MS 25
+#define SRX_TICK_US 25000.0
+
+/* How long a close goes on sending what was written before it gives up. */
+#define SRX_GOODBYE_US 1000000.0
+
+/* How long after its close a Bluetooth port can be opened again (rest_radio). */
+#define SRX_RADIO_REST_US 1000000.0
+
+#define SRX_IN_CHUNK 16384
+#define SRX_OUT_CHUNK 4096
+
+struct srx_native {
+    int fd;
+    int wake[2]; /* a pipe: the stack's thread writes a byte, the port's thread wakes */
+    pthread_t thread;
+    int started;
+    int gone; /* the device went away: the port's thread says so as it ends */
+    srx_port *port;
+    char name[256];
+    srx_settings set;   /* what the device was last given; the stack's thread only */
+    /* under the lock */
+    int stop;
+    int drop_held;         /* the stack threw its input away: so goes what this thread holds */
+    double break_until_us; /* a timed break ends then; 0 = none */
+    /* the port's thread only */
+    unsigned char in[SRX_IN_CHUNK];
+    size_t held_at; /* bytes read from the device that the shim had no room for yet: */
+    size_t held;    /* where they start in `in`, and how many */
+    unsigned char out[SRX_OUT_CHUNK];
+#if defined(__linux__)
+    struct serial_icounter_struct counts;
+    int counts_known;
+#endif
+};
+
+/* ------------------------------------------------------------------------- */
+/* words                                                                      */
+/* ------------------------------------------------------------------------- */
+
+static int refuse(char *why, size_t size, const char *format, ...)
+{
+    va_list args;
+    if (why != NULL && size > 0) {
+        va_start(args, format);
+        vsnprintf(why, size, format, args);
+        va_end(args);
+    }
+    return 0;
+}
+
+/* The system's reason, in a few words (strerror is not safe on two threads,
+ * and its words differ from one system to the next). */
+static void system_words(int error, char *into, size_t size)
+{
+    const char *words = NULL;
+    switch (error) {
+    case ENOENT:
+        words = "there is no such device";
+        break;
+    case EACCES:
+    case EPERM:
+        words = "permission denied";
+        break;
+    case EBUSY:
+        words = "the device is busy";
+        break;
+    case EIO:
+        words = "input/output error";
+        break;
+    case ENXIO:
+    case ENODEV:
+        words = "the device is not there";
+        break;
+    case ENOTTY:
+        words = "the device does not do that";
+        break;
+    case EINVAL:
+        words = "the device does not take that";
+        break;
+    case EMFILE:
+    case ENFILE:
+        words = "too many files are open";
+        break;
+    case ENOMEM:
+        words = "out of memory";
+        break;
+    /* a Bluetooth port is a connection, and fails as one */
+    case EHOSTUNREACH:
+    case EHOSTDOWN:
+    case ENETUNREACH:
+    case ENETDOWN:
+        words = "the device could not be reached";
+        break;
+    case ETIMEDOUT:
+        words = "the device did not answer";
+        break;
+    case ECONNREFUSED:
+        words = "the device refused the connection";
+        break;
+    default:
+        break;
+    }
+    if (words != NULL) snprintf(into, size, "%s", words);
+    else snprintf(into, size, "system error %d", error);
+}
+
+const char *srxi_native_name(void)
+{
+#if defined(__APPLE__)
+    return "macOS";
+#else
+    return "Linux";
+#endif
+}
+
+int srxi_native_canonical(const char *name, char *canonical, size_t size, char *why, size_t why_size)
+{
+    char path[PATH_MAX], real[PATH_MAX];
+    int n;
+    if (name[0] == '/') n = snprintf(path, sizeof path, "%s", name);
+    else n = snprintf(path, sizeof path, "/dev/%s", name);
+    if (n < 0 || (size_t)n >= sizeof path || (size_t)n >= size) return refuse(why, why_size, "that port name is too long");
+    /* One device, one name: a link (/dev/serial/by-id/...) is the port it
+     * points at. A name that does not resolve stays as typed, and opening
+     * it says what is wrong with it. */
+    if (realpath(path, real) != NULL && strlen(real) < size) snprintf(canonical, size, "%s", real);
+    else snprintf(canonical, size, "%s", path);
+    return 1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* settings                                                                   */
+/* ------------------------------------------------------------------------- */
+
+static int standard_speed(int baud, speed_t *speed)
+{
+    switch (baud) {
+    case 50:
+        *speed = B50;
+        return 1;
+    case 75:
+        *speed = B75;
+        return 1;
+    case 110:
+        *speed = B110;
+        return 1;
+    case 134:
+        *speed = B134;
+        return 1;
+    case 150:
+        *speed = B150;
+        return 1;
+    case 200:
+        *speed = B200;
+        return 1;
+    case 300:
+        *speed = B300;
+        return 1;
+    case 600:
+        *speed = B600;
+        return 1;
+    case 1200:
+        *speed = B1200;
+        return 1;
+    case 1800:
+        *speed = B1800;
+        return 1;
+    case 2400:
+        *speed = B2400;
+        return 1;
+    case 4800:
+        *speed = B4800;
+        return 1;
+    case 9600:
+        *speed = B9600;
+        return 1;
+    case 19200:
+        *speed = B19200;
+        return 1;
+    case 38400:
+        *speed = B38400;
+        return 1;
+#if defined(B57600)
+    case 57600:
+        *speed = B57600;
+        return 1;
+#endif
+#if defined(B115200)
+    case 115200:
+        *speed = B115200;
+        return 1;
+#endif
+#if defined(B230400)
+    case 230400:
+        *speed = B230400;
+        return 1;
+#endif
+#if defined(__linux__)
+    case 460800:
+        *speed = B460800;
+        return 1;
+    case 500000:
+        *speed = B500000;
+        return 1;
+    case 576000:
+        *speed = B576000;
+        return 1;
+    case 921600:
+        *speed = B921600;
+        return 1;
+    case 1000000:
+        *speed = B1000000;
+        return 1;
+    case 1152000:
+        *speed = B1152000;
+        return 1;
+    case 1500000:
+        *speed = B1500000;
+        return 1;
+    case 2000000:
+        *speed = B2000000;
+        return 1;
+    case 2500000:
+        *speed = B2500000;
+        return 1;
+    case 3000000:
+        *speed = B3000000;
+        return 1;
+    case 3500000:
+        *speed = B3500000;
+        return 1;
+    case 4000000:
+        *speed = B4000000;
+        return 1;
+#endif
+    default:
+        return 0;
+    }
+}
+
+/* The c_cflag bits that say how a byte is framed and held off. */
+#if defined(CMSPAR)
+    #define SRX_FORMAT_BITS ((tcflag_t)(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS | CMSPAR))
+#else
+    #define SRX_FORMAT_BITS ((tcflag_t)(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS))
+#endif
+
+static const char *parity_word(int parity)
+{
+    switch (parity) {
+    case SRX_PARITY_ODD:
+        return "odd";
+    case SRX_PARITY_EVEN:
+        return "even";
+    case SRX_PARITY_MARK:
+        return "mark";
+    case SRX_PARITY_SPACE:
+        return "space";
+    default:
+        return "no";
+    }
+}
+
+/* A speed that has no B constant, by the system's own door. */
+static int set_custom_speed(int fd, int baud)
+{
+#if defined(__APPLE__)
+    speed_t speed = (speed_t)baud;
+    return ioctl(fd, IOSSIOSPEED, &speed) != -1;
+#else
+    return srxi_linux_set_speed(fd, baud);
+#endif
+}
+
+/* Puts the device back as it was, after it refused something. */
+static void put_back(int fd, const struct termios *old, const srx_settings *before)
+{
+    speed_t speed;
+    tcsetattr(fd, TCSANOW, old);
+    if (before != NULL && !standard_speed(before->baud, &speed)) set_custom_speed(fd, before->baud);
+}
+
+/* Gives the device its settings. `before` is what it had (NULL when it has
+ * just been opened): a device that refuses keeps those. */
+static int apply_settings(int fd, const srx_settings *want, const srx_settings *before, char *why, size_t why_size)
+{
+    struct termios old, tio, got;
+    speed_t speed = B9600;
+    char words[64];
+    int standard;
+
+    if (tcgetattr(fd, &old) != 0) {
+        system_words(errno, words, sizeof words);
+        return refuse(why, why_size, "the system would not give the port's settings (%s)", words);
+    }
+    tio = old;
+    tio.c_iflag &= (tcflag_t) ~(BRKINT | PARMRK | INPCK | ISTRIP | INLCR | IGNCR | ICRNL | IXON | IXOFF | IXANY);
+#if defined(IUCLC)
+    tio.c_iflag &= (tcflag_t)~IUCLC;
+#endif
+#if defined(IMAXBEL)
+    tio.c_iflag &= (tcflag_t)~IMAXBEL;
+#endif
+    tio.c_iflag |= IGNBRK;
+    tio.c_oflag &= (tcflag_t)~OPOST;
+    tio.c_lflag &= (tcflag_t) ~(ICANON | ECHO | ECHOE | ECHOK | ECHONL | ISIG | IEXTEN | TOSTOP);
+#if defined(ECHOCTL)
+    tio.c_lflag &= (tcflag_t)~ECHOCTL;
+#endif
+#if defined(ECHOKE)
+    tio.c_lflag &= (tcflag_t)~ECHOKE;
+#endif
+#if defined(ECHOPRT)
+    tio.c_lflag &= (tcflag_t)~ECHOPRT;
+#endif
+    tio.c_cflag &= ~SRX_FORMAT_BITS;
+    tio.c_cflag |= (tcflag_t)(CREAD | CLOCAL);
+    switch (want->data_bits) {
+    case 5:
+        tio.c_cflag |= CS5;
+        break;
+    case 6:
+        tio.c_cflag |= CS6;
+        break;
+    case 7:
+        tio.c_cflag |= CS7;
+        break;
+    default:
+        tio.c_cflag |= CS8;
+        break;
+    }
+    switch (want->parity) {
+    case SRX_PARITY_ODD:
+        tio.c_cflag |= (tcflag_t)(PARENB | PARODD);
+        break;
+    case SRX_PARITY_EVEN:
+        tio.c_cflag |= PARENB;
+        break;
+    case SRX_PARITY_MARK:
+    case SRX_PARITY_SPACE:
+#if defined(CMSPAR)
+        tio.c_cflag |= (tcflag_t)(PARENB | CMSPAR);
+        if (want->parity == SRX_PARITY_MARK) tio.c_cflag |= PARODD;
+        break;
+#else
+        return refuse(why, why_size, "this system does not do mark or space parity");
+#endif
+    default:
+        break;
+    }
+    if (want->stop_bits == 2) tio.c_cflag |= CSTOPB;
+    if (want->flow == SRX_FLOW_HARDWARE) tio.c_cflag |= CRTSCTS;
+    if (want->flow == SRX_FLOW_SOFTWARE) {
+        tio.c_iflag |= (tcflag_t)(IXON | IXOFF);
+        tio.c_cc[VSTART] = 0x11;
+        tio.c_cc[VSTOP] = 0x13;
+    }
+    tio.c_cc[VMIN] = 1;
+    tio.c_cc[VTIME] = 0;
+
+    standard = standard_speed(want->baud, &speed);
+#if defined(__APPLE__)
+    /* For a speed of its own macOS wants a speed it knows first, and takes
+     * the real one by IOSSIOSPEED after every tcsetattr. */
+    cfsetispeed(&tio, speed);
+    cfsetospeed(&tio, speed);
+#else
+    /* On Linux a speed of its own leaves the speed bits as they are here
+     * (the kernel keeps the speed it has) and is set by termios2 below. */
+    if (standard) {
+        cfsetispeed(&tio, speed);
+        cfsetospeed(&tio, speed);
+    }
+#endif
+    if (tcsetattr(fd, TCSANOW, &tio) != 0) {
+        system_words(errno, words, sizeof words);
+        put_back(fd, &old, before);
+        return refuse(why, why_size, "the port refused those settings (%s)", words);
+    }
+    if (!standard && !set_custom_speed(fd, want->baud)) {
+        put_back(fd, &old, before);
+        return refuse(why, why_size, "the port cannot do %d baud", want->baud);
+    }
+
+    /* tcsetattr succeeds if it could do ANY of what was asked, so read back
+     * what the device took. */
+    if (tcgetattr(fd, &got) != 0) return 1;
+    if ((got.c_cflag & SRX_FORMAT_BITS) != (tio.c_cflag & SRX_FORMAT_BITS)) {
+        tcflag_t differs = (got.c_cflag ^ tio.c_cflag) & SRX_FORMAT_BITS;
+        put_back(fd, &old, before);
+        if (differs & CSIZE) return refuse(why, why_size, "the port does not do %d data bits", want->data_bits);
+        if (differs & CSTOPB) return refuse(why, why_size, "the port does not do %d stop bits", want->stop_bits);
+        if (differs & CRTSCTS) return refuse(why, why_size, "the port does not do hardware flow control");
+        return refuse(why, why_size, "the port does not do %s parity", parity_word(want->parity));
+    }
+    if (standard) {
+#if !defined(__APPLE__)
+        if (cfgetospeed(&got) != speed) {
+            put_back(fd, &old, before);
+            return refuse(why, why_size, "the port cannot do %d baud", want->baud);
+        }
+#endif
+    } else {
+#if defined(__linux__)
+        /* A driver that cannot do a speed says what it did instead: the
+         * nearest it can make, or the speed the port had before, or one it
+         * falls back on. Two parts in a hundred is what the two ends of a
+         * line can differ by. */
+        int took = srxi_linux_get_speed(fd);
+        double off = took > 0 ? ((double)took - (double)want->baud) / (double)want->baud : 0.0;
+        if (off < 0) off = -off;
+        if (took > 0 && off > 0.02) {
+            put_back(fd, &old, before);
+            return refuse(why, why_size, "the port cannot do %d baud (its driver chose %d instead)", want->baud, took);
+        }
+#endif
+    }
+    return 1;
+}
+
+int srxi_native_configure(srx_native *native, const srx_settings *settings, char *why, size_t why_size)
+{
+    if (!apply_settings(native->fd, settings, &native->set, why, why_size)) return 0;
+    native->set = *settings;
+    return 1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* the lines                                                                  */
+/* ------------------------------------------------------------------------- */
+
+/* The lines coming in as SRX_SIGNAL_ bits; -1 if the device has none to
+ * read; -2 if the device is gone. */
+static int read_signals(int fd)
+{
+    int bits = 0, mask = 0;
+    if (ioctl(fd, TIOCMGET, &bits) != 0) {
+        if (errno == ENXIO || errno == ENODEV || errno == EIO || errno == EBADF) return -2;
+        return -1;
+    }
+    if (bits & TIOCM_CTS) mask |= SRX_SIGNAL_CTS;
+    if (bits & TIOCM_DSR) mask |= SRX_SIGNAL_DSR;
+    if (bits & TIOCM_CAR) mask |= SRX_SIGNAL_DCD;
+    if (bits & TIOCM_RNG) mask |= SRX_SIGNAL_RING;
+    return mask;
+}
+
+int srxi_native_signals(srx_native *native)
+{
+    int mask = read_signals(native->fd);
+    return mask < 0 ? -1 : mask;
+}
+
+int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, size_t why_size)
+{
+    int bit = signal == SRX_SIGNAL_DTR ? TIOCM_DTR : TIOCM_RTS;
+    char words[64];
+    if (ioctl(native->fd, on ? TIOCMBIS : TIOCMBIC, &bit) != 0) {
+        system_words(errno, words, sizeof words);
+        return refuse(why, why_size, "the port would not set %s (%s)", signal == SRX_SIGNAL_DTR ? "DTR" : "RTS", words);
+    }
+    return 1;
+}
+
+int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, size_t why_size)
+{
+    char words[64];
+    if (ioctl(native->fd, on ? TIOCSBRK : TIOCCBRK) != 0) {
+        system_words(errno, words, sizeof words);
+        return refuse(why, why_size, "the port would not %s a break (%s)", on ? "send" : "end", words);
+    }
+    native->break_until_us = (on && milliseconds > 0) ? srxi_monotonic_us() + milliseconds * 1000.0 : 0.0;
+    if (native->break_until_us > 0) srxi_native_wake(native);
+    return 1;
+}
+
+void srxi_native_discard(srx_native *native, int input, int output)
+{
+    if (input) native->drop_held = 1;
+    if (input && output) tcflush(native->fd, TCIOFLUSH);
+    else if (input) tcflush(native->fd, TCIFLUSH);
+    else if (output) tcflush(native->fd, TCOFLUSH);
+}
+
+size_t srxi_native_out_waiting(srx_native *native)
+{
+    int waiting = 0;
+    if (ioctl(native->fd, TIOCOUTQ, &waiting) != 0 || waiting < 0) return 0;
+    return (size_t)waiting;
+}
+
+void srxi_native_wake(srx_native *native)
+{
+    unsigned char byte = 1;
+    ssize_t put;
+    /* a full pipe already holds a wake: nothing to do about EAGAIN */
+    do {
+        put = write(native->wake[1], &byte, 1);
+    } while (put < 0 && errno == EINTR);
+}
+
+/* ------------------------------------------------------------------------- */
+/* the port's thread                                                          */
+/* ------------------------------------------------------------------------- */
+
+static int would_block(int error) { return error == EAGAIN || error == EWOULDBLOCK || error == EINTR; }
+
+static void nap(int milliseconds)
+{
+    struct timeval tv;
+    tv.tv_sec = milliseconds / 1000;
+    tv.tv_usec = (milliseconds % 1000) * 1000;
+    select(0, NULL, NULL, NULL, &tv);
+}
+
+/* Waits for the device to have bytes, to take bytes, or for a wake, at most
+ * `timeout_ms`. `broken` is set when the system says the device is gone
+ * (only poll can: select says it by a read that fails). */
+static void wait_ready(srx_native *n, int want_read, int want_write, int timeout_ms, int *readable, int *writable,
+                       int *broken)
+{
+    unsigned char drain[64];
+    int woke = 0;
+    *readable = *writable = *broken = 0;
+#if defined(__APPLE__)
+    {
+        fd_set rd, wr;
+        struct timeval tv;
+        int top = n->fd > n->wake[0] ? n->fd : n->wake[0];
+        int r;
+        FD_ZERO(&rd);
+        FD_ZERO(&wr);
+        if (want_read) FD_SET(n->fd, &rd);
+        if (want_write) FD_SET(n->fd, &wr);
+        FD_SET(n->wake[0], &rd);
+        tv.tv_sec = timeout_ms / 1000;
+        tv.tv_usec = (timeout_ms % 1000) * 1000;
+        r = select(top + 1, &rd, &wr, NULL, &tv);
+        if (r > 0) {
+            *readable = want_read && FD_ISSET(n->fd, &rd);
+            *writable = want_write && FD_ISSET(n->fd, &wr);
+            woke = FD_ISSET(n->wake[0], &rd);
+        } else if (r < 0 && errno == EBADF) {
+            *broken = 1;
+        } else if (r < 0 && errno != EINTR) {
+            nap(timeout_ms < 5 ? timeout_ms : 5);
+        }
+    }
+#else
+    {
+        struct pollfd p[2];
+        int r;
+        p[0].fd = n->fd;
+        p[0].events = (short)((want_read ? POLLIN : 0) | (want_write ? POLLOUT : 0));
+        p[0].revents = 0;
+        p[1].fd = n->wake[0];
+        p[1].events = POLLIN;
+        p[1].revents = 0;
+        r = poll(p, 2, timeout_ms);
+        if (r > 0) {
+            *readable = want_read && (p[0].revents & POLLIN) != 0;
+            *writable = want_write && (p[0].revents & POLLOUT) != 0;
+            *broken = (p[0].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0;
+            woke = (p[1].revents & POLLIN) != 0;
+        } else if (r < 0 && errno != EINTR) {
+            nap(timeout_ms < 5 ? timeout_ms : 5);
+        }
+    }
+#endif
+    if (woke) {
+        while (read(n->wake[0], drain, sizeof drain) > 0) {
+        }
+    }
+}
+
+/* The system's own counts of what went wrong on the way in, since the last
+ * time. Linux drivers keep them; macOS has nowhere to ask. A driver counts
+ * from the day it was loaded, so opening the port asks once, for where its
+ * own count starts: left to the thread's first look, whatever went wrong in
+ * the moment before that would count as old. */
+static void read_errors(srx_native *n, int *framing, int *parity, int *overrun, int *breaks)
+{
+    *framing = *parity = *overrun = *breaks = 0;
+#if defined(__linux__)
+    {
+        struct serial_icounter_struct now;
+        memset(&now, 0, sizeof now);
+        if (ioctl(n->fd, TIOCGICOUNT, &now) != 0) return;
+        if (n->counts_known) {
+            *framing = now.frame - n->counts.frame;
+            *parity = now.parity - n->counts.parity;
+            *overrun = (now.overrun - n->counts.overrun) + (now.buf_overrun - n->counts.buf_overrun);
+            *breaks = now.brk - n->counts.brk;
+            if (*framing < 0) *framing = 0;
+            if (*parity < 0) *parity = 0;
+            if (*overrun < 0) *overrun = 0;
+            if (*breaks < 0) *breaks = 0;
+        }
+        n->counts = now;
+        n->counts_known = 1;
+    }
+#else
+    (void)n;
+#endif
+}
+
+/* The forty-times-a-second look. 0 if it found the device gone. */
+static int tick(srx_native *n)
+{
+    int signals = read_signals(n->fd);
+    int framing, parity, overrun, breaks;
+    int waiting_in = 0, waiting_out = 0;
+    if (signals == -2) return 0;
+    read_errors(n, &framing, &parity, &overrun, &breaks);
+    if (ioctl(n->fd, FIONREAD, &waiting_in) != 0) waiting_in = 0;
+    if (ioctl(n->fd, TIOCOUTQ, &waiting_out) != 0) waiting_out = 0;
+    srxi_lock();
+    if (signals >= 0) srxi_report_signals(n->port, signals);
+    srxi_report_errors(n->port, framing, parity, overrun, breaks);
+    if ((waiting_in > 0 || n->held > 0) && srxi_rx_space(n->port) == 0) srxi_report_full(n->port);
+    if (waiting_out <= 0 && srxi_tx_waiting(n->port) == 0) srxi_report_sent(n->port);
+    srxi_unlock();
+    return 1;
+}
+
+/* The port is being closed with bytes still to send: send them, for a
+ * second at most. A script that writes and then closes means them to go. */
+static void goodbye(srx_native *n)
+{
+    double deadline = srxi_monotonic_us() + SRX_GOODBYE_US;
+    for (;;) {
+        unsigned generation = 0;
+        size_t count;
+        int waiting = 0;
+        srxi_lock();
+        count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
+        srxi_unlock();
+        if (count > 0) {
+            ssize_t put = write(n->fd, n->out, count);
+            if (put > 0) {
+                srxi_lock();
+                srxi_tx_done(n->port, (size_t)put, generation);
+                srxi_unlock();
+                continue;
+            }
+            if (put < 0 && !would_block(errno)) return;
+        } else if (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting <= 0) {
+            return;
+        }
+        if (srxi_monotonic_us() >= deadline) return;
+        nap(2);
+    }
+}
+
+/* Hands the shim the bytes this thread is holding, as far as it has room.
+ * Lock held. */
+static void offer_held(srx_native *n)
+{
+    size_t took;
+    if (n->drop_held) {
+        n->drop_held = 0;
+        n->held = 0;
+    }
+    if (n->held == 0) return;
+    took = srxi_rx_deliver(n->port, n->in + n->held_at, n->held);
+    n->held_at += took;
+    n->held -= took;
+}
+
+static void *port_thread(void *arg)
+{
+    srx_native *n = (srx_native *)arg;
+    double last_tick = 0.0;
+    char words[64], lost[160];
+    int gone = 0;
+
+    lost[0] = 0;
+    for (;;) {
+        unsigned generation = 0;
+        size_t space, out_count;
+        double break_until, now;
+        int stop, want_read, want_write, timeout_ms = SRX_TICK_MS, readable, writable, broken, got_some = 0;
+
+        /* What to wait for. The stack's thread can change any of it while
+         * this one waits, so nothing decided here is acted on after the
+         * wait: each step below looks again. */
+        srxi_lock();
+        stop = n->stop;
+        offer_held(n);
+        want_read = n->held == 0 && srxi_rx_space(n->port) > 0;
+        want_write = srxi_tx_waiting(n->port) > 0;
+        break_until = n->break_until_us;
+        srxi_unlock();
+        if (stop) break;
+
+        now = srxi_monotonic_us();
+        if (break_until > 0) {
+            double left_ms = (break_until - now) / 1000.0;
+            if (left_ms < 0) left_ms = 0;
+            if (left_ms < timeout_ms) timeout_ms = (int)left_ms + 1;
+        }
+        wait_ready(n, want_read, want_write, timeout_ms, &readable, &writable, &broken);
+
+        if (readable) {
+            ssize_t got;
+            srxi_lock();
+            space = srxi_rx_space(n->port);
+            srxi_unlock();
+            if (space > sizeof n->in) space = sizeof n->in;
+            got = space > 0 ? read(n->fd, n->in, space) : -2;
+            if (got > 0) {
+                size_t took;
+                srxi_lock();
+                took = srxi_rx_deliver(n->port, n->in, (size_t)got);
+                srxi_unlock();
+                /* the buffer was made smaller while the read was on its
+                 * way: the rest is kept, and offered at the next turn */
+                n->held_at = took;
+                n->held = (size_t)got - took;
+                got_some = 1;
+            } else if (got == 0) {
+                /* VMIN is 1 and the device is non-blocking: no bytes is
+                 * EAGAIN, so nothing at all is the end of the device */
+                snprintf(lost, sizeof lost, "the device was disconnected");
+                gone = 1;
+            } else if (got == -1 && !would_block(errno)) {
+                system_words(errno, words, sizeof words);
+                snprintf(lost, sizeof lost, "the device stopped answering (%s)", words);
+                gone = 1;
+            }
+        }
+        if (!gone && writable) {
+            ssize_t put = 0;
+            srxi_lock();
+            out_count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
+            srxi_unlock();
+            if (out_count > 0) put = write(n->fd, n->out, out_count);
+            if (put > 0) {
+                srxi_lock();
+                srxi_tx_done(n->port, (size_t)put, generation);
+                srxi_unlock();
+            } else if (put < 0 && !would_block(errno)) {
+                system_words(errno, words, sizeof words);
+                snprintf(lost, sizeof lost, "the device stopped taking bytes (%s)", words);
+                gone = 1;
+            }
+        }
+        /* A device that hung up may still hold bytes that arrived before it
+         * did: they are read first, and the next turn finds the end. */
+        if (!gone && broken && !got_some) {
+            snprintf(lost, sizeof lost, "the device was disconnected");
+            gone = 1;
+        }
+
+        now = srxi_monotonic_us();
+        if (!gone && break_until > 0 && now >= break_until) {
+            ioctl(n->fd, TIOCCBRK);
+            srxi_lock();
+            if (n->break_until_us == break_until) {
+                n->break_until_us = 0.0;
+                srxi_report_break_ended(n->port);
+            }
+            srxi_unlock();
+        }
+        if (!gone && now - last_tick >= SRX_TICK_US) {
+            last_tick = now;
+            if (!tick(n)) {
+                snprintf(lost, sizeof lost, "the device was disconnected");
+                gone = 1;
+            }
+        }
+        if (gone) {
+            n->gone = 1;
+            srxi_lock();
+            offer_held(n);
+            srxi_report_lost(n->port, lost);
+            srxi_unlock();
+            return NULL;
+        }
+    }
+    goodbye(n);
+    return NULL;
+}
+
+/* ------------------------------------------------------------------------- */
+/* opening and closing                                                        */
+/* ------------------------------------------------------------------------- */
+
+static int make_wake_pipe(int ends[2])
+{
+#if defined(__linux__)
+    return pipe2(ends, O_NONBLOCK | O_CLOEXEC) == 0;
+#else
+    int i;
+    if (pipe(ends) != 0) return 0;
+    for (i = 0; i < 2; i++) {
+        fcntl(ends[i], F_SETFL, fcntl(ends[i], F_GETFL) | O_NONBLOCK);
+        fcntl(ends[i], F_SETFD, fcntl(ends[i], F_GETFD) | FD_CLOEXEC);
+    }
+    return 1;
+#endif
+}
+
+#if defined(__linux__)
+/* THE REST A BLUETOOTH PORT NEEDS (/dev/rfcomm0). The kernel ends its
+ * connection behind close(), in the time the device takes to agree to it,
+ * and a port that is opened on it meanwhile ends with it. So a stack that
+ * closes the port on one card and opens it on the next would have it, and
+ * lose it a moment later. An open that comes within a second of such a close
+ * waits for what is left of the second. A port that was lost needs no rest,
+ * its connection is over: a stack that keeps trying is not held up. */
+static double g_radio_closed_us; /* when this program last closed one; under the lock */
+
+static int is_radio(const char *canonical) { return strncmp(canonical, "/dev/rfcomm", 11) == 0; }
+
+static void rest_radio(void)
+{
+    double left_us = 0.0;
+    srxi_lock();
+    if (g_radio_closed_us > 0.0) left_us = g_radio_closed_us + SRX_RADIO_REST_US - srxi_monotonic_us();
+    srxi_unlock();
+    if (left_us > 0.0) nap((int)(left_us / 1000.0) + 1);
+}
+#endif
+
+static void shut(srx_native *n)
+{
+    if (n->fd >= 0) {
+        /* What the system still holds of the output would make close() wait
+         * for it, so it goes. Only then: on a pseudo terminal "output" is
+         * what the far end has yet to read, and a flush with nothing
+         * waiting would take bytes that were sent. */
+        int waiting = 0;
+        if (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting > 0) tcflush(n->fd, TCOFLUSH);
+#if defined(TIOCNXCL)
+        ioctl(n->fd, TIOCNXCL);
+#endif
+        flock(n->fd, LOCK_UN);
+        close(n->fd);
+    }
+    if (n->wake[0] >= 0) close(n->wake[0]);
+    if (n->wake[1] >= 0) close(n->wake[1]);
+    free(n);
+}
+
+srx_native *srxi_native_open(const char *canonical, const srx_settings *settings, srx_port *port, char *why,
+                            size_t why_size)
+{
+    srx_native *n = (srx_native *)calloc(1, sizeof *n);
+    sigset_t all, before;
+    char words[64];
+    int lines = TIOCM_DTR | TIOCM_RTS, error, ignored;
+
+    if (n == NULL) {
+        refuse(why, why_size, "out of memory");
+        return NULL;
+    }
+    n->fd = n->wake[0] = n->wake[1] = -1;
+    n->port = port;
+    n->set = *settings;
+    snprintf(n->name, sizeof n->name, "%s", canonical);
+
+#if defined(__linux__)
+    if (is_radio(canonical)) rest_radio();
+#endif
+    n->fd = open(canonical, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (n->fd < 0) {
+        error = errno;
+        if (error == ENOENT || error == ENXIO || error == ENODEV || error == ENOTDIR) {
+            refuse(why, why_size, "there is no serial port named %s", canonical);
+        } else if (error == EACCES || error == EPERM) {
+#if defined(__linux__)
+            refuse(why, why_size,
+                   "this user may not open %s (on Linux, join the group that owns it, often dialout or uucp, and "
+                   "log in again)",
+                   canonical);
+#else
+            refuse(why, why_size, "this user may not open %s", canonical);
+#endif
+        } else if (error == EBUSY) {
+            refuse(why, why_size, "%s is in use by another program", canonical);
+        } else {
+            system_words(error, words, sizeof words);
+            refuse(why, why_size, "%s could not be opened (%s)", canonical, words);
+        }
+        shut(n);
+        return NULL;
+    }
+    if (!isatty(n->fd)) {
+        refuse(why, why_size, "%s is not a serial port", canonical);
+        /* it was never ours to flush or unlock */
+        close(n->fd);
+        n->fd = -1;
+        shut(n);
+        return NULL;
+    }
+    if (flock(n->fd, LOCK_EX | LOCK_NB) != 0 && (errno == EWOULDBLOCK || errno == EAGAIN)) {
+        refuse(why, why_size, "%s is in use by another program", canonical);
+        close(n->fd);
+        n->fd = -1;
+        shut(n);
+        return NULL;
+    }
+#if defined(TIOCEXCL)
+    ioctl(n->fd, TIOCEXCL);
+#endif
+#if defined(__APPLE__)
+    if (n->fd >= FD_SETSIZE) {
+        refuse(why, why_size, "too many files are open in this program to wait on a serial port");
+        shut(n);
+        return NULL;
+    }
+#endif
+    if (!apply_settings(n->fd, settings, NULL, why, why_size)) {
+        shut(n);
+        return NULL;
+    }
+    /* what was waiting from before this program had the port is not its, and
+     * what went wrong before it had its settings is not either */
+    read_errors(n, &ignored, &ignored, &ignored, &ignored);
+    tcflush(n->fd, TCIOFLUSH);
+    /* DTR and RTS on. A port with no such lines (a pseudo terminal) says
+     * no, and that is no matter. */
+    ioctl(n->fd, TIOCMBIS, &lines);
+
+    if (!make_wake_pipe(n->wake)) {
+        refuse(why, why_size, "the system gave no pipe to wake the port's thread with");
+        shut(n);
+        return NULL;
+    }
+#if defined(__APPLE__)
+    if (n->wake[0] >= FD_SETSIZE) {
+        refuse(why, why_size, "too many files are open in this program to wait on a serial port");
+        shut(n);
+        return NULL;
+    }
+#endif
+    /* The thread takes no signals: whatever the host program handles, it
+     * handles on its own threads. */
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &before);
+    error = pthread_create(&n->thread, NULL, port_thread, n);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    if (error != 0) {
+        refuse(why, why_size, "the system would not start a thread for the port");
+        shut(n);
+        return NULL;
+    }
+    n->started = 1;
+    return n;
+}
+
+void srxi_native_close(srx_native *native)
+{
+#if defined(__linux__)
+    int needs_rest;
+#endif
+    if (native == NULL) return;
+    srxi_lock();
+    native->stop = 1;
+    srxi_unlock();
+    srxi_native_wake(native);
+    if (native->started) pthread_join(native->thread, NULL);
+#if defined(__linux__)
+    needs_rest = is_radio(native->name) && !native->gone;
+#endif
+    shut(native);
+#if defined(__linux__)
+    if (needs_rest) {
+        srxi_lock();
+        g_radio_closed_us = srxi_monotonic_us();
+        srxi_unlock();
+    }
+#endif
+}
+
+/* ------------------------------------------------------------------------- */
+/* the ports the machine has                                                  */
+/* ------------------------------------------------------------------------- */
+
+static srx_listed_port *one_more(srx_listed_port **list, int *count, int *room)
+{
+    srx_listed_port *entry;
+    if (*count == *room) {
+        int wider = *room == 0 ? 16 : *room * 2;
+        srx_listed_port *grown = (srx_listed_port *)realloc(*list, sizeof(srx_listed_port) * (size_t)wider);
+        if (grown == NULL) return NULL;
+        *list = grown;
+        *room = wider;
+    }
+    entry = &(*list)[(*count)++];
+    memset(entry, 0, sizeof *entry);
+    return entry;
+}
+
+/* One more port in a stamp: its name, and the number of its node, which is
+ * a new one when a device goes and another comes under the same name. */
+static unsigned hash_more(unsigned hash, const struct dirent *entry)
+{
+    const char *text = entry->d_name;
+    unsigned long long node = (unsigned long long)entry->d_ino;
+    unsigned h = 2166136261u;
+    int i;
+    for (; *text; text++) h = (h ^ (unsigned char)*text) * 16777619u;
+    for (i = 0; i < 8; i++) h = (h ^ (unsigned)((node >> (8 * i)) & 0xFFu)) * 16777619u;
+    /* summed, so the order the system lists them in does not matter */
+    return hash + h;
+}
+
+#if defined(__linux__)
+
+/* Where the kernel says what ttys there are, and where their nodes are.
+ * tests/sysfs_test.c compiles this file with two folders of its own here,
+ * laid out as the kernel lays them out for devices no test machine has. */
+#ifndef SRX_SYSFS_TTY
+    #define SRX_SYSFS_TTY "/sys/class/tty"
+#endif
+#ifndef SRX_DEV_NODES
+    #define SRX_DEV_NODES "/dev"
+#endif
+
+/* The first line of a small file, without its newline. 0 if unreadable. */
+static int file_text(const char *path, char *into, size_t size)
+{
+    FILE *f = fopen(path, "r");
+    size_t n;
+    into[0] = 0;
+    if (f == NULL) return 0;
+    if (fgets(into, (int)size, f) == NULL) into[0] = 0;
+    fclose(f);
+    n = strlen(into);
+    while (n > 0 && (into[n - 1] == '\n' || into[n - 1] == '\r' || into[n - 1] == ' ')) into[--n] = 0;
+    return 1;
+}
+
+static const char *last_part(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+/* The kernel writes hex digits small, in a USB number and in a Bluetooth
+ * address; people, and Windows, write them large. */
+static void upper_hex(const char *from, char *into, size_t size)
+{
+    size_t i;
+    for (i = 0; i + 1 < size && from[i]; i++) into[i] = (char)((from[i] >= 'a' && from[i] <= 'f') ? from[i] - 32 : from[i]);
+    into[i] = 0;
+}
+
+/* A Bluetooth serial port, and the serial port of a machine that is itself
+ * a USB device (a Raspberry Pi Zero on a PC's USB socket). Both are listed
+ * by their names: they have no device behind them in sysfs, a Bluetooth
+ * one until it is connected, which opening it does, the other ever. */
+static int is_bluetooth_name(const char *tty) { return strncmp(tty, "rfcomm", 6) == 0; }
+static int is_gadget_name(const char *tty) { return strncmp(tty, "ttyGS", 5) == 0; }
+
+/* What sysfs knows of one serial port. */
+static void describe_linux(const char *tty, srx_listed_port *p)
+{
+    char path[PATH_MAX], real[PATH_MAX], dir[PATH_MAX], text[256];
+    int is_usb = 0;
+    char *slash;
+
+    snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/device", tty);
+    if (realpath(path, real) == NULL) real[0] = 0;
+
+    /* Bluetooth first: what is above a connected port is the machine's own
+     * radio, which is a USB device in most laptops and is not what the port
+     * is. Its place is the address of the device at the other end. */
+    if (is_bluetooth_name(tty) || strstr(real, "/bluetooth/") != NULL) {
+        snprintf(p->transport, sizeof p->transport, "bluetooth");
+        snprintf(p->description, sizeof p->description, "Bluetooth serial port");
+        snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/address", tty);
+        if (file_text(path, text, sizeof text)) upper_hex(text, p->location, sizeof p->location);
+        return;
+    }
+    if (is_gadget_name(tty)) {
+        snprintf(p->transport, sizeof p->transport, "usb");
+        snprintf(p->description, sizeof p->description, "USB gadget serial port");
+        return;
+    }
+
+    /* A USB port's device sits under its USB interface, which sits under
+     * the USB device: walk up to the folder that has idVendor. */
+    snprintf(dir, sizeof dir, "%s", real);
+    while (dir[0] == '/' && strlen(dir) > strlen("/sys/devices")) {
+        snprintf(path, sizeof path, "%.*s/bInterfaceNumber", (int)(sizeof path - 32), dir);
+        if (p->location[0] == 0 && access(path, F_OK) == 0) snprintf(p->location, sizeof p->location, "%s", last_part(dir));
+        snprintf(path, sizeof path, "%.*s/idVendor", (int)(sizeof path - 32), dir);
+        if (access(path, R_OK) == 0) {
+            is_usb = 1;
+            break;
+        }
+        slash = strrchr(dir, '/');
+        if (slash == NULL || slash == dir) break;
+        *slash = 0;
+    }
+    if (is_usb) {
+        snprintf(p->transport, sizeof p->transport, "usb");
+        snprintf(path, sizeof path, "%.*s/idVendor", (int)(sizeof path - 32), dir);
+        if (file_text(path, text, sizeof text)) upper_hex(text, p->vendor_id, sizeof p->vendor_id);
+        snprintf(path, sizeof path, "%.*s/idProduct", (int)(sizeof path - 32), dir);
+        if (file_text(path, text, sizeof text)) upper_hex(text, p->product_id, sizeof p->product_id);
+        snprintf(path, sizeof path, "%.*s/manufacturer", (int)(sizeof path - 32), dir);
+        file_text(path, p->manufacturer, sizeof p->manufacturer);
+        snprintf(path, sizeof path, "%.*s/product", (int)(sizeof path - 32), dir);
+        file_text(path, p->product, sizeof p->product);
+        snprintf(path, sizeof path, "%.*s/serial", (int)(sizeof path - 32), dir);
+        file_text(path, p->serial_number, sizeof p->serial_number);
+        if (p->location[0] == 0) snprintf(p->location, sizeof p->location, "%s", last_part(dir));
+        if (p->product[0]) snprintf(p->description, sizeof p->description, "%s", p->product);
+        else snprintf(p->description, sizeof p->description, "USB serial device %s:%s", p->vendor_id, p->product_id);
+        return;
+    }
+    snprintf(p->transport, sizeof p->transport, "native");
+    snprintf(p->description, sizeof p->description, "Serial port");
+    snprintf(p->location, sizeof p->location, "%s", real[0] ? last_part(real) : "");
+}
+
+/* Whether a name under /sys/class/tty is a serial port: it has a device
+ * behind it (a console and a pseudo terminal have none) or is one of the
+ * two kinds that never need one, it has a node in /dev, and it is not one
+ * of the 8250 driver's places for a UART that is not there (the kernel
+ * makes ttyS0 to ttyS31 whatever the machine has; `type` reads 0 for the
+ * ones with nothing behind them). */
+static int is_port(const char *tty)
+{
+    char path[PATH_MAX], text[32];
+    if (tty[0] == '.') return 0;
+    if (!is_bluetooth_name(tty) && !is_gadget_name(tty)) {
+        snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/device", tty);
+        if (access(path, F_OK) != 0) return 0;
+    }
+    snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/type", tty);
+    if (file_text(path, text, sizeof text) && strcmp(text, "0") == 0) return 0;
+    snprintf(path, sizeof path, SRX_DEV_NODES "/%.200s", tty);
+    return access(path, F_OK) == 0;
+}
+
+int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
+{
+    DIR *d = opendir(SRX_SYSFS_TTY);
+    struct dirent *e;
+    int count = 0, room = 0;
+    *list = NULL;
+    /* no sysfs (a container that hides it): no ports to name */
+    if (d == NULL) return 0;
+    while ((e = readdir(d)) != NULL) {
+        srx_listed_port *p;
+        if (!is_port(e->d_name)) continue;
+        p = one_more(list, &count, &room);
+        if (p == NULL) {
+            closedir(d);
+            free(*list);
+            *list = NULL;
+            refuse(why, why_size, "out of memory");
+            return -1;
+        }
+        snprintf(p->name, sizeof p->name, "/dev/%.200s", e->d_name);
+        describe_linux(e->d_name, p);
+    }
+    closedir(d);
+    return count;
+}
+
+unsigned srxi_native_list_stamp(void)
+{
+    DIR *d = opendir(SRX_SYSFS_TTY);
+    struct dirent *e;
+    unsigned hash = 1;
+    if (d == NULL) return 0;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] != '.') hash = hash_more(hash, e);
+    }
+    closedir(d);
+    return hash;
+}
+
+#else /* macOS */
+
+static void cf_text(CFTypeRef value, char *into, size_t size)
+{
+    into[0] = 0;
+    if (value == NULL || CFGetTypeID(value) != CFStringGetTypeID()) return;
+    if (!CFStringGetCString((CFStringRef)value, into, (CFIndex)size, kCFStringEncodingUTF8)) into[0] = 0;
+}
+
+static int cf_number(CFTypeRef value, long long *number)
+{
+    if (value == NULL || CFGetTypeID(value) != CFNumberGetTypeID()) return 0;
+    return CFNumberGetValue((CFNumberRef)value, kCFNumberLongLongType, number) ? 1 : 0;
+}
+
+/* A property of the service or of the nearest thing above it that has one
+ * (the USB device a serial port belongs to). The caller releases it. */
+static CFTypeRef above(io_registry_entry_t entry, CFStringRef key)
+{
+    return IORegistryEntrySearchCFProperty(entry, kIOServicePlane, key, kCFAllocatorDefault,
+                                           kIORegistryIterateRecursively | kIORegistryIterateParents);
+}
+
+static void above_text(io_registry_entry_t entry, CFStringRef key, CFStringRef other, char *into, size_t size)
+{
+    CFTypeRef value = above(entry, key);
+    cf_text(value, into, size);
+    if (value != NULL) CFRelease(value);
+    if (into[0] == 0 && other != NULL) {
+        value = above(entry, other);
+        cf_text(value, into, size);
+        if (value != NULL) CFRelease(value);
+    }
+}
+
+int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
+{
+    CFMutableDictionaryRef match = IOServiceMatching(kIOSerialBSDServiceValue);
+    io_iterator_t found = 0;
+    io_object_t service;
+    int count = 0, room = 0;
+    *list = NULL;
+    if (match == NULL) {
+        refuse(why, why_size, "the system could not be asked for its serial ports");
+        return -1;
+    }
+    CFDictionarySetValue(match, CFSTR(kIOSerialBSDTypeKey), CFSTR(kIOSerialBSDAllTypes));
+    /* MACH_PORT_NULL is "the default port" under every name it has had */
+    if (IOServiceGetMatchingServices(MACH_PORT_NULL, match, &found) != KERN_SUCCESS) {
+        refuse(why, why_size, "the system could not be asked for its serial ports");
+        return -1;
+    }
+    while ((service = IOIteratorNext(found)) != 0) {
+        char path[256], tty[128];
+        long long number = 0;
+        CFTypeRef value;
+        srx_listed_port *p;
+
+        value = IORegistryEntryCreateCFProperty(service, CFSTR(kIOCalloutDeviceKey), kCFAllocatorDefault, 0);
+        cf_text(value, path, sizeof path);
+        if (value != NULL) CFRelease(value);
+        value = IORegistryEntryCreateCFProperty(service, CFSTR(kIOTTYDeviceKey), kCFAllocatorDefault, 0);
+        cf_text(value, tty, sizeof tty);
+        if (value != NULL) CFRelease(value);
+        if (path[0] == 0) {
+            IOObjectRelease(service);
+            continue;
+        }
+        p = one_more(list, &count, &room);
+        if (p == NULL) {
+            IOObjectRelease(service);
+            IOObjectRelease(found);
+            free(*list);
+            *list = NULL;
+            refuse(why, why_size, "out of memory");
+            return -1;
+        }
+        snprintf(p->name, sizeof p->name, "%s", path);
+
+        /* Bluetooth first, by its name: a USB device above such a port
+         * would be the Mac's own radio, which is not what the port is */
+        if (strstr(path, "Bluetooth") != NULL || strstr(path, "BLTH") != NULL) {
+            snprintf(p->transport, sizeof p->transport, "bluetooth");
+            snprintf(p->description, sizeof p->description, "%s", tty);
+            IOObjectRelease(service);
+            continue;
+        }
+        value = above(service, CFSTR("idVendor"));
+        if (cf_number(value, &number)) {
+            snprintf(p->vendor_id, sizeof p->vendor_id, "%04X", (unsigned)(number & 0xFFFF));
+            snprintf(p->transport, sizeof p->transport, "usb");
+        }
+        if (value != NULL) CFRelease(value);
+        if (p->vendor_id[0]) {
+            value = above(service, CFSTR("idProduct"));
+            if (cf_number(value, &number)) snprintf(p->product_id, sizeof p->product_id, "%04X", (unsigned)(number & 0xFFFF));
+            if (value != NULL) CFRelease(value);
+            above_text(service, CFSTR("USB Vendor Name"), CFSTR("kUSBVendorString"), p->manufacturer,
+                       sizeof p->manufacturer);
+            above_text(service, CFSTR("USB Product Name"), CFSTR("kUSBProductString"), p->product, sizeof p->product);
+            above_text(service, CFSTR("USB Serial Number"), CFSTR("kUSBSerialNumberString"), p->serial_number,
+                       sizeof p->serial_number);
+            value = above(service, CFSTR("locationID"));
+            if (cf_number(value, &number)) snprintf(p->location, sizeof p->location, "0x%08X", (unsigned)(number & 0xFFFFFFFF));
+            if (value != NULL) CFRelease(value);
+        }
+        if (p->product[0]) snprintf(p->description, sizeof p->description, "%s", p->product);
+        else if (p->vendor_id[0])
+            snprintf(p->description, sizeof p->description, "USB serial device %s:%s", p->vendor_id, p->product_id);
+        else snprintf(p->description, sizeof p->description, "%s", tty);
+        IOObjectRelease(service);
+    }
+    IOObjectRelease(found);
+    return count;
+}
+
+unsigned srxi_native_list_stamp(void)
+{
+    DIR *d = opendir("/dev");
+    struct dirent *e;
+    unsigned hash = 1;
+    if (d == NULL) return 0;
+    while ((e = readdir(d)) != NULL) {
+        if (strncmp(e->d_name, "cu.", 3) == 0) hash = hash_more(hash, e);
+    }
+    closedir(d);
+    return hash;
+}
+
+#endif /* Linux or macOS */
+
+#endif /* !_WIN32 */

@@ -138,7 +138,14 @@ MEMBERS="sodiumxt enetxt box2dxt box3dxt audioxt render3dxt pdfxt xlsxt webpxt b
 #   camxt (2026-12-06)   openpnp-capture has camera code for Linux's
 #                        Video4Linux2, Windows and macOS only; an Android
 #                        camera is the Camera2 API, which is Java's.
-DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt gpioxt camxt"
+#   serialxt (2026-12-26)  an Android app has no serial device file it is
+#                        allowed to open: a USB serial device is reached
+#                        through the USB host API, which is Java's, behind
+#                        a permission dialog and with a driver for each
+#                        chip in the app itself. A library alone would
+#                        list nothing; only its simulated ports would be
+#                        left.
+DESKTOP_ONLY="gamepadxt oscxt midixt aixt lanxt gpioxt camxt serialxt"
 
 # COMPANIONS (2026-11-20): a member whose library loads a second, PREBUILT
 # library from the folder it is itself in. pdfxt's shim opens pdfium.so

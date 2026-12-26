@@ -343,6 +343,7 @@ keeping the scaffold for its report.
 | 31 | **The script members and the apps on Android.** onionxt needs a Tor it can reach (an app cannot start a daemon the way a desktop does): decide whether a Tor app's SOCKS port (Orbot) is the supported path, and what becomes of the control-port calls there; nostrxt should need nothing (pure script over coinxt, sodiumxt and sockets): its two library files were read on 2026-11-18 and call nothing a desktop alone has ([ANDROID.md](ANDROID.md)), and it has not run on an Android engine; riptide, nocloud and holde-em build 1200 x 640 desktop windows and have no phone layout | The pivot of 2026-11-18 asked for as much of the suite on Android as possible; the native members came first | L | owner (onionxt's path) |
 | 32 | **The dangling `else if`.** Check 20 refuses a bare `else` after a single-line `if`, but not an `else if ... then` there, which the engine binds to the single-line `if` just the same (engine note 3.6: `190` "if: missing 'end if'" at the handler's end; gamepadxt's demo had it twice, found only by compiling). The form is legal when that else is meant for the single-line `if`, so the rule is the indentation: refuse an `else` or `else if` written to the LEFT of the single-line `if` before it. Every carrier's copy, with `tools/test-checker.py` fixtures both ways | The checker passed a script the engine refused | S | none |
 | 34 | **Check the suite's script servers against engine note 6.20.** On Windows an accepted socket's id is its handle, which the next connection gets as soon as the engine closes the old one, so a `close socket` by id that can run after the client has closed (in a write's message, a timer, `socketClosed` or `socketError`) closes the NEXT connection. curlxt Live lost one request in four to it on 2026-11-21 and now lets the client close, forgets on `socketClosed` without closing, and closes a straggler only by a serial (`cdSrvTakeId`, `cdSrvReap`). Read each other server for the same shape: holde-em (`holde-em/src/holdem.livecodescript`), torrentxt's `torrent-dht-channels` and `torrent-quickshare`, coinxt's `coin-wallet`, onionxt (`onionxt/src/onionxt.livecodescript`, its demo, its tests and the `onion-httpd` spike), the suite closing pass, nocloud and riptide-social; fix each site that has it, with a headless check where the family interpreter can drive one | Found on the maintainer's Windows PC through curlxt Live's server (engine note 6.20); the other servers were not looked at, and most of them run on Windows | M | none |
+| 36 | **Typing dies after a click in the kit's table.** The UI kit's `uiTable` is a list with `traversalOn` false, so after a click on a row an EMPTY `uiInput` that has the focus takes no typing, clicked again or not (engine note 5.26; reproduced with the kit's own two on 2026-12-26). Five demos have both: `torrent-client`, `torrent-quickshare`, `torrent-dht-channels`, `coin-wallet` and `xlsxt-demo`. Put the caret back after a click on a row in each (`select after text of field ...`, in `mouseUp` and `mouseRelease`), or teach the kit one handler they call; look at the lists that are not the kit's too (`pdfxt-demo`, the chat demos). Serial Bench did it first, with a drive that clicks and types on a virtual display (`serialxt/tests/demo-drive.livecodescript`, `SB_MODE=screen`), whose recipe carries over. An engine that made the clicked line active again would mend every stack at once: OXT-Beyond's to decide | A person clicks a row, then the empty line, and nothing they type appears | S | none |
 
 ### 1.3 Engine work (suite-level)
 
@@ -1816,7 +1817,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third; spellxt's, 2026-12-26, the twenty-sixth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second, camxt's the twenty-third, and mqttxt's, serialxt's and spellxt's, all three 2026-12-26, the twenty-fourth to the twenty-sixth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -1885,7 +1886,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 7 | A demo stack: a board drawn on the card over the simulator (LEDs, a button, a servo dial), the same script running on a board, with the kit's look | coding | - | a paste-and-run example in `gpioxt/examples/` |
 | 8 | An in-engine harness folded into the suite paste (the simulator needs no board), replacing its NO_HARNESS entry | coding | - | the board's gpioxt row has a pill and a Run |
-| 9 | Serial (UART), which lg's library half also offers | coding | - | serial ports behind a simulated one and the shim's tests |
+| 9 | COVERED by serialxt since 2026-12-26 (2.32): a board's UART is a serial port like any other there, listed and opened by name, with simulated ones for tests. Serial (UART), which lg's library half also offers | - | - | - |
 
 ### 2.30 camxt
 
@@ -1923,6 +1924,112 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
 | 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
 | 10 | Cameras plugged in and unplugged noticed without `camRefresh`, and an open camera that is unplugged reported | coding | - | an event or an answer a stack can poll, on the three systems |
+
+### 2.31 mqttxt
+
+- Joined 2026-12-26: an MQTT 3.1.1 client in one pure-LiveCodeScript library (public
+  `mqtt*`), for Home Assistant, ESP32 and Arduino boards and any broker: plain TCP, TLS,
+  WebSockets and WebSockets over TLS on the engine's own sockets, and the browser's
+  WebSocket in a web page; quality of service 0 to 2, retained messages, a last will, kept
+  sessions, keep-alive and reconnecting, every event a message. A demo (`examples/mqtt-desk`,
+  in the launcher) and a device Home Assistant's discovery finds
+  (`examples/home-assistant-device`). Records, all 2026-12-26, x86-64:
+  `tools/run-engine-tests.py` in OXT-Beyond's standalone engines 0.2.10, 0.2.9 and
+  0.2.7-rc.6, on Linux and on Windows 11, with a window and without, also with
+  `explicitVariables`, against brokers the run starts on 127.0.0.1 (a Python broker that
+  also goes wrong on purpose, and on Linux Mosquitto 2.0.18), Python checking what the
+  brokers received; the same tests in the web Stack Player of 0.2.10 in headless Chromium;
+  and in 0.2.10's IDE on Linux, on a virtual screen, the package installed and the demo
+  opened from `start-here` and used with the mouse. Its native lane repeats the engine run
+  on Linux, Windows and a Mac on 0.2.10 and 0.2.7-rc.6, and the page run. The engine
+  behaviours its transport is built around are in `mqttxt/docs/engine-findings.md`. No
+  broker that is not the tests' own and no board: verified against local brokers; needs a
+  live pass, and the demo an OXT pass by hand and in the other IDEs.
+- Binaries: none; an lce package carries the script library alone.
+- Publishing: `SethMorrowSoftware/mqttxt` is to be created empty by the owner; a
+  publish-members dispatch then adopts it (row 9).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | A live pass with Home Assistant on the tester's own network (its Mosquitto add-on, a user of its own): `examples/home-assistant-device` found by discovery, its reading shown, its switch thrown from Home Assistant and from the stack, the device shown unavailable when the stack quits | S1 + a Home Assistant of the tester's own | - | each on the record; the labels in `mqttxt/README.md` narrowed to what ran |
+| 2 | A live pass with a board: an ESP32 or Arduino sketch (PubSubClient) publishing to a stack and switched from it, through the tester's own broker | S1 + a board + a broker | - | messages both ways on the record |
+| 3 | A broker that is not on the same computer, over `mqtts://` and `wss://` with a certificate from a public authority and no `caFile` (the tests' certificates are an authority of their own, so the computer's own list of authorities has never decided a connection), and a line that really drops: the reconnect and what was queued | S1 + an account of the tester's own at a broker | - | connected with no option but the address; a pulled network cable survived |
+| 4 | PARTLY DONE 2026-12-26 (OXT-Beyond 0.2.10's IDE on Linux x86-64, on a virtual screen, driven by a script and the screen's mouse: the package installed, the demo opened from the launcher and used against a local broker; `mqttxt/docs/testing.md`). OWED: the same by hand, and on Windows, a Mac, and in HyperXTalk and LiveCode Community 9: `examples/mqtt-desk` from the launcher, its thermometer and switch against a local broker, and its protocol log | S1 + Mosquitto on the tester's own machine | - | the window on the record on each, and the demo's honesty paragraph narrowed |
+| 5 | Android and iOS: a client on a phone, the app sent to the background and brought back (the keep-alive, the reconnect) | S1 + a device | - | on the record, or the limits written into the guide |
+| 6 | DONE 2026-12-26: OXT-Beyond 0.2.10 refuses a trusted certificate that has no common name and names only other hosts (`mqttxt/docs/engine-findings.md`, finding 12; 0.2.9 is the last that takes it), and the lane's rows on 0.2.10 hold it to that (`--strict-names`) | - | - | the lane shows the refusal on that release, and the finding names the last engine that took it |
+| 7 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 8 | An in-engine harness folded into the suite paste (the tests that need no broker: topics, the packet codec, addresses, the refusals), replacing its NO_HARNESS entry | coding | - | the board's mqttxt row has a pill and a Run |
+| 9 | The repository `SethMorrowSoftware/mqttxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 10 | OXT-Beyond carries it built in: a row in its `tools/oxt/xtalk-extensions.json` pinned to the suite commit that holds the member, as mailxt's is | OXT-Beyond, after the merge | - | `mqttVersion()` answers in a released IDE with nothing installed |
+| 11 | MQTT 5 (properties, reason codes, topic aliases, session and message expiry), beside 3.1.1 and chosen by an option, when an app needs something only it has | coding | - | a broker's MQTT 5 features reached from a stack, 3.1.1 clients unchanged |
+| 12 | Client certificates (mutual TLS, which AWS IoT Core asks for): the engine's `secure socket` has no way to present one, so this starts in the engine | OXT-Beyond | - | a broker that demands a client certificate accepts a stack |
+| 13 | A queue that outlives the app: messages of quality of service 1 and 2 that were not acknowledged kept in a file and sent on the next start | coding | - | a message published just before a quit arrives after the next launch |
+
+### 2.32 serialxt
+
+- Joined 2026-12-26: serial ports through each system's own calls behind the `srx_*` C shim
+  (ABI 1) and the `serial*` binding: termios on Linux (and `termios2` for any speed), termios,
+  `IOSSIOSPEED` and IOKit's list on macOS, overlapped I/O and SetupAPI's list on Windows.
+  Ports listed with what they are, opened for one owner at any speed and shape, read as
+  whole lines, text or bytes without waiting, written in the background; the signal lines
+  set and watched; errors counted; an unplugged device told as an event. One thread to an
+  open port, which only moves bytes and queues events. New names only: the engine's own
+  serial ports (`open driver`) are untouched.
+- Nothing is vendored. The library first picked for it (2026-12-06), wjwwood/serial (MIT),
+  has had no commit since 2022-03-08 and no tag since 2015; its maintained fork,
+  gbionics/serial_cpp, has the same gaps on Windows (blocking I/O without overlapped calls,
+  no way to wait for data, no break) and takes no lock on an open port; libserialport is
+  LGPL. The systems' own calls are few and documented, so the shim makes them itself.
+- Simulated ports answer the same calls with the same refusals on every desktop platform: a
+  loopback plug, a linked pair, and a board that talks as a small Arduino sketch does. The
+  demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
+  plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
+- Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
+  with two linked pseudo terminals opened by name as ports, 1410 checks) and its random-input
+  test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
+  under Wine 9.0, COM1 and COM2 the same linked pair (1248 checks), with OXT-Beyond's Windows
+  engines over it there (the binding on the server engine, the pair opened through the public
+  handlers, 201 checks; the demo on the desktop one), and built with Visual Studio 2022 for
+  x64 and Win32 and run on Windows 11 with no port opened (1116 checks
+  each, and the two ports of a paired Bluetooth device told apart); every desktop platform
+  built and tested by the native lane on GitHub's machines, macOS among them (arm64, and
+  x86_64 under Rosetta, 1278 checks each);
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
+  x86_64) over a locally built library, 180 checks, none failed; the demo driven on the
+  desktop engine without a display in three states (with the extension, without it, with its
+  library missing) and on a virtual one with the engine's own pointer and keys, and 67
+  broken copies of it each caught; the guide's worked example taken
+  out of the page and run; the sketch compiled for an Uno and run on an emulated one
+  (simavr), held to the simulated board word for word through serialxt, 64 checks; and in a
+  virtual machine (`serialxt/tests/vm/run.py`) a stock Ubuntu kernel's own `cdc_acm`,
+  `ftdi_sio`, `8250` and `rfcomm` drivers with emulated devices behind them, by the C tests
+  (265 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
+  public handlers on that engine (34 checks), which found and closed two faults: what went
+  wrong in an open port's first 25 milliseconds was counted as old, and a Bluetooth port
+  opened again right after closing was lost. Its native lane repeats all of it bar the
+  Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
+  Linux, on a virtual display, by a
+  script with the system's mouse and keyboard: a package of a locally built library
+  installed, loaded, called and uninstalled, and the demo pasted and opened from
+  `start-here`, played, clicked and typed into, which found and mended typing dead after a
+  click in its port list (engine note 5.26). **No real serial device has been opened by it
+  on any system**, and no IDE on Windows or macOS has loaded it: verified statically there;
+  needs an OXT pass with a board.
+- Binaries: none committed yet (row 1). Desktop only, by design (`serialxt/CLAUDE.md`).
+- Publishing: `SethMorrowSoftware/serialxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 4).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: serialxt`, then the `ships` row | dispatch | - | `serialxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | The first pass with a REAL board, on Windows: the sketch `serialxt-board` on an Arduino, the board in the list with its maker and numbers, opened from Serial Bench at 9600, its readings drawn and its lamp switched, DTR restarting it, another speed, unplugged and plugged in while open, and refused while the Arduino IDE's monitor holds the port | S1 + an Arduino, after #1 | - | each on the record with the board's name and its USB chip; the labels in `serialxt/README.md` narrowed to what ran |
+| 3 | The same on Linux (the `dialout` group's refusal read too) and on a Mac (the `cu.` name), and a USB adapter with its TX and RX joined at 921600 and at 250000 | S1 + the devices, after #1 | - | each on the record |
+| 4 | The repository `SethMorrowSoftware/serialxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 5 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 6 | The web: the browser's Web Serial (Chromium only) behind the same handlers, in the web archive | coding + OXT-Beyond | - | Serial Bench opens a board from a web page |
+| 7 | An in-engine harness folded into the suite paste (the simulated ports need no device), replacing its NO_HARNESS entry | coding | - | the board's serialxt row has a pill and a Run |
+| 8 | Bytes, lines and events through Windows' own serial driver in CI. The lane opens, sets and closes the one spare port a runner has (COM2, nothing written to it); a pair it can talk through is under Wine alone. A virtual pair of COM ports on the runner, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
+| 9 | DONE 2026-12-26: the simulated board dropped whole readings when its 2048 bytes of output were full (a `RATE` below about 35 ms at 9600 baud) where a real board waits for its line. It waits now, and so does the demo's recording | - | - | the sketch's test runs at `RATE 10` on both |
 
 ### 2.33 spellxt
 

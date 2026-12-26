@@ -94,6 +94,11 @@ BINDINGS = [
     # camera.
     ("camxt", "camxt/src/camxt.lcb", ["camxt/src/cam_shim.cpp"],
      "camxt", "cmx_", "CMX_API"),
+    # serialxt (2026-12-26): a C shim over the operating system's own serial
+    # calls (one backend file per system beside it, which exports nothing),
+    # and simulated ports.
+    ("serialxt", "serialxt/src/serialxt.lcb", ["serialxt/src/serial_shim.c"],
+     "serialxt", "srx_", "SRX_API"),
     # spellxt (2026-12-26): a C++ shim over Hunspell.
     ("spellxt", "spellxt/src/spellxt.lcb", ["spellxt/src/spell_shim.cpp"],
      "spellxt", "spx_", "SPX_API"),

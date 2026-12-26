@@ -116,6 +116,9 @@ SCRIPT_LIBS = {
     # mailxt joined 2026-11-30: public mail*, private __mail*. No other
     # prefix begins with "mail".
     "mailxt/src/mailxt.livecodescript": ("mail",),
+    # mqttxt joined 2026-12-26: public mqtt*, private __mqtt*. No other
+    # prefix begins with "mq" ("midi" is midixt's, "mail" mailxt's).
+    "mqttxt/src/mqttxt.livecodescript": ("mqtt",),
 }
 
 LCB_LIBS = {
@@ -173,6 +176,10 @@ LCB_LIBS = {
     # camxt joined 2026-12-06. No other prefix begins with "cam" or begins
     # it (curlxt's is "curl", coinxt's "cx").
     "camxt/src/camxt.lcb": ("cam",),
+    # serialxt joined 2026-12-26. No other prefix begins with "serial" or
+    # begins it (sodiumxt's is "sx", and the demos' boot self-check block
+    # is "sc").
+    "serialxt/src/serialxt.lcb": ("serial",),
     # spellxt joined 2026-12-26. No other prefix begins with "spell" or
     # begins it (sodiumxt's is "sodium", and "sp" is no library's).
     "spellxt/src/spellxt.lcb": ("spell",),

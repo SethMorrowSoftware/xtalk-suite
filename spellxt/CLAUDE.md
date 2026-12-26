@@ -174,10 +174,11 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
 13. **A click in a list takes the keys from the text field, and an EMPTY one never gets them
     back from a click.** The engine makes the list its active field though the list's
     `traversalOn` is false, and makes a focused field active again only when a click puts the
-    caret between its chars. So the demo ends every click in a list with `spBackToText`
-    (`mouseUp` and `mouseRelease`). No message sent by a script shows it: only a real pointer
-    does, on a desktop engine (seen on 0.2.7-rc.6 and 0.2.10, 2026-12-26). And `textEncode`
-    knows "ISO-8859-1" on Linux alone: a test that needs such bytes makes them itself.
+    caret between its chars (the suite's engine note 5.26). So the demo ends every click in a
+    list with `spBackToText` (`mouseUp` and `mouseRelease`). No message sent by a script shows
+    it: a real pointer does, or `click at`, on a desktop engine (seen on 0.2.7-rc.6 and
+    0.2.10, 2026-12-26). And `textEncode` knows "ISO-8859-1" on Linux alone: a test that needs
+    such bytes makes them itself.
 
 ## Status
 

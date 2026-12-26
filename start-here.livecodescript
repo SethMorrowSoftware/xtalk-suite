@@ -102,8 +102,9 @@ script "SuiteStartHere"
 -- without a bump stays invisible in a saved launcher: "start-here-4" is
 -- render3dxt's demo (2026-11-20), curlxt Live, audioxt's Sound Stage, xlsxt's
 -- Spreadsheet Studio and the three ShowControl showcases (2026-11-21);
--- "start-here-5" is spellxt's demo (2026-12-26).
-constant kSlUiVersion = "start-here-5"
+-- "start-here-5" is mqttxt's MQTT Desk, "start-here-6" serialxt's Serial
+-- Bench and "start-here-7" spellxt's demo (all three 2026-12-26).
+constant kSlUiVersion = "start-here-7"
 
 -- ---- script-local state (declared at top) ------------------------------------
 local sLineEntry        -- array: list line number -> registry line ("" = header/spacer)
@@ -745,10 +746,12 @@ function slRegistry
    put "pdfxt/examples/pdfxt-demo.livecodescript||the pdfxt extension (org.openxtalk.library.pdfxt)||PDF pages drawn, read and searched, in OXT-Beyond's dark look: it opens playing a tour of five scenes (a deep zoom, a word found, a page read, the outline and links followed, a locked PDF unlocked), then it is yours, a viewer for its built-in sample or any PDF you choose, with one click that checks all of it." & return after tR
    put "xlsxt/examples/xlsxt-demo.livecodescript||the xlsxt extension (org.openxtalk.library.xlsxt)||Spreadsheet Studio: opens playing a tour of four scenes that write real Excel files and read them back (a sheet that fills itself, formulas and dates, all fifteen kinds of chart, ten thousand cells timed); then a tab each for a table in one call, formats, formulas, charts and page setup, a reader for any .xlsx, and one click that checks all of it." & return after tR
    put "gamepadxt/examples/gamepad-lab.livecodescript||the gamepadxt extension (org.openxtalk.library.gamepadxt) to read controllers; without it the window plays a recording|A controller is optional: the showcases play on a touch pad made in software, and a controller plugged in, or pressed, takes over.|Game controllers from xTalk: five showcases that play by themselves (every button, sticks and the dead zone, rumble and light, remapping, a small game), then every button, stick, trigger, motor and light of the pad on show, live." & return after tR
+   put "serialxt/examples/serial-bench.livecodescript||the serialxt extension (org.openxtalk.library.serialxt) to open ports; without it the window plays a recording|Needs no board: it plays on serialxt's simulated one. A real port is opened only when you click it in the list. serialxt-board beside it is a sketch that makes an Arduino speak the same language.|Serial ports from xTalk: a serial monitor and a plotter whose five scenes play by themselves (readings drawn as they arrive, commands answered, signal lines, the wrong speed, a board unplugged), then every port of this computer is yours to open, read and write." & return after tR
    put "holde-em/src/holdem.livecodescript||nothing to play the computer or on one screen; sodiumxt for the committed deal, + torrentxt for online tables; a local tor daemon for onion tables|Draws its own cards. Save the stack next to holde-em/assets/ for the sounds and the Classic deck. SESSION when online. Self-contained: carries onionxt.|Serverless Texas Hold'em: play the computer, pass one screen around, or meet online over the DHT or Tor, signed hash-chained transcripts, an auditable committed shuffle - Riptide's sibling capstone." & return after tR
    put "oscxt/examples/osc-show-surface.livecodescript||the oscxt extension (org.openxtalk.library.osc)|Nothing to set up: the surface and its rig talk over UDP on this computer only. Self-contained: carries osc-helpers.|Open Sound Control from xTalk: faders, an XY pad, address patterns, cues that wait for their timetag, and bad bytes refused with their reasons - every message read back by a rig." & return after tR
    put "midixt/examples/midi-stage.livecodescript||the midixt extension (org.openxtalk.library.midi)|Nothing to set up on macOS or Linux (it makes a virtual port); on Windows a loopMIDI port carries it, and without one it decodes on the spot. It plays aloud only when you press Sound. Self-contained: carries midi-helpers.|Realtime MIDI from xTalk: a player and a stage - notes, chords, eight knobs, pitch bend, drums and program changes, each drawn as it arrives; a keyboard plugged in plays in blue." & return after tR
    put "artnetxt/examples/artnet-light-board.livecodescript||the artnetxt extension (org.openxtalk.library.artnet)|Nothing to set up: the board and its virtual rig talk over UDP on this computer only, and it never broadcasts. Self-contained: carries artnet-helpers.|Art-Net lighting from xTalk: colour washes, a chase, moving heads, the whole 512-channel universe and node discovery - the rig lit only by the packets that arrive." & return after tR
+   put "mqttxt/examples/mqtt-desk.livecodescript||nothing to install; an MQTT broker to talk to, yours or Mosquitto on this computer|It connects nowhere until you press Connect, and then only to the address in its field, which is not saved. Self-contained: carries mqttxt.|MQTT from xTalk, the language of Home Assistant and of ESP32 and Arduino boards: connect to a broker, subscribe with wildcards and watch what arrives, publish at any quality of service, and a pretend thermometer and lamp that live in the stack as a second client, switched through the broker; pull its plug and the broker tells its last will." & return after tR
    put "spellxt/examples/spellxt-demo.livecodescript||the spellxt extension (org.openxtalk.library.spellxt)|No dictionary comes with it: one is downloaded when you press Download and use, checked against the catalog, and kept with its license in a folder in your Documents. Without the extension the window still opens and says so.|Spell checking from xTalk: a box checked as you type, the misspelled words underlined by the field itself, suggestions for the word the caret is in, words of your own remembered, and 92 dictionaries to choose from by name." & return after tR
    put "tests/preflight.livecodescript||every extension you have (absent ones SKIP, not fail)|GENERATED from the C shims' ABI macros. Nothing to install first, no start-using step. It TAKES the one torrent session and gives it straight back, so run it BEFORE any SESSION stack in this OXT launch.|Answers the pass's first question - can this machine run it at all? - in the first minute: one table of LOADED/ABSENT rows, each extension's own ABI guard doing the checking." & return after tR
    put "tests/suite-selftest.livecodescript||every extension you have (absent ones SKIP, not fail)|SESSION: starts the one torrent session. GENERATED from the member harnesses.|The whole suite's self-test in one window, the demos' look: a row per member with a harness (a pill, its counts, Run for that member alone, and Show), the others named in a band under the rows; a filter (All, Failures, Skips, Boot check); the window's own boot check. TEN folded harnesses plus the cross-member sections. Run all is the record: copy it after its summary. Engine-run since 2026-08-08, the board's Run all since 2026-09-24; a row's Run, Show and the filters need an OXT pass." & return after tR
@@ -909,7 +912,8 @@ end slExtProbe
 -- carries, not extensions, so a row here would be meaningless for them.
 -- The members no row names yet (curlxt, xlsxt) join with their first
 -- launcher row. box3dxt and render3dxt joined with render3dxt's demo
--- (2026-11-20); oscxt, midixt and artnetxt with their showcases (2026-11-21).
+-- (2026-11-20); oscxt, midixt and artnetxt with their showcases (2026-11-21);
+-- serialxt with its own (2026-12-26).
 function slExtRegistry
    return "sodiumxt|org.openxtalk.library.sodium" & return \
          & "torrentxt|org.openxtalk.library.torrent" & return \
@@ -921,7 +925,8 @@ function slExtRegistry
          & "render3dxt|org.openxtalk.library.renderthreed" & return \
          & "oscxt|org.openxtalk.library.osc" & return \
          & "midixt|org.openxtalk.library.midi" & return \
-         & "artnetxt|org.openxtalk.library.artnet"
+         & "artnetxt|org.openxtalk.library.artnet" & return \
+         & "serialxt|org.openxtalk.library.serialxt"
 end slExtRegistry
 
 -- The live half of the card's Needs field: which of the extensions THIS

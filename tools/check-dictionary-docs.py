@@ -154,6 +154,11 @@ CORPUS = [
     "gpioxt/src/gpioxt.lcb",
     # camxt (2026-12-06), not shipped by Beyond yet either.
     "camxt/src/camxt.lcb",
+    # mqttxt (2026-12-26), a script library like docxt, and like it on the
+    # extensions site and not shipped by Beyond yet.
+    "mqttxt/src/mqttxt.livecodescript",
+    # serialxt (2026-12-26), not shipped by Beyond yet either.
+    "serialxt/src/serialxt.lcb",
     # spellxt (2026-12-26), not shipped by Beyond yet either.
     "spellxt/src/spellxt.lcb",
 ]
@@ -214,6 +219,16 @@ EXEMPT = {
         "socketClosed": "engine socket message; thin wrapper over nxrSocketClosed, which is the documented API",
         "socketTimeout": "engine socket message; thin wrapper over nxrSocketTimeout, which is the documented API",
     },
+    "mqttxt/src/mqttxt.livecodescript": {
+        "mqttOnSocketOpen": "with-message target of the library's open socket; engine-called, not API",
+        "mqttOnSocketWritten": "with-message target of the library's writes; engine-called, not API",
+        "mqttOnSocketData": "with-message target of the library's reads; engine-called, not API",
+        "mqttOnTick": "self-sent housekeeping timer (send ... in): deadlines, keep-alive, reconnecting; not API",
+        "mqttOnDeliver": "self-sent delivery loop (send ... in) that hands the queued messages to the app; not API",
+        "socketError": "engine socket message; thin wrapper over mqttSocketError, which is the documented API",
+        "socketClosed": "engine socket message; thin wrapper over mqttSocketClosed, which is the documented API",
+        "socketTimeout": "engine socket message; thin wrapper over mqttSocketTimeout, which is the documented API",
+    },
 }
 
 LCB_HANDLER = re.compile(r"^\s*public\s+handler\s+([A-Za-z_]\w*)\s*\(([^)]*)\)")
@@ -235,7 +250,12 @@ ELEMENT_LINE = re.compile(r"^ *([tT]he [rR]esult|\w+) *(?:\(( *(?:optional |in |
 # (Version, Requires, Syntax, Related, ...); add one here when a block needs
 # it, so that a prose line that happens to start with one still fails.
 LIBRARY_ELEMENTS = {"Title", "Author", "Summary", "Description", "Tags"}
-ENTRY_ELEMENTS = {"Summary", "Description", "Returns", "Example", "References", "Tags"}
+# "The result" and "It" are the parser's two other return elements (its
+# nameToKeyAndType files them with Returns): what a COMMAND leaves in the
+# result and in it. mqttxt's commands answer in both, so its blocks name
+# both (2026-12-26). Spelled as the parser spells them: a prose line led by
+# "it:" is still the cut of check 7.
+ENTRY_ELEMENTS = {"Summary", "Description", "Returns", "The result", "It", "Example", "References", "Tags"}
 REPEATABLE = {"Example"}
 # The first words on which Beyond's revDocsExtractDocBlocks switches to
 # start an entry, verbatim from its switch (check 8). Some are harmless

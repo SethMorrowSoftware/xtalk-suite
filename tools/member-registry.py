@@ -252,6 +252,14 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-12-06); its repository is "
                        "created empty for the suite to publish into"),
+    # serialxt (2026-12-26): serial ports (an Arduino, a USB adapter, a GPS
+    # receiver, a modem) through the operating system's own calls, with no
+    # library vendored, and simulated ports that work on every platform.
+    # Its gates read its own files only.
+    Member("serialxt", "serialxt", "extension", OWNER + "/serialxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-26); its repository is "
+                       "created empty for the suite to publish into"),
     # spellxt (2026-12-26): Hunspell, spelling checked and words suggested
     # in any language, with dictionaries a stack downloads (none is in the
     # library or the repository). Its gates read its own files only.
@@ -265,6 +273,14 @@ MEMBERS = [
     Member("mailxt", "mailxt", "extension", OWNER + "/mailxt",
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository was "
+                       "created empty for the suite to publish into"),
+    # mqttxt (2026-12-26) is one pure-LiveCodeScript library, an MQTT client,
+    # with a native-<name>.yml lane as mailxt has: its tests run on an
+    # engine and in a web page, against brokers the run starts on
+    # 127.0.0.1. Its gates read its own files only.
+    Member("mqttxt", "mqttxt", "extension", OWNER + "/mqttxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-26); its repository is "
                        "created empty for the suite to publish into"),
     Member("onionxt", "OnionXT", "extension", OWNER + "/OnionXT",
            native=False, siblings=[],

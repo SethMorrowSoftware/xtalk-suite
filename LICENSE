@@ -93,11 +93,16 @@ licenses, reproduced with their sources:
   docxt           (no bundled code — pure script; it reads and writes
                   the Office Open XML format with the engine's own
                   compress and decompress)
+  mqttxt          (no bundled code — pure script over the engine's own
+                  sockets, or a web page's WebSocket; it talks to an
+                  MQTT broker you run or choose)
   jsxt            QuickJS-ng 0.18.0             MIT
   lanxt           mjansson/mdns 1.4.3           Public domain (Unlicense)
   gpioxt          joan2937/lg 0.2.2             Public domain (Unlicense)
   camxt           openpnp-capture 0.0.30        MIT
                   libjpeg-turbo 3.1.4.1         IJG License + BSD-3-Clause (Linux library)
+  serialxt        (no bundled code — C over each system's own serial
+                  calls)
   spellxt         Hunspell 1.7.6, its files     MPL-1.1 (chosen from the
                   compiled unchanged (they      three it is offered under:
                   carry MySpell's BSD-style     MPL-1.1, GPL-2.0-or-later,

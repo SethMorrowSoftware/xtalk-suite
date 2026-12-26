@@ -69,6 +69,8 @@ ADOPTERS = [
     # box3dxt's Kit game wears the demos' look: its view is the Kit's image and
     # its side panel is form chrome (unlike box2dxt's canvas games, D-18)
     os.path.join("box3dxt", "examples", "box3dxt-orb-island.livecodescript"),
+    # mqttxt's desk (2026-12-26): three cards of form chrome
+    os.path.join("mqttxt", "examples", "mqtt-desk.livecodescript"),
     # the suite paste's hand-written half: it wears the demos' look since D-23
     # (2026-09-24) and keeps the harness scaffold for its report plumbing
     os.path.join("tests", "suite-selftest.core.livecodescript"),
@@ -185,6 +187,13 @@ EXEMPT = {
         "OXT-Beyond's dark showcase look, by the owner's request (2026-11-21)",
     os.path.join("artnetxt", "examples", "artnet-light-board.livecodescript"):
         "OXT-Beyond's dark showcase look, by the owner's request (2026-11-21)",
+    # serialxt's Serial Bench is a showcase to the same bar: OXT-Beyond's
+    # dark stage, playing the moment it opens, every colour of every field
+    # and button its own. Its drive test holds that (serialxt/tests/
+    # demo-drive.livecodescript: a colour set on each, 4.5 to 1 or better
+    # against what is behind it, no words cut off, no system-drawn control).
+    os.path.join("serialxt", "examples", "serial-bench.livecodescript"):
+        "a dark showcase in OXT-Beyond's look (the 2026-11-21 demo bar); its colours held by its drive test",
 }
 
 # The three spellings that mean "this file builds a window". Until the

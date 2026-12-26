@@ -116,10 +116,15 @@ def main():
     # 70 since 2026-12-24: nocloud left the kit, so its one uiChrome call
     # became a width line and a height line at kQsWinWidth x kQsWinHeight
     # (1040 x 640).
-    # 71 since 2026-12-26: spellxt/examples/spellxt-demo.livecodescript, one
+    # 71 since 2026-12-26: mqttxt/examples/mqtt-desk.livecodescript, MQTT
+    # Desk, one uiChrome call at 900 x 600.
+    # 73 since the same day: serialxt/examples/serial-bench.livecodescript,
+    # Serial Bench, a width line and a height line at kSbW x kSbH
+    # (1100 x 620).
+    # 74 since 2026-12-26: spellxt/examples/spellxt-demo.livecodescript, one
     # uiChrome call at kSpWinW x kSpWinH (1000 x 620).
-    if "71 stack window dimension" not in out:
-        print("test-stack-size: expected 71 measured dimensions, got:\n" + out)
+    if "74 stack window dimension" not in out:
+        print("test-stack-size: expected 74 measured dimensions, got:\n" + out)
         return 1
 
     original = open(HOST, encoding="utf-8").read()

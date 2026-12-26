@@ -1,0 +1,163 @@
+# CLAUDE.md - serialxt
+
+Rules and gotchas for changing this member. The suite root's `CLAUDE.md` holds what is true
+across members; inside serialxt this file wins.
+
+## What this is
+
+Serial ports (an Arduino on USB, a USB-to-serial adapter, a Bluetooth serial device, a
+built-in COM port) and simulated ports that need no hardware. Nothing is vendored: the
+library is this member's own C11, in three layers.
+
+- `src/serial_shim.c` - the flat C ABI (`srx_*`, `SRX_ABI_VERSION`), the handle table, the
+  buffers a stack reads and writes, the event queue, every argument check, and the
+  simulated ports. Portable; with `SRX_NO_BACKEND` it is a whole library by itself.
+- A **backend**, one per system, that opens the device, runs ONE thread per open port and
+  lists the machine's ports: `src/serial_posix.c` (Linux and macOS; a speed with no `B`
+  constant goes through `src/serial_linux_termios2.c` on Linux and `IOSSIOSPEED` on
+  macOS) and `src/serial_win.c` (overlapped I/O). What the two halves say to each other is
+  `src/serial_internal.h`; its functions are `srxi_*`, never exported.
+- `src/serialxt.lcb` - the public `serial*` handlers. Its foreign block is one line per
+  export.
+
+## Rules
+
+1. **New handlers only.** The engine has serial ports of its own (`open driver`,
+   `read from driver`, `the serialControlString`). This member adds functions named
+   `serial*` and nothing else: no command, no override, no library handler that shares a
+   name with the language. A stack that uses `open driver` must behave the same with
+   serialxt installed.
+2. **The port's thread only moves bytes and queues.** It waits on the device WITHOUT the
+   lock, takes the one lock (`srxi_lock`) to hand bytes over or to report through the
+   `srxi_report_*` calls, and never calls out, formats into the shared text buffer or
+   touches the last-error text. The shim calls a backend with the lock held, except
+   `srxi_native_open` and `srxi_native_close` (which start and join the thread) and the
+   two listing calls.
+3. **Nothing blocks the stack.** A read returns what has arrived; a write is queued whole
+   or refused whole; `srx_close` waits at most a second for what was written; `srx_open`
+   of a Bluetooth port on Linux waits for what is left of the second it needs after this
+   program closed it (`rest_radio`, and why). A new call that could wait on a device is a
+   bug, however short the wait looks on a desk.
+4. **Every argument check is the shim's, before the backend.** A simulated port and a real
+   one refuse the same call with the same sentence. A check added in one backend only is a
+   stack that works on Linux and fails on Windows.
+5. **Only the port's thread asks Windows what went wrong.** `ClearCommError` tells AND
+   forgets the errors, so a second caller swallows what the thread should report.
+6. **A pseudo terminal is not a UART.** It has no lines, no speed and no error counts. The
+   smoke test's pty section checks what the kernel answers for consistency, not for a
+   value; a claim about lines, parity, breaks or speeds on real hardware is not proven by
+   it. The simulated ports prove the shim's side of those, not the device's; the virtual
+   machine (rule 15) proves the Linux drivers' side.
+7. **One getter per statement.** Text out shares one buffer and bytes out share another; a
+   second call replaces what the first returned. The binding copies at once (`textOf`,
+   `lastBytes`). Text out is read as a `Pointer`, never as a `ZString`: the engine frees a
+   returned C string (the suite's engine note 6.18).
+8. **A simulated port's clock follows the real one until `srx_sim_step` is called**, and
+   after that moves only when stepped. Tests step; nothing in a test may depend on the
+   real clock of a simulated port. The simulated ports need no thread: one is brought up
+   to the present at the start of every call on it.
+9. **The simulated board is a contract, in four places.** What `sim:board` says and does
+   is written in `serialSimulatedPorts`' doc block and the guide's tables, tested to the
+   byte by `tests/smoke_test.c` and `tests/engine-selftest.lc`, REPEATED in script by the
+   demo's recording (`sbGhost*` in `examples/serial-bench.livecodescript`), which the
+   demo's drive holds to the real one, and REPEATED in C++ by the Arduino sketch
+   (`examples/serialxt-board/serialxt-board.ino`), which `tests/board-sketch` holds to it
+   on an emulated Uno. Change the board and all four move together. The two may differ
+   in the word "simulated" of the greeting and the ID, and nowhere else.
+10. **An all-lower-case private name warns** under `lc-compile -Werror`, so every foreign
+    handler has an underscore inside its name (`_port_open`, not `_open`).
+11. **Tests open no port they did not make.** The engine self-test, the fuzz test, the
+    guide's example and the demo's drive open simulated ports only; the sketch test opens
+    the pseudo terminal of its own emulated board; the smoke test opens a named port only
+    when `SERIALXT_TEST_PORT` names it, and the engine self-test when it is given a PORT
+    and a PEER. The machine's own ports are listed and left alone:
+    a test has no business with whatever is plugged into the machine it runs on. (On a CI
+    runner or a container, `/dev/ttyS0` is often the machine's console.) The lane names one
+    port that nobody made, COM2 of a GitHub Windows machine, which is thrown away
+    afterwards: opened, set and closed, and nothing written to it. The guide's
+    example looks for an Arduino before it settles for the simulated board, so its test
+    takes that search out; a new example that opens what it finds needs the same.
+12. **A worked example in the docs is run.** `tests/guide-example.livecodescript` takes the
+    stack script of the guide's Arduino section and its `checkEvents` out of the page and
+    runs them. An edit to either block is an edit to tested code; a second worked stack
+    in the guide earns the same.
+13. **What a port IS is asked of the system now, never remembered.** `look_up` in the shim
+    trusts the last listing only while the set of ports has the stamp it had then, so a
+    board that was pulled out is not described from memory. `srx_ports_changed` compares
+    with what the STACK was last told, which is another stamp: looking one port up must
+    not hide a change from a stack that watches for one. A backend's stamp covers more
+    than the names where the system offers it (Linux and macOS: the node's number), since
+    one board can take another's name between two looks.
+14. **A listing is tested on devices no test machine has.** `tests/backend_test.c` compiles
+    the shim over a made-up system; `tests/sysfs_test.c` compiles the Linux listing over a
+    `/sys/class/tty` laid out by the test; `tests/winlist_test.c` gives the Windows one an
+    instance id of each kind. A new kind of port, or a new way to tell one, goes into those
+    first, from the kernel's source, Microsoft's documentation or a real device, and the
+    test must fail without the change. No serial number, address or name of anybody's own
+    device goes into one.
+15. **A Linux driver is asked, not assumed.** `tests/vm/run.py` runs the tests in a virtual
+    machine over a stock kernel's `cdc_acm`, `ftdi_sio`, `8250` and `rfcomm`, with devices
+    that are programs. What a driver does with a speed it lacks, a break, a pulled plug or a
+    close is found out there, and what is found becomes a check there. On its first day it
+    found that what went wrong in the first 25 milliseconds of an open port was counted as
+    old, and that a Bluetooth port opened again right after closing was lost. Its boards and
+    its radio are plugged into the kernel that runs them, so `serialxt_drivers` and
+    `serialxt_bluetooth` are for that machine and never for the one you work on.
+
+## The demo
+
+`examples/serial-bench.livecodescript` wears OXT-Beyond's dark look, not the suite's UI
+kit (it is in the suite's `tools/check-ui-kit-drift.py` EXEMPT list), and is held by
+`tests/demo-drive.livecodescript` on the desktop engine in four modes: with serialxt,
+without it, with the binding loaded and its native library missing, and (`SB_MODE=screen`)
+on a display, where the engine's own pointer and keys work the window. In the first three a
+click is a message, which reaches its control whatever lies over it and moves no focus: that
+is how typing that died after a click in the port list (engine note 5.26) got past them.
+`tests/demo-drive-mutants.py` breaks a copy of the demo one way at a time and wants the
+drive to fail at the check each entry names: a check added to the drive for something the
+window must do earns a mutant, and an edit to the demo that moves a line a mutant breaks
+brings that entry up to date. The demo opens a real port only on a person's click; the
+drive clicks rows of simulated ports only, which it finds by name.
+
+`screen` needs the WINDOWED engine (not `-ui`), and so does the drive when `SB_SHOTS` names
+a folder for pictures: copy the drive to `Toolset/home.rev` beside the engine, and from the
+engine's folder run `xvfb-run -a -s "-screen 0 1280x800x24" ./LiveCode-Community` with the
+drive's environment.
+
+## Done means
+
+- `bash tools/run-gates.sh` passes (the static gate, shim coverage, the generated API
+  reference and its fixture, the manifest).
+- `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
+  (the smoke, random-input and made-up-system tests, and the system's own listing's).
+  A change to a backend also passes the smoke test over a pair of ports
+  (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), a change
+  to `src/serial_posix.c` passes `tests/vm/run.py`, and a change to `src/serial_win.c`
+  passes the smoke test built with MinGW under Wine as well, and the engine self-test on
+  the Windows server engine there, over the same two ports.
+- `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, the demo's drive ends
+  `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`.
+- A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.
+- A shim export change bumps `SRX_ABI_VERSION` in the shim and in `checkABI()` (number and
+  sentence), and the suite's release dispatch rebuilds the committed libraries.
+- `python3 tools/build-api-reference.py` after any doc-block change.
+
+## Honesty
+
+No real serial device has been opened by this member: no Arduino, no USB adapter, no
+built-in port, on any system. Say so wherever status is stated, until a dated record of a
+run with a device exists; then say exactly what that run exercised (which device, which
+system, which calls) and no more. A pseudo terminal, a pair of them, Wine over them, and
+emulated devices behind a real kernel's drivers are real runs of this code and are recorded
+as what they are.
+
+## Not here
+
+- The engine's `open driver` family: untouched (rule 1).
+- Android: an app has no serial device file. USB serial there goes through Java's USB host
+  API after a permission dialog, which is another member's worth of design.
+- The web: a build over the browser's Web Serial is not written.
+- Protocols: Firmata, Modbus, NMEA, AT commands. This member moves bytes and lines; a
+  protocol is a script library over it.
+- RS-485 direction control beyond setting RTS by hand, 9-bit bytes, and a port's driver
+  settings (latency timers, FIFO sizes).

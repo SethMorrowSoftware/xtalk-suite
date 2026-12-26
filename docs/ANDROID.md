@@ -80,7 +80,7 @@ could (C over two vendored files); its first Android build waits on the work pla
 artnetxt, is pure LCB with no library to build. **Nor aixt (2026-11-30)**: llama.cpp and
 whisper.cpp would build, but a useful language model is a gigabyte held in memory beside the
 app, and ggml's Android paths would need their own tests first. `tools/build-android.sh` names
-gamepadxt, oscxt, midixt, aixt and (since 2026-12-06) lanxt, gpioxt and camxt apart (`DESKTOP_ONLY`, each with its reason, which `--list`
+gamepadxt, oscxt, midixt, aixt, (since 2026-12-06) lanxt, gpioxt and camxt and (since 2026-12-26) serialxt apart (`DESKTOP_ONLY`, each with its reason, which `--list`
 prints and a request to
 build one refuses by pointing at), so `tools/test-build-android.py` still holds every native
 member to one list or the other, and holds a desktop-only member's packager and `ships` row to
@@ -437,8 +437,10 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | lanxt | No Android library. mDNS is multicast, and an Android app hears multicast only while it holds a Wi-Fi `MulticastLock` (with the `CHANGE_WIFI_MULTICAST_STATE` permission), which only Java can take: a library alone would open and find nothing. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | gpioxt | No Android library. An Android app cannot open a GPIO character device, an I2C bus or an SPI device (they belong to the system there), so only the simulator could run, and that is a desktop tool. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | camxt | No Android library. openpnp-capture has camera code for Video4Linux2, DirectShow and AVFoundation only; an Android camera is the Camera2 API, which is Java's, and needs the CAMERA permission asked at run time. `tools/build-android.sh` names it desktop-only. | not built for Android |
+| serialxt | No Android library. An Android app has no serial device file it may open: a USB serial device is reached through Android's USB host API, which is Java's, behind a permission dialog and with a driver for each chip in the app itself. A library alone would list nothing, so only its simulated ports could run. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | aixt | No Android library (above). A language model of useful size is a gigabyte in memory, which a phone may grant an app or not; the question is in the work plan. | not built for Android |
 | docxt (script) | Pure script over the engine's own compress and decompress, with nothing to build. | not examined on Android |
+| mqttxt (script) | Pure script over the engine's own sockets, with nothing to build. An app ticks Internet in the IDE's standalone settings, as for the other script members below; `mqtts://` and `wss://` need the engine's SSL library in the package (the builder's `android,include revsecurity` setting) and, for a broker whose authority is your own, a `caFile` the app brings along. | not examined on Android |
 | duckdbxt | None in the library. DuckDB writes to disk only when a query does not fit in memory, to its `temp_directory`, which an app should set to a folder of its own (the engine's cache folder) in `duckOpen`'s settings. | joined 2026-11-30; release run 46690429266 (2026-12-01) committed its four libraries, its smoke test RUN and passed on the Android 5.0 emulator for the two x86 ABIs |
 | mssqlxt | Two files, `mssqlxt.so` and `freetds.so`, both built here at API 21. An app needs the Internet permission, which the binding declares. `encrypt=require` (the default) encrypts without checking the server's certificate; `strict` checks it against OpenSSL's default trust store, which an Android app has not got, so `strict` should refuse every server there (inferred, not run) until the shim reads Android's own store as curlxt does. | joined 2026-11-30; release run 46690429266 (2026-12-01) committed its four pairs, its smoke test RUN and passed on the Android 5.0 emulator for the two x86 ABIs; never run against a server from Android |
 | ocrxt | None in the library. The language data is NOT in the app unless the app puts it there: download it into a folder of the app's own (the engine's documents or cache folder) and pass that folder to `ocrOpen`; the download needs the Internet permission, which the binding does not declare (an app that ships its data needs none). | joined 2026-11-30; release run 46690429266 (2026-12-01) committed its four libraries, its smoke test passed IN PART on the Android 5.0 emulator for the two x86 ABIs (no language data there, as designed); nothing recognized on Android yet |
@@ -455,8 +457,8 @@ each extension an app includes and writes into the app's manifest (read in its
 engine load, whose own settings name no permission, held INTERNET by `dumpsys package`; no socket
 was opened with it). The comment above the line in each `.lcb` still carries its 2026-11-18
 label and is corrected with the binding's next change (a `.lcb` edit starts the member's native
-lanes). `tools/test-build-android.py` holds the four to that line and every other native member to none. The script members ride the engine's own sockets, so an app that uses onionxt or
-nostrxt alone still ticks Internet in the IDE's standalone settings.
+lanes). `tools/test-build-android.py` holds the four to that line and every other native member to none. The script members ride the engine's own sockets, so an app that uses onionxt,
+nostrxt or mqttxt alone still ticks Internet in the IDE's standalone settings.
 
 ## Landing the libraries
 

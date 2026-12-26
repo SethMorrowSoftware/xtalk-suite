@@ -262,6 +262,11 @@ NO_HARNESS = {
              "its native smoke and fuzz tests (ASan/UBSan, on its simulated "
              "camera) and its own engine self-test on the headless server "
              "engine run in its native lane (camxt/tests/engine-selftest.lc)",
+    "serialxt": "joined 2026-12-26 with no in-engine harness in the paste "
+                "yet; its native smoke and fuzz tests (ASan/UBSan and TSan, "
+                "on its simulated ports and on pseudo terminals) and its "
+                "own engine self-test on the headless server engine run in "
+                "its native lane (serialxt/tests/engine-selftest.lc)",
     "spellxt": "joined 2026-12-26 with no in-engine harness in the paste yet: "
                "a dictionary is a file the paste could not carry; its native "
                "smoke and fuzz tests (ASan/UBSan) and its own engine "
@@ -283,6 +288,14 @@ NO_HARNESS = {
               "local SMTP, IMAP, OAuth2 and HTTPS servers, and Python's email "
               "package re-reads every message it sent, on Linux, Windows and "
               "macOS in its native lane (mailxt/tools/run-engine-tests.py)",
+    "mqttxt": "joined 2026-12-26 with no harness in the paste yet; its own "
+              "engine run drives the library, its demo and its Home Assistant "
+              "example in the standalone engine against MQTT brokers on "
+              "127.0.0.1 (a Python one that also goes wrong on purpose, and "
+              "Mosquitto), over TCP, TLS and WebSockets, and Python checks "
+              "what the brokers received, on Linux, Windows and macOS and in "
+              "the web Stack Player in its native lane "
+              "(mqttxt/tools/run-engine-tests.py)",
     "xlsxt": "joined 2026-11-20 with no in-engine harness in the paste yet; "
              "its native smoke and fuzz tests (ASan/UBSan) and its own engine "
              "self-test on the headless server engine run in its native lane "
