@@ -58,8 +58,7 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   and spellxt (Hunspell, its three licenses left open: spelling checked and suggested, a whole text's
   misspelled words given as the chars of a FIELD, the form `flaggedRanges` takes; no dictionary
   bundled, each downloaded by a stack from a pinned catalog and held to its SHA-256, with a
-  license of its own; joined 2026-12-26, its web archive committed that day, its desktop and
-  Android libraries its first release dispatch's).
+  license of its own; joined 2026-12-26, its libraries committed that day).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
   joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine),

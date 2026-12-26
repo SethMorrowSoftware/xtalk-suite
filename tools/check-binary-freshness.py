@@ -726,16 +726,19 @@ MEMBERS = [
         # srxi_*, which is not exported and does not begin with the prefix.
         "closure": {"elf": [], "pe": [], "macho": []},
     },
-    # spellxt joined 2026-12-26 with its web archive alone (built with
-    # Emscripten 6.0.12 and placed by hand that day; three builds, from two
-    # generators and a fresh fetch of Hunspell, gave the same bytes): the
-    # desktop and Android libraries are its first release-binaries
-    # dispatch's.
+    # spellxt joined 2026-12-26 with its web archive (built with Emscripten
+    # 6.0.12 and placed by hand that day; three builds, from two generators
+    # and a fresh fetch of Hunspell, gave the same bytes). Its first
+    # release-binaries dispatch (run 51964033903 from 74a8d34, the same day)
+    # built the six desktop and the four Android libraries.
     {
         "name": "spellxt",
         "lib": "spellxt",
         "lcb": ["spellxt/src/spellxt.lcb"],
-        "ships": ["wasm32-emscripten"],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac",
+                  "arm64-android", "armv7-android", "x86_64-android",
+                  "x86-android", "wasm32-emscripten"],
         "shim": "spellxt/src/spell_shim.cpp",
         "prefix": "spx_",
         "abi_header": "spellxt/src/spell_shim.cpp",

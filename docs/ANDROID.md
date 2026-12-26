@@ -113,8 +113,9 @@ dictionaries the tests write for themselves (no real dictionary is pushed to the
 run (51918250728, that day) built all four; the 32-bit x86 one passed on the Android 5.0 emulator
 and the x86_64 one failed there on a fault of that Android's own (the table below), which the
 library works around since. The second (51925070005, that day) passed on it for both, 12,585
-checks each and the random-input test. No library of it is committed yet and none has met an
-Android engine: verified statically; needs an OXT pass.
+checks each and the random-input test. The four libraries committed are release run
+51964033903's, of the same day, the x86 ones tested on that emulator, the ARM ones built and
+checked, not run. None has met an Android engine: verified statically; needs an OXT pass.
 **torrentxt alone is built for API 24 (Android 7.0) since 2026-11-21.** Its API 21 libraries did
 not work inside an app on Android 11 or later (found that day; the record is below, "The torrent
 stall"): built for API 21, libtorrent reads the network over a socket those Androids refuse an

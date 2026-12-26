@@ -2095,8 +2095,14 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   was opened again. No person at a real screen, no desktop engine on a real Windows or on
   macOS, and no engine on Android or the web has loaded it: verified statically; needs an
   OXT pass.
-- Binaries: the web archive, placed by hand 2026-12-26 (three builds gave the same bytes).
-  No desktop or Android library yet (row 1).
+- Binaries: all six desktop platforms and the four Android ABIs, from release run
+  51964033903 (2026-12-26, built from 74a8d34), and the web archive, placed by hand that day
+  (three builds gave the same bytes). Over the committed ones both engine tests passed again
+  that day, 227 and 159: on 0.2.7-rc.6's and 0.2.10's Linux engines, on 0.2.10's 32-bit
+  Linux app engine, and on 0.2.7-rc.6's Windows engines under Wine.
+- The two engine tests run in the engine that apps and IDEs run on as well as in the
+  server's (`spellxt/tools/run-app-engine-tests.py`, the native lane on Linux, Windows and
+  macOS).
 - Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty
   and a publish-members dispatch adopts it (row 3).
 - Found on the way, in the engine: a `flaggedRanges` range that runs backwards ends it
@@ -2107,10 +2113,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: spellxt`, then the `ships` row beside the web archive's | dispatch | - | `spellxt/src/code/` holds every platform and the freshness gate demands them |
-| 2 | The IDE pass with the package from the site: install it, `spellLibraryVersion()`, the demo pasted and opened, English downloaded by its button, a paragraph typed with the underlines following the keys, a suggestion taken, a word added and still known after a restart, a second language, by a person on Windows, Linux and a Mac (a script did it in 0.2.10's Linux IDE on 2026-12-26, with a package of local builds and English alone) | S1, after #1 | - | each answers as `spellxt/docs/getting-started.md` says, and the labels in `spellxt/README.md` narrowed to what ran |
+| 2 | The IDE pass with the package from the site: install it, `spellLibraryVersion()`, the demo pasted and opened, English downloaded by its button, a paragraph typed with the underlines following the keys, a suggestion taken, a word added and still known after a restart, a second language, by a person on Windows, Linux and a Mac (a script did it in 0.2.10's Linux IDE on 2026-12-26, with a package of local builds and English alone) | S1 | - | each answers as `spellxt/docs/getting-started.md` says, and the labels in `spellxt/README.md` narrowed to what ran |
 | 3 | The repository `SethMorrowSoftware/spellxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
-| 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 4 | Its package on the extensions site, where `lce-packages.yml` puts it when its libraries reach main | the merge, then an IDE | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (a dictionary is a file: the harness writes a small one of its own, as the native tests do) | coding | - | the board's spellxt row has a pill and a Run |
 | 6 | The web archive (`wasm32-emscripten/spellxt.a`) linked into OXT-Beyond's web engine, and a way for a web stack to put a dictionary's two files into the engine's own file system | OXT-Beyond | - | `spellLibraryVersion()` answers in the web IDE and a field is checked there |
 | 9 | The engine ends on a `flaggedRanges` range that runs backwards (engine note 5.23): OXT-Beyond's pull request 829, merged 2026-12-26 after 0.2.10, flags nothing for one | OXT-Beyond's next release | - | a release whose engine takes `5,2` without ending, and the note says which |

@@ -54,8 +54,7 @@ passed over, never marked); guess which language a text is in; or correct anythi
 ## Install
 
 1. Download the spellxt package (`.lce`) from the suite's extensions page,
-   <https://sethmorrowsoftware.github.io/xtalk-suite/>. It is there from the day the first
-   desktop libraries are committed (see Status); until then, build the library as below.
+   <https://sethmorrowsoftware.github.io/xtalk-suite/>.
 2. In OXT-Beyond, OpenXTalk, HyperXTalk or LiveCode Community 9, open **Tools > Extension
    Manager**, click **+** and choose the file.
 3. Ask for its version in the message box:
@@ -160,6 +159,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   0.2.7-rc.6's Windows DESKTOP engine the demo's window was drawn, typed into and clicked with
   the same real keys and pointer as on Linux, with the same results. This is not a real
   Windows.
+- **In the engine of an app**, the same day: both tests ran in the engine that apps and IDEs
+  run on (`tools/run-app-engine-tests.py`), OXT-Beyond 0.2.7-rc.6's and 0.2.10's on Linux,
+  without a window and with one on a virtual screen: 227/0, 159/0 and, without the extension,
+  8/0 each time.
 - **In the IDE**, the same day: OXT-Beyond 0.2.10's Linux IDE, on a virtual screen with a
   window manager, installed the package (made as the suite makes it, over locally built
   libraries), loaded it, and loaded it again by itself after a restart. Its Dictionary showed
@@ -172,11 +175,15 @@ Joined the suite on 2026-12-26. What has run, and where:
   (`src/code/wasm32-emscripten/spellxt.a`, built with Emscripten 6.0.12) passed the same two
   tests under node, the smoke test 14621/0 with the real English dictionary. Three builds of
   it, in different folders and from a fresh download of Hunspell, gave the same bytes.
-- **Not yet:** no desktop or Android library is committed (`src/code/` holds the web archive
-  alone until the suite's release dispatch builds them). No desktop engine on a real Windows
-  or on macOS has loaded it, no engine on 32-bit Windows or Linux, ARM Linux, Android or the
-  web has, and no person has used it at a real screen: there, it is verified statically; needs
-  an OXT pass.
+- **The libraries in `src/code/`** are the suite's release run 51964033903's, of the same day
+  (six desktop platforms and four Android ABIs), and the web archive above. Over them the
+  self-test passed 227/0 and the demo 159/0 again: on both releases' 64-bit Linux engines, the
+  server's and the app's; on 0.2.10's 32-bit Linux app engine; and on 0.2.7-rc.6's two 64-bit
+  Windows engines under Wine, the folder named in three alphabets included. Their package, made
+  as the suite makes it, was installed, loaded and asked by the suite's own check.
+- **Not yet:** no desktop engine on a real Windows or on macOS has loaded it, no engine on
+  32-bit Windows, ARM Linux, Android or the web has, and no person has used it at a real
+  screen: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

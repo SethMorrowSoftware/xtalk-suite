@@ -1884,6 +1884,13 @@ build 25923): the same steps (`create stack`, `set the defaultStack` to it,
 `delete` it, `create stack`) ended 0.2.7 on signal 11, and on 0.2.8-dp.4 ran to
 the end, the default stack then the home stack. The rule stays for 0.2.7 and
 for HyperXTalk and LiveCode Community, which were not tried.
+**A question is enough, and another stack saves it. OBSERVED 2026-12-26**
+(0.2.7-rc.6's Linux app engine, `standalone-community -ui`, 9.7.1-OXT): with
+the defaultStack deleted, `there is a stack "gone"` ended that engine on signal
+11 as `create stack` does. With one more stack open, an invisible one too, the
+engine made that one the defaultStack and went on, and so it did where the
+deleted stack had not been the defaultStack. 0.2.10's went on every time. An app
+has a stack of its own open, so this meets a test more than it meets an app.
 
 ### 5.21 A button that was clicked keeps the keyboard: Space presses it again
 
