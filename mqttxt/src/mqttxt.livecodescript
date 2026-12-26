@@ -62,11 +62,13 @@ script "mqttxt"
 -- 0.2.7-rc.6 (Linux and Windows 11, x86-64, 2026-12-26) by
 -- tools/run-engine-tests.py, against the test broker of
 -- tools/mqttbroker.py and, on Linux, against Mosquitto, over all four
--- transports; in the web Stack Player of 0.2.10 in headless Chromium, over
--- ws:// and wss://; and in 0.2.10's IDE on Linux. macOS runs it in the
--- suite's lane only. No run has been on Android or iOS, in an IDE on
--- Windows or macOS, in HyperXTalk or LiveCode Community 9, or against a
--- real Home Assistant or a board: verified statically; needs an OXT pass.
+-- transports; on the engines of LiveCode Community 9.6.3 and OpenXTalk
+-- Lite 9.7.1 (Windows 11), against the test broker; in the web Stack
+-- Player of 0.2.10 in headless Chromium, over ws:// and wss://; and in
+-- 0.2.10's IDE on Linux. macOS runs it in the suite's lane only. No run
+-- has been on Android or iOS, in an IDE on Windows or macOS or in LiveCode
+-- Community's, in HyperXTalk, or against a real Home Assistant or a board:
+-- verified statically; needs an OXT pass.
 -- docs/testing.md says what a green run proves and what it does not.
 
 constant kMqttVersion = "0.1.1"

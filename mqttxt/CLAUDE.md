@@ -135,11 +135,13 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
 Verified on 2026-12-26 on OXT-Beyond's standalone engines 0.2.10, 0.2.9 and 0.2.7-rc.6, on
 Linux x86-64 and Windows 11 x86-64, with a window and without, also with
 `explicitVariables` and loaded as an installed extension is, against the test broker and,
-on Linux, Mosquitto 2.0.18; in the web Stack Player of 0.2.10 in headless Chromium; and in
-0.2.10's IDE on Linux, on a virtual screen (the package installed, the demo used with the
-mouse: docs/testing.md). macOS 15 on Apple silicon runs it in the suite's lane only, on
-0.2.10 and 0.2.7-rc.6, green the same day; the last changes of that day (a busy app, a slow
-TLS start) have run on Windows in the lane and under Wine. No mobile engine, no IDE on
-Windows or macOS, no HyperXTalk or LiveCode Community, no real Home Assistant, board or
-public broker has run it: verified statically; needs an OXT pass and a live pass. Open
-work is in the suite's `docs/WORK-PLAN.md`.
+on Linux, Mosquitto 2.0.18; on the engines of LiveCode Community 9.6.3 and OpenXTalk Lite
+9.7.1, on Windows 11 x86-64, against the test broker; in the web Stack Player of 0.2.10 in
+headless Chromium; and in 0.2.10's IDE on Linux, on a virtual screen (the package
+installed, the demo used with the mouse: docs/testing.md). macOS 15 on Apple silicon runs
+it in the suite's lane only, on 0.2.10 and 0.2.7-rc.6, green the same day. On Windows, the
+last changes of that day (a busy app, a slow TLS start) have run on OXT-Beyond's engines
+in the lane and under Wine. No mobile engine, no IDE on Windows or macOS, not LiveCode
+Community's IDE, no HyperXTalk, no real Home Assistant, board or public broker has run it:
+verified statically; needs an OXT pass and a live pass. Open work is in the suite's
+`docs/WORK-PLAN.md`.

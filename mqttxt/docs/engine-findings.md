@@ -6,7 +6,9 @@ OBSERVED with a probe or a test on OXT-Beyond's Linux standalone engines run wit
 0.2.9 and 0.2.7-rc.6 (2026-12-25 and 26), against brokers on 127.0.0.1, unless it says
 otherwise. mqttxt's tests pass on 0.2.10 too (2026-12-26); findings 12 and 14 are what
 changed there. What is said of Windows was seen on Windows 11 with these three releases,
-unless it says otherwise. The engine source cited is OXT-Beyond's
+unless it says otherwise. The tests pass on the engines of LiveCode Community 9.6.3 and
+OpenXTalk Lite 9.7.1 too (Windows 11, 2026-12-26); findings 6 and 12 say which faults they
+showed there. The engine source cited is OXT-Beyond's
 `engine/src/opensslsocket.cpp` and `engine/src/mcssl.cpp`. Findings 1 to 6 were first
 recorded by mailxt, the suite's email library, on 0.2.8-dp.3; they are repeated here
 because mqttxt's tests hold each of them again, and the library's comments cite them by
@@ -96,8 +98,9 @@ it may be due when the handler ends, and then it comes before the engine looks a
 
 On 0.2.7-rc.6 a write on a secured socket is not sent while the engine believes a read is
 half done, and reading a TLS 1.3 broker's session tickets (which arrive right after the
-handshake and carry nothing for the script) sets that state. The code is LiveCode's, so
-HyperXTalk and LiveCode Community 9 are taken to have it; OXT-Beyond fixed it in 0.2.8.
+handshake and carry nothing for the script) sets that state. The code is LiveCode's:
+LiveCode Community 9.6.3 has it (seen on Windows, below), and HyperXTalk is taken to have
+it; OXT-Beyond fixed it in 0.2.8.
 mqttxt's first bytes (CONNECT, or the WebSocket request) are queued before the tickets can
 arrive, which usually wins the race (on 127.0.0.1 mailxt saw the tickets win it in one run
 in three). When the first write has not been reported done after a third of the `timeout`
@@ -111,9 +114,10 @@ on 0.2.7-rc.6 without a window, under Wine, 2026-12-26.)
 **On Windows, without a user interface (`-ui`), it is every write after a quiet moment.**
 There the engine tries each read as soon as the script asks for it, finds nothing yet, and
 takes that for a read half done (`dskw32.cpp`, `Poll`). From then on nothing is sent on a
-TLS connection until the broker has sent something. OBSERVED on 0.2.7-rc.6, Windows 11,
-2026-12-26: a message published on a quiet connection stayed in the engine, and went out
-the moment another client's message had come in. A script cannot reach that state, so
+TLS connection until the broker has sent something. OBSERVED on 0.2.7-rc.6, on LiveCode
+Community 9.6.3 and on OpenXTalk Lite 9.7.1, Windows 11, 2026-12-26: a message published on
+a quiet connection stayed in the engine, and went out the moment another client's message
+had come in. A script cannot reach that state, so
 mqttxt cannot clear it. What is held back at quality of service 1 or 2 is not lost: the
 ping is held back too, so mqttxt takes the line for dead, connects again and sends it. An
 engine with its user interface, as every app with a window has it, asks Windows first
@@ -195,9 +199,10 @@ names ONLY another host, and which has no common name, is ACCEPTED: the tests' `
 (for `other.example.test`, reached as `localhost`) connects on both. A certificate for
 another host that does have a common name is refused, as finding 2's test shows.
 OXT-Beyond 0.2.10 refuses it (its pull request 817; OBSERVED, 2026-12-26, on Linux and
-Windows), and mqttxt's lane holds that release to it (`--strict-names`). HyperXTalk and
-LiveCode Community 9 have not been run; their socket code has the same origin, so they are
-taken to have the fault (INFERRED).
+Windows), and mqttxt's lane holds that release to it (`--strict-names`). LiveCode Community
+9.6.3 accepts it, and so does OpenXTalk Lite 9.7.1 (OBSERVED, 2026-12-26, on Windows 11).
+HyperXTalk has not been run; its socket code has the same origin, so it is taken to have
+the fault (INFERRED).
 
 **mqttxt cannot close this.** Script never sees the broker's certificate, so the library
 cannot check a name the engine did not. Public authorities now issue certificates with no

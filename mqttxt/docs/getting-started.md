@@ -236,15 +236,15 @@ as in its list of alternative names.
 out whether a certificate is the problem, never to leave it that way.
 
 **One thing no library can do for you.** The check is the engine's. Engines up to
-OXT-Beyond 0.2.9 accept a trusted certificate that has no common name for any host
-(docs/engine-findings.md, finding 12). With a `caFile` of your own authority, which signs
-nothing but your broker, that leaves nothing to exploit; for a public broker, use an
-engine that has the fix.
+OXT-Beyond 0.2.9, and those of LiveCode Community 9 and OpenXTalk Lite, accept a trusted
+certificate that has no common name for any host (docs/engine-findings.md, finding 12).
+With a `caFile` of your own authority, which signs nothing but your broker, that leaves
+nothing to exploit; for a public broker, use an engine that has the fix.
 
 **On Windows, for a script that runs without a window** (an engine started with `-ui`),
-use OXT-Beyond 0.2.8 or later with `mqtts://` and `wss://`: an older one keeps back what
-you publish on a quiet TLS connection until the broker sends something (finding 6). Apps
-with a window are not affected.
+use OXT-Beyond 0.2.8 or later with `mqtts://` and `wss://`: an older one, and LiveCode
+Community 9's, keeps back what you publish on a quiet TLS connection until the broker
+sends something (finding 6). Apps with a window are not affected.
 
 ## 7. WebSockets, and in a web page
 
