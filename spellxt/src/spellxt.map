@@ -1,0 +1,16 @@
+/* spellxt.map - the linker version script for the shipped shared library.
+ *
+ * spellxt statically links Hunspell and, on Linux, the C++ runtime under
+ * it. Without this script every symbol either of them leaves visible would
+ * be exported from spellxt.so and could interpose on another copy in the
+ * same process: an engine or another extension that carries its own
+ * Hunspell or its own libstdc++ (the enetxt lesson, release run 10,
+ * 2026-08-26). It keeps only spx_*, which is all the .lcb binds by name;
+ * CMakeLists.txt gives ld64 the same pattern.
+ */
+{
+    global:
+        spx_*;
+    local:
+        *;
+};

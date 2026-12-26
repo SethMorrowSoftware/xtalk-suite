@@ -1,0 +1,38 @@
+MIT License
+
+Copyright (c) 2026 the xTalk Suite contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------------
+
+The spellxt library (spellxt.dll, .so or .dylib, and spellxt.a for the web)
+carries, linked in statically and built from a pinned commit of its source,
+Hunspell, which its authors offer under the Mozilla Public License 1.1, the
+GNU General Public License 2 or later, or the GNU Lesser General Public
+License 2.1 or later; and tables made from the Unicode Character Database
+(the Unicode License v3). The library is passed on with all three of
+Hunspell's choices open. By itself it is used under the Mozilla Public
+License 1.1. Together with a program under the GNU GPL, such as OXT-Beyond,
+HyperXTalk, LiveCode Community or an app built with one of them, it is used
+under the GNU General Public License, version 2 or later.
+THIRD-PARTY-LICENSES.md carries each notice, and says where Hunspell's
+source code is. The dictionaries a stack downloads are not part of the
+library: each is under the license its own authors gave it, which
+docs/dictionaries.md names.

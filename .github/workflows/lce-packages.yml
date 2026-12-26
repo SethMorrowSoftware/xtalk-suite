@@ -87,6 +87,7 @@ on:
       - 'gpioxt/src/**'
       - 'camxt/src/**'
       - 'serialxt/src/**'
+      - 'spellxt/src/**'
       - 'barcodext/src/**'
       - 'oscxt/src/**'
       - 'midixt/src/**'
