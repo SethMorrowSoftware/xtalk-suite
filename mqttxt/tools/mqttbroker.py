@@ -776,6 +776,7 @@ class Conn(object):
                         return False
                     elif p["topic"] == "$test/mute":
                         self.muted = True
+                        self.note("muted")
                     elif p["topic"] == "$test/sleep":
                         # a small window, so that a large message really
                         # stays with the client that is sending it

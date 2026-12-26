@@ -301,6 +301,14 @@ double srxi_monotonic_us(void)
 #endif
 }
 
+int srxi_only_speed(const srx_settings *want, const srx_settings *before)
+{
+    static const srx_settings plain = {0, 8, SRX_PARITY_NONE, 1, SRX_FLOW_NONE};
+    const srx_settings *was = before != NULL ? before : &plain;
+    return want->baud != was->baud && want->data_bits == was->data_bits && want->parity == was->parity &&
+           want->stop_bits == was->stop_bits && want->flow == was->flow;
+}
+
 /* Seconds since 1970. */
 static double wall_seconds(void)
 {

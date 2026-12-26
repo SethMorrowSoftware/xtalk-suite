@@ -52,8 +52,10 @@ no report. gcc or clang.
 | `tests/smoke_test.c` | a compiler | Every export. On the simulated ports, whose clock it steps: bytes whole and in order at the speed set, lines, flow control, the signal lines, every event with its time, an unplugged device, every refusal, stale handles. Then the system's own serial code where there is something to run it on (below). |
 | `tests/fuzz_test.c` | a compiler | Random calls with random arguments, 40 seeds: no crash, no out-of-bounds read, no leak. `serialxt_fuzz 17` runs seed 17 again. |
 | `tests/backend_test.c` | a compiler | The shim over a made-up system, on every platform: a list with an Arduino on it, a port found by each thing known of it, boards that come and go under one name, a listing that fails, and a device that gives every answer a device can. |
+| `tests/settings_test.c` | a compiler | What a port is left with when it refuses a speed or a shape: each system's own code for it, over a driver of the test's own that keeps that system's rules. The port goes on as it was, and a refused speed is named. |
 | `tests/sysfs_test.c` | a compiler, Linux | How the Linux listing reads the kernel, over a `/sys/class/tty` the test lays out itself: an Uno, adapters behind a hub and with two ports, UARTs that are there and are not, Bluetooth ports connected and not. |
 | `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads an instance id, on one of each kind: an Uno, a CH340 with no serial number, FTDI's own ids, and the two ports of a Bluetooth device. |
+| `tests/maclist_test.c` | a compiler, macOS | How the Mac listing reads the I/O Registry, over one that the test makes up: an Uno, a clone behind a hub that has a maker and a number of its own, Bluetooth devices on a Mac whose radio is on USB, a port of the machine itself. |
 | `tests/vm/run.py` | an x86-64 Ubuntu or Debian, QEMU | A Linux kernel's own serial drivers, in a virtual machine of the test's own with devices that are emulated: two Arduino Unos, an FTDI adapter, a 16550, a Bluetooth HC-05 (below). |
 | `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary; and, given the names of two ports that are joined, those two through the public handlers. |
 | `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes, and in a fourth clicks and types on a display. |
@@ -136,7 +138,7 @@ wine reg add 'HKLM\Software\Wine\Ports' /v COM1 /t REG_SZ /d /tmp/vcom0 /f
 wine reg add 'HKLM\Software\Wine\Ports' /v COM2 /t REG_SZ /d /tmp/vcom1 /f
 wineserver -k                    # the names are read when Wine next starts
 (cd build-win && SERIALXT_TEST_PORT=COM1 SERIALXT_TEST_PEER=COM2 wine ./serialxt_smoke.exe)
-(cd build-win && wine ./serialxt_fuzz.exe && wine ./serialxt_backend.exe && wine ./serialxt_winlist.exe)
+(cd build-win && for t in fuzz backend settings winlist; do wine ./serialxt_$t.exe || break; done)
 ```
 
 Wine wants a runtime directory (`XDG_RUNTIME_DIR`, such as `/run/user/<uid>`). **Name the

@@ -126,10 +126,15 @@ endif()
 #   backend the shim over a backend of the test's own: a list with an
 #           Arduino on it, boards that come and go, a device that gives
 #           every answer a device can
+#   settings what a port is left with when it refuses a speed or a shape: the
+#           system's own code for it, over a driver of the test's own that
+#           keeps the rules of the system it is built on
 #   sysfs   Linux only: the listing over a /sys/class/tty of the test's own,
 #           laid out as the kernel lays out USB, Bluetooth and built-in ports
 #   winlist Windows only: the listing's reading of a device's instance id,
 #           on ids of each kind
+#   maclist macOS only: the listing over a registry of the test's own, with an
+#           Arduino, a clone behind a hub and paired Bluetooth devices in it
 # Two more are built on Linux and are NOT ctest's: they plug made-up devices
 # into the kernel that runs them. tests/vm/run.py gives them, and the smoke
 # test, a virtual machine of their own.
@@ -145,6 +150,17 @@ if(SERIALXT_BUILD_TESTS)
     endforeach()
     add_executable(serialxt_backend tests/backend_test.c src/serial_shim.c)
     target_include_directories(serialxt_backend PRIVATE src)
+    if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND _srx_tests settings)
+        # this one is serial_posix.c or serial_win.c too: the test includes it
+        add_executable(serialxt_settings tests/settings_test.c src/serial_shim.c)
+        target_include_directories(serialxt_settings PRIVATE src)
+        if(WIN32)
+            target_link_libraries(serialxt_settings PRIVATE setupapi advapi32)
+        elseif(APPLE)
+            target_link_libraries(serialxt_settings PRIVATE "-framework IOKit" "-framework CoreFoundation")
+        endif()
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND _srx_tests sysfs)
         add_executable(serialxt_sysfs tests/sysfs_test.c
@@ -159,6 +175,13 @@ if(SERIALXT_BUILD_TESTS)
         add_executable(serialxt_winlist tests/winlist_test.c src/serial_shim.c)
         target_include_directories(serialxt_winlist PRIVATE src)
         target_link_libraries(serialxt_winlist PRIVATE setupapi advapi32)
+    endif()
+    if(APPLE)
+        list(APPEND _srx_tests maclist)
+        # and this one is serial_posix.c
+        add_executable(serialxt_maclist tests/maclist_test.c src/serial_shim.c)
+        target_include_directories(serialxt_maclist PRIVATE src)
+        target_link_libraries(serialxt_maclist PRIVATE "-framework IOKit" "-framework CoreFoundation")
     endif()
     foreach(_test IN LISTS _srx_tests)
         set_target_properties(serialxt_${_test} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)

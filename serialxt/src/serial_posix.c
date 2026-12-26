@@ -355,9 +355,19 @@ static int set_custom_speed(int fd, int baud)
 /* Puts the device back as it was, after it refused something. */
 static void put_back(int fd, const struct termios *old, const srx_settings *before)
 {
+    struct termios back = *old;
     speed_t speed;
-    tcsetattr(fd, TCSANOW, old);
-    if (before != NULL && !standard_speed(before->baud, &speed)) set_custom_speed(fd, before->baud);
+    int custom = before != NULL && !standard_speed(before->baud, &speed);
+#if defined(__APPLE__)
+    /* macOS does not take its own answer: the settings of a port that has a
+     * speed of its own name that speed, and tcsetattr refuses them whole */
+    if (custom) {
+        cfsetispeed(&back, B9600);
+        cfsetospeed(&back, B9600);
+    }
+#endif
+    tcsetattr(fd, TCSANOW, &back);
+    if (custom) set_custom_speed(fd, before->baud);
 }
 
 /* Gives the device its settings. `before` is what it had (NULL when it has
@@ -453,8 +463,11 @@ static int apply_settings(int fd, const srx_settings *want, const srx_settings *
     }
 #endif
     if (tcsetattr(fd, TCSANOW, &tio) != 0) {
-        system_words(errno, words, sizeof words);
+        int error = errno;
         put_back(fd, &old, before);
+        if (error == EINVAL && srxi_only_speed(want, before))
+            return refuse(why, why_size, "the port cannot do %d baud", want->baud);
+        system_words(error, words, sizeof words);
         return refuse(why, why_size, "the port refused those settings (%s)", words);
     }
     if (!standard && !set_custom_speed(fd, want->baud)) {
@@ -1272,23 +1285,63 @@ static int cf_number(CFTypeRef value, long long *number)
     return CFNumberGetValue((CFNumberRef)value, kCFNumberLongLongType, number) ? 1 : 0;
 }
 
-/* A property of the service or of the nearest thing above it that has one
- * (the USB device a serial port belongs to). The caller releases it. */
-static CFTypeRef above(io_registry_entry_t entry, CFStringRef key)
+/* A property of ONE entry of the registry (`other` is a second name for it).
+ * The registry can be asked for the nearest entry above that has a property
+ * as well, and must not be: a board that gives no maker and no serial
+ * number of its own, as most clones of an Arduino, would be listed with
+ * those of the hub it is plugged into. */
+static void entry_text(io_registry_entry_t entry, CFStringRef key, CFStringRef other, char *into, size_t size)
 {
-    return IORegistryEntrySearchCFProperty(entry, kIOServicePlane, key, kCFAllocatorDefault,
-                                           kIORegistryIterateRecursively | kIORegistryIterateParents);
-}
-
-static void above_text(io_registry_entry_t entry, CFStringRef key, CFStringRef other, char *into, size_t size)
-{
-    CFTypeRef value = above(entry, key);
+    CFTypeRef value = IORegistryEntryCreateCFProperty(entry, key, kCFAllocatorDefault, 0);
     cf_text(value, into, size);
     if (value != NULL) CFRelease(value);
-    if (into[0] == 0 && other != NULL) {
-        value = above(entry, other);
-        cf_text(value, into, size);
-        if (value != NULL) CFRelease(value);
+    if (into[0] == 0 && other != NULL) entry_text(entry, other, NULL, into, size);
+}
+
+static int entry_number(io_registry_entry_t entry, CFStringRef key, unsigned *number)
+{
+    CFTypeRef value = IORegistryEntryCreateCFProperty(entry, key, kCFAllocatorDefault, 0);
+    long long wide = 0;
+    int known = cf_number(value, &wide);
+    if (value != NULL) CFRelease(value);
+    *number = (unsigned)(wide & 0xFFFFFFFF);
+    return known;
+}
+
+/* Whether an entry is the work of the Mac's Bluetooth system: by the class
+ * of its driver (IOBluetoothSerialClientSerialStreamSync), or, for a driver
+ * that runs outside the kernel, by the driver's names for itself. Never by
+ * the entry's own name: a USB device's is what the device calls itself, and
+ * a board on a cable may have Bluetooth in that. */
+static int is_bluetooth(io_registry_entry_t entry)
+{
+    io_name_t kind;
+    char driver[256];
+    if (IOObjectGetClass(entry, kind) == KERN_SUCCESS && strstr(kind, "Bluetooth") != NULL) return 1;
+    entry_text(entry, CFSTR("IOUserClass"), NULL, driver, sizeof driver);
+    if (strstr(driver, "Bluetooth") != NULL) return 1;
+    entry_text(entry, CFSTR("CFBundleIdentifier"), NULL, driver, sizeof driver);
+    return strstr(driver, "Bluetooth") != NULL;
+}
+
+/* What a port belongs to: the nearest thing on the way up from it that is
+ * Bluetooth or a USB device. The nearest, because the Mac's own radio is a
+ * USB device in many Macs, and is not what a Bluetooth port is. The USB
+ * device's entry, for the caller to release, or 0. */
+static io_registry_entry_t usb_device_of(io_object_t service, int *bluetooth)
+{
+    io_registry_entry_t at = service, up = 0;
+    *bluetooth = 0;
+    IOObjectRetain(at);
+    for (;;) {
+        if (is_bluetooth(at)) *bluetooth = 1;
+        else if (IOObjectConformsTo(at, "IOUSBHostDevice") || IOObjectConformsTo(at, "IOUSBDevice")) return at;
+        if (*bluetooth || IORegistryEntryGetParentEntry(at, kIOServicePlane, &up) != KERN_SUCCESS) {
+            IOObjectRelease(at);
+            return 0;
+        }
+        IOObjectRelease(at);
+        at = up;
     }
 }
 
@@ -1311,16 +1364,13 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
     }
     while ((service = IOIteratorNext(found)) != 0) {
         char path[256], tty[128];
-        long long number = 0;
-        CFTypeRef value;
+        unsigned number;
+        int bluetooth = 0;
+        io_registry_entry_t usb;
         srx_listed_port *p;
 
-        value = IORegistryEntryCreateCFProperty(service, CFSTR(kIOCalloutDeviceKey), kCFAllocatorDefault, 0);
-        cf_text(value, path, sizeof path);
-        if (value != NULL) CFRelease(value);
-        value = IORegistryEntryCreateCFProperty(service, CFSTR(kIOTTYDeviceKey), kCFAllocatorDefault, 0);
-        cf_text(value, tty, sizeof tty);
-        if (value != NULL) CFRelease(value);
+        entry_text(service, CFSTR(kIOCalloutDeviceKey), NULL, path, sizeof path);
+        entry_text(service, CFSTR(kIOTTYDeviceKey), NULL, tty, sizeof tty);
         if (path[0] == 0) {
             IOObjectRelease(service);
             continue;
@@ -1335,38 +1385,27 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
             return -1;
         }
         snprintf(p->name, sizeof p->name, "%s", path);
+        /* what macOS calls it, until there is better: HC-05-DevB,
+         * debug-console */
+        snprintf(p->description, sizeof p->description, "%s", tty);
 
-        /* Bluetooth first, by its name: a USB device above such a port
-         * would be the Mac's own radio, which is not what the port is */
-        if (strstr(path, "Bluetooth") != NULL || strstr(path, "BLTH") != NULL) {
+        usb = usb_device_of(service, &bluetooth);
+        /* the two ports of the Bluetooth system itself go by their names too */
+        if (bluetooth || strstr(path, "Bluetooth") != NULL || strstr(path, "BLTH") != NULL) {
             snprintf(p->transport, sizeof p->transport, "bluetooth");
-            snprintf(p->description, sizeof p->description, "%s", tty);
-            IOObjectRelease(service);
-            continue;
-        }
-        value = above(service, CFSTR("idVendor"));
-        if (cf_number(value, &number)) {
-            snprintf(p->vendor_id, sizeof p->vendor_id, "%04X", (unsigned)(number & 0xFFFF));
+        } else if (usb != 0) {
             snprintf(p->transport, sizeof p->transport, "usb");
-        }
-        if (value != NULL) CFRelease(value);
-        if (p->vendor_id[0]) {
-            value = above(service, CFSTR("idProduct"));
-            if (cf_number(value, &number)) snprintf(p->product_id, sizeof p->product_id, "%04X", (unsigned)(number & 0xFFFF));
-            if (value != NULL) CFRelease(value);
-            above_text(service, CFSTR("USB Vendor Name"), CFSTR("kUSBVendorString"), p->manufacturer,
-                       sizeof p->manufacturer);
-            above_text(service, CFSTR("USB Product Name"), CFSTR("kUSBProductString"), p->product, sizeof p->product);
-            above_text(service, CFSTR("USB Serial Number"), CFSTR("kUSBSerialNumberString"), p->serial_number,
+            if (entry_number(usb, CFSTR("idVendor"), &number)) snprintf(p->vendor_id, sizeof p->vendor_id, "%04X", number & 0xFFFF);
+            if (entry_number(usb, CFSTR("idProduct"), &number)) snprintf(p->product_id, sizeof p->product_id, "%04X", number & 0xFFFF);
+            if (entry_number(usb, CFSTR("locationID"), &number)) snprintf(p->location, sizeof p->location, "0x%08X", number);
+            entry_text(usb, CFSTR("USB Vendor Name"), CFSTR("kUSBVendorString"), p->manufacturer, sizeof p->manufacturer);
+            entry_text(usb, CFSTR("USB Product Name"), CFSTR("kUSBProductString"), p->product, sizeof p->product);
+            entry_text(usb, CFSTR("USB Serial Number"), CFSTR("kUSBSerialNumberString"), p->serial_number,
                        sizeof p->serial_number);
-            value = above(service, CFSTR("locationID"));
-            if (cf_number(value, &number)) snprintf(p->location, sizeof p->location, "0x%08X", (unsigned)(number & 0xFFFFFFFF));
-            if (value != NULL) CFRelease(value);
+            if (p->product[0]) snprintf(p->description, sizeof p->description, "%s", p->product);
+            else snprintf(p->description, sizeof p->description, "USB serial device %s:%s", p->vendor_id, p->product_id);
         }
-        if (p->product[0]) snprintf(p->description, sizeof p->description, "%s", p->product);
-        else if (p->vendor_id[0])
-            snprintf(p->description, sizeof p->description, "USB serial device %s:%s", p->vendor_id, p->product_id);
-        else snprintf(p->description, sizeof p->description, "%s", tty);
+        if (usb != 0) IOObjectRelease(usb);
         IOObjectRelease(service);
     }
     IOObjectRelease(found);

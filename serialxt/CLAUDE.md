@@ -91,10 +91,12 @@ library is this member's own C11, in three layers.
 14. **A listing is tested on devices no test machine has.** `tests/backend_test.c` compiles
     the shim over a made-up system; `tests/sysfs_test.c` compiles the Linux listing over a
     `/sys/class/tty` laid out by the test; `tests/winlist_test.c` gives the Windows one an
-    instance id of each kind. A new kind of port, or a new way to tell one, goes into those
-    first, from the kernel's source, Microsoft's documentation or a real device, and the
-    test must fail without the change. No serial number, address or name of anybody's own
-    device goes into one.
+    instance id of each kind; `tests/maclist_test.c` gives the Mac one a registry of its own.
+    A new kind of port, or a new way to tell one, goes into those first, from the kernel's
+    source, Microsoft's or Apple's documentation or a real device, and the test must fail
+    without the change. No serial number, address or name of anybody's own device goes into
+    one. What a device does not say stays empty: the nearest thing above it that does say is
+    often the hub it is plugged into.
 15. **A Linux driver is asked, not assumed.** `tests/vm/run.py` runs the tests in a virtual
     machine over a stock kernel's `cdc_acm`, `ftdi_sio`, `8250` and `rfcomm`, with devices
     that are programs. What a driver does with a speed it lacks, a break, a pulled plug or a
@@ -103,6 +105,13 @@ library is this member's own C11, in three layers.
     old, and that a Bluetooth port opened again right after closing was lost. Its boards and
     its radio are plugged into the kernel that runs them, so `serialxt_drivers` and
     `serialxt_bluetooth` are for that machine and never for the one you work on.
+
+16. **A refusal leaves the port as it was, and no system sees to that.** Linux takes what a
+    driver can do of a request and says yes; Windows makes several requests of one and does
+    not say that the first are taken back when a later one is refused; macOS refuses its own
+    answer once a port has a speed of its own. Each backend's `apply_settings` therefore puts
+    back what was there, and `tests/settings_test.c` holds it to that over a driver that
+    refuses, with the rules of the system it is built on. A new setting goes through both.
 
 ## The demo
 
@@ -129,7 +138,8 @@ drive's environment.
 - `bash tools/run-gates.sh` passes (the static gate, shim coverage, the generated API
   reference and its fixture, the manifest).
 - `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
-  (the smoke, random-input and made-up-system tests, and the system's own listing's).
+  (the smoke, random-input, made-up-system and settings tests, and the system's own
+  listing's).
   A change to a backend also passes the smoke test over a pair of ports
   (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), a change
   to `src/serial_posix.c` passes `tests/vm/run.py`, and a change to `src/serial_win.c`
