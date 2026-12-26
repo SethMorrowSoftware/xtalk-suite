@@ -706,15 +706,15 @@ MEMBERS = [
         # dynamic symbols, every one cmx_*).
         "closure": {"elf": [], "pe": [], "macho": []},
     },
-    # serialxt joined 2026-12-26 with no library committed: `ships` stays
-    # empty until its first release-binaries dispatch. Its rows will be the
-    # six desktop platforms (no Android, no web: tools/build-android.sh's
-    # DESKTOP_ONLY says why).
+    # serialxt joined 2026-12-26; its first release-binaries dispatch (run
+    # 52007595788, the same day) landed the six desktop platforms (no
+    # Android, no web: tools/build-android.sh's DESKTOP_ONLY says why).
     {
         "name": "serialxt",
         "lib": "serialxt",
         "lcb": ["serialxt/src/serialxt.lcb"],
-        "ships": [],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac"],
         "shim": "serialxt/src/serial_shim.c",
         "prefix": "srx_",
         "abi_header": "serialxt/src/serial_shim.c",
