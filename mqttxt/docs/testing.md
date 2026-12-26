@@ -1,0 +1,141 @@
+# Testing mqttxt
+
+Every test talks to a broker that the test itself starts, on 127.0.0.1. Nothing here ever
+reaches a public broker, a Home Assistant or anybody's device.
+
+## The engine run
+
+```sh
+python3 tools/run-engine-tests.py <path to standalone-community> [--explicit] [--as-extension]
+```
+
+`tools/run-engine-tests.py` starts the brokers, then runs
+`tests/engine-tests.livecodescript` in the engine with `-ui` (no window, no display). First
+it compiles the library, the tests and both examples in that engine, because a script that
+does not compile leaves a `-ui` engine idle with no message.
+
+The library is loaded with `start using`, as an app does it. `--as-extension` puts it into
+the backscripts instead, as an IDE does with a script library that was installed as an
+extension; `--explicit` turns `explicitVariables` on first. The tests are the same.
+
+A run needs Python 3 and an `openssl` command: the brokers' certificates are made for each
+run, by an authority of the run's own, and thrown away with it. `MQTTXT_OPENSSL` names the
+command where the one on PATH will not do.
+
+**The test broker**, `tools/mqttbroker.py`, is an MQTT 3.1.1 broker written for the tests,
+standard library only. It keeps a record of every packet it received, which is what makes
+the second verdict below possible, and it holds what it receives to the specification: a
+packet a real broker would let pass and the specification does not is a recorded fault.
+Its listeners:
+
+| Listener | What it is for |
+|---|---|
+| plain TCP, TLS, WebSockets, WebSockets over TLS | a broker that behaves: quality of service 0, 1 and 2 both ways, retained messages, a last will, sessions it keeps, passwords, a client that takes over another's clientId |
+| silent | accepts a connection and never answers: a try must time out, not hang |
+| closing | hangs up as soon as it has read CONNECT |
+| one for each CONNACK refusal | wrong protocol, clientId not taken, not available, wrong password, not allowed |
+| garbage | answers with bytes that are not MQTT |
+| fragment | sends its answers one byte a segment |
+| no ping | never answers a ping: the client must notice and come back |
+| inject | takes orders from the test on a topic of its own: cut the line, go quiet, send these bytes |
+| TLS, wrong name | a certificate for another host, from the tests' authority |
+| TLS, stray | a certificate for the right host, from an authority nobody trusts |
+| TLS, address | a certificate made for the address 127.0.0.1 |
+| TLS, no common name | a certificate for another host, with no common name (docs/engine-findings.md, finding 12) |
+| six wrong WebSocket answers | 404, a wrong accept key, no subprotocol, a wrong one, a text frame, frames in pieces with a ping in the middle |
+
+**Mosquitto**, where it is installed, is started as well, as a separate program with a
+configuration and a password file of the run's own, on ports of its own, with the same four
+transports. The groups for a broker that behaves run against both, so the library is not
+only held to a broker written by the people who wrote the library. `--require-mosquitto`
+makes its absence a failure (the suite's Linux lane passes it); `--no-mosquitto` leaves it
+out.
+
+**A Python client** is connected to each broker. It answers a question the engine asks and
+sees everything the engine publishes, so the engine's side of every exchange has a witness
+that shares no code with it.
+
+**The groups** (`--only tls,ws` runs some of them): `pure` (topics, filters, the packet
+codec against bytes written out by hand from the specification), `refusals` (bad addresses
+and options), `py` and `mosq` (the exchanges, against each broker), `tls`, `ws`, `faults`,
+`inject`, `quiet`, `alive` (keep-alive), `objects` (who is sent the messages), `log`, `demo`
+(the MQTT Desk, built and driven by script), `ha` (the Home Assistant example, with the
+test playing Home Assistant's part) and `all` (`mqttDisconnectAll`).
+
+**Two verdicts.** The engine's own checks, and Python's: the runner reads what the test
+broker recorded and what the Python client received. Every CONNECT says MQTT 3.1.1, and
+nothing sent broke the specification or RFC 6455. The client got the text as UTF-8, all
+256 byte values, 70000 bytes and a burst of 200 messages in order, over each transport. A
+will was published for the client that was dropped and none for the one that said goodbye.
+An unacknowledged message was sent again with DUP and its old number where the broker kept
+the session, and as a new message where it did not. The Home Assistant example's discovery
+messages parse as JSON with the keys Home Assistant needs. A fault that mqttxt's decoder
+shares with its encoder cannot hide from the second reading.
+
+**Green** means the engine exited 0, printed a SUMMARY line with no failure and at least
+the floor of checks (`FLOOR` in the runner, and more with Mosquitto), and every Python
+check passed, of at least its own floor. The floors sit at the counts of a full run: a run
+that checks less than it did is not the run that was green before.
+
+## In a web page
+
+```sh
+python3 tools/run-engine-tests.py --web <the StackPlayer folder of a -web-player archive>
+```
+
+The same test script is the stack that OXT-Beyond's web Stack Player opens, in headless
+Chromium driven by `tests/web-browser-test.mjs` (node and Playwright). A page has no
+sockets, so there every connection is the browser's own WebSocket: the runner gives every
+listener as a WebSocket one, the groups about sockets, TLS and the two examples do not run,
+and a group of the page's own does (`page`: what a page is refused, a closed port, wrong
+WebSocket answers, a certificate the browser does not trust). The player and the stack are
+served from 127.0.0.1 by the runner. Chromium is told to accept the test broker's key, and
+only that key, so `wss://` to the test broker works while a certificate from another
+authority is still refused.
+
+## The broker's own test, and the docs gate's
+
+`tools/test-mqttbroker.py` holds the test broker to MQTT 3.1.1 with a small client of its
+own and, where they are installed, with Mosquitto's `mosquitto_pub` and `mosquitto_sub`,
+which nobody here wrote: what it accepts, what it must refuse, and that it records what it
+saw. `tools/test-build-api-docs.py` breaks a copy of the library's doc blocks twelve ways
+and checks that `tools/build-api-docs.py --check` catches each. Both run in
+`tools/run-gates.sh` with no engine.
+
+## What a green run proves, and what it does not
+
+It proves that the library speaks MQTT 3.1.1 as these two brokers expect, through the
+engine's real sockets and real TLS with certificates checked, and through a real browser's
+WebSocket; that what it puts on the wire is read the same way by code that shares nothing
+with it; that it comes back after each way of losing a connection that the listeners can
+stage; and that the refusals refuse.
+
+It does not prove:
+
+- that a real Home Assistant shows the example's device (the test plays Home Assistant's
+  part from its documentation), or that any board or cloud broker accepts it. Until a run
+  reaches one: verified against local brokers; needs a live pass;
+- anything about Windows, macOS, Android or iOS, an IDE, HyperXTalk or LiveCode Community
+  9, or a browser other than Chromium: verified statically; needs an OXT pass. The suite's
+  lane (below) runs the desktop tests on Windows and macOS;
+- that a certificate from a public authority is accepted with no `caFile`: that needs a
+  public broker, which no test here touches;
+- that the demo looks right on a screen. Its window is built and driven by script on an
+  engine with no display, and has been looked at only in pictures that engine drew of it
+  (Linux, 2026-12-26), where the system's own buttons and fields are not drawn; nobody has
+  used it by hand;
+- that every wrong certificate is refused on every engine: see docs/engine-findings.md,
+  finding 12, which the run reports as a NOTE on an engine that has the fault.
+
+## Engines
+
+Green on 2026-12-26, Linux x86-64, with Mosquitto 2.0.18:
+
+- OXT-Beyond 0.2.9's standalone engine, also with `--explicit`;
+- OXT-Beyond 0.2.7-rc.6's, the release the suite's lanes pin, also with `--explicit`. It
+  has the engine's TLS write hold (finding 6), which HyperXTalk and LiveCode Community 9
+  are taken to share;
+- the web Stack Player of OXT-Beyond 0.2.9 in Playwright's headless Chromium.
+
+`.github/workflows/native-mqttxt.yml` in the suite runs the desktop tests on Linux, Windows
+and macOS, and the page run on Linux.
