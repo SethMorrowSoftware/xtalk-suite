@@ -17,8 +17,12 @@ WHY THIS FILE EXISTS
       - all THREE delivery classes are entries: `send ... to me in` (the plain
         and the computed spelling), `with message "X"`, the engine's own socket
         messages, and a name handed to a library registrar (oxSetStreamCallback
-        / oxhRoute, and curlxt's cuRequestAsync / tsNetGet since 2026-11-21) -
-        the last of which appears at NO call site;
+        / oxhRoute, curlxt's cuRequestAsync / tsNetGet since 2026-11-21, and
+        mqttxt's mqttSubscribe since 2026-12-26) - the last of which appears
+        at NO call site;
+      - a library's own messages are entries where a file defines one
+        (mqttxt's mqttMessage and the rest), and a file with no other delayed
+        handler is still scanned for them;
       - each finding names the class that delivered the handler, and never
         claims a `send` for a handler the engine or a library delivers;
       - the closure is real (a hazard two calls deep is found) and a pinned
@@ -78,7 +82,21 @@ on openStack
    oxhRoute "GET", "/", "faServe"
    get cuRequestAsync("GET", "http://127.0.0.1:1/", empty, empty, empty, the long id of me, "faFetched")
    get tsNetGet("fa1", "http://127.0.0.1:1/", empty, "faTsDone")
+   mqttSubscribe 1, "attic/+/temperature", 1, "faTemp"
 end openStack
+
+on faTemp pClient, pTopic, pMessage
+   put pMessage into field "faLog"
+end faTemp
+
+on mqttMessage pClient, pTopic, pMessage
+   faLog pMessage
+end mqttMessage
+
+on mqttConnected pClient
+   set the defaultStack to the short name of this stack
+   faLog "safe: pinned at the entry point"
+end mqttConnected
 
 on faTick
    faLog "tick"
@@ -168,10 +186,34 @@ EXPECTED = [
     ("faFetched",   "registered as a library callback",        "touches"),
     ("faTsDone",    "registered as a library callback",        "reaches faLog"),
     ("socketError", "engine socket message delivered by the ENGINE", "reaches faLog"),
+    ("faTemp",      "registered as a library callback",        "touches"),
+    ("mqttMessage", "mqttxt message delivered later by the LIBRARY", "reaches faLog"),
 ]
 # Delayed handlers that must NOT be reported: pinned at the entry, or only
 # reaching a hazard through a handler that pins (the wall).
-SILENT = ["faWallTick", "faViaWall", "faWall", "faLog", "openStack", "GET"]
+SILENT = ["faWallTick", "faViaWall", "faWall", "faLog", "openStack", "GET", "mqttConnected"]
+
+# An app that only connects and listens: its ONE delayed handler is a message
+# the library delivers by name. No `send ... in`, no `with message`, no
+# registrar line, so a scan that looks for those alone skips the file.
+LISTENER = '''script "fixture-listener"
+on openStack
+   mqttConnect "mqtt://127.0.0.1:1"
+end openStack
+
+on mqttError pClient, pError
+   put pError into field "fcStatus"
+end mqttError
+'''
+
+# The word in a comment and in a string defines nothing: with no delayed
+# handler anywhere, the scan is still refused as broken.
+MENTION = '''script "fixture-mention"
+on openStack
+   -- on mqttMessage would be the handler
+   put "on mqttMessage" into tWords
+end openStack
+'''
 
 
 def run_gate(gate, files):
@@ -239,13 +281,26 @@ def main():
     ok(code == 1 and any("found NO armed handlers" in l for l in lines),
        f"an empty tree must be refused as a broken scan; got {code}: {lines}")
 
+    # --- 4. a library's message is an entry by itself ---------------------
+    code, lines = run_gate(gate, {"listener.livecodescript": LISTENER})
+    findings = [l for l in lines if "()" in l and " and " in l]
+    ok(code == 1 and len(findings) == 1 and "mqttError()" in findings[0]
+       and "mqttxt message delivered later by the LIBRARY" in findings[0]
+       and "touches" in findings[0] and "send" not in findings[0],
+       f"a file whose only delayed handler is mqttError must be scanned and "
+       f"its unpinned control found; got {code}: {lines}")
+    code, lines = run_gate(gate, {"mention.livecodescript": MENTION})
+    ok(code == 1 and any("found NO armed handlers" in l for l in lines),
+       f"a message's name in a comment or a string is not a handler; got {code}: {lines}")
+
     if problems:
         for p in problems:
             print("  FAIL " + p)
         print(f"test-timer-stack-pin: {len(problems)} of {nfixtures} fixture(s) FAILED")
         return 1
     print(f"test-timer-stack-pin: OK ({nfixtures} fixture(s): three delivery classes, "
-          "the closure, the wall, the kit, a clean tree, and the empty-scan refusal)")
+          "a library's own messages, the closure, the wall, the kit, a clean tree, "
+          "and the empty-scan refusal)")
     return 0
 
 

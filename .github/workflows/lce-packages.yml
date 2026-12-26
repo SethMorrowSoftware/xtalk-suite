@@ -99,6 +99,7 @@ on:
       - 'aixt/src/**'
       - 'docxt/src/**'
       - 'mailxt/src/**'
+      - 'mqttxt/src/**'
       - '*/examples/*-helpers.livecodescript'
       - '*/LICENSE'
       - '*/THIRD-PARTY-LICENSES.md'

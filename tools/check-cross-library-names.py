@@ -116,6 +116,9 @@ SCRIPT_LIBS = {
     # mailxt joined 2026-11-30: public mail*, private __mail*. No other
     # prefix begins with "mail".
     "mailxt/src/mailxt.livecodescript": ("mail",),
+    # mqttxt joined 2026-12-26: public mqtt*, private __mqtt*. No other
+    # prefix begins with "mq" ("midi" is midixt's, "mail" mailxt's).
+    "mqttxt/src/mqttxt.livecodescript": ("mqtt",),
 }
 
 LCB_LIBS = {

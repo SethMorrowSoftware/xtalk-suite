@@ -258,6 +258,7 @@ VERSION_FROM = {
     'nostrxt': ('src/nostrxt.livecodescript', r'^\s*constant\s+kNxVersion\s*=\s*"([^"]+)"'),
     'docxt': ('src/docxt.livecodescript', r'^\s*constant\s+kDxVersion\s*=\s*"([^"]+)"'),
     'mailxt': ('src/mailxt.livecodescript', r'^\s*constant\s+kMailVersion\s*=\s*"([^"]+)"'),
+    'mqttxt': ('src/mqttxt.livecodescript', r'^\s*constant\s+kMqttVersion\s*=\s*"([^"]+)"'),
 }
 
 # A member's licence files: (path in the member or OPENSSL, name in
@@ -332,6 +333,7 @@ LICENCES = {
     'nostrxt': [('LICENSE', None, None)],
     'docxt': [('LICENSE', None, None)],
     'mailxt': [('LICENSE', None, None)],
+    'mqttxt': [('LICENSE', None, None)],
 }
 
 
@@ -524,6 +526,12 @@ PACKAGES = [
     # so it needs no other package. mailVersion() opens no connection.
     P('lcs', 'mailxt', 'mailxt', 'src/mailxt.livecodescript', 'mailxt',
       'mailVersion()', r'^mailxt [0-9]', stack='mailxt', title='mailxt', author='mailxt contributors',
+      requires=[]),
+    # mqttxt (2026-12-26): one script library, an MQTT client over the
+    # engine's own sockets (and the browser's WebSocket in a web page), so
+    # it needs no other package. mqttVersion() opens no connection.
+    P('lcs', 'mqttxt', 'mqttxt', 'src/mqttxt.livecodescript', 'mqttxt',
+      'mqttVersion()', r'^mqttxt [0-9]', stack='mqttxt', title='mqttxt', author='xTalk Suite contributors',
       requires=[]),
     # jsxt (2026-12-06): JavaScript run inside a stack through QuickJS-ng,
     # compiled in. It joined with no library committed, so this row WAITS
