@@ -436,6 +436,40 @@ jobs:
       - name: The member's gates
         run: bash tools/run-gates.sh
 
+  # The engines that a 64-bit Raspberry Pi runs. A job of its own and not a
+  # step of the linux-arm64 row below: that row builds in an image whose C
+  # library (glibc 2.28) is older than the engines ask for (2.29).
+  engine-arm64:
+    name: the binding, the demo and the guide on OXT-Beyond's engines (linux arm64)
+    runs-on: ubuntu-24.04-arm
+    env:
+      OXT_BEYOND_ARM: OXT-Beyond-0.2.7-rc.6-linux-arm64-binaries.tar.xz
+      OXT_BEYOND_ARM_SHA256: 144c2e36afcc8aaa29f5894b2eb0b5415b62882233f37c4c802f161b1676efa0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire toolchain
+        run: |
+          sudo apt-get update
+          # beside the compiler: what the engines open even with no display,
+          # the font the demo's drive measures in beside the engine's own,
+          # and the library the server engine looks for when a script waits
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            gcc cmake ninja-build libfreetype6 libfontconfig1 fonts-dejavu-core libglib2.0-0t64
+      - name: Release build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+      - name: Fetch OXT-Beyond's tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/oxt"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt.tar.xz" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/$OXT_BEYOND_ARM"
+          echo "$OXT_BEYOND_ARM_SHA256  $RUNNER_TEMP/oxt.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/oxt.tar.xz" -C "$RUNNER_TEMP/oxt"
+          mv "$RUNNER_TEMP"/oxt/*/ "$RUNNER_TEMP/oxt/engine"
+      - name: The binding, the demo and the guide on the three engines
+        run: python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" build/serialxt.so
+
   build-matrix:
     name: ${{ matrix.name }}
     strategy:
@@ -472,11 +506,15 @@ jobs:
             platform_id: universal-mac
             acquire: none
             cmake_args: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"'
+            oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
           - name: windows-x86_64
             os: windows-2025
             platform_id: x86_64-win32
             acquire: none
             cmake_args: "-A x64"
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
           - name: windows-x86
             os: windows-2025
             platform_id: x86-win32
@@ -606,6 +644,45 @@ jobs:
             if [ -f "$f" ]; then cp "$f" "dist/${{ matrix.platform_id }}/"; fi
           done
           test -n "$(ls "dist/${{ matrix.platform_id }}/")"
+
+      # What the `engine` job does on Linux, on this system's own engines and
+      # over the library just built. serialxt's users have Windows and Macs
+      # more often than Linux, and a script can be right on one and wrong on
+      # another. OXT-Beyond's own archives have no engine of 32 bits, so the
+      # windows-x86 row stops at the C tests.
+      - name: Fetch OXT-Beyond's tools for this system
+        if: matrix.oxt
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt-archive" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/${{ matrix.oxt }}"
+          have=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$RUNNER_TEMP/oxt-archive")
+          if [ "$have" != "${{ matrix.oxt_sha256 }}" ]; then
+            echo "::error::${{ matrix.oxt }} has SHA-256 $have, pinned ${{ matrix.oxt_sha256 }}"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/oxt/unpacked"
+          case "${{ matrix.oxt }}" in
+            *.zip) python3 -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$RUNNER_TEMP/oxt/unpacked" ;;
+            *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$RUNNER_TEMP/oxt/unpacked" ;;
+          esac
+          rm "$RUNNER_TEMP/oxt-archive"
+          # one folder in the archive holds everything: Release on the Mac,
+          # win-x86_64-bin on Windows
+          cd "$RUNNER_TEMP/oxt/unpacked"
+          mv ./*/ ../engine
+      - name: The binding, the demo and the guide on this system's three engines
+        if: matrix.oxt
+        shell: bash
+        run: |
+          python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt"
+      - name: The same on the Intel half of those engines, under Rosetta (mac)
+        if: matrix.oxt && startsWith(matrix.os, 'macos')
+        shell: bash
+        run: |
+          python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt" \
+            --with "arch -x86_64"
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4

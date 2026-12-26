@@ -222,6 +222,14 @@ Joined the suite on 2026-12-26. What has run, and where:
   loaded the module, passed the ABI check, called every public handler, carried every
   byte value, a NUL inside a line and characters outside ASCII both ways, and saw a break
   take its turn.
+- **On OXT-Beyond's engines for Windows, macOS and ARM Linux**, the same day, on GitHub's
+  machines (Windows Server 2025 x64; macOS 15 on Apple silicon, and once more as the Intel
+  programs under Rosetta; Ubuntu 24.04 on 64-bit ARM, a Raspberry Pi's kind of processor):
+  release 0.2.7-rc.6's `lc-compile` made the module there, and the self-test passed on all
+  three of that release's engines, the server's, the IDE's own and the one that apps are
+  built with. On the IDE's the demo played with serialxt, without it and with its library
+  missing, and the guide's example ran, with no display (`tests/run-on-engines.py`). The
+  native lane does this on every change.
 - **On LiveCode Community 9's engine**, the same day: 9.6.3's own for 64-bit Windows
   (build 15543, as an older OpenXTalk Lite carries it) and OpenXTalk Lite 9.7.1's, over a
   library built with MinGW-w64, on the Windows 11 machine above (no port opened) and under
@@ -270,10 +278,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth
   devices). What no driver has met is tested on the simulated ports and compiled, not
   observed. No library is committed under `src/code/` (the suite's release dispatch builds
-  them). OXT-Beyond's own engine has not loaded it on Windows itself, HyperXTalk's
-  nowhere, and no engine on macOS or on ARM; no IDE has but the Linux one. Beyond the
-  records above it is verified statically; needs an OXT pass with a real device on each
-  platform.
+  them). HyperXTalk's engine has not loaded it anywhere, nor has an engine of 32 bits, and
+  no IDE has but the Linux one. Beyond the records above it is verified statically; needs
+  an OXT pass with a real device on each platform.
 
 ## Building and testing
 

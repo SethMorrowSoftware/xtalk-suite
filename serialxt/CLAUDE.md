@@ -173,7 +173,7 @@ drive's environment.
 ## Done means
 
 - `bash tools/run-gates.sh` passes (the static gate, shim coverage, the generated API
-  reference and its fixture, the manifest).
+  reference and its fixture, the fixture of `tests/run-on-engines.py`, the manifest).
 - `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
   (the smoke, random-input, made-up-system, settings and made-up-device tests, and the
   system's own listing's).
@@ -186,7 +186,10 @@ drive's environment.
   ports.
 - `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, and writes it on a
   desktop one through `tests/selftest-in-a-stack.livecodescript`, the demo's drive ends
-  `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`.
+  `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`. All of
+  it bar the drive's fourth mode is one command, `tests/run-on-engines.py`, which the
+  native lane runs on OXT-Beyond's engines for Windows, macOS (both halves) and ARM Linux
+  as well: a script or a demo that is right on Linux only fails there.
 - A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.
 - A shim export change bumps `SRX_ABI_VERSION` in the shim and in `checkABI()` (number and
   sentence), and the suite's release dispatch rebuilds the committed libraries.

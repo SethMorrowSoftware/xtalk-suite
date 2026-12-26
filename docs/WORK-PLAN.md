@@ -2033,8 +2033,11 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   after all, old input turned up after a discard, a second timed break ended with the first,
   a line's older state was told after its newer one, and on Windows "sent" was told while a
   driver still held the bytes, and a driver that failed every write and still answered was
-  asked for ever. Its native lane repeats
-  all of it bar the Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
+  asked for ever. On GitHub's Windows, Mac (as ARM and as Intel programs) and ARM Linux
+  machines all three engines of OXT-Beyond 0.2.7-rc.6 for that system, the server's, the
+  IDE's and an app's, ran the self-test over the library built there, and the IDE's the demo
+  and the guide's example (`serialxt/tests/run-on-engines.py`). Its native lane repeats
+  all of it bar what ran on Windows 11 and on the engines of other IDEs. And in the OXT-Beyond 0.2.10 IDE on
   Linux, on a virtual display, by a
   script with the system's mouse and keyboard: a package of a locally built library
   installed, loaded, called and uninstalled, and the demo pasted and opened from

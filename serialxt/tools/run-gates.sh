@@ -12,7 +12,9 @@
 # and tests/demo-drive-mutants.py (the demo, and that its drive can fail),
 # tests/guide-example.livecodescript (the guide's worked example), and
 # tests/board-sketch (the Arduino sketch on an emulated Uno, and that its
-# test can fail). Any gate file added under tools/ or tests/ MUST be named
+# test can fail). Its other jobs run the first, the demo and the guide's
+# example on OXT-Beyond's engines for Windows, macOS and ARM Linux
+# (tests/run-on-engines.py). Any gate file added under tools/ or tests/ MUST be named
 # here: the suite's tools/check-member-standalone.py refuses a gate file this
 # script never names.
 #
@@ -46,6 +48,12 @@ echo "== serialxt: tools/test-build-api-reference.py =="
 python3 tools/test-build-api-reference.py
 echo "== serialxt: tools/build-api-reference.py --check =="
 python3 tools/build-api-reference.py --check
+
+# tests/run-on-engines.py starts the engines on machines nobody watches: an
+# engine that says nothing, stops half way, crashes at its end or never ends
+# must be a failure there. Small programs in the engines' place show it.
+echo "== serialxt: tools/test-run-on-engines.py =="
+python3 tools/test-run-on-engines.py
 
 # Committed-binary integrity manifest: a committed blob that is unlisted or
 # does not match its recorded SHA256 fails the gate. Empty until the suite's

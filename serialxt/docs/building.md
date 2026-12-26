@@ -64,6 +64,7 @@ no report. gcc or clang; Visual C++ has `address` as well (ASan alone), whose DL
 | `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes, and in a fourth clicks and types on a display. |
 | `tests/demo-drive-mutants.py` | an engine, `xvfb-run` | That the drive can fail: breaks a copy of the demo one way at a time. |
 | `tests/guide-example.livecodescript` | an engine | The worked example of `getting-started.md`, taken out of the page and run against the simulated board. |
+| `tests/run-on-engines.py` | the `-binaries` archive of an OXT-Beyond release | The four above, in one command, on that release's three engines for this system: the server's, the IDE's and an app's (below). |
 | `tests/board-sketch/run.sh` | an engine, an AVR compiler, simavr | The Arduino sketch, built for an Uno and run on an emulated one, answers as the simulated board does. |
 | `tests/board-sketch/mutants.py` | the same | That the sketch test can fail. |
 
@@ -167,18 +168,33 @@ wine <engine>/oxt-beyond-server.exe "Z:$PWD/tests/engine-selftest.lc" \
    "Z:$PWD/serialxt.lcm" "Z:$PWD/build-win/serialxt" COM1 COM2     # must end "SUMMARY n 0"
 ```
 
-The desktop engine of the `-win-x86_64-binaries.zip` drives the demo in the same way (below),
-under `xvfb-run` and with `Z:` paths in its environment. A font that Wine does not have
-draws as nothing: name stand-ins for Segoe UI, Tahoma and Consolas under
-`HKCU\Software\Wine\Fonts\Replacements` before looking at a picture of the window.
+The three engines of the `-win-x86_64-binaries.zip` take the same test, the demo and the
+guide's example in one command (below):
+
+```sh
+xvfb-run -a python3 tests/run-on-engines.py <engine> build-win/serialxt.dll --with wine
+```
+
+A font that Wine does not have draws as nothing: name stand-ins for Segoe UI, Tahoma and
+Consolas under `HKCU\Software\Wine\Fonts\Replacements` before looking at a picture of the
+window.
 
 ### On an engine
 
-With OXT-Beyond's engines (the `-binaries` archive of a release holds `server-community`,
-`LiveCode-Community` and `lc-compile`):
+The `-binaries` archive of an OXT-Beyond release, for Linux, Windows or a Mac, holds its
+`lc-compile` and its three engines: the server's (`server-community`), the IDE's own
+(`LiveCode-Community`) and the one that apps are built with (`standalone-community`). One
+command compiles the binding and runs everything below on them, bar what needs a display:
 
 ```sh
-lc-compile -Werror --modulepath <engine>/modules/lci --output serialxt.lcm src/serialxt.lcb
+python3 tests/run-on-engines.py <engine> build/serialxt.so     # must end "run-on-engines: OK, 7 runs"
+```
+
+`--with "arch -x86_64"` runs the Intel half on an Apple Mac. The native lane does this on
+Windows, on a Mac (both halves) and on ARM Linux. By hand, and one at a time:
+
+```sh
+<engine>/lc-compile -Werror --modulepath <engine>/modules/lci --output serialxt.lcm src/serialxt.lcb
 
 # the binding: must end "SUMMARY n 0" (two ports that are joined may follow)
 <engine>/server-community tests/engine-selftest.lc serialxt.lcm build/serialxt
@@ -251,7 +267,8 @@ bash tools/run-gates.sh
 
 Compiler-free: the script gate, shim coverage (every export called by the smoke test and
 bound once; every public handler in the engine sweep; one ABI number), the generated API
-reference and its fixture, and the manifest of committed libraries.
+reference and its fixture, that `tests/run-on-engines.py` cannot take a broken engine for a
+good one, and the manifest of committed libraries.
 
 ## A library into the tree
 
