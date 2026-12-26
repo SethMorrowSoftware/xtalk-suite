@@ -119,7 +119,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   calls on live and dead spellers, with words and texts glued from fragments, random bytes
   and wrong lengths, and dictionaries opened after a few random wounds) is clean under
   ASan/UBSan too. Built as 32-bit x86 on the same machine (`-m32`), both tests passed with
-  the same counts.
+  the same counts, and so they did in the native lane's first run that day on every desktop
+  platform: Linux on x86_64, x86 and ARM, Windows on x64 and x86, and macOS on both of its
+  architectures.
 - **On an engine**, the same day: `tests/engine-selftest.lc` ran on OXT-Beyond 0.2.7-rc.6's
   headless Linux server engine (9.7.1-OXT, x86_64) over a locally built library and passed
   225/0: the module loaded, every range `spellCheckText` gave was set as a real field's

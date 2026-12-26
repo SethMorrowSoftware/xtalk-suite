@@ -1957,7 +1957,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   "ISO-8859-1" on Linux alone; the web archive built with Emscripten 6.0.12, its tests run
   by node (the same 12,702). Its native lane builds and tests six desktop platforms and four
   Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows
-  and macOS server engines. No IDE, no person at a real screen, and no engine on a real
+  and macOS server engines; its first run (51918250728) passed the tests on all six desktop
+  platforms, on both halves of the Mac library, 12,702 checks each, and failed on one Android
+  ABI (row 7). No IDE, no person at a real screen, and no engine on a real
   Windows, macOS, Android or the web has loaded it: verified statically; needs an OXT pass.
 - Binaries: the web archive, placed by hand 2026-12-26 (three builds gave the same bytes).
   No desktop or Android library yet (row 1).
@@ -1980,7 +1982,6 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 7 | Android: a green run of the native lane's `android` job. Its first (51918250728, 2026-12-26) built all four ABIs and passed the tests on the emulator for the 32-bit x86 one; the x86_64 one failed there on Android 5.0's own `memchr`, worked around since | the native lane | - | all four built, the x86 two tested on the emulator |
 | 9 | The engine ends on a `flaggedRanges` range that runs backwards (engine note 5.23): its field could drop or refuse one | OXT-Beyond | - | a release whose engine takes `5,2` without ending, or the note kept |
 | 10 | A field with thousands of underlines: the check of 96,000 words took 17 to 22 ms, and the engine took about two seconds to take 12,000 ranges as `flaggedRanges` (`spellxt/docs/getting-started.md` section 3; the server engine, Linux, 2026-12-26). The demo flags the whole field | coding, or OXT-Beyond | - | the demo flags what is in view, or the engine takes many ranges in a time that grows with their number |
-| 11 | Its first macOS run of the tests, the ones that open a dictionary in a folder with a name outside ASCII among them (the path is UTF-8, converted by the shim on Windows, where both rows passed on 2026-12-26, run 51918250728) | the native lane | - | the lane's macOS row green |
 | 12 | Armenian (`hy`) is not in the catalog and South African English is an older version, because the collection's `.aff` files have a mistake at which Hunspell stops, and it then refuses most words with an ending (measured on the Universal Declaration of Human Rights: 517 of 1,560 Armenian words marked as published, 52 with the one number corrected). `tools/build-dictionary-catalog.py` refuses such a file, so a new version is seen when `COMMIT` moves | upstream (the collection, or where it takes the two from) | - | a commit where both are read whole, and `OLDER` empty and `hy` out of `LEFT_OUT` (Kinyarwanda, `rw`, is out for another reason: it is a beginning of 62 verbs) |
 
 
