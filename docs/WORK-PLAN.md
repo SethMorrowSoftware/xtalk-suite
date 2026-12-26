@@ -1954,7 +1954,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   build, the demo 75 of 75 with its own download, the self-test 224 of 225 (a folder named
   in three alphabets, which Hunspell opens only where MSVC built it, as the released
   libraries are), which found a fault of the self-test's own: `textEncode` knows
-  "ISO-8859-1" on Linux alone; the web archive built with Emscripten 6.0.12, its tests run
+  "ISO-8859-1" on Linux alone; the demo typed into and clicked on 0.2.7-rc.6's Windows
+  desktop engine there, with the results it had on Linux; the web archive built with Emscripten 6.0.12, its tests run
   by node (the same 12,702). Its native lane builds and tests six desktop platforms and four
   Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows
   and macOS server engines; its first run (51918250728) passed the tests on all six desktop

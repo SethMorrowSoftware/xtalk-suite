@@ -145,8 +145,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   releases ran on Linux over a MinGW build of the library. The demo passed 75/0, and pressed
   its own download. The self-test passed 224 of 225: Hunspell opens a path as UTF-8 only
   where MSVC built it (as the released libraries are), so the folder named in three alphabets
-  failed, and with a file opening that reads UTF-8 put into that build it was 225/0. This is
-  not a real Windows.
+  failed, and with a file opening that reads UTF-8 put into that build it was 225/0. On
+  0.2.7-rc.6's Windows DESKTOP engine the demo's window was drawn, typed into and clicked with
+  the same real keys and pointer as on Linux, with the same results. This is not a real
+  Windows.
 - **In the IDE**, the same day: OXT-Beyond 0.2.10's Linux IDE, on a virtual screen with a
   window manager, installed the package (made as the suite makes it, over locally built
   libraries), loaded it, and loaded it again by itself after a restart. Its Dictionary showed
