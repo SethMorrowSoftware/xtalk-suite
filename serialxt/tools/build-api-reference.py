@@ -10,9 +10,10 @@ block changed, 2026-11-14).
     python3 tools/build-api-reference.py --check   exit 1 if it is stale
 
 For each public handler: its signature line, its Summary, one bullet per
-parameter line (`pName: ...`, continuation lines joined), its Returns and its
-Description (every paragraph of it). The headings are the binding's own section banners, in its
-order. The count in the first paragraph is counted here, never typed.
+parameter line (`pName: ...`, continuation lines joined), its Returns, its
+Description (every paragraph of it) and its Example (as it is written,
+indentation and all). The headings are the binding's own section banners, in
+its order. The count in the first paragraph is counted here, never typed.
 """
 
 import os
@@ -30,10 +31,11 @@ BANNER = re.compile(r"^-- =+$")
 def parse_block(text):
     """({element: text}, [(param, text)]) of one doc block.
 
-    A blank line ends an element, bar the Description: the dictionary reads
-    it to the next element, paragraphs and all, so its paragraphs are kept
-    (joined by a blank line). The --check gate compares the page with this
-    same output and cannot see a paragraph dropped here;
+    A blank line ends an element, bar the Description and the Example: the
+    dictionary reads those to the next element, blank lines and all, so the
+    paragraphs of the one are kept (joined by a blank line) and the lines of
+    the other are code, kept as they are. The --check gate compares the page
+    with this same output and cannot see what is dropped here;
     tools/test-build-api-reference.py can."""
     elements, params = {}, []
     current = None
@@ -54,16 +56,19 @@ def parse_block(text):
         if current is None:
             continue
         if line.strip() == "":
-            if current[1] is None and current[0] == "Description":
-                paragraph = bool(elements["Description"])
+            if current[1] is None and current[0] in ("Description", "Example"):
+                paragraph = bool(elements[current[0]])
                 continue
             current = None
             continue
         if current[1] is None:
-            sep = "\n" if current[0] == "Example" else " "
+            code = current[0] == "Example"
+            sep = "\n" if code else " "
             if paragraph:
                 sep, paragraph = "\n\n", False
-            elements[current[0]] = (elements[current[0]] + sep + line.strip()).strip()
+            if not elements[current[0]]:
+                sep = ""
+            elements[current[0]] += sep + (line.rstrip() if code else line.strip())
         else:
             current[1] = (current[1] + " " + line.strip()).strip()
     return elements, params

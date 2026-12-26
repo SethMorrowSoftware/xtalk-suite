@@ -126,8 +126,9 @@ anything on its USB).
 
 - On Linux a user must be allowed to open the device: in the `dialout` group on Debian,
   Ubuntu and Raspberry Pi OS, `uucp` on Arch.
-- macOS does not count framing errors, parity errors or breaks, so those three events are
-  not reported there, and it takes neither "mark" nor "space" parity.
+- macOS does not count framing errors, parity errors, breaks or overruns, so those four
+  events are not reported there, and it takes neither "mark" nor "space" parity. Windows
+  says that one happened and not how many bytes it hit, so there each report counts one.
 - **Not Android.** An app has no serial device file to open there: USB serial goes through
   Android's USB host API in Java, behind a permission dialog, which is another design.
 - **Not the web.** A build over the browser's Web Serial (Chromium only) is not written.

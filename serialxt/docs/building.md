@@ -145,9 +145,11 @@ SB_GUIDE=$PWD/docs/getting-started.md SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/b
 ```
 
 The library is named WITHOUT its extension (`build/serialxt` for `build/serialxt.so`).
-`-ui` runs the desktop engine with no display. For pictures of the demo the drive takes
-them itself on the windowed engine when `SB_SHOTS` names a folder; this member's
-`CLAUDE.md` has the recipe.
+`-ui` runs the desktop engine with no display. The demo's words are measured in the font
+the engine picks and again in DejaVu Sans, the widest one a Linux desktop commonly has, so
+install that one too (`fonts-dejavu-core` on Debian and Ubuntu); the drive says when it is
+not there. For pictures of the demo the drive takes them itself on the windowed engine when
+`SB_SHOTS` names a folder; this member's `CLAUDE.md` has the recipe.
 
 ### The Arduino sketch
 

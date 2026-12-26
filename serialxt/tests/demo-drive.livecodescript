@@ -70,6 +70,8 @@ constant kPlotL = 44
 constant kPlotT = 152
 constant kPlotR = 542
 constant kPlotB = 318
+-- The second font every look at the window's words measures them in
+constant kWideFont = "DejaVu Sans"
 
 local sPassed, sFailed, sShots, sOpenedAt
 local sMode               -- "library", "recording" or "broken"
@@ -341,9 +343,30 @@ end drShot
 -- said; the boxes measured are the ones the engine lays the lines out in,
 -- so no display is needed, and a hidden field is laid out as a shown one
 -- is. A line that does not wrap must also fit across its field.
+-- The window names no font of its own (its monitor apart), so its words are
+-- as wide as the machine's: every look measures them in the font this
+-- engine picked and again in kWideFont, the widest a Linux desktop commonly
+-- has. Where that font is not installed the second look repeats the first.
 command drFits pWhen
-   local tI, tF, tName, tBox, tRect
+   local tWas
    add 1 to sFitLooks
+   put the textFont of stack kStack into tWas
+   drFitsNow pWhen
+   set the textFont of stack kStack to kWideFont
+   drFitsNow pWhen & "," && kWideFont
+   set the textFont of stack kStack to tWas
+end drFits
+
+-- What drFits measured in, for the line that reports it
+function drFonts
+   if kWideFont is among the lines of the fontNames then
+      return "this engine's own font and in" && kWideFont
+   end if
+   return "this engine's own font alone (" & kWideFont && "is not installed here)"
+end drFonts
+
+command drFitsNow pWhen
+   local tI, tF, tName, tBox, tRect
    repeat with tI = 1 to the number of fields of card 1 of stack kStack
       put the long id of field tI of card 1 of stack kStack into tF
       if the text of tF is empty then
@@ -362,7 +385,7 @@ command drFits pWhen
          end if
       end if
    end repeat
-end drFits
+end drFitsNow
 
 ----------------------------------------------------------------
 -- Opening the window
@@ -748,6 +771,8 @@ command drHandsOn
          "a speed button sets the open port's speed", tS["portBaud"] && drBg("sbBaud4")
    drCheck tS["framingErrors"] > tWas and line 1 of drText("sbOver") is "WRONG SPEED" and drShown("sbOver"), \
          "which is the wrong one for the board, and the window says so", tS["framingErrors"] && drText("sbOver")
+   -- the longest speed and shape the window ever writes
+   drFits "the fastest speed"
    drClick "sbLedBtn"
    drStep 0.4
    put drState() into tS
@@ -980,17 +1005,22 @@ end drPause
 -- What each scene shows, and the words before any, each put in the box as
 -- a scene puts it and measured: none may run below it
 command drAboutsFit
-   local tWas, tScene, tBox, tRect, tOver
+   local tWas, tWasFont, tFont, tScene, tBox, tRect, tOver
    put drText("sbAbout") into tWas
+   put the textFont of stack kStack into tWasFont
    put the rect of field "sbAbout" of card 1 of stack kStack into tRect
    put empty into tOver
-   repeat with tScene = 0 to 5
-      set the text of field "sbAbout" of card 1 of stack kStack to value("sbAbout(" & tScene & ")", stack kStack)
-      put the formattedRect of line 1 to -1 of field "sbAbout" of card 1 of stack kStack into tBox
-      if item 4 of tBox > item 4 of tRect or item 2 of tBox < item 2 of tRect then
-         put "scene" && tScene & ": its lines" && item 2 of tBox & "-" & item 4 of tBox & ", the box" && item 2 of tRect & "-" & item 4 of tRect & "; " after tOver
-      end if
+   repeat for each item tFont in (tWasFont & comma & kWideFont)
+      set the textFont of stack kStack to tFont
+      repeat with tScene = 0 to 5
+         set the text of field "sbAbout" of card 1 of stack kStack to value("sbAbout(" & tScene & ")", stack kStack)
+         put the formattedRect of line 1 to -1 of field "sbAbout" of card 1 of stack kStack into tBox
+         if item 4 of tBox > item 4 of tRect or item 2 of tBox < item 2 of tRect then
+            put "scene" && tScene && tFont & ": its lines" && item 2 of tBox & "-" & item 4 of tBox & ", the box" && item 2 of tRect & "-" & item 4 of tRect & "; " after tOver
+         end if
+      end repeat
    end repeat
+   set the textFont of stack kStack to tWasFont
    set the text of field "sbAbout" of card 1 of stack kStack to tWas
    drCheck tOver is empty, "what each scene shows, and the words when none plays, fit the box under WHAT THIS SHOWS", tOver
 end drAboutsFit
@@ -1122,7 +1152,7 @@ command drLook
          "the line under the monitor is the one place that is typed into", the lockText of field "sbEntry" of card 1 of stack kStack
    drAboutsFit
    drFits "the end"
-   drCheck sUnfit is empty and sFitLooks >= 6, "every box showed all its words, each of the" && sFitLooks && "times the drive looked", sUnfit
+   drCheck sUnfit is empty and sFitLooks >= 6, "every box showed all its words, each of the" && sFitLooks && "times the drive looked, in" && drFonts(), sUnfit
    put the number of controls of card 1 of stack kStack into tWas
    send "preOpenStack" to stack kStack
    drCheck the number of controls of card 1 of stack kStack is tWas and tWas > 60, "opening it again builds nothing twice", tWas && the number of controls of card 1 of stack kStack
@@ -1150,7 +1180,7 @@ command drLibraryRun
    drCheck serialOpenCount() is 2 and serialIsOpen(sMine), "beside the drive's port, which stays open", serialOpenPorts()
    drCheck drText("sbStatus") is (serialLibraryVersion() & ". sim:board:bench is open at 9600 baud. Nothing is plugged in: this port is simulated."), \
          "the footer names the library, the port, its speed, and that nothing is plugged in", drText("sbStatus")
-   drCheck drText("sbPortName") is kBoard and drText("sbPortShape") is "9600 baud, 8 data bits, no parity, 1 stop bit", \
+   drCheck drText("sbPortName") is kBoard and drText("sbPortShape") is "9600 baud, 8 bits, no parity, 1 stop bit", \
          "under the board: the port's name, and its speed and shape as serialSettings gives them", drText("sbPortName") && drText("sbPortShape")
    drOpening
    drScenes
@@ -1327,6 +1357,6 @@ command drBrokenRun
    put drState() into tS
    drCheck tS["readings"] > 10 and tS["trouble"] is empty, "and its readings are drawn", tS["readings"] && tS["trouble"]
    drFits "the library missing, playing"
-   drCheck sUnfit is empty, "every box showed all its words", sUnfit
+   drCheck sUnfit is empty, "every box showed all its words, in" && drFonts(), sUnfit
    close stack kStack
 end drBrokenRun

@@ -80,8 +80,8 @@ The serial number is the one to remember a particular board by, since the name o
 
 ```
 repeat for each line tName in serialPorts()
-put serialPortInfo(tName) into tInfo
-put tName && tInfo["description"] & return after field "ports"
+   put serialPortInfo(tName) into tInfo
+   put tName && tInfo["description"] & return after field "ports"
 end repeat
 ```
 
@@ -97,8 +97,8 @@ This is cheap, and meant to be asked from a timer, so that a menu of ports follo
 
 ```
 on watchPorts
-if serialPortsChanged() then put serialPorts() into button "Port"
-send "watchPorts" to me in 1 second
+   if serialPortsChanged() then put serialPorts() into button "Port"
+   send "watchPorts" to me in 1 second
 end watchPorts
 ```
 
@@ -161,8 +161,8 @@ Opening does not wait for the device. Read from a timer with `serialReadLine` or
 ```
 put serialOpen("COM3", 115200) into sPort
 if sPort is 0 then
-answer serialLastError()
-exit to top
+   answer serialLastError()
+   exit to top
 end if
 ```
 
@@ -178,7 +178,7 @@ What was written and has not gone out yet is still sent, for up to a second. Wha
 
 ```
 on closeStack
-serialClose sPort
+   serialClose sPort
 end closeStack
 ```
 
@@ -220,8 +220,8 @@ Returns: One line for each open port, holding the port, a comma and its name.
 
 ```
 repeat for each line tLine in serialOpenPorts()
-put item 1 of tLine into tPort
-put item 2 to -1 of tLine into tName
+   put item 1 of tLine into tPort
+   put item 2 to -1 of tLine into tName
 end repeat
 ```
 
@@ -333,7 +333,7 @@ This never waits. It gives what has arrived so far, which may be part of a messa
 ```
 put serialRead(sPort, 0) into tBytes
 repeat with i = 1 to the number of bytes in tBytes
-put byteToNum(byte i of tBytes) & space after field "hex"
+   put byteToNum(byte i of tBytes) & space after field "hex"
 end repeat
 ```
 
@@ -384,10 +384,10 @@ A line counts once the bytes that end it have arrived (see `serialSetLineEnding`
 
 ```
 on readPort
-repeat while serialLineCount(sPort) > 0
-handleLine serialReadLine(sPort)
-end repeat
-send "readPort" to me in 100 milliseconds
+   repeat while serialLineCount(sPort) > 0
+      handleLine serialReadLine(sPort)
+   end repeat
+   send "readPort" to me in 100 milliseconds
 end readPort
 ```
 
@@ -593,9 +593,9 @@ Returns: An array with the keys "kind", "on", "count" and "time"; an empty array
 
 "cts", "dsr", "dcd" and "ring" mean that line changed; "on" is true if it is now on.
 
-"break", "framing" and "parity" mean the port heard a break, or bytes that were damaged on the wire; "count" says how many. Framing and parity errors nearly always mean the speed or the shape set here is not the device's. On macOS these three are not reported, because the system does not count them.
+"break", "framing" and "parity" mean the port heard a break, or bytes that were damaged on the wire; "count" says how many. Framing and parity errors nearly always mean the speed or the shape set here is not the device's. "overrun" means bytes were lost because they came faster than they were taken; "count" says how many.
 
-"overrun" means bytes were lost because they came faster than they were taken; "count" says how many.
+These four are the system's to notice. macOS does not count them, so there none of them is reported. Windows says that one happened and not how often, so there "count" is 1 for each report, however many bytes were hit.
 
 "full" means the port's receive buffer filled and it has stopped taking bytes until some are read. "sent" means everything written has gone out. "lost" means the device is gone, for instance pulled out of its USB socket; the port then refuses everything until it is closed.
 
@@ -603,15 +603,15 @@ Returns: An array with the keys "kind", "on", "count" and "time"; an empty array
 
 ```
 on checkPort
-repeat while serialEventCount(sPort) > 0
-put serialNextEvent(sPort) into tEvent
-if tEvent["kind"] is "lost" then
-answer "The board was unplugged."
-serialClose sPort
-exit checkPort
-end if
-end repeat
-send "checkPort" to me in 200 milliseconds
+   repeat while serialEventCount(sPort) > 0
+      put serialNextEvent(sPort) into tEvent
+      if tEvent["kind"] is "lost" then
+         answer "The board was unplugged."
+         serialClose sPort
+         exit checkPort
+      end if
+   end repeat
+   send "checkPort" to me in 200 milliseconds
 end checkPort
 ```
 
@@ -638,6 +638,8 @@ Returns the counts a port has kept since it was opened.
 Returns: An array with the keys "connected", "bytesRead", "bytesWritten", "framingErrors", "parityErrors", "bytesLost", "breaks", "full" and "lostReason"; an empty array if the port is not open.
 
 "connected" is false once the device is gone, and "lostReason" then says why in a few words. "bytesRead" and "bytesWritten" count what has arrived and what has been sent. "bytesLost" counts bytes lost to overruns. "full" is true while the receive buffer is full and the port has stopped taking bytes in.
+
+The errors, breaks and lost bytes of a real port are counted by the system. On Windows each report of one adds 1, however many bytes were hit, and on macOS they stay at 0 (see `serialNextEvent`).
 
 ```
 put serialStatus(sPort) into tStatus

@@ -248,9 +248,11 @@ end checkEvents
   then refuses everything; close it. When `serialPortsChanged()` next answers true the
   board may be back, perhaps under another name, and `serialFindPorts` finds it again.
 - **"framing"** and **"parity"** nearly always mean the speed or the shape set here is not
-  the device's. (macOS does not report these, nor "break".)
+  the device's.
 - **"overrun"** means bytes were lost because they came faster than they were taken, and
-  **"full"** that the port's own buffer filled because the stack was not reading.
+  **"full"** that the port's own buffer filled because the stack was not reading. (macOS
+  does not report "framing", "parity", "overrun" or "break", and Windows says only that one
+  happened, so its "count" there is always 1.)
 - **"sent"** means everything written has gone out.
 - **"cts"**, **"dsr"**, **"dcd"** and **"ring"** mean that line changed. A port that has
   just been opened reports the lines that are already on.

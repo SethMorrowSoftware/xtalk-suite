@@ -1111,14 +1111,14 @@ command sbReadShape
       exit sbReadShape
    end if
    if sGhost is true then
-      put sG["baud"] && "baud, 8 data bits, no parity, 1 stop bit" into sPortShape
+      put sG["baud"] && "baud, 8 bits, no parity, 1 stop bit" into sPortShape
       exit sbReadShape
    end if
    put serialSettings(sPort) into tSet
    if tSet["baud"] is empty then
       exit sbReadShape
    end if
-   put tSet["baud"] && "baud," && tSet["dataBits"] && "data bits," into sPortShape
+   put tSet["baud"] && "baud," && tSet["dataBits"] && "bits," into sPortShape
    if tSet["parity"] is "none" then
       put " no parity," after sPortShape
    else
@@ -2128,7 +2128,7 @@ command sbBuild
    sbLabel "sbTxTag", "TX", 9, kSbInk, "plain", 684, 229, 714, 247
    set the backgroundColor of field "sbTxTag" to kSbBoardFill
    sbLabel "sbPortName", empty, 11, kSbInk, "bold", kSbBoardL, 266, kSbBoardR, 286
-   sbLabel "sbPortShape", empty, 9, kSbSoft, "plain", kSbBoardL, 286, kSbBoardR + 10, 304
+   sbLabel "sbPortShape", empty, 9, kSbSoft, "plain", kSbBoardL, 286, kSbStageR - 1, 304
    sbLabel "sbReadingN", empty, 10, kSbSoft, "plain", kSbBoardL, 306, kSbBoardR, 326
 
    -- the lines: four lamps the far end owns, two buttons this end owns,

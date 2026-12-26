@@ -1266,11 +1266,13 @@ it is now on.
 "break", "framing" and "parity" mean the port heard a break, or bytes
 that were damaged on the wire; "count" says how many. Framing and parity
 errors nearly always mean the speed or the shape set here is not the
-device's. On macOS these three are not reported, because the system
-does not count them.
+device's. "overrun" means bytes were lost because they came faster than
+they were taken; "count" says how many.
 
-"overrun" means bytes were lost because they came faster than they
-were taken; "count" says how many.
+These four are the system's to notice. macOS does not count them, so
+there none of them is reported. Windows says that one happened and not
+how often, so there "count" is 1 for each report, however many bytes
+were hit.
 
 "full" means the port's receive buffer filled and it has stopped
 taking bytes until some are read. "sent" means everything written has
@@ -1351,6 +1353,10 @@ Description: "connected" is false once the device is gone, and
 "bytesWritten" count what has arrived and what has been sent.
 "bytesLost" counts bytes lost to overruns. "full" is true while the
 receive buffer is full and the port has stopped taking bytes in.
+
+The errors, breaks and lost bytes of a real port are counted by the
+system. On Windows each report of one adds 1, however many bytes were
+hit, and on macOS they stay at 0 (see <serialNextEvent>).
 */
 public handler serialStatus(in pPort as Integer) returns Array
    variable tStatus as Array
