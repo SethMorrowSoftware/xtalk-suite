@@ -709,7 +709,8 @@ def test_fetch():
 
 
 # What stands for an engine: it takes the script it is given, and for each
-# test writes the lines FAKE_SAYS holds for it ("hang": it never ends).
+# test writes the lines FAKE_SAYS holds for it ("hang": it never ends), and
+# then ends with the status FAKE_ENDS holds for it, or 0.
 FAKE_ENGINE = """#!/usr/bin/env python3
 import json, os, sys, time
 script = open(sys.argv[-1]).read()
@@ -724,6 +725,8 @@ for name in ("SPELLXT_ARG_0", "SPELLXT_ARGS"):
         says = "SUMMARY 0 1"
 with open(os.environ["SPELLXT_OUT"], "a") as f:
     f.write(says + "\\n")
+print("the engine's own words")
+sys.exit(json.loads(os.environ["FAKE_ENDS"]).get(what, 0))
 """
 
 
@@ -772,6 +775,7 @@ def test_app_runner():
             open(os.path.join(tmp, name), "w").close()
         for label, change, options, want_status, want_text in (
                 ("every test passes", {}, [], 0, "run-app-engine-tests: OK"),
+                ("the engine crashes as it closes", {"ends": {"demo": 139}}, [], 1, "the engine's own words\n\nrun-app-engine-tests: FAIL - demo: every check passed, and then the engine ended with 139"),
                 ("a check failed", {"demo": "FAIL it - so\nSUMMARY 900 1"}, [], 1, "demo: 1 of 901 checks failed"),
                 ("fewer checks than there are", {"selftest": "SUMMARY %d 0" % (floors["selftest"][0] - 1)}, [], 1, "only %d checks ran" % (floors["selftest"][0] - 1)),
                 ("no last line", {"without": "PASS one"}, [], 1, "without: no SUMMARY line"),
@@ -782,7 +786,9 @@ def test_app_runner():
             where = engine
             if options == ["no such engine"]:
                 where, options = os.path.join(tmp, "none"), []
-            env = dict(os.environ, FAKE_SAYS=json.dumps(dict(good, **change)), DISPLAY=":0")
+            change = dict(change)
+            env = dict(os.environ, FAKE_ENDS=json.dumps(change.pop("ends", {})),
+                       FAKE_SAYS=json.dumps(dict(good, **change)), DISPLAY=":0")
             ran = subprocess.run([sys.executable, os.path.join(HERE, "tools", "run-app-engine-tests.py"), where,
                                   os.path.join(tmp, "spellxt.lcm"), os.path.join(tmp, "spellxt.so")] + options,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=60)

@@ -157,6 +157,12 @@ def engine_path(path):
     return os.path.abspath(path).replace("\\", "/")
 
 
+def print_log(folder, what):
+    """Prints the end of what the engine itself said."""
+    with open(os.path.join(folder, what + ".log"), encoding="utf-8", errors="replace") as f:
+        print(f.read()[-2000:])
+
+
 def run(args, what, source, arguments, floor, folder):
     """Runs one test file. Returns the number of its problems."""
     with open(source, encoding="ascii") as f:
@@ -206,8 +212,7 @@ def run(args, what, source, arguments, floor, folder):
         return 1
     summary = re.findall(r"(?m)^SUMMARY (\d+) (\d+)\s*$", printed)
     if not summary:
-        with open(os.path.join(folder, what + ".log"), encoding="utf-8", errors="replace") as f:
-            print(f.read()[-2000:])
+        print_log(folder, what)
         print("run-app-engine-tests: FAIL - %s: no SUMMARY line (the engine ended with %s)" % (what, code))
         return 1
     passed, failed = (int(number) for number in summary[-1])
@@ -216,6 +221,12 @@ def run(args, what, source, arguments, floor, folder):
         return failed
     if passed < floor:
         print("run-app-engine-tests: FAIL - %s: only %d checks ran (the floor is %d)" % (what, passed, floor))
+        return 1
+    if code != 0:
+        # A test's last line is `quit` with the number of its failures, which
+        # is 0 here: this is an engine that crashed as it closed.
+        print_log(folder, what)
+        print("run-app-engine-tests: FAIL - %s: every check passed, and then the engine ended with %s, not 0" % (what, code))
         return 1
     return 0
 
