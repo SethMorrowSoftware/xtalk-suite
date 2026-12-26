@@ -128,6 +128,7 @@ static const char *g_configure_fails = NULL; /* the same for new settings, */
 static const char *g_signal_fails = NULL;    /* for DTR, RTS and breaks */
 static int g_signal = 0, g_signal_on = -1;   /* the last line set, and to what */
 static int g_break_ms = -1;
+static int g_discarded = 0;     /* what it was last told to throw away: 1 what came in, 2 what goes out */
 static int g_lines_in = 0;     /* what the device answers when it is asked for its lines; -1 = it cannot say */
 static size_t g_system_has = 0; /* bytes the system has taken and not sent */
 
@@ -216,6 +217,7 @@ void srxi_native_discard(srx_native *native, int input, int output)
 {
     (void)native;
     if (input || output) g_discards++;
+    g_discarded = (input ? 1 : 0) + (output ? 2 : 0);
     if (output) g_system_has = 0;
 }
 
@@ -338,6 +340,52 @@ static void test_list(void)
     CHECK(text_is(srx_port_info("COM12", 4), "A50285BJ"));
     CHECK(text_is(srx_port_info("COM10", 4), "A50285BI"));
     CHECK(g_listings == before);
+}
+
+/* The order of a list is the one a person would put it in: digits by their
+ * number, letters whatever their case, and a name before a longer one that
+ * begins with it. The same from any order the system gives its ports in. */
+static void test_order(void)
+{
+    static const char *const sorted[16] = {"COM1",
+                                           "COM2",
+                                           "COM9",
+                                           "COM10",
+                                           "COM11",
+                                           "COM19",
+                                           "COM20",
+                                           "COM100",
+                                           "CU.BLTH",
+                                           "CU.BLUETOOTH-INCOMING-PORT",
+                                           "CU.USBMODEM1101",
+                                           "CU.USBMODEM14101",
+                                           "CU.USBMODEM14101A",
+                                           "CU.USBMODEMA1", /* a digit before a letter */
+                                           "TTYACM0",
+                                           "TTYUSB0"};
+    char want[400] = "";
+    int from, by, i, wrong = 0;
+    for (i = 0; i < 16; i++) snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s", i ? "\n" : "", sorted[i]);
+    for (by = 1; by < 16; by += 2) { /* every odd stride meets all sixteen */
+        for (from = 0; from < 16; from++) {
+            g_machine_count = 0;
+            for (i = 0; i < 16; i++) plug_in(sorted[(from + i * by) % 16], "", "", "", "", "", "", "native", "");
+            if (!text_is(srx_ports_text(), want)) wrong++;
+            if (srx_text_size() != (int)strlen(want)) wrong++;
+        }
+    }
+    CHECK(wrong == 0);
+    /* found is in the same order, and the case of a letter makes none */
+    CHECK(text_is(srx_ports_find("usb"), "CU.USBMODEM1101\nCU.USBMODEM14101\nCU.USBMODEM14101A\nCU.USBMODEMA1\nTTYUSB0"));
+    CHECK(srx_text_size() == (int)strlen(srx_text()));
+    g_machine_count = 0;
+    plug_in("cu.b", "", "", "", "", "", "", "native", "");
+    plug_in("cu.C", "", "", "", "", "", "", "native", "");
+    plug_in("cu.A", "", "", "", "", "", "", "native", "");
+    plug_in("CU.d", "", "", "", "", "", "", "native", "");
+    CHECK(text_is(srx_ports_text(), "cu.A\ncu.b\ncu.C\nCU.d"));
+    g_machine_count = 0;
+    g_machine_stamp++;
 }
 
 /* The Arduino is pulled out, and then another board is given its name. */
@@ -569,6 +617,17 @@ static void test_device(void)
     CHECK(srx_event_count(port) == 2);
     g_lines_in = -1;
     CHECK((srx_signals(port) & SRX_SIGNALS_IN) == (SRX_SIGNAL_CTS | SRX_SIGNAL_DCD));
+    CHECK(srx_event_count(port) == 2); /* and that is no news */
+    CHECK(srx_set_signal(port, 1, 0) == 1);
+    CHECK(g_signal == SRX_SIGNAL_DTR && g_signal_on == 0);
+    g_lines_in = SRX_SIGNAL_CTS | SRX_SIGNAL_DCD | SRX_SIGNAL_DTR | SRX_SIGNAL_BREAK | 0x4000;
+    CHECK(srx_signals(port) == (SRX_SIGNAL_CTS | SRX_SIGNAL_DCD | SRX_SIGNAL_RTS)); /* what goes out is this end's */
+    CHECK(srx_event_count(port) == 2);
+    g_lines_in = 0;
+    CHECK((srx_signals(port) & SRX_SIGNALS_IN) == 0); /* none on is an answer too */
+    CHECK(srx_event_count(port) == 4);
+    CHECK(srx_set_signal(port, 1, 2) == 1);
+    CHECK(g_signal == SRX_SIGNAL_DTR && g_signal_on == 1); /* on is 1 to a device, whatever number was given */
     g_signal_fails = "the driver has no DTR";
     CHECK(srx_set_signal(port, 1, 0) == 0);
     CHECK(error_is("the driver has no DTR"));
@@ -580,8 +639,13 @@ static void test_device(void)
     CHECK(error_is("the port refused that"));
     CHECK((srx_signals(port) & SRX_SIGNAL_BREAK) == 0);
     g_signal_fails = NULL;
+    CHECK(srx_set_signal(port, 3, 1) == 1); /* held: no time is given with it */
+    CHECK(g_signal == SRX_SIGNAL_BREAK && g_signal_on == 1 && g_break_ms == 0);
+    g_break_ms = -1;
+    CHECK(srx_set_signal(port, 3, 0) == 1);
+    CHECK(g_signal == SRX_SIGNAL_BREAK && g_signal_on == 0 && g_break_ms == 0);
     CHECK(srx_send_break(port, 100) == 1);
-    CHECK(g_break_ms == 100);
+    CHECK(g_signal_on == 1 && g_break_ms == 100);
     CHECK((srx_signals(port) & SRX_SIGNAL_BREAK) != 0);
     srxi_lock();
     srxi_report_break_ended(g_device.port);
@@ -594,14 +658,14 @@ static void test_device(void)
     CHECK(put(port, "hello") == 1);
     CHECK(g_wakes == 1);
     CHECK(srx_write_pending(port) == 5);
-    CHECK(take(got, 3) == 3 && text_is(got, "hel"));
-    g_system_has = 3;
-    CHECK(srx_write_pending(port) == 5); /* two here, three in the system's own queue */
+    CHECK(take(got, 4) == 4 && text_is(got, "hell"));
+    g_system_has = 4;
+    CHECK(srx_write_pending(port) == 5); /* one here, four in the system's own queue */
     srxi_lock();
     srxi_report_sent(g_device.port);
     srxi_unlock();
-    CHECK(srx_event_count(port) == 0); /* not while two are still here */
-    CHECK(take(got, 60) == 2 && text_is(got, "lo"));
+    CHECK(srx_event_count(port) == 0); /* not while one is still here */
+    CHECK(take(got, 60) == 1 && text_is(got, "o"));
     g_system_has = 0;
     srxi_lock();
     srxi_report_sent(g_device.port);
@@ -615,8 +679,37 @@ static void test_device(void)
     g_system_has = 9;
     g_discards = 0;
     CHECK(srx_discard(port, 2) == 1);
-    CHECK(g_discards == 1);
+    CHECK(g_discards == 1 && g_discarded == 2);
     CHECK(srx_write_pending(port) == 0);
+    srxi_lock();
+    srxi_report_sent(g_device.port);
+    srxi_unlock();
+    CHECK(srx_event_count(port) == 0); /* the queue is empty, and nothing was sent */
+    CHECK(srx_discard(port, 1) == 1 && g_discarded == 1);
+    CHECK(srx_discard(port, 3) == 1 && g_discarded == 3);
+    /* thrown away while the thread has a copy of it in its hands: what it
+     * says it sent then is not taken off what was written since */
+    {
+        unsigned generation = 0;
+        CHECK(put(port, "old") == 1);
+        srxi_lock();
+        CHECK(srxi_tx_peek(g_device.port, (unsigned char *)got, 60, &generation) == 3);
+        srxi_unlock();
+        CHECK(srx_discard(port, 2) == 1);
+        CHECK(put(port, "newer") == 1);
+        srxi_lock();
+        srxi_tx_done(g_device.port, 3, generation);
+        srxi_unlock();
+        CHECK(srx_write_pending(port) == 5);
+        CHECK(srx_status(port, 2) == 5.0);
+        /* and it cannot have sent more than there was */
+        srxi_lock();
+        CHECK(srxi_tx_peek(g_device.port, (unsigned char *)got, 60, &generation) == 5 && memcmp(got, "newer", 5) == 0);
+        srxi_tx_done(g_device.port, 9, generation);
+        srxi_unlock();
+        CHECK(srx_write_pending(port) == 0);
+        CHECK(srx_status(port, 2) == 10.0);
+    }
 
     /* bytes in: a letter whose second byte is late waits a quarter of a
      * second by the machine's own clock, however often it is asked for */
@@ -645,6 +738,20 @@ static void test_device(void)
     CHECK(srx_read(port, 10) == 10);
     CHECK(g_wakes == 1); /* there is room: the thread is told to look again */
     CHECK(srx_status(port, 7) == 0.0);
+    CHECK(arrive("0123456789") == 10);
+    srxi_lock();
+    srxi_report_full(g_device.port);
+    srxi_unlock();
+    CHECK(srx_event_next(port) == 1 && srx_event_kind(port) == EVT_FULL); /* full again, and told again */
+    g_wakes = 0;
+    CHECK(srx_set_buffers(port, 65, 64) == 1);
+    CHECK(g_wakes == 1); /* room is made this way too */
+    CHECK(arrive("ab") == 1);
+    srxi_lock();
+    srxi_report_full(g_device.port);
+    srxi_unlock();
+    CHECK(srx_event_next(port) == 1 && srx_event_kind(port) == EVT_FULL);
+    CHECK(srx_status(port, 1) == 82.0); /* bytes in all that found room: 7 of text before, 64, 10 and 1 */
     CHECK(srx_discard(port, 1) == 1);
 
     /* errors, as counts */
@@ -711,6 +818,7 @@ int main(void)
      * no line buffering, and ends a program that asks for it with size 0) */
     setvbuf(stdout, NULL, _IONBF, 0);
     CHECK(strstr(srx_library_version(), "a made-up system") != NULL);
+    test_order();
     test_list();
     test_comings_and_goings();
     test_while_listing();

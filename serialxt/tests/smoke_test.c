@@ -59,6 +59,15 @@
     #include <windows.h>
     static void sleep_ms(int ms) { Sleep((DWORD)ms); }
     static double now_ms(void) { return (double)GetTickCount64(); }
+    static double wall_seconds(void) /* the time of day, as an event's is told: seconds since 1970 */
+    {
+        FILETIME ft;
+        ULARGE_INTEGER t;
+        GetSystemTimeAsFileTime(&ft);
+        t.LowPart = ft.dwLowDateTime;
+        t.HighPart = ft.dwHighDateTime;
+        return (double)t.QuadPart / 1e7 - 11644473600.0;
+    }
 #else
     #include <errno.h>
     #include <fcntl.h>
@@ -79,6 +88,12 @@
         struct timespec t;
         clock_gettime(CLOCK_MONOTONIC, &t);
         return (double)t.tv_sec * 1000.0 + (double)t.tv_nsec / 1e6;
+    }
+    static double wall_seconds(void) /* the time of day, as an event's is told: seconds since 1970 */
+    {
+        struct timespec t;
+        clock_gettime(CLOCK_REALTIME, &t);
+        return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
     }
 #endif
 
@@ -199,14 +214,222 @@ static void test_library(void)
     CHECK(srx_text() != NULL);
 }
 
+/* How many bytes the character that begins at s is, by the table of
+ * well-formed UTF-8 in the Unicode Standard (table 3-7), or 0 if none does:
+ * looked up here, where the library works it out. */
+static size_t by_the_table(const unsigned char *s, size_t n)
+{
+    static const unsigned char row[9][5] = {/* the first byte, from and to; the second; how many in all */
+                                            {0x00, 0x7F, 0x00, 0x00, 1}, {0xC2, 0xDF, 0x80, 0xBF, 2},
+                                            {0xE0, 0xE0, 0xA0, 0xBF, 3}, {0xE1, 0xEC, 0x80, 0xBF, 3},
+                                            {0xED, 0xED, 0x80, 0x9F, 3}, {0xEE, 0xEF, 0x80, 0xBF, 3},
+                                            {0xF0, 0xF0, 0x90, 0xBF, 4}, {0xF1, 0xF3, 0x80, 0xBF, 4},
+                                            {0xF4, 0xF4, 0x80, 0x8F, 4}};
+    size_t r, k, count;
+    for (r = 0; r < 9; r++) {
+        if (s[0] < row[r][0] || s[0] > row[r][1]) continue;
+        count = row[r][4];
+        if (count > n) return 0;
+        if (count > 1 && (s[1] < row[r][2] || s[1] > row[r][3])) return 0;
+        for (k = 2; k < count; k++) {
+            if (s[k] < 0x80 || s[k] > 0xBF) return 0;
+        }
+        return count;
+    }
+    return 0;
+}
+
+/* Bytes as text: a character of one to four bytes stays what it is, and
+ * every byte that is no part of one becomes the character of its number,
+ * tried at each edge of what UTF-8 allows. It runs before anything has made
+ * the text buffer larger than the 256 bytes it begins with. */
+static void test_text(void)
+{
+    static const unsigned char first[] = {0x00, 0x41, 0x7F, 0x80, 0xBF, 0xC0, 0xC1, 0xC2, 0xDF, 0xE0, 0xE1,
+                                          0xEC, 0xED, 0xEE, 0xEF, 0xF0, 0xF1, 0xF3, 0xF4, 0xF5, 0xFF};
+    static const unsigned char second[] = {0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0};
+    static const unsigned char later[] = {0x7F, 0x80, 0xBF, 0xC0};
+    static const char *const whole[] = {"\xC2\x80",     "\xDF\xBF",     "\xE0\xA0\x80",     "\xED\x9F\xBF",
+                                        "\xEE\x80\x80", "\xEF\xBF\xBF", "\xF0\x90\x80\x80", "\xF4\x8F\xBF\xBF"};
+    static const char *const no_beginning[] = {"\x80",     "\xBF",         "\xC0",             "\xC1",     "\xF5",
+                                               "\xFF",     "\xE1" "A",     "\xF1\x80" "A",     "\xF1\x80\x80" "A"};
+    static unsigned char in[21 * 8 * 4 * 4 * 5];
+    static unsigned char want[2 * 21 * 8 * 4 * 4 * 5];
+    size_t a, b, c, d, i, k, n = 0, size = 0;
+    int port = srx_open("sim:loopback:text", 20000000);
+    CHECK(port > 0);
+    step(port, 0);
+
+    /* 256 bytes of text, and with the zero at its end one more than fits */
+    memset(in, 0xFF, 128);
+    CHECK(srx_write(port, in, 128) == 1);
+    step(port, 1);
+    CHECK(srx_read_text(port) == 128);
+    CHECK(srx_text_size() == 256);
+    CHECK(strlen(srx_text()) == 256);
+    CHECK(memcmp(srx_text(), "\xC3\xBF\xC3\xBF", 4) == 0 && memcmp(srx_text() + 252, "\xC3\xBF\xC3\xBF", 4) == 0);
+
+    /* every first byte at an edge, before every second and later one */
+    for (a = 0; a < sizeof first; a++) {
+        for (b = 0; b < sizeof second; b++) {
+            for (c = 0; c < sizeof later; c++) {
+                for (d = 0; d < sizeof later; d++) {
+                    in[n++] = first[a];
+                    in[n++] = second[b];
+                    in[n++] = later[c];
+                    in[n++] = later[d];
+                    in[n++] = 'A';
+                }
+            }
+        }
+    }
+    CHECK(n == sizeof in);
+    for (i = 0; i < n; i += k) {
+        k = by_the_table(in + i, n - i);
+        if (k > 0) {
+            memcpy(want + size, in + i, k);
+            size += k;
+        } else { /* U+0080 to U+00BF are C2 and the byte, U+00C0 to U+00FF are C3 and the byte less 40 */
+            want[size++] = in[i] < 0xC0 ? 0xC2 : 0xC3;
+            want[size++] = (unsigned char)(in[i] < 0xC0 ? in[i] : in[i] - 0x40);
+            k = 1;
+        }
+    }
+    CHECK(srx_write(port, in, (int)n) == 1);
+    step(port, 10);
+    CHECK(srx_read_text(port) == (int)n);
+    CHECK(srx_text_size() == (int)size);
+    CHECK(memcmp(srx_text(), want, size) == 0);
+
+    /* a character cut short waits for the rest of it, however much of it
+     * there is, and what came before it does not wait */
+    for (i = 0; i < sizeof whole / sizeof whole[0]; i++) {
+        size_t all = strlen(whole[i]);
+        for (k = 1; k < all; k++) {
+            CHECK(put(port, "x") == 1 && srx_write(port, (const unsigned char *)whole[i], (int)k) == 1);
+            step(port, 1);
+            CHECK(srx_read_text(port) == 1 && text_is(srx_text(), "x"));
+            CHECK(srx_available(port) == (int)k);
+            CHECK(put(port, whole[i] + k) == 1);
+            step(port, 1);
+            CHECK(srx_read_text(port) == (int)all && text_is(srx_text(), whole[i]));
+        }
+    }
+    /* what is not the beginning of one waits for nothing */
+    for (i = 0; i < sizeof no_beginning / sizeof no_beginning[0]; i++) {
+        CHECK(put(port, no_beginning[i]) == 1);
+        step(port, 1);
+        CHECK(srx_read_text(port) == (int)strlen(no_beginning[i]));
+    }
+    srx_close(port);
+}
+
+/* The whole lines in n bytes, and where the first one ends, found by looking
+ * at one place after another. */
+static int lines_in(const unsigned char *d, int n, const char *ending, int *first)
+{
+    int i = 0, m = (int)strlen(ending), lines = 0;
+    *first = -1;
+    while (i + m <= n) {
+        if (memcmp(d + i, ending, (size_t)m) == 0) {
+            if (lines++ == 0) *first = i;
+            i += m;
+        } else {
+            i++;
+        }
+    }
+    return lines;
+}
+
+/* The same reads from the port and from a plain array of what was written,
+ * six thousand of them in no order: pieces of nothing to three thousand
+ * bytes, part of them still on the way, of four letters that make the line
+ * endings overlap, begin inside a line and come in two halves. */
+static void test_reading(void)
+{
+    static const char letters[] = "aab\r\n";
+    static const char *const endings[] = {"\n", "\r\n", "\r", "aa", "aba", "\r\r\n", "a\na\nb"};
+    static unsigned char sent[600000];
+    const char *ending = "\n";
+    unsigned state = 20261226u;
+    int port, turn, wrote = 0, taken = 0, wrong = 0, lines_read = 0;
+    #define RANDOM(n) ((int)((state = state * 1103515245u + 12345u) >> 16) % (n))
+    #define SAME(condition) do { if (!(condition) && !wrong) wrong = __LINE__; } while (0)
+
+    port = srx_open("sim:loopback:reading", 20000000); /* half a microsecond a byte */
+    CHECK(port > 0);
+    step(port, 0);
+    for (turn = 0; turn < 6000 && !wrong; turn++) {
+        const unsigned char *d = sent + taken;
+        int have = wrote - srx_write_pending(port) - taken;
+        int first, i, count, lines = lines_in(d, have, ending, &first);
+        SAME(srx_available(port) == have);
+        switch (RANDOM(10)) {
+        case 0:
+        case 1:
+        case 2:
+            count = RANDOM(6) == 0 ? RANDOM(3000) : RANDOM(9);
+            if (wrote + count > (int)sizeof sent) count = 0;
+            for (i = 0; i < count; i++) sent[wrote + i] = (unsigned char)letters[RANDOM(5)];
+            SAME(srx_write(port, sent + wrote, count) == 1);
+            wrote += count;
+            break;
+        case 3:
+        case 4:
+            SAME(srx_sim_step(port, RANDOM(1500) / 2000.0) == 1);
+            break;
+        case 5:
+            SAME(srx_line_count(port) == lines);
+            break;
+        case 6:
+        case 7:
+            i = RANDOM(2); /* as bytes, or as text */
+            SAME(srx_read_line(port, i) == (lines > 0));
+            count = first;
+            if (count > 0 && strcmp(ending, "\n") == 0 && d[count - 1] == '\r') count--;
+            if (lines == 0) count = 0;
+            SAME((i ? srx_bytes_length() : srx_text_size()) == count);
+            SAME(count == 0 || memcmp(i ? (const void *)srx_bytes() : (const void *)srx_text(), d, (size_t)count) == 0);
+            if (lines > 0) taken += first + (int)strlen(ending);
+            lines_read += lines > 0;
+            break;
+        case 8:
+            i = RANDOM(3); /* some of it, or all of it, or all of it as text */
+            count = i == 0 ? 1 + RANDOM(400) : 0;
+            SAME((i == 2 ? srx_read_text(port) : srx_read(port, count)) == (count > 0 && count < have ? count : have));
+            count = count > 0 && count < have ? count : have;
+            SAME(count == 0 || memcmp(i == 2 ? (const void *)srx_text() : (const void *)srx_bytes(), d, (size_t)count) == 0);
+            taken += count;
+            break;
+        default:
+            if (RANDOM(8) == 0) {
+                SAME(srx_discard(port, 1) == 1);
+                taken += have;
+            } else {
+                ending = endings[RANDOM((int)(sizeof endings / sizeof endings[0]))];
+                SAME(srx_set_line_ending(port, (const unsigned char *)ending, (int)strlen(ending)) == 1);
+            }
+            break;
+        }
+    }
+    if (wrong) printf("NOTE reading: turn %d is wrong at line %d (%d bytes written, %d taken)\n", turn, wrong, wrote, taken);
+    CHECK(!wrong);
+    CHECK(lines_read > 500 && wrote > 100000); /* it did do something */
+    #undef RANDOM
+    #undef SAME
+    srx_close(port);
+}
+
 static void test_names(void)
 {
     char longname[400];
-    int port, again;
+    int port, again, i;
 
     REFUSED(srx_open(NULL, 9600), 0);
     REFUSED(srx_open("", 9600), 0);
     REFUSED(srx_open("   ", 9600), 0);
+    REFUSED(srx_open("\t \r\n", 9600), 0);
+    CHECK(error_has("no port was named"));
     memset(longname, 'x', sizeof longname - 1);
     longname[sizeof longname - 1] = 0;
     REFUSED(srx_open(longname, 9600), 0);
@@ -222,6 +445,35 @@ static void test_names(void)
     REFUSED(srx_open("sim:loopback", 0), 0);
     REFUSED(srx_open("sim:loopback", -9600), 0);
     CHECK(srx_open_count() == 0);
+    /* the slowest and the fastest there are, both from the start and later */
+    port = srx_open("sim:loopback", 50);
+    CHECK(port > 0);
+    CHECK(srx_set_baud(port, 20000000) == 1);
+    CHECK(srx_set_baud(port, 50) == 1);
+    srx_close(port);
+    port = srx_open("sim:loopback", 20000000);
+    CHECK(srx_setting(port, 0) == 20000000);
+    srx_close(port);
+
+    /* the word after the colon: letters, digits and - _ . and no other sign,
+     * tried with the neighbours of each in ASCII; 47 of them at most */
+    CHECK(srx_port_known("sim:board:abcxyzABCXYZ0189-_.") == 1);
+    for (i = 33; i < 127; i++) {
+        int may = (i >= '0' && i <= '9') || (i >= 'A' && i <= 'Z') || (i >= 'a' && i <= 'z') || i == '-' || i == '_' || i == '.';
+        snprintf(longname, sizeof longname, "sim:loopback:x%cx", i);
+        CHECK(srx_port_known(longname) == may);
+    }
+    CHECK(srx_port_known("sim:link-a:12345678901234567890123456789012345678901234567") == 1);
+    REFUSED(srx_port_known("sim:link-a:123456789012345678901234567890123456789012345678"), 0);
+    /* and 255 letters in all, the blanks around them not counted */
+    memset(longname, ' ', sizeof longname - 1);
+    longname[sizeof longname - 1] = 0;
+    memset(longname + 3, 'x', 255);
+    memcpy(longname + 3, "sim:", 4); /* a real port's name is each system's own matter */
+    CHECK(srx_port_known(longname) == 0 && error_has("there is no simulated port named sim:xxx"));
+    longname[3 + 255] = 'x';
+    REFUSED(srx_port_known(longname), 0);
+    CHECK(error_has("too long"));
 
     /* what is known of a simulated port, open or not */
     CHECK(srx_port_known("sim:loopback") == 1);
@@ -248,7 +500,7 @@ static void test_names(void)
     CHECK(text_is(srx_port_info(NULL, 0), ""));
 
     /* a name is one port: its case and the blanks around it do not matter */
-    port = srx_open("  Sim:LoopBack:Names \n", 9600);
+    port = srx_open(" \t Sim:LoopBack:Names \t\r\n", 9600);
     CHECK(port > 0);
     CHECK(text_is(srx_name(port), "sim:loopback:names"));
     again = srx_open("sim:loopback:names", 9600);
@@ -272,7 +524,7 @@ static void test_loopback(void)
     static const unsigned char crlf[2] = {'\r', '\n'};
     static const unsigned char nul[1] = {0};
     static const unsigned char with_nul[4] = {'a', 0, 'b', '\n'};
-    static const unsigned char high[1] = {0xC1};
+    static const unsigned char high[2] = {0xC1, 0xFF};
     unsigned char seventeen[17];
     unsigned char block[300];
     double was_at;
@@ -437,6 +689,21 @@ static void test_loopback(void)
     REFUSED(srx_set_line_ending(port, NULL, 1), 0);
     CHECK(srx_set_line_ending(port, seventeen, 16) == 1);
 
+    /* counting them does not change how many there are, whatever follows the last */
+    CHECK(srx_set_line_ending(port, (const unsigned char *)"\n", 1) == 1);
+    CHECK(put(port, "p\nq") == 1);
+    step(port, 10);
+    CHECK(srx_line_count(port) == 1);
+    CHECK(srx_line_count(port) == 1);
+    CHECK(put(port, "r\n\n") == 1);
+    step(port, 10);
+    CHECK(srx_line_count(port) == 3);
+    CHECK(srx_line_count(port) == 3);
+    LINE(port, "p");
+    LINE(port, "qr");
+    LINE(port, "");
+    drop_events(port);
+
     /* a line as bytes, ended by a NUL */
     CHECK(srx_set_line_ending(port, nul, 1) == 1);
     CHECK(srx_write(port, (const unsigned char *)"x\0yz\0", 5) == 1);
@@ -478,6 +745,16 @@ static void test_loopback(void)
     step(port, 10);
     CHECK(srx_available(port) == 0);
     NO_EVENTS(port); /* nothing was sent, so nothing says "sent" */
+    CHECK(put(port, "a") == 1);
+    step(port, 0.5);
+    CHECK(srx_discard(port, 2) == 1); /* half of it is on the wire */
+    CHECK(put(port, "b") == 1);       /* and this one is not sooner there for it */
+    step(port, 1.0);
+    CHECK(srx_available(port) == 0);
+    step(port, 0.1);
+    CHECK(arrived_is(port, "b"));
+    EVENT(port, EVT_SENT, 0);
+    NO_EVENTS(port);
     CHECK(put(port, "abc") == 1);
     step(port, 10);
     CHECK(srx_available(port) == 3);
@@ -529,7 +806,13 @@ static void test_loopback(void)
     CHECK(srx_available(port) == 1);
     CHECK(arrived_is(port, "A")); /* 0xC1 without its top bit */
     CHECK(srx_set_format(port, 5, SXP_MARK, 1) == 1);
+    CHECK(srx_write(port, high + 1, 1) == 1);
+    step(port, 1);
+    CHECK(srx_read(port, 0) == 1 && srx_bytes()[0] == 0x1F); /* 0xFF, five bits of it, in 833 microseconds */
     CHECK(srx_set_format(port, 6, SXP_SPACE, 2) == 1);
+    CHECK(srx_write(port, high + 1, 1) == 1);
+    step(port, 1.1);
+    CHECK(srx_read(port, 0) == 1 && srx_bytes()[0] == 0x3F); /* and six */
     CHECK(srx_set_format(port, 8, SXP_ODD, 1) == 1);
     CHECK(srx_set_format(port, 8, SXP_NONE, 1) == 1);
     drop_events(port);
@@ -539,10 +822,14 @@ static void test_loopback(void)
     REFUSED(srx_set_buffers(port, 63, 1024), 0);
     REFUSED(srx_set_buffers(port, 1024, 63), 0);
     REFUSED(srx_set_buffers(port, 64 * 1024 * 1024 + 1, 1024), 0);
+    REFUSED(srx_set_buffers(port, 1024, 64 * 1024 * 1024 + 1), 0);
+    CHECK(srx_set_buffers(port, 64 * 1024 * 1024, 64 * 1024 * 1024) == 1);
+    CHECK(srx_setting(port, 6) == 64 * 1024 * 1024 && srx_setting(port, 7) == 64 * 1024 * 1024);
     CHECK(srx_write(port, block, 100) == 1);
     step(port, 200);
-    REFUSED(srx_set_buffers(port, 64, 1024), 0); /* a hundred wait to be read */
+    REFUSED(srx_set_buffers(port, 99, 1024), 0); /* a hundred wait to be read */
     CHECK(error_has("waiting to be read"));
+    CHECK(srx_set_buffers(port, 100, 1024) == 1);
     CHECK(srx_read(port, 0) == 100);
     drop_events(port);
     CHECK(srx_set_buffers(port, 64, 100) == 1);
@@ -556,6 +843,7 @@ static void test_loopback(void)
     CHECK(srx_write_pending(port) == 100);
     REFUSED(srx_set_buffers(port, 64, 99), 0);
     CHECK(error_has("waiting to be sent"));
+    CHECK(srx_set_buffers(port, 64, 100) == 1);
 
     /* no flow control: 64 bytes fit, the other 36 are lost and counted */
     step(port, 200);
@@ -602,6 +890,65 @@ static void test_loopback(void)
     CHECK(memcmp(srx_bytes(), block + 64, 36) == 0);
     REFUSED(srx_set_flow(port, 3), 0);
     REFUSED(srx_set_flow(port, -1), 0);
+    /* a buffer filled to the last byte is no news until something waits for it */
+    CHECK(srx_write(port, block, 64) == 1);
+    step(port, 200);
+    EVENT(port, EVT_SENT, 0);
+    EVENT(port, EVT_CTS, 0);
+    NO_EVENTS(port);
+    CHECK(srx_write(port, block, 1) == 1);
+    EVENT(port, EVT_FULL, 0);
+    CHECK(srx_read(port, 0) == 64);
+    step(port, 200);
+    CHECK(srx_read(port, 0) == 1);
+    drop_events(port);
+    /* whatever makes room lets the sender go on: input thrown away, */
+    CHECK(srx_write(port, block, 100) == 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 64 && srx_write_pending(port) == 36);
+    CHECK(srx_discard(port, 1) == 1);
+    step(port, 200);
+    CHECK(srx_read(port, 0) == 36 && memcmp(srx_bytes(), block + 64, 36) == 0);
+    /* read as text, or as a line, */
+    CHECK(srx_write(port, block, 100) == 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 64 && srx_write_pending(port) == 36);
+    drop_events(port);
+    CHECK(srx_read_text(port) == 64);
+    EVENT(port, EVT_CTS, 1);
+    step(port, 200);
+    CHECK(srx_read_text(port) == 36 && memcmp(srx_text(), block + 64, 36) == 0);
+    CHECK(srx_set_line_ending(port, block + 9, 1) == 1); /* the 9 that ends every ten */
+    CHECK(srx_write(port, block, 100) == 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 64 && srx_write_pending(port) == 36);
+    drop_events(port);
+    LINE(port, "012345678");
+    EVENT(port, EVT_CTS, 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 64 && srx_write_pending(port) == 26);
+    CHECK(srx_set_line_ending(port, (const unsigned char *)"\n", 1) == 1);
+    CHECK(srx_read(port, 0) == 64);
+    step(port, 200);
+    CHECK(srx_read(port, 0) == 26 && memcmp(srx_bytes(), block + 74, 26) == 0);
+    /* a larger buffer, which is told of again when it is full too, */
+    CHECK(srx_write(port, block, 100) == 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 64 && srx_write_pending(port) == 36);
+    drop_events(port);
+    CHECK(srx_set_buffers(port, 80, 100) == 1);
+    EVENT(port, EVT_CTS, 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 80 && srx_write_pending(port) == 20);
+    EVENT(port, EVT_FULL, 0);
+    EVENT(port, EVT_CTS, 0);
+    NO_EVENTS(port);
+    /* and flow control turned off, when what does not fit is lost again */
+    CHECK(srx_set_flow(port, SXF_NONE) == 1);
+    step(port, 200);
+    CHECK(srx_available(port) == 80 && srx_write_pending(port) == 0);
+    CHECK(srx_status(port, 5) == 56.0);
+    CHECK(srx_read(port, 0) == 80 && memcmp(srx_bytes(), block, 80) == 0);
     CHECK(srx_set_flow(port, SXF_SOFTWARE) == 1);
     CHECK(srx_set_flow(port, SXF_NONE) == 1);
     CHECK(srx_set_buffers(port, 1024 * 1024, 1024 * 1024) == 1);
@@ -660,6 +1007,23 @@ static void test_loopback(void)
     EVENT(port, EVT_BREAK, 1);
     CHECK(srx_status(port, 6) == 2.0);
     NO_EVENTS(port);
+    CHECK(srx_send_break(port, 1) == 1); /* the shortest and the longest */
+    step(port, 1);
+    CHECK((srx_signals(port) & LINE_BREAK) == 0);
+    CHECK(srx_send_break(port, 10000) == 1);
+    step(port, 9999);
+    CHECK((srx_signals(port) & LINE_BREAK) != 0);
+    CHECK(srx_set_signal(port, 3, 0) == 1); /* cut short */
+    CHECK((srx_signals(port) & LINE_BREAK) == 0);
+    CHECK(srx_send_break(port, 100) == 1);
+    CHECK(srx_set_signal(port, 3, 1) == 1); /* made one that is held: it does not end by itself */
+    step(port, 200);
+    CHECK((srx_signals(port) & LINE_BREAK) != 0);
+    CHECK(srx_send_break(port, 100) == 1); /* and given an end again: still the same break */
+    step(port, 100);
+    CHECK((srx_signals(port) & LINE_BREAK) == 0);
+    CHECK(srx_status(port, 6) == 5.0);
+    drop_events(port);
 
     /* what the outside world can do to a simulated port */
     CHECK(srx_sim_inject(port, 1, 0) == 1);
@@ -672,8 +1036,8 @@ static void test_loopback(void)
     EVENT(port, EVT_BREAK, 1);
     CHECK(srx_status(port, 3) == 1.0);
     CHECK(srx_status(port, 4) == 1.0);
-    CHECK(srx_status(port, 5) == 37.0);
-    CHECK(srx_status(port, 6) == 3.0);
+    CHECK(srx_status(port, 5) == 57.0);
+    CHECK(srx_status(port, 6) == 6.0);
     CHECK(srx_sim_inject(port, 5, 1) == 1);
     EVENT(port, EVT_RING, 1);
     CHECK((srx_signals(port) & LINE_RING) != 0);
@@ -691,6 +1055,24 @@ static void test_loopback(void)
     CHECK(srx_status(port, 3) == 5001.0);
     drop_events(port);
     CHECK(srx_event_count(port) == 0);
+    step(port, 0);
+    CHECK(srx_sim_inject(port, 5, 1) == 1);
+    EVENT(port, EVT_RING, 1);
+    was_at = srx_event_time(port);
+    for (i = 0; i < 4100; i++) { /* one a millisecond, and the first four go */
+        srx_sim_step(port, 1);
+        srx_sim_inject(port, 5, i % 2);
+    }
+    CHECK(srx_event_count(port) == 4096);
+    CHECK(srx_events_dropped(port) == 908.0);
+    for (i = 4; i < 4100; i++) {
+        if (srx_event_next(port) != 1 || srx_event_value(port) != i % 2 || !close_to(srx_event_time(port) - was_at, (i + 1) / 1000.0)) break;
+    }
+    CHECK(i == 4100);
+    NO_EVENTS(port);
+    CHECK(srx_sim_inject(port, 5, 0) == 1);
+    drop_events(port);
+    CHECK(srx_sim_step(port, 3600000.0) == 1); /* the longest step there is */
 
     /* the device pulled out: told once, reads of what had come still work,
      * and nothing more goes out */
@@ -698,7 +1080,10 @@ static void test_loopback(void)
     step(port, 50);
     drop_events(port);
     CHECK(text_is(srx_lost_reason(port), ""));
+    CHECK(srx_set_signal(port, 3, 1) == 1); /* in the middle of a break, which ends with it */
+    EVENT(port, EVT_BREAK, 1);
     CHECK(srx_sim_inject(port, 6, 0) == 1);
+    CHECK((srx_signals(port) & LINE_BREAK) == 0);
     EVENT(port, EVT_LOST, 0);
     NO_EVENTS(port);
     CHECK(srx_status(port, 0) == 0.0);
@@ -721,9 +1106,9 @@ static void test_loopback(void)
 static void test_real_time(void)
 {
     unsigned char block[100];
-    double deadline;
+    double deadline, began, before, after, sent;
     int port = srx_open("sim:loopback:real-time", 115200);
-    int i;
+    int i, most;
     CHECK(port > 0);
     for (i = 0; i < 100; i++) block[i] = (unsigned char)i;
     CHECK(srx_write(port, block, 100) == 1); /* 8.7 milliseconds of bytes */
@@ -737,6 +1122,45 @@ static void test_real_time(void)
     EVENT(port, EVT_RING, 1);
     CHECK(srx_event_time(port) > (double)time(NULL) - 60.0);
     CHECK(srx_event_time(port) < (double)time(NULL) + 60.0);
+
+    /* it keeps time however often it is asked: 960 bytes a second at 9600
+     * baud and never more. And what happened between two calls is told with
+     * the time it happened at, not the time it was asked for. */
+    CHECK(srx_set_baud(port, 9600) == 1);
+    began = now_ms();
+    before = wall_seconds();
+    CHECK(srx_write(port, block, 48) == 1); /* 50 milliseconds of bytes */
+    after = wall_seconds();
+    most = 1;
+    for (i = 0; i < 12; i++) {
+        sleep_ms(2);
+        if (srx_available(port) > (now_ms() - began + 16.0) * 0.96 + 1.0) most = 0; /* 16: Windows' clock counts in steps of that */
+    }
+    CHECK(most);
+    sleep_ms(150);
+    EVENT(port, EVT_SENT, 0);
+    sent = srx_event_time(port) - 480.0 / 9600.0;
+    CHECK(sent > before - 0.02 && sent < after + 0.02);
+    srx_close(port);
+
+    /* a far end that is plugged in later does not get what went before it */
+    port = srx_open("sim:link-a:real-time", 115200);
+    CHECK(port > 0);
+    CHECK(srx_write(port, block, 20) == 1); /* 1.7 milliseconds of bytes */
+    sleep_ms(40);
+    i = srx_open("sim:link-b:real-time", 115200);
+    CHECK(i > 0);
+    CHECK(srx_available(i) == 0);
+    srx_close(port);
+    CHECK(srx_available(i) == 0);
+    srx_close(i);
+
+    /* and it begins when it is opened: a board says nothing for a second */
+    began = now_ms();
+    port = srx_open("sim:board:real-time", 9600);
+    CHECK(port > 0);
+    i = srx_available(port);
+    CHECK(i == 0 || now_ms() - began > 900.0);
     srx_close(port);
 }
 
@@ -946,6 +1370,113 @@ static void test_board(void)
     }
 }
 
+/* Whether the board answers a line with another, the readings it sends
+ * meanwhile left out. */
+static int answers(int port, const char *command, const char *want)
+{
+    int found = 0;
+    CHECK(put(port, command) == 1);
+    step(port, 250);
+    while (srx_read_line(port, 0) == 1) {
+        if (strncmp(srx_text(), "n=", 2) == 0) continue;
+        if (found || !text_is(srx_text(), want)) printf("NOTE board: it answered %s\n", srx_text());
+        found = !found && text_is(srx_text(), want);
+        if (!found) return 0;
+    }
+    return found;
+}
+
+/* What the board takes and what it does not, to the number and the letter,
+ * and starting it again in the middle of everything. */
+static void test_board_edges(void)
+{
+    static const char *const no_rate[] = {"RATE 9\n", "RATE 60001\n", "RATE 100001\n", "RATE 99999999999999999999\n",
+                                          "RATE \n",  "RATE -5\n",    "RATE 1/\n",     "RATE 1:\n"};
+    char line[100];
+    int port = srx_open("sim:board:edges", 9600);
+    int i, n;
+    CHECK(port > 0);
+    step(port, 0);
+
+    /* its two readings rise and fall evenly, once a minute and every 17
+     * seconds: 31 and 46 seconds after it was plugged in */
+    step(port, 46040);
+    CHECK(srx_line_count(port) == 46); /* what it says when it starts, and 45 of them */
+    for (i = 0; i < 46 && srx_read_line(port, 0) == 1; i++) {
+        if (i == 30) CHECK(text_is(srx_text(), "n=30 temp=25.7 light=412 led=0"));
+        if (i == 45) CHECK(text_is(srx_text(), "n=45 temp=21.7 light=553 led=0"));
+    }
+
+    CHECK(answers(port, "RATE 0\n", "OK RATE 0"));
+    CHECK(answers(port, "LED ON\n", "OK LED ON"));
+    CHECK(answers(port, "LED OFF\n", "OK LED OFF"));
+    CHECK(answers(port, "LED?\n", "LED OFF"));
+    CHECK(put(port, "\n\r\n\r") == 1); /* a line with nothing in it is no command */
+    step(port, 200);
+    CHECK(srx_available(port) == 0);
+    /* 80 letters are a line; every printable one is taken and no other */
+    memcpy(line, "ECHO ", 5);
+    memset(line + 5, 'z', 75);
+    line[80] = '\n';
+    line[81] = 0;
+    {
+        char echo[76];
+        memset(echo, 'z', 75);
+        echo[75] = 0;
+        CHECK(answers(port, line, echo));
+    }
+    CHECK(answers(port, "ECHO ~ ! ~\n", "~ ! ~"));
+    CHECK(answers(port, "P\x01I\t\x1FN\x7F\xC3\xA9G\n", "PONG"));
+    /* the slowest and the fastest readings, and what is neither */
+    for (i = 0; i < (int)(sizeof no_rate / sizeof no_rate[0]); i++)
+        CHECK(answers(port, no_rate[i], "ERR RATE takes 0, or 10 to 60000 milliseconds"));
+    CHECK(answers(port, "RATE\n", "ERR unknown command: RATE"));
+    step(port, 5000);
+    CHECK(srx_available(port) == 0); /* none of those started them */
+    CHECK(answers(port, "RATE 60000\n", "OK RATE 60000"));
+    step(port, 59700);
+    CHECK(srx_available(port) == 0);
+    step(port, 200);
+    CHECK(srx_line_count(port) == 1);
+    CHECK(srx_discard(port, 1) == 1);
+    CHECK(answers(port, "RATE 10\n", "OK RATE 10"));
+    CHECK(answers(port, "LED ON\n", "OK LED ON"));
+
+    /* half a command given, readings queued behind each other: DTR going
+     * off changes nothing, coming on again stops everything there and then */
+    CHECK(put(port, "PI") == 1);
+    step(port, 100);
+    CHECK(srx_set_signal(port, 1, 0) == 1);
+    CHECK(srx_discard(port, 1) == 1);
+    step(port, 100);
+    CHECK(srx_available(port) == 96);
+    CHECK(srx_set_signal(port, 1, 1) == 1);
+    CHECK(srx_discard(port, 1) == 1);
+    step(port, 500);
+    CHECK(put(port, "LED ON\nECHO") == 1); /* it is not listening yet */
+    step(port, 499);
+    CHECK(srx_available(port) == 0);
+    step(port, 1 + 34);
+    LINE(port, "READY serialxt simulated board");
+    CHECK(answers(port, "NG\n", "ERR unknown command: NG"));
+    step(port, 900);
+    CHECK(srx_read_line(port, 0) == 1); /* a reading a second again, the first of them, the lamp off */
+    CHECK(strncmp(srx_text(), "n=1 temp=", 9) == 0 && strstr(srx_text(), " led=0") != NULL);
+    CHECK(srx_read_line(port, 0) == 0);
+
+    /* and nothing else starts it again */
+    CHECK(srx_set_signal(port, 1, 1) == 1); /* DTR, on already */
+    CHECK(srx_set_signal(port, 2, 0) == 1);
+    CHECK(srx_set_signal(port, 2, 1) == 1);
+    CHECK(srx_set_signal(port, 3, 1) == 1);
+    CHECK(srx_set_signal(port, 3, 0) == 1);
+    step(port, 1000);
+    n = srx_line_count(port);
+    CHECK(n == 1);
+    CHECK(srx_read_line(port, 0) == 1 && strncmp(srx_text(), "n=2 temp=", 9) == 0);
+    srx_close(port);
+}
+
 /* A cable between two ports. */
 static void test_link(void)
 {
@@ -1089,10 +1620,10 @@ static void test_link(void)
     /* a port closed with bytes still to send sends them first */
     CHECK(put(a, "goodbye\n") == 1);
     srx_close(a);
-    LINE(b, "goodbye");
     EVENT(b, EVT_CTS, 0);
     EVENT(b, EVT_DSR, 0);
     EVENT(b, EVT_DCD, 0);
+    LINE(b, "goodbye");
     CHECK(srx_signals(b) == (LINE_DTR | LINE_RTS));
 
     /* with hardware flow control and nothing at the far end, nothing goes */
@@ -1118,6 +1649,52 @@ static void test_link(void)
     srx_close(b);
     CHECK(srx_open_count() == 0);
 
+    /* either end can go first, and the cable is still there for the other,
+     * whatever else is opened meanwhile */
+    for (i = 0; i < 2; i++) {
+        static const char *const ends[2] = {"sim:link-a:right", "sim:link-b:right"};
+        int c;
+        a = srx_open(ends[i], 9600);
+        b = srx_open(ends[1 - i], 9600);
+        step(a, 0);
+        srx_close(b);
+        c = srx_open("sim:loopback:right", 9600);
+        step(c, 0);
+        CHECK(a > 0 && b > 0 && c > 0);
+        b = srx_open(ends[1 - i], 9600);
+        CHECK(put(a, "still") == 1);
+        CHECK(put(c, "here") == 1);
+        step(b, 10);
+        step(c, 10);
+        CHECK(arrived_is(b, "still"));
+        CHECK(arrived_is(c, "here"));
+        CHECK(srx_available(a) == 0);
+        CHECK(srx_close_all() == 3);
+    }
+
+    /* closed with more to send than a second carries: 960 bytes go, at 9600
+     * baud; and with a far end that is full, as many as it has room for */
+    a = srx_open("sim:link-a:left", 9600);
+    b = srx_open("sim:link-b:left", 9600);
+    CHECK(a > 0 && b > 0);
+    step(a, 0);
+    for (i = 0; i < 10; i++) CHECK(srx_write(a, block, 200) == 1);
+    srx_close(a);
+    CHECK(srx_available(b) == 960);
+    CHECK(srx_read(b, 0) == 960);
+    for (i = 0; i < 960 && srx_bytes()[i] == block[i % 200]; i++) {}
+    CHECK(i == 960);
+    a = srx_open("sim:link-a:left", 9600);
+    CHECK(srx_set_buffers(b, 64, 64) == 1);
+    CHECK(srx_set_flow(a, SXF_HARDWARE) == 1);
+    CHECK(srx_set_flow(b, SXF_HARDWARE) == 1);
+    CHECK(srx_write(a, block, 100) == 1);
+    srx_close(a);
+    CHECK(srx_available(b) == 64);
+    CHECK(srx_status(b, 5) == 0.0);
+    CHECK(srx_read(b, 0) == 64 && memcmp(srx_bytes(), block, 64) == 0);
+    srx_close(b);
+
     /* two cables with two names do not meet */
     a = srx_open("sim:link-a:left", 9600);
     b = srx_open("sim:link-b:right", 9600);
@@ -1128,6 +1705,7 @@ static void test_link(void)
     step(a, 10);
     step(b, 10);
     CHECK(srx_available(b) == 0);
+    CHECK(srx_write_pending(a) == 0); /* it went, to nobody */
     srx_close(a);
     srx_close(b);
 }
@@ -1165,10 +1743,21 @@ static void test_handles(void)
     REFUSED(srx_setting(old, 0), -1);
     REFUSED(srx_set_buffers(old, 1024, 1024), 0);
     REFUSED(srx_available(old), 0);
+    /* and a read that is refused leaves nothing of the one before it */
+    port = srx_open("sim:loopback:last", 9600);
+    step(port, 0);
+    CHECK(put(port, "last") == 1);
+    step(port, 10);
+    CHECK(srx_read(port, 0) == 4);
+    CHECK(text_is(srx_name(port), "sim:loopback:last"));
     REFUSED(srx_read(old, 0), 0);
     CHECK(srx_bytes_length() == 0);
     REFUSED(srx_read_text(old), 0);
-    CHECK(text_is(srx_text(), ""));
+    CHECK(text_is(srx_text(), "") && srx_text_size() == 0);
+    CHECK(text_is(srx_name(port), "sim:loopback:last"));
+    REFUSED(srx_read_line(old, 0), 0);
+    CHECK(text_is(srx_text(), "") && srx_text_size() == 0);
+    srx_close(port);
     REFUSED(srx_set_line_ending(old, (const unsigned char *)"\n", 1), 0);
     REFUSED(srx_line_count(old), 0);
     REFUSED(srx_read_line(old, 0), 0);
@@ -1189,6 +1778,52 @@ static void test_handles(void)
     CHECK(text_is(srx_lost_reason(old), ""));
     REFUSED(srx_sim_step(old, 1), 0);
     REFUSED(srx_sim_inject(old, 1, 0), 0);
+
+    /* what went wrong is what went wrong in the last call: every one that
+     * works leaves no error behind it */
+    #define CLEARS(call) do { REFUSED(srx_open("", 9600), 0); (void)(call); CHECK(text_is(srx_last_error(), "")); } while (0)
+    port = srx_open("sim:loopback", 9600);
+    CLEARS(srx_ports_text());
+    CLEARS(srx_ports_find("x"));
+    CLEARS(srx_ports_changed());
+    CLEARS(srx_sim_ports_text());
+    CLEARS(srx_port_known("sim:board"));
+    CLEARS(srx_port_info("sim:board", 1));
+    CLEARS(srx_open_text());
+    CLEARS(srx_is_valid(port));
+    CLEARS(srx_is_valid(old));
+    CLEARS(srx_name(port));
+    CLEARS(srx_set_baud(port, 9600));
+    CLEARS(srx_set_format(port, 8, SXP_NONE, 1));
+    CLEARS(srx_set_flow(port, SXF_NONE));
+    CLEARS(srx_setting(port, 0));
+    CLEARS(srx_set_buffers(port, 1024, 1024));
+    CLEARS(srx_available(port));
+    CLEARS(srx_read(port, 0));
+    CLEARS(srx_read_text(port));
+    CLEARS(srx_set_line_ending(port, (const unsigned char *)"\n", 1));
+    CLEARS(srx_line_count(port));
+    CLEARS(srx_read_line(port, 0));
+    CLEARS(srx_discard(port, 3));
+    CLEARS(put(port, "x"));
+    CLEARS(srx_write_pending(port));
+    CLEARS(srx_set_signal(port, 1, 1));
+    CLEARS(srx_send_break(port, 10));
+    CLEARS(srx_signals(port));
+    CLEARS(srx_event_count(port));
+    CLEARS(srx_event_next(port));
+    CLEARS(srx_event_kind(port));
+    CLEARS(srx_event_value(port));
+    CLEARS(srx_event_time(port));
+    CLEARS(srx_events_dropped(port));
+    CLEARS(srx_status(port, 0));
+    CLEARS(srx_lost_reason(port));
+    CLEARS(srx_sim_step(port, 1));
+    CLEARS(srx_sim_inject(port, 1, 0));
+    CLEARS(srx_close(port));
+    CLEARS(srx_close(old));
+    CLEARS(srx_close_all());
+    #undef CLEARS
 
     /* the same slot opened again is another handle, and the old one stays dead */
     port = srx_open("sim:loopback", 9600);
@@ -2076,10 +2711,13 @@ int main(void)
      * no line buffering, and ends a program that asks for it with size 0) */
     setvbuf(stdout, NULL, _IONBF, 0);
     test_library();
+    test_text();
+    test_reading();
     test_names();
     test_loopback();
     test_real_time();
     test_board();
+    test_board_edges();
     test_link();
     test_handles();
     test_system();

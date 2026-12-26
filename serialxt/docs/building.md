@@ -49,9 +49,9 @@ no report. gcc or clang.
 
 | Test | Needs | What it proves |
 |---|---|---|
-| `tests/smoke_test.c` | a compiler | Every export. On the simulated ports, whose clock it steps: bytes whole and in order at the speed set, lines, flow control, the signal lines, every event with its time, an unplugged device, every refusal, stale handles. Then the system's own serial code where there is something to run it on (below). |
+| `tests/smoke_test.c` | a compiler | Every export. On the simulated ports, whose clock it steps: bytes whole and in order at the speed set, text at every edge of UTF-8, lines, six thousand reads in no order beside a plain array of what was written, flow control, the signal lines, every event with its time, an unplugged device, every refusal, stale handles. Then the system's own serial code where there is something to run it on (below). |
 | `tests/fuzz_test.c` | a compiler | Random calls with random arguments, 40 seeds: no crash, no out-of-bounds read, no leak. `serialxt_fuzz 17` runs seed 17 again. |
-| `tests/backend_test.c` | a compiler | The shim over a made-up system, on every platform: a list with an Arduino on it, a port found by each thing known of it, boards that come and go under one name and while the ports are being listed, a listing that fails, and a device that gives every answer a device can. |
+| `tests/backend_test.c` | a compiler | The shim over a made-up system, on every platform: a list with an Arduino on it, in the order a person would give it, a port found by each thing known of it, boards that come and go under one name and while the ports are being listed, a listing that fails, and a device that gives every answer a device can. |
 | `tests/settings_test.c` | a compiler | What a port is left with when it refuses a speed or a shape: each system's own code for it, over a driver of the test's own that keeps that system's rules. The port goes on as it was, and a refused speed is named. |
 | `tests/sysfs_test.c` | a compiler, Linux | How the Linux listing reads the kernel, over a `/sys/class/tty` the test lays out itself: an Uno, adapters behind a hub and with two ports, UARTs that are there and are not, Bluetooth ports connected and not, and a board that is named before it is finished. |
 | `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads an instance id, on one of each kind: an Uno, a CH340 with no serial number, FTDI's own ids, and the two ports of a Bluetooth device. |
@@ -94,7 +94,7 @@ them alone). What it does open:
 A pseudo terminal has no driver behind it, so what serialxt gets on with there says little
 about a board on USB. `tests/vm/run.py` starts a small virtual machine with a stock Ubuntu
 kernel, plugs devices into it that are programs, runs the tests in it and turns it off, in
-about half a minute:
+about forty seconds:
 
 ```sh
 sudo apt-get install qemu-system-x86 busybox-static zstd

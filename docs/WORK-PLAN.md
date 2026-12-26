@@ -1985,9 +1985,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
   plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
 - Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
-  with two linked pseudo terminals opened by name as ports, 1421 checks) and its random-input
+  with two linked pseudo terminals opened by name as ports, 2116 checks) and its random-input
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
-  under Wine 9.0, COM1 and COM2 the same linked pair (1248 checks), with OXT-Beyond's Windows
+  under Wine 9.0, COM1 and COM2 the same linked pair (1943 checks), with OXT-Beyond's Windows
   engines over it there (the binding on the server engine, the pair opened through the public
   handlers, 201 checks; the demo on the desktop one), and built with Visual Studio 2022 for
   x64 and Win32 and run on Windows 11 with no port opened (1116 checks

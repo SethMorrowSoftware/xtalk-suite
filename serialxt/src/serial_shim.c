@@ -1756,7 +1756,7 @@ static void close_port(srx_port *p)
     p->native = NULL;
     p->kind = SRX_KIND_OPENING; /* no handle reaches it from here on */
     if (p->sim != NULL && !p->lost) {
-        double most = 1e6 / frame_us(&p->set);
+        double most = 1e6 / frame_us(&p->set) + 1e-6; /* rounding must not cost the last byte of the second */
         srx_port *full;
         sim_catch_up(p->sim);
         while (p->tx.len > 0 && most >= 1.0 && !sim_blocked(p, &full)) {

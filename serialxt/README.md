@@ -153,17 +153,17 @@ Joined the suite on 2026-12-26. What has run, and where:
   the system's own serial code over a pseudo terminal (open, lock, raw mode, the port's
   thread, both directions under load, a hang-up, a port that its user is given only a
   moment after it came), and over a pair of linked pseudo
-  terminals opened by name as two ports: 1421 checks with the pair, clean under ASan and
+  terminals opened by name as two ports: 2116 checks with the pair, clean under ASan and
   UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
   calls with random arguments under the same sanitizers. Three more give the code a machine
   that is made up: boards that come and go, also while they are being listed, and a device
   that gives every answer one can
-  (`tests/backend_test.c`, 246 checks), a driver that refuses part of what it is asked and
+  (`tests/backend_test.c`, 282 checks), a driver that refuses part of what it is asked and
   leaves the port as it was (`tests/settings_test.c`, 99 checks), and the Linux listing over
   a `/sys/class/tty` laid out by the test, with an Uno, USB adapters and Bluetooth ports on
   it (`tests/sysfs_test.c`, 124 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
-  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1248
+  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1943
   checks, the fuzz test, the settings test over a driver with Windows' rules (122 checks),
   and how a Windows instance id is read, on one of each kind (`tests/winlist_test.c`, 81
   checks). That is the Win32 code path running; it is not a Windows driver. OXT-Beyond's
