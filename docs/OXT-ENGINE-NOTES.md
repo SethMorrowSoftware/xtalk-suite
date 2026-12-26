@@ -1925,6 +1925,107 @@ does all three and hands the Kit what is left (`b3kInputInject`).
 pressed; or that a Windows `rawKeyUp` means a key went up: a held key's repeats
 send one each.
 
+### 5.23 A `flaggedRanges` range that runs backwards ends the engine
+
+**Symptom:** `exiting on signal 11`, with nothing for a `try` to catch, on
+the line that sets a field's `flaggedRanges`.
+**Evidence:** OBSERVED 2026-12-26 (OXT-Beyond 0.2.7-rc.6, its Linux x86-64
+binaries, version 9.7.1-OXT build 25923: the server engine, and the desktop
+engine run with `-ui`; found while spellxt's binding was written, whose
+answers are set as this property). A field held "hello world again", 17
+chars, and each value was set in a process of its own:
+
+| Set | Read back |
+|---|---|
+| `1,5` | `1,5` |
+| `7,7` | `7,7` |
+| `0,3` | `1,3` |
+| `-3,2` | `1,2` |
+| `15,40` | `15,17` |
+| `40,50` | empty |
+| `8,7` and `1,0` | empty |
+| `1.5,3` | `2,3` |
+| `7,9` then `1,3` on a second line | `1,3` then `7,9` |
+| `1,5` then `3,8` on a second line | `1,8` |
+| empty | empty (the flags are cleared) |
+| `1,5,9` and `a,b` | an error a `try` catches (449) |
+| `5,2`, `5,3`, `6,4` and `2,-1` | the engine ended on signal 11 |
+| `5,2` then `1,3`, and `3,1` then `7,9` | the engine ended on signal 11 |
+
+The desktop engine was asked five of them (`1,5`, `5,2`, `8,7`, `2,-1`,
+`15,40`) and answered each as the server engine did. OXT-Beyond 0.2.10
+(9.7.1-BeyondEngine, Linux x86-64), released the same day, was asked the same
+of both engines and gave the same answers, `5,2` ending it as before. Its
+pull request 829, merged that day after the release, makes such a range flag
+nothing; no release has it yet, and every engine before it ends.
+**Why:** not read in the engine's source. A range whose end is its start
+less one is an empty range and is dropped; one whose end is further back
+than that is the one that kills.
+**Rule:** set a range only when its end is not below its start. A library
+that hands a script ranges for this property never hands it one that is
+(spellxt's rule 7: every range `spellCheckText` gives has its start at or
+before its end, and its native tests assert it); a script that makes ranges
+by hand compares the two numbers first.
+**Gate:** none suite-wide. `spellxt/tests/engine-selftest.lc` sets every
+answer of `spellCheckText` as a real field's `flaggedRanges` and reads it
+back.
+**Does NOT mean:** a range past the end of the text, a start below 1, lines
+out of order or ranges that overlap: the engine clips, sorts and joins
+those. Not tried: Windows or macOS, the IDE, a field with many lines or with
+styled text, HyperXTalk or LiveCode Community 9.
+
+### 5.24 On Linux `specialFolderPath("support")` is empty, and a path built on it starts at the root
+
+**Symptom:** a stack keeps its files in
+`specialFolderPath("support") & "/my files"`. On Linux that is `/my files`,
+a folder at the root of the disk, and no error says so.
+**Evidence:** OBSERVED 2026-12-26 (the engines of 5.23). `support`, `cache`,
+`preferences`, `fonts` and `downloads` each gave empty on both, and on the
+server engine `the result` was then "folder not found"; `documents`, `home`,
+`desktop`, `temporary` and `engine` each gave a folder on both; `resources`
+gave the engine's folder on the desktop engine and empty on the server
+engine. DOCUMENTED: the reference's list for Linux is `home`, `desktop`,
+`downloads`, `temporary`, `engine` and `resources`, and it says that a name
+a platform does not support gives empty and that result. `documents` gave a
+folder though that list does not name it.
+**Rule:** a stack that keeps files looks at what it was given before it
+builds a path on it, and has a second name to ask: `documents`, then `home`,
+as spellxt's demo does (`spFolder`), or the three names of torrentxt's
+client (`tcPrefFile`).
+**Gate:** none. ocrxt's README and getting-started page built their folder
+on `support`, with no second name, when this was written.
+**Does NOT mean:** Windows or macOS, where the reference lists `support`
+(DOCUMENTED; not tried here); or `downloads` from OXT-Beyond 0.2.10 on: its
+server engine gave `Downloads` in the user's home, a folder that did not
+exist there, so a stack still looks before it writes.
+
+### 5.25 A script's `select` takes only in a field whose `traversalOn` is true, and a script's changes send no `textChanged` or `selectionChanged`
+
+**Symptom:** a test that drives a window by script selects a word in a
+field, and the handlers that follow act on the selection that was there
+before; or it puts text into a field and the field's `textChanged` handler
+never runs.
+**Evidence:** OBSERVED 2026-12-26 (the engines of 5.23). Two fields, the
+selection in the first; `select char 7 to 10` of the second moved the
+selection there with the second's `traversalOn` true, whatever its
+`lockText`, and left it in the first with `traversalOn` false, again
+whatever its `lockText`: `the selectedChunk` still named the first field,
+and no error was raised. On the server engine and on the desktop engine
+(with `-ui`, and with a window on a virtual screen), `put ... into field`,
+`set the text of field` and `select` each sent neither `textChanged` nor
+`selectionChanged` to a field whose script counted them. The same day, keys
+and a pointer on that virtual screen did reach spellxt's demo through those
+two messages.
+**Rule:** a test that plays a person sets `traversalOn` on the field it
+selects in, and sends `textChanged` or `selectionChanged` itself after the
+change the person would have made, as `spellxt/tests/engine-demo.lc` does;
+a stack's own code calls the handler it needs after it changes a field, and
+does not wait for a message.
+**Gate:** none. `spellxt/tests/engine-demo.lc` sends both messages itself:
+it follows this rule and is no check of it.
+**Does NOT mean:** a person's typing or clicking, which send both; or
+`the selectedChunk of field`, which answers for that field alone.
+
 ### 5.26 After a click in a list that takes no focus, what is typed into an empty field goes nowhere
 
 **Symptom:** nothing is said. In serialxt's Serial Bench, in the OXT-Beyond
@@ -2530,6 +2631,35 @@ name when the machine it runs on has no GLib to give.
 **Does NOT mean:** that the server engine needs a display or GTK: it ran every
 serialxt test with GLib and no display. The desktop engine was not tried
 without it.
+
+### 6.25 On macOS the server engine ends a printed line with a CR alone, and `url "file:"` ends one so too
+**Symptom:** a tool that reads the engine's output finds one very long line, or
+nothing: `grep '^SUMMARY'` answers no while the text is there. And a text file
+a stack wrote on a Mac is one line to a C library that reads it.
+**OBSERVED 2026-12-26** (macOS on Apple silicon, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT; spellxt's native lane, run 51925070005): 225
+lines written with `put ... & return` came out with no line feed among them.
+The lane dropped every CR, as it does for Windows' CR LF, and so failed a run
+in which every check had passed. The same script's lines end LF on Linux and
+CR LF on the Windows engine under Wine.
+**Why:** DOCUMENTED, engine source: a Mac's native line end is still the CR of
+the systems before Mac OS X (`__CR__` in `libfoundation/include/foundation.h`).
+What the server engine prints ends so (`MCServerOutputLineEnding`,
+`engine/src/srvoutput.cpp`), and so does text put into a `url "file:"` or
+written to a file opened for text (`MCFilesTextLineEndingStyle`,
+`engine/src/exec-files.cpp`). The file half was OBSERVED that day in the lane's
+next run (51932308128): `url "file:"` ended a line with a CR on the Mac, for
+the Apple silicon and the Intel program alike, with CR LF on Windows and with
+LF on Linux.
+**Rule:** in what reads an engine's output make a CR a line's end
+(`tr '\r' '\n'`, Python's `splitlines()`), never drop it. Write a file that
+anything but an engine will read with `url "binfile:"`; OXT-Beyond 0.2.10 also
+has `set the textLineEndings to "lf"`.
+**Gate:** none suite-wide. `spellxt/tests/engine-selftest.lc` writes a word list
+with `url "file:"` and prints which line end it found.
+**Does NOT mean:** a fault in reading: `url "file:"` takes all three line ends
+on every platform, so a stack that writes and reads its own file never sees
+this.
 
 ## 7. How to add to this file
 

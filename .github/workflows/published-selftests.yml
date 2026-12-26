@@ -106,7 +106,7 @@ jobs:
             sha256: b3ecc6d2e1798a65458d0e5c5ba3f4d621e512b79b98be0009ccc36faa7e3488
             engine: livecode-community-server
             wrap: 'arch -x86_64'
-            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,serialxt,webpxt,xlsxt'
+            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,serialxt,spellxt,webpxt,xlsxt'
     steps:
       - uses: actions/checkout@v4
         with:

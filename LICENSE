@@ -119,6 +119,15 @@ licenses, reproduced with their sources:
                   libjpeg-turbo 3.1.4.1         IJG License + BSD-3-Clause (Linux library)
   serialxt        (no bundled code — C over each system's own serial
                   calls)
+  spellxt         Hunspell 1.7.6, its files     MPL-1.1, GPL-2.0-or-later
+                  compiled unchanged (they      or LGPL-2.1-or-later: the
+                  carry MySpell's BSD-style     choice is passed on open
+                  notice too)
+                  letter and encoding tables    Unicode License v3
+                  made from the Unicode
+                  Character Database 15.1.0
+                  (a DICTIONARY is not bundled:
+                  each carries its own license)
   aixt            llama.cpp b12868 (with ggml)  MIT
                   (with parts from llamafile,   MIT
                   YaRN, ggllm.cpp and Arm's
@@ -197,7 +206,7 @@ beside the library's own in the member's file.
 
 The full license text for each is reproduced inside the member that bundles it:
 in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext, jsxt, lanxt, gpioxt, aixt), in a THIRD-PARTY-LICENSES.md next to
-the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, camxt), or
+the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, camxt, spellxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
 each member that links it (torrentxt, datachannelxt, curlxt, mssqlxt).
@@ -209,6 +218,17 @@ freetds.<ext>, which that library loads from its own folder at run time, so
 anyone may replace it with a build of their own.
 mssqlxt/THIRD-PARTY-LICENSES.md names the exact sources both were built from
 and holds the texts of both versions of the LGPL.
+
+Hunspell, inside spellxt, is offered under the Mozilla Public License 1.1,
+the GNU GPL 2 or later, or the GNU LGPL 2.1 or later, and spellxt passes it
+on with all three choices open. By itself spellxt's library is used under
+the first, whose terms follow each of Hunspell's FILES: they are compiled
+unchanged and linked in beside spellxt's own (MIT) files, as that license
+allows for a larger work. Together with a program under the GNU GPL, such as
+OXT-Beyond, HyperXTalk, LiveCode Community or an app built with one of them,
+it is used under the GNU GPL 2 or later. The source is the public Hunspell
+repository at the commit spellxt/THIRD-PARTY-LICENSES.md names, which holds
+the Mozilla license's text.
 
 Three test tools are not under the MIT license above: coinxt/tools/lcs-interp.py
 and its copy nostrxt/tools/lcs-interp.py, and coinxt/tools/check-wallet-vectors.py.

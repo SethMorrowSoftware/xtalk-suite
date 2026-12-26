@@ -159,6 +159,8 @@ CORPUS = [
     "mqttxt/src/mqttxt.livecodescript",
     # serialxt (2026-12-26), not shipped by Beyond yet either.
     "serialxt/src/serialxt.lcb",
+    # spellxt (2026-12-26), not shipped by Beyond yet either.
+    "spellxt/src/spellxt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

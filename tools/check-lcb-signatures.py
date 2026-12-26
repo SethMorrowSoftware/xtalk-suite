@@ -99,6 +99,9 @@ BINDINGS = [
     # and simulated ports.
     ("serialxt", "serialxt/src/serialxt.lcb", ["serialxt/src/serial_shim.c"],
      "serialxt", "srx_", "SRX_API"),
+    # spellxt (2026-12-26): a C++ shim over Hunspell.
+    ("spellxt", "spellxt/src/spellxt.lcb", ["spellxt/src/spell_shim.cpp"],
+     "spellxt", "spx_", "SPX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

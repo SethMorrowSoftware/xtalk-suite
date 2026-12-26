@@ -1,0 +1,1166 @@
+<?lc
+-- engine-demo.lc - examples/spellxt-demo.livecodescript OPENED AND DRIVEN on
+-- a real engine, with no screen.
+--
+--   server-community tests/engine-demo.lc DEMO [MODULE LIBRARY [DICTIONARIES]]
+--      DEMO          the demo's .livecodescript file
+--      MODULE        spellxt.lcm, compiled from src/spellxt.lcb by lc-compile
+--      LIBRARY       the built native library WITHOUT its extension
+--      DICTIONARIES  a folder holding en/index.aff, en/index.dic and
+--                    en/license (tools/fetch-dictionary.py --into it en)
+--
+-- The server engine has no window, but it has stacks, cards, fields,
+-- buttons, graphics, timers and the extension. So the demo's script is put
+-- into a stack here exactly as a person pastes it, the stack is sent
+-- openStack, and everything that needs no eyes and no keyboard is checked.
+-- What a person does arrives as the messages the engine would send:
+-- textChanged for a key press, selectionChanged for a caret that moved,
+-- mouseUp for a click.
+--
+-- With DICTIONARIES, the whole of it: the window's controls get built, the
+-- boot self-check prints GREEN, the sample's misspelled words are flagged
+-- as chars of the FIELD, typing is checked after a pause and only once, the
+-- caret in a word lists suggestions, a click on one replaces the word, a
+-- word is added and remembered over a close and an open, emoji do not move
+-- the flags, a download that is not the file is refused before it is
+-- written, the license is shown, and a close gives the speller back. Then
+-- what is around it: the buttons that paint themselves, a window built
+-- again, no language chosen, a dictionary that does not open, a download
+-- (from a folder that stands for the internet, and with no internet at
+-- all), and the self-check itself, which must go red when a control is
+-- missing or has a colour of the system's.
+-- With MODULE and LIBRARY alone the stack is opened with no dictionary: it
+-- must say so and skip, not throw. With DEMO alone it is opened WITHOUT the
+-- extension: it must open, say what is missing and skip, not throw.
+--
+-- Where the environment variable SPELLXT_DEMO_DOWNLOAD is 1, the stack's
+-- own download runs too, from the internet: Download and use is pressed in
+-- an empty folder, and the English dictionary must arrive, be the
+-- catalog's, open and be used. Without it that leg is not run, and the
+-- output says so.
+--
+-- What this is NOT: the demo seen. Its look, the underline the engine
+-- draws, a real keyboard and a real mouse need a desktop engine.
+--
+-- Every check prints PASS or FAIL, then SUMMARY passed failed; the exit
+-- status is the number of failures (1 when the run did not finish).
+
+local sPassed, sFailed, sFolders
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=spellxt demo on the engine::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " | " in pText
+   return pText
+end oneLine
+
+-- the stack's script: the file, less its `script "..."` first line (that
+-- line belongs to a script-only stack file, not to a script)
+function demoScript pPath
+   local tText
+   put url ("file:" & pPath) into tText
+   if word 1 of line 1 of tText is "script" then
+      delete line 1 of tText
+   end if
+   return tText
+end demoScript
+
+-- A folder of this test's own for the demo to keep things in, with the
+-- English dictionary copied into it when pFrom names where one is.
+function newFolder pFrom
+   local tFolder, tName
+   put specialFolderPath("temporary") & "/spellxt-demo-" & the processId & "-" & the milliseconds & "-" & (the number of lines of sFolders + 1) into tFolder
+   create folder tFolder
+   put tFolder & return after sFolders
+   if pFrom is not empty then
+      create folder (tFolder & "/en")
+      repeat for each item tName in "index.aff,index.dic,license"
+         put url ("binfile:" & pFrom & "/en/" & tName) into url ("binfile:" & tFolder & "/en/" & tName)
+      end repeat
+   end if
+   return tFolder
+end newFolder
+
+command removeFolders
+   local tFolder, tSub, tFile
+   repeat for each line tFolder in sFolders
+      if there is no folder tFolder then
+         next repeat
+      end if
+      repeat for each line tSub in folders(tFolder)
+         if tSub is ".." or tSub is "." then
+            next repeat
+         end if
+         repeat for each line tFile in files(tFolder & "/" & tSub)
+            delete file (tFolder & "/" & tSub & "/" & tFile)
+         end repeat
+         delete folder (tFolder & "/" & tSub)
+      end repeat
+      repeat for each line tFile in files(tFolder)
+         delete file (tFolder & "/" & tFile)
+      end repeat
+      delete folder tFolder
+   end repeat
+   put empty into sFolders
+end removeFolders
+
+-- what the demo holds: have, speller, tag, checks, word from, word to
+function stateItem pItem
+   return item pItem of value("spState()", stack "spDemo")
+end stateItem
+
+function flags
+   return the flaggedRanges of field "spText" of stack "spDemo"
+end flags
+
+-- the chars of the field each flag covers, one a line
+function flaggedWords
+   local tLine, tWords
+   repeat for each line tLine in flags()
+      put char (item 1 of tLine) to (item 2 of tLine) of field "spText" of stack "spDemo" & return after tWords
+   end repeat
+   if tWords is not empty then
+      delete the last char of tWords
+   end if
+   return tWords
+end flaggedWords
+
+-- how many lines of the self-check's log begin with pWord ("FAIL", "SKIP"):
+-- by line and by first word, because "0 failed" contains "fail" and the
+-- engine compares text without case
+function linesStarting pLog, pWord
+   local tLine, tCount
+   put 0 into tCount
+   repeat for each line tLine in pLog
+      if word 1 of tLine is pWord then
+         add 1 to tCount
+      end if
+   end repeat
+   return tCount
+end linesStarting
+
+-- how many times pNeedle is in pText
+function timesIn pText, pNeedle
+   local tCount, tAt, tSkip
+   put 0 into tCount
+   put 0 into tSkip
+   repeat
+      put offset(pNeedle, pText, tSkip) into tAt
+      if tAt is 0 then
+         exit repeat
+      end if
+      add 1 to tCount
+      add tAt + the number of chars of pNeedle - 1 to tSkip
+   end repeat
+   return tCount
+end timesIn
+
+-- Waits, letting timers run, until the self-check's log has its closing
+-- line; at most ten seconds.
+function logCloses
+   local tUntil
+   put the milliseconds + 10000 into tUntil
+   repeat until field "spLog" of stack "spDemo" contains "boot self-check GREEN" \
+         or field "spLog" of stack "spDemo" contains "boot self-check has FAILURES" or the milliseconds > tUntil
+      wait 50 milliseconds with messages
+   end repeat
+   return field "spLog" of stack "spDemo"
+end logCloses
+
+-- The same for a check of the text: until the demo has made pCount of them.
+function checksBecome pCount
+   local tUntil
+   put the milliseconds + 5000 into tUntil
+   repeat until stateItem(4) >= pCount or the milliseconds > tUntil
+      wait 25 milliseconds with messages
+   end repeat
+   return stateItem(4)
+end checksBecome
+
+command press pButton
+   send "mouseUp" to button pButton of stack "spDemo"
+end press
+
+-- A person typed: the field's text is what it is now, and the engine says
+-- so with textChanged.
+command typeText pText
+   put pText into field "spText" of stack "spDemo"
+   send "textChanged" to field "spText" of stack "spDemo"
+end typeText
+
+-- A person put the caret after char pAfter of the text.
+command caretAfter pAfter
+   select after char pAfter of field "spText" of stack "spDemo"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+end caretAfter
+
+-- A person pressed the mouse on a line of a list. Before it sends any
+-- message the engine has marked the line and taken the caret out of the
+-- field it was in. (A script's own `select` takes only in a field whose
+-- traversalOn is true, so the list has it for that moment.)
+command pressInList pList, pLine
+   set the traversalOn of field pList of stack "spDemo" to true
+   if the text of field pList of stack "spDemo" is empty then
+      select before text of field pList of stack "spDemo"
+   else
+      select line pLine of field pList of stack "spDemo"
+      set the hilitedLine of field pList of stack "spDemo" to pLine
+   end if
+   set the traversalOn of field pList of stack "spDemo" to false
+end pressInList
+
+-- Where the caret or the selection is in the text: "8,7" before char 8.
+function caretInText
+   local tChunk
+   put the selectedChunk of field "spText" of stack "spDemo" into tChunk
+   if tChunk is empty then
+      return empty
+   end if
+   return word 2 of tChunk & comma & word 4 of tChunk
+end caretInText
+
+-- With pInternet, a folder, the stack's one handler that asks the internet
+-- for a file takes it from there instead (fakeInternet). With pABI, the
+-- extension's answer to "which ABI are you" is that number.
+command openDemo pPath, pFolder, pInternet, pABI
+   local tScript
+   if there is a stack "spDemo" then
+      delete stack "spDemo"
+   end if
+   create stack "spDemo"
+   set the defaultStack to "spDemo"
+   set the uSpFolder of stack "spDemo" to pFolder
+   put demoScript(pPath) into tScript
+   if pInternet is not empty then
+      put fakeInternet(tScript) into tScript
+      set the uSpTestInternet of stack "spDemo" to pInternet
+   end if
+   if pABI is not empty then
+      replace "spellABIVersion()" with "(" & pABI & ")" in tScript
+   end if
+   set the script of stack "spDemo" to tScript
+   check "the demo's script compiles into a stack", the result is empty, oneLine(the result)
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+end openDemo
+
+command closeDemo
+   send "closeStack" to stack "spDemo"
+end closeDemo
+
+-- The stack's script with its spFetch, the handler that gets one file from
+-- the internet, in another's place: this one takes the file from the
+-- folder in uSpTestInternet, writes down what was asked for, and the first
+-- time presses Download and use once more, as an impatient person does
+-- while the first press is still at work.
+function fakeInternet pScript
+   local tCode
+   replace "function spFetch pAddress" with "function spFetchFromTheInternet pAddress" in pScript
+   replace "end spFetch" & return with "end spFetchFromTheInternet" & return in pScript
+   put "function spFetch pAddress" & return into tCode
+   put "local tName" & return after tCode
+   put "set the itemDelimiter to slash" & return after tCode
+   put "put item -2 to -1 of pAddress into tName" & return after tCode
+   put "set the uSpTestAsked of this stack to the uSpTestAsked of this stack & tName & space" & return after tCode
+   put "if the uSpTestAgain of this stack is empty then" & return after tCode
+   put "set the uSpTestAgain of this stack to true" & return after tCode
+   put "send" && quote & "mouseUp" & quote && "to button" && quote & "spUse" & quote & return after tCode
+   put "end if" & return after tCode
+   put "return url (" & quote & "binfile:" & quote && "& the uSpTestInternet of this stack & slash & tName)" & return after tCode
+   put "end spFetch" & return after tCode
+   return pScript & return & tCode
+end fakeInternet
+
+-- A person clicked a language in the list.
+command chooseLanguage pTag
+   set the wholeMatches to true
+   set the hilitedLine of field "spDicts" of stack "spDemo" to lineOffset(pTag, spellDictionaryList())
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+end chooseLanguage
+
+-- the words file, as the text it is
+function wordsKept pFolder
+   return textDecode(url ("binfile:" & pFolder & "/my-words.txt"), "UTF-8")
+end wordsKept
+
+function ground pGraphic
+   return the backgroundColor of graphic pGraphic of stack "spDemo"
+end ground
+
+-- What a control must be for a person to see and read it, "control
+-- |property|value" a line, against what it is: the lines that differ.
+-- (A painted button is a graphic with a transparent button over it: a
+-- graphic that is not filled, or a button that is opaque or keeps the
+-- system's border, is a button nobody can read.)
+function looksWrong
+   local tTable, tLine, tName, tPair, tGot, tWrong
+   repeat for each item tName in "spUse,spLicenseBtn,spAdd,spAgain"
+      repeat for each item tPair in "style|transparent,opaque|false,showBorder|false,threeD|false,shadow|false,autoHilite|false,traversalOn|false,textSize|12,textStyle|bold"
+         put "button" && quote & tName & quote & "|" & tPair & return after tTable
+      end repeat
+      put "graphic" && quote & tName & "Bg" & quote & "|filled|true" & return after tTable
+      put "graphic" && quote & tName & "Bg" & quote & "|roundRadius|10" & return after tTable
+   end repeat
+   put "graphic" && quote & "spUseBg" & quote & "|lineSize|0" & return after tTable
+   put "graphic" && quote & "spAddBg" & quote & "|lineSize|1" & return after tTable
+   put "graphic" && quote & "spAddBg" & quote & "|foregroundColor|164,184,218" & return after tTable
+   put "field" && quote & "spText" & quote & "|textSize|14" & return after tTable
+   put "field" && quote & "spText" & quote & "|textFont|" & return after tTable
+   put "field" && quote & "spText" & quote & "|vScrollbar|true" & return after tTable
+   put "field" && quote & "spSuggest" & quote & "|textSize|13" & return after tTable
+   put "field" && quote & "spSuggest" & quote & "|textFont|" & return after tTable
+   put "field" && quote & "spLicense" & quote & "|visible|false" & return after tTable
+   repeat for each item tName in "spCount,spWordsCap,spDictInfo"
+      put "field" && quote & tName & quote & "|textSize|11" & return after tTable
+      put "field" && quote & tName & quote & "|foregroundColor|90,98,110" & return after tTable
+   end repeat
+   put "field" && quote & "uiFooter" & quote & "|foregroundColor|90,98,110" & return after tTable
+   set the itemDelimiter to "|"
+   repeat for each line tLine in tTable
+      put value("the" && item 2 of tLine && "of" && item 1 of tLine, stack "spDemo") into tGot
+      if tGot is not item 3 of tLine then
+         put tLine && "is" && quote & tGot & quote & "; " after tWrong
+      end if
+   end repeat
+   return tWrong
+end looksWrong
+
+function pendingForDemo
+   local tLine, tMine
+   repeat for each line tLine in the pendingMessages
+      if item 3 of tLine is among the items of "spCheckNow,scTickProbe,uiCopyFlashReset" then
+         put item 3 of tLine & space after tMine
+      end if
+   end repeat
+   return word 1 to -1 of tMine
+end pendingForDemo
+
+-- ---------------------------------------------------------------------
+-- With the extension and the English dictionary: the whole stack.
+-- ---------------------------------------------------------------------
+command testWhole pPath, pDictionaries
+   local tFolder, tLog, tChecks, tLine, tFirsts, tGrin, tFamily, tData, tLicense
+   -- a suggestion, or a tag, is a whole line of its list
+   set the wholeMatches to true
+   put newFolder(pDictionaries) into tFolder
+   openDemo pPath, tFolder
+   check "the window's controls are built", there is a field "spText" and there is a field "spSuggest" and there is a field "spDicts" \
+         and there is a field "spLog" and there is a button "spUse" and there is a graphic "spUseBg" and there is a button "spAdd" \
+         and the number of controls of this card > 25, the number of controls of this card
+   check "the window is the size it says, inside a 720p screen", the width of stack "spDemo" is 1000 and the height of stack "spDemo" is 620, \
+         the width of stack "spDemo" & "x" & the height of stack "spDemo"
+   check "the extension answered and a dictionary is open", stateItem(1) is true and stateItem(2) > 0 and stateItem(3) is "en", value("spState()", stack "spDemo")
+   check "the status line says which", field "uiStatus" contains "English" and field "uiStatus" contains "(en)" \
+         and the foregroundColor of field "uiStatus" is "23,128,63", field "uiStatus"
+
+   put logCloses() into tLog
+   check "the boot self-check closes GREEN", tLog contains "boot self-check GREEN", oneLine(tLog)
+   check "with no failure and nothing skipped", linesStarting(tLog, "FAIL") is 0 and linesStarting(tLog, "SKIP") is 0 and linesStarting(tLog, "PASS") >= 9, oneLine(tLog)
+   check "and it is closed once", timesIn(tLog, "boot self-check GREEN") is 1 and timesIn(tLog, "== boot self-check") is 1, oneLine(tLog)
+
+   -- the sample it opens with
+   check "the sample's four misspelled words are flagged, as chars of the field", flaggedWords() is "borwn" & return & "sentense" & return & "mistaks" & return & "mispelled", \
+         oneLine(flaggedWords()) && "/" && oneLine(flags())
+   check "the count under the text says four, and how long the check took", field "spCount" begins with "4 words are not in the dictionary. Checked in" \
+         and word -2 of field "spCount" is a number and word -2 of field "spCount" < 60000, field "spCount"
+   check "the window says where the words are kept", field "spWordsCap" contains (tFolder & "/my-words.txt"), field "spWordsCap"
+   put empty into tFirsts
+   repeat for each line tLine in flags()
+      caretAfter item 2 of tLine
+      put line 1 of field "spSuggest" & return after tFirsts
+   end repeat
+   check "the first suggestion for each of them is the right word", tFirsts is "brown" & return & "sentence" & return & "mistakes" & return & "misspelled" & return, oneLine(tFirsts)
+
+   -- typing: checked after a pause, and once
+   put stateItem(4) into tChecks
+   typeText "Helo wrold, this is fine."
+   check "a key press checks nothing by itself", stateItem(4) is tChecks, stateItem(4)
+   check "the keys rest, and the text is checked", checksBecome(tChecks + 1) is tChecks + 1 and flags() is "1,4" & return & "6,10", oneLine(flags())
+   -- Three key presses with no pause between them at all, so that no
+   -- clock decides this: each must take back the check the one before it
+   -- asked for, which leaves ONE on its way.
+   put stateItem(4) into tChecks
+   typeText "Helo wrold, this is fine. A"
+   typeText "Helo wrold, this is fine. An"
+   typeText "Helo wrold, this is fine. And mor"
+   check "three key presses in a row leave one check on its way", pendingForDemo() is "spCheckNow" and stateItem(4) is tChecks, pendingForDemo()
+   check "and are one check", checksBecome(tChecks + 1) is tChecks + 1, stateItem(4) - tChecks
+   wait 600 milliseconds with messages
+   check "and no second one follows", stateItem(4) is tChecks + 1 and flaggedWords() is "Helo" & return & "wrold" & return & "mor", oneLine(flaggedWords())
+   check "nothing is left on its way", pendingForDemo() is empty, pendingForDemo()
+   -- a button pressed before the keys have rested
+   put stateItem(4) into tChecks
+   typeText "Helo wrold, this is fine. And mor"
+   press "spAgain"
+   check "Check the text again right after a key press is that check, not one more", stateItem(4) is tChecks + 1 and pendingForDemo() is empty, \
+         (stateItem(4) - tChecks) && pendingForDemo()
+
+   -- the caret in a word: its suggestions
+   caretAfter 8
+   check "the caret in a flagged word names it", field "spWord" contains quote & "wrold" & quote and stateItem(5) is 6 and stateItem(6) is 10, field "spWord"
+   check "and lists what it might have been", "world" is among the lines of field "spSuggest", oneLine(field "spSuggest")
+   caretAfter 15
+   check "the caret in a word that is right lists nothing", field "spSuggest" is empty and stateItem(5) is 0 and field "spWord" contains "Put the caret", field "spWord"
+   -- the selection in ANOTHER field (one of this test's own, made for it),
+   -- at chars that are a flagged word's in this one, and the text checked
+   -- again: no word is the caret's
+   set the defaultStack to "spDemo"
+   create field "spTestOther"
+   put "0123456789" into field "spTestOther"
+   select char 7 to 8 of field "spTestOther"
+   press "spAgain"
+   check "a selection in another field is not a caret in this one", word 2 of the selectedChunk is 7 and field "spSuggest" is empty \
+         and stateItem(5) is 0, the selectedChunk && "/" && field "spWord"
+   delete field "spTestOther"
+   caretAfter 10
+   check "a caret just after a word's last letter is in the word", field "spWord" contains quote & "wrold" & quote, field "spWord"
+   caretAfter 11
+   check "and one char further it is not", field "spSuggest" is empty and stateItem(5) is 0, field "spWord"
+   caretAfter 5
+   check "a caret just before its first letter is in it too", field "spWord" contains quote & "wrold" & quote, field "spWord"
+
+   -- a click on a suggestion
+   put stateItem(4) into tChecks
+   put lineOffset("world", field "spSuggest") into tLine
+   set the hilitedLine of field "spSuggest" to tLine
+   send "mouseUp" to field "spSuggest" of stack "spDemo"
+   check "a click on a suggestion puts it in", the text of field "spText" is "Helo world, this is fine. And mor", the text of field "spText"
+   check "and the text is checked again at once", stateItem(4) is tChecks + 1 and flaggedWords() is "Helo" & return & "mor" \
+         and field "spCount" begins with "2 words are not in the dictionary.", (stateItem(4) - tChecks) && oneLine(flaggedWords()) && field "spCount"
+   check "the caret is after the word that was put in", word 2 of the selectedChunk of field "spText" is 11, the selectedChunk of field "spText"
+
+   -- a word added, and kept
+   caretAfter 2
+   press "spAdd"
+   check "a word added is right from then on", flaggedWords() is "mor", oneLine(flaggedWords())
+   check "and is kept in the words file", there is a file (tFolder & "/my-words.txt") and url ("file:" & tFolder & "/my-words.txt") is "Helo" & return, \
+         oneLine(url ("file:" & tFolder & "/my-words.txt"))
+   check "the status line says so", field "uiStatus" contains quote & "Helo" & quote, field "uiStatus"
+   caretAfter 15
+   press "spAdd"
+   check "with the caret in no flagged word, nothing is added", field "uiStatus" contains "underlined word first" and url ("file:" & tFolder & "/my-words.txt") is "Helo" & return, field "uiStatus"
+   caretAfter the number of chars of field "spText"
+   press "spAdd"
+   check "a second word is kept after the first", flags() is empty and wordsKept(tFolder) is "Helo" & return & "mor" & return, oneLine(wordsKept(tFolder))
+   check "and the count says that every word is right", field "spCount" begins with "Every word is in the dictionary.", field "spCount"
+   -- a words file somebody wrote by hand, with no line end after its last word
+   put textEncode("Helo" & return & "caf" & numToCodepoint(233), "UTF-8") into url ("binfile:" & tFolder & "/my-words.txt")
+   put stateItem(4) into tChecks
+   typeText "A qwzx of its own."
+   get checksBecome(tChecks + 1)
+   check "one wrong word is said as one", field "spCount" begins with "1 word is not in the dictionary.", field "spCount"
+   caretAfter 3
+   press "spAdd"
+   check "the next word added has a line of its own", wordsKept(tFolder) is "Helo" & return & "caf" & numToCodepoint(233) & return & "qwzx" & return, oneLine(wordsKept(tFolder))
+   -- and the file as it was
+   put "Helo" & return into url ("binfile:" & tFolder & "/my-words.txt")
+
+   -- long characters do not move the flags
+   put numToCodepoint(128512) into tGrin
+   put numToCodepoint(128104) & numToCodepoint(8205) & numToCodepoint(128105) & numToCodepoint(8205) & numToCodepoint(128103) into tFamily
+   put stateItem(4) into tChecks
+   typeText tGrin && "wrold" && tFamily & tFamily && "cafe" & numToCodepoint(769) && "tset" & return & tGrin & tGrin & "sentense"
+   get checksBecome(tChecks + 1)
+   check "emoji and a typed accent do not move the flags", flaggedWords() is "wrold" & return & "cafe" & numToCodepoint(769) & return & "tset" & return & "sentense", \
+         oneLine(flaggedWords()) && "/" && oneLine(flags())
+   press "spAgain"
+   check "Check the text again checks at once", stateItem(4) is tChecks + 2, stateItem(4) - tChecks
+
+   -- the list of dictionaries
+   check "the list has a line for every dictionary of the catalog", the number of lines of field "spDicts" >= 80 \
+         and the number of lines of field "spDicts" is the number of lines of spellDictionaryList(), the number of lines of field "spDicts"
+   put lineOffset("en", spellDictionaryList()) into tLine
+   set the itemDelimiter to tab
+   check "English is marked as on this computer, and chosen", item 1 of line tLine of field "spDicts" is "en" and item 2 of line tLine of field "spDicts" is "English" \
+         and item 3 of line tLine of field "spDicts" is "here" and the hilitedLine of field "spDicts" is tLine, line tLine of field "spDicts"
+   set the itemDelimiter to comma
+   check "what it is and its license are said", field "spDictInfo" contains "English (en)" and field "spDictInfo" contains "(MIT AND BSD)" \
+         and field "spDictInfo" contains "on this computer" and the label of button "spUse" is "Use this one", field "spDictInfo"
+   put lineOffset("de", spellDictionaryList()) into tLine
+   set the hilitedLine of field "spDicts" to tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "one that is not here says how much there is to download", field "spDictInfo" contains "German (de)" and field "spDictInfo" contains "A download of" \
+         and field "spDictInfo" contains "MB" and the label of button "spUse" is "Download and use", field "spDictInfo"
+
+   -- A click in a list ends with the caret back in the text, where it was.
+   -- With the text EMPTY that is what keeps it taking keys at all: no click
+   -- in an empty text brings them back.
+   caretAfter 7
+   pressInList "spDicts", tLine
+   check "a press in a list takes the caret out of the text", caretInText() is empty, caretInText()
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "a click in the languages puts the caret back", caretInText() is "8,7" and the hilitedLine of field "spDicts" is tLine, \
+         caretInText() && the hilitedLine of field "spDicts"
+   select char 2 to 4 of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   pressInList "spDicts", tLine
+   send "mouseRelease" to field "spDicts" of stack "spDemo"
+   check "a press let go outside it puts a selection back", caretInText() is "2,4", caretInText()
+   select before text of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   pressInList "spSuggest", 1
+   send "mouseRelease" to field "spSuggest" of stack "spDemo"
+   check "so does a click in the suggestions when there are none", field "spSuggest" is empty and caretInText() is "1,0", caretInText()
+   put the text of field "spText" into tText
+   select after text of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   put char 1 to 3 of tText into field "spText"
+   pressInList "spDicts", tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "a text that is shorter now has the caret at its end", caretInText() is "4,3", caretInText()
+   put empty into field "spText"
+   pressInList "spDicts", tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "and an empty one has it too", caretInText() is "1,0", caretInText() && the selectedField
+   put tText into field "spText"
+
+   -- the license, in the list's place
+   press "spLicenseBtn"
+   check "Read its license shows it in the list's place", the visible of field "spLicense" and not the visible of field "spDicts" \
+         and the label of button "spLicenseBtn" is "Back to the list", the label of button "spLicenseBtn"
+   check "for a dictionary that is not here: its license's name and where to read it", field "spLicense" contains spellDictionaryLicense("de") \
+         and field "spLicense" contains spellDictionaryURL("de", "license"), oneLine(field "spLicense")
+   press "spLicenseBtn"
+   check "and the list comes back", the visible of field "spDicts" and not the visible of field "spLicense" and the label of button "spLicenseBtn" is "Read its license", \
+         the label of button "spLicenseBtn"
+   put lineOffset("en", spellDictionaryList()) into tLine
+   set the hilitedLine of field "spDicts" to tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   press "spLicenseBtn"
+   put textDecode(url ("binfile:" & tFolder & "/en/license"), "UTF-8") into tLicense
+   check "for one that is here: its own license file", the number of chars of tLicense > 1000 and the text of field "spLicense" is tLicense, \
+         the number of chars of field "spLicense" && "chars shown," && the number of chars of tLicense && "in the file"
+   press "spLicenseBtn"
+
+   -- a download that is not the file is refused before it is written
+   dispatch "spKeep" to stack "spDemo" with "fr", "aff", "this is not a dictionary"
+   check "bytes that are not the catalog's file are refused", the result contains "not the file" and there is no file (tFolder & "/fr/index.aff"), the result
+   dispatch "spKeep" to stack "spDemo" with "fr", "aff", empty
+   check "and nothing at all is said to be nothing", the result contains "nothing arrived", the result
+   put url ("binfile:" & tFolder & "/en/license") into tData
+   delete file (tFolder & "/en/license")
+   dispatch "spKeep" to stack "spDemo" with "en", "license", tData
+   check "the catalog's own bytes are kept", the result is empty and url ("binfile:" & tFolder & "/en/license") is tData, the result
+   dispatch "spKeep" to stack "spDemo" with "en", "dic", tData
+   check "a right file under the wrong name is refused", the result contains "not the file", the result
+
+   -- closed and opened again: closed with a key press still waiting for
+   -- its check, which must be taken back and must not come later
+   put stateItem(4) into tChecks
+   typeText "Helo wrold"
+   closeDemo
+   check "closing gives the speller back", spellOpenCount() is 0 and stateItem(2) is 0, spellOpenCount()
+   check "and leaves nothing on its way", pendingForDemo() is empty, pendingForDemo()
+   wait 500 milliseconds with messages
+   check "the check a key press had asked for never comes", stateItem(4) is tChecks, stateItem(4) - tChecks
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+   put logCloses() into tLog
+   check "opened again: one GREEN block, not two", timesIn(tLog, "boot self-check GREEN") is 1 and timesIn(tLog, "== boot self-check") is 1 \
+         and linesStarting(tLog, "FAIL") is 0, oneLine(tLog)
+   check "the dictionary used last is open again", stateItem(3) is "en" and spellOpenCount() is 1, value("spState()", stack "spDemo")
+   check "and every control looks as it must", looksWrong() is empty, looksWrong()
+   put stateItem(4) into tChecks
+   typeText "Helo wrold"
+   get checksBecome(tChecks + 1)
+   check "the word added before the close is still right", flaggedWords() is "wrold", oneLine(flaggedWords())
+   closeDemo
+   check "closed for good: nothing open, nothing pending", spellOpenCount() is 0 and pendingForDemo() is empty, spellOpenCount() && pendingForDemo()
+   delete stack "spDemo"
+end testWhole
+
+-- ---------------------------------------------------------------------
+-- What is around the checking: the painted buttons, a window built again,
+-- the caret before it was ever in the text, no language chosen, a
+-- dictionary that does not open, a speller that is gone.
+-- ---------------------------------------------------------------------
+command testAround pPath, pDictionaries
+   local tFolder, tMany, tName, tRest, tOver, tDown, tChecks, tText, tLine, tSays
+   put newFolder(pDictionaries) into tFolder
+   openDemo pPath, tFolder
+   check "every control looks as it must", looksWrong() is empty, looksWrong()
+
+   -- the list is clicked before the caret was ever in the text
+   put the number of chars of field "spText" into tMany
+   pressInList "spDicts", 1
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "a click in the languages first of all puts the caret at the text's end", caretInText() is (tMany + 1) & comma & tMany, caretInText()
+   select char 3 to 3 of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   pressInList "spDicts", 1
+   send "mouseRelease" to field "spDicts" of stack "spDemo"
+   check "a selection of one char is put back as it was", caretInText() is "3,3", caretInText()
+   select char 3 to tMany of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   pressInList "spDicts", 1
+   send "mouseRelease" to field "spDicts" of stack "spDemo"
+   check "so is one that reaches the text's end", caretInText() is 3 & comma & tMany, caretInText()
+
+   put "The quick brown fox" into field "spText"
+   select after char 5 of field "spText"
+   send "textChanged" to field "spText" of stack "spDemo"
+   pressInList "spDicts", 1
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "the caret goes back to where the typing left it", caretInText() is "6,5", caretInText()
+   pressInList "spSuggest", 1
+   send "mouseUp" to field "spSuggest" of stack "spDemo"
+   check "and does from a click where there are no suggestions", caretInText() is "6,5" and the text of field "spText" is "The quick brown fox", caretInText()
+
+   -- a painted button answers the pointer: one of each kind
+   repeat for each item tName in "spUse,spAgain"
+      put ground(tName & "Bg") into tRest
+      send "mouseEnter" to button tName of stack "spDemo"
+      put ground(tName & "Bg") into tOver
+      send "mouseDown" to button tName of stack "spDemo"
+      put ground(tName & "Bg") into tDown
+      check tName && "is lighter under the pointer and darker pressed", tRest is not empty and tOver is not empty and tDown is not empty \
+            and tOver is not tRest and tDown is not tRest and tDown is not tOver, tRest && "/" && tOver && "/" && tDown
+      send "mouseRelease" to button tName of stack "spDemo"
+      check "let go outside it," && tName && "is as it was", ground(tName & "Bg") is tRest, ground(tName & "Bg")
+      send "mouseEnter" to button tName of stack "spDemo"
+      send "mouseLeave" to button tName of stack "spDemo"
+      check "and when the pointer leaves it", ground(tName & "Bg") is tRest, ground(tName & "Bg")
+   end repeat
+   send "mouseDown" to button "spAgain" of stack "spDemo"
+   press "spAgain"
+   check "after a click too", ground("spAgainBg") is tRest, ground("spAgainBg")
+   send "mouseEnter" to field "spText" of stack "spDemo"
+   send "mouseDown" to field "spText" of stack "spDemo"
+   check "a field is no button to paint", ground("spUseBg") is "44,90,160" and ground("spAgainBg") is "255,255,255", ground("spUseBg") && ground("spAgainBg")
+
+   -- typing a wrong word and resting shows what it might have been: nobody has to move the caret
+   put stateItem(4) into tChecks
+   put "This is wrold" into field "spText"
+   select after text of field "spText"
+   send "textChanged" to field "spText" of stack "spDemo"
+   get checksBecome(tChecks + 1)
+   check "a wrong word just typed gets its suggestions by itself", "world" is among the lines of field "spSuggest" and field "spWord" contains "Click a suggestion", field "spWord"
+   put stateItem(4) into tChecks
+   put "zzzzqqqqxxxxjjjj" into field "spText"
+   select after text of field "spText"
+   send "textChanged" to field "spText" of stack "spDemo"
+   get checksBecome(tChecks + 1)
+   check "one that is like no word says so", field "spSuggest" is empty and field "spWord" contains "nothing close to it is", field "spWord"
+   -- a suggestion longer than the word it is for
+   put stateItem(4) into tChecks
+   typeText "A mor day"
+   get checksBecome(tChecks + 1)
+   caretAfter 4
+   set the wholeMatches to true
+   set the hilitedLine of field "spSuggest" to lineOffset("more", field "spSuggest")
+   send "mouseUp" to field "spSuggest" of stack "spDemo"
+   check "a longer word is put in whole, and the caret is after it", the text of field "spText" is "A more day" and caretInText() is "7,6" and flags() is empty, \
+         the text of field "spText" && "/" && caretInText()
+
+   -- the list
+   set the itemDelimiter to tab
+   check "the languages end with a language, not with an empty line", the last char of field "spDicts" is not return and item 1 of the last line of field "spDicts" is the last line of spellDictionaryList(), \
+         the last line of field "spDicts"
+   set the itemDelimiter to comma
+   chooseLanguage "vi"
+   put the hilitedLine of field "spDicts" into tLine
+   send "spFillDictionaries" to stack "spDemo"
+   check "written again, the list has the same language chosen", tLine > 80 and the hilitedLine of field "spDicts" is tLine, tLine && the hilitedLine of field "spDicts"
+   check "sizes are said in KB, and from a megabyte in MB", value("spSize(1)", stack "spDemo") is "1 KB" and value("spSize(1048575)", stack "spDemo") is "1024 KB" \
+         and value("spSize(1048576)", stack "spDemo") is "1 MB" and value("spSize(2726298)", stack "spDemo") is "2.6 MB", value("spSize(1048576)", stack "spDemo")
+   chooseLanguage "et"
+   press "spLicenseBtn"
+   check "a dictionary with no license file has its license named", field "spLicense" contains "has no license file where it comes from" and field "spLicense" contains "LGPL-2.1", field "spLicense"
+   press "spLicenseBtn"
+   chooseLanguage "en"
+   press "spLicenseBtn"
+   set the vScroll of field "spLicense" to 120
+   put the vScroll of field "spLicense" into tLine
+   press "spLicenseBtn"
+   press "spLicenseBtn"
+   check "a license is read from its top, however far down the last one was left", tLine is 120 and the vScroll of field "spLicense" is 0, tLine && the vScroll of field "spLicense"
+   press "spLicenseBtn"
+
+   -- no language chosen
+   set the hilitedLine of field "spDicts" to 0
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "with no language chosen the window asks for one", field "spDictInfo" is "Choose a language in the list.", field "spDictInfo"
+   press "spUse"
+   check "and so does the button", field "uiStatus" is "Choose a language in the list first" and stateItem(3) is "en", field "uiStatus"
+   press "spLicenseBtn"
+   check "and the license", field "spLicense" is "Choose a language in the list first.", field "spLicense"
+   press "spLicenseBtn"
+
+   -- a dictionary on this computer that does not open: the one in use stays
+   create folder (tFolder & "/fr")
+   put "SET KLINGON-8" & return into url ("binfile:" & tFolder & "/fr/index.aff")
+   chooseLanguage "fr"
+   check "one file of the two is not a dictionary", the label of button "spUse" is "Download and use", the label of button "spUse"
+   put "1" & return & "un" & return into url ("binfile:" & tFolder & "/fr/index.dic")
+   chooseLanguage "fr"
+   press "spUse"
+   check "a dictionary that does not open says why, and the one in use stays", field "uiStatus" contains "The fr dictionary did not open" and field "uiStatus" contains "KLINGON-8" \
+         and stateItem(3) is "en" and spellOpenCount() is 1 and spellIsOpen(stateItem(2)), field "uiStatus"
+
+   -- a speller that is gone (another stack's spellCloseAll): said, and mended by the button
+   put stateItem(4) into tChecks
+   typeText "A wrold day"
+   get checksBecome(tChecks + 1)
+   put flags() into tSays
+   get spellCloseAll()
+   press "spAgain"
+   check "with its speller gone the stack says that nothing was checked", field "uiStatus" contains "The text was not checked" and field "uiStatus" contains "not an open speller" \
+         and flags() is tSays and tSays is "3,7" and stateItem(4) is tChecks + 1, field "uiStatus" && "/" && flags()
+   chooseLanguage "en"
+   press "spUse"
+   check "and Use this one opens it again", spellOpenCount() is 1 and stateItem(3) is "en" and field "uiStatus" contains "Checking with the English", field "uiStatus"
+
+   -- the dictionary used last does not open the next time (its file was
+   -- damaged since): the window says so, and nothing in it is of a check
+   -- that was made with another one
+   caretAfter 4
+   put flags() & "/" & field "spWord" & "/" & line 1 of field "spSuggest" into tSays
+   closeDemo
+   put "fr" into url ("file:" & tFolder & "/last-used.txt")
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+   check "the one used last does not open: the window says so, and shows it chosen", tSays contains quote & "wrold" & quote and field "uiStatus" contains "The fr dictionary did not open" \
+         and stateItem(3) is empty and spellOpenCount() is 0 and line (the hilitedLine of field "spDicts") of spellDictionaryList() is "fr" and field "spDictInfo" contains "(fr)", field "uiStatus" && "/" && tSays
+   check "and shows nothing of an earlier check", flags() is empty and field "spWord" is empty and field "spSuggest" is empty and field "spCount" is empty, \
+         flags() && "/" && field "spWord" && "/" && oneLine(field "spSuggest") && "/" && field "spCount"
+   chooseLanguage "en"
+   press "spUse"
+   check "another one is chosen, and the text is checked", stateItem(3) is "en" and flags() is "3,7", field "uiStatus" && "/" && flags()
+
+   -- where things are kept, when nobody says where
+   set the uSpFolder of stack "spDemo" to empty
+   put specialFolderPath("documents") into tText
+   if tText is empty then
+      put specialFolderPath("home") into tText
+   end if
+   check "the dictionaries' own folder is in the person's Documents", value("spFolder()", stack "spDemo") is tText & "/spellxt dictionaries", value("spFolder()", stack "spDemo")
+   set the uSpFolder of stack "spDemo" to tFolder
+   dispatch "spEnsureFolder" to stack "spDemo" with tFolder & "/en/one/two"
+   check "a folder is made with the ones above it", there is a folder (tFolder & "/en/one/two"), folders(tFolder & "/en")
+   delete folder (tFolder & "/en/one/two")
+   delete folder (tFolder & "/en/one")
+
+   -- closed the moment it opened, with the self-check's last line still on its way
+   closeDemo
+   check "closed: no dictionary is in use", stateItem(3) is empty, stateItem(3)
+   send "openStack" to stack "spDemo"
+   check "just opened, the self-check waits for its last line", pendingForDemo() contains "scTickProbe", pendingForDemo()
+   closeDemo
+   check "and closed at once it waits for nothing", pendingForDemo() is empty, pendingForDemo()
+
+   -- opened again: the window stays as it is, and is built anew only when its version is another
+   set the defaultStack to "spDemo"
+   put the number of controls of this card into tMany
+   create field "spTestMark"
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+   check "opened again, the window is not built again", there is a field "spTestMark" and the number of controls of this card is tMany + 1, the number of controls of this card
+   closeDemo
+   set the uSpUiVersion of stack "spDemo" to "an older one"
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+   check "a window of an older version is, and nothing of it is left", there is no field "spTestMark" and the number of controls of this card is tMany \
+         and the uSpUiVersion of stack "spDemo" is not "an older one" and stateItem(3) is "en", the number of controls of this card && "/" && tMany
+   check "and it looks as it must", looksWrong() is empty, looksWrong()
+   closeDemo
+   delete stack "spDemo"
+end testAround
+
+-- ---------------------------------------------------------------------
+-- With another stack in front (the defaultStack), one that has controls of
+-- the same names: whatever is pressed, typed or left to a timer in this
+-- stack, the other one is not touched.
+-- ---------------------------------------------------------------------
+command behind
+   set the defaultStack to "spOther"
+end behind
+
+command testBehind pPath, pDictionaries
+   local tFolder, tName, tOtherWas, tChecks, tMine
+   put newFolder(pDictionaries) into tFolder
+   openDemo pPath, tFolder
+   get logCloses()
+   if there is a stack "spOther" then
+      delete stack "spOther"
+   end if
+   create stack "spOther"
+   set the defaultStack to "spOther"
+   repeat for each item tName in "spText,spSuggest,spWord,spCount,spDicts,spDictInfo,spLicense,spLog,spWordsCap,uiStatus"
+      create field tName
+      put "other wrold" && tName into field tName
+   end repeat
+   repeat for each item tName in "spUse,spLicenseBtn,spAdd,spAgain"
+      create button tName
+      create graphic (tName & "Bg")
+      set the backgroundColor of graphic (tName & "Bg") to "1,2,3"
+   end repeat
+   put otherLooks() into tOtherWas
+
+   put stateItem(4) into tChecks
+   behind
+   put "Helo wrold" into field "spText" of stack "spDemo"
+   send "textChanged" to field "spText" of stack "spDemo"
+   behind
+   get checksBecome(tChecks + 1)
+   check "with another stack in front, what is typed here is checked here", flags() is "1,4" & return & "6,10", oneLine(flags())
+   behind
+   select after char 8 of field "spText" of stack "spDemo"
+   behind
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   check "and the caret's word gets its suggestions here", field "spWord" of stack "spDemo" contains quote & "wrold" & quote and field "spSuggest" of stack "spDemo" contains "world", field "spWord" of stack "spDemo"
+   repeat for each item tName in "spAgain,spLicenseBtn,spLicenseBtn,spUse"
+      behind
+      send "mouseEnter" to button tName of stack "spDemo"
+      behind
+      send "mouseDown" to button tName of stack "spDemo"
+      behind
+      send "mouseUp" to button tName of stack "spDemo"
+      behind
+      send "mouseLeave" to button tName of stack "spDemo"
+   end repeat
+   behind
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   put stateItem(4) into tChecks
+   check "every button works here", ground("spUseBg") is "44,90,160" and ground("spAgainBg") is "255,255,255" and stateItem(3) is "en" and field "uiStatus" of stack "spDemo" contains "Checking with the English", field "uiStatus" of stack "spDemo"
+   behind
+   send "closeStack" to stack "spDemo"
+   behind
+   send "openStack" to stack "spDemo"
+   behind
+   put logCloses() into tMine
+   check "closed and opened again, it is this window that is looked after", tMine contains "boot self-check GREEN" and stateItem(3) is "en", oneLine(tMine)
+   check "and the stack in front is as it was", otherLooks() is tOtherWas, oneLine(otherLooks())
+
+   -- the same message on its way to the other stack is the other stack's
+   send "scTickProbe" to stack "spOther" in 60 seconds
+   put the result into tName
+   behind
+   closeDemo
+   check "a message of the same name for the other stack is left to it", the pendingMessages contains tName, the pendingMessages
+   cancel tName
+   delete stack "spOther"
+   delete stack "spDemo"
+end testBehind
+
+-- what the stack in front holds and looks like
+function otherLooks
+   local tIndex, tAll
+   repeat with tIndex = 1 to the number of fields of card 1 of stack "spOther"
+      put the text of field tIndex of card 1 of stack "spOther" & "/" & the flaggedRanges of field tIndex of card 1 of stack "spOther" & "/" \
+            & the visible of field tIndex of card 1 of stack "spOther" & return after tAll
+   end repeat
+   repeat with tIndex = 1 to the number of graphics of card 1 of stack "spOther"
+      put the backgroundColor of graphic tIndex of card 1 of stack "spOther" & "/" & the label of button tIndex of card 1 of stack "spOther" & return after tAll
+   end repeat
+   return the number of controls of card 1 of stack "spOther" & return & tAll
+end otherLooks
+
+-- ---------------------------------------------------------------------
+-- An extension this stack was not written for: it says which one it needs.
+-- ---------------------------------------------------------------------
+command testOtherABI pPath, pDictionaries
+   local tLog
+   openDemo pPath, newFolder(pDictionaries), empty, 2
+   check "an extension at another ABI is not used, and the window says what to do", field "uiStatus" contains "answers at ABI 2 and this stack needs 1: update the extension" \
+         and the foregroundColor of field "uiStatus" is "176,58,46" and stateItem(1) is false and spellOpenCount() is 0, field "uiStatus"
+   put logCloses() into tLog
+   check "and its self-check skips what needs it", tLog contains "boot self-check GREEN" and linesStarting(tLog, "SKIP") is 1, oneLine(tLog)
+   closeDemo
+   delete stack "spDemo"
+end testOtherABI
+
+-- ---------------------------------------------------------------------
+-- The self-check is a check only if it can fail: with a control gone, and
+-- with one whose colour is left to the system, it must say so in red.
+-- ---------------------------------------------------------------------
+command testSelfCheck pPath, pDictionaries
+   local tLog
+   openDemo pPath, newFolder(pDictionaries)
+   get logCloses()
+   check "each colour is a control's own", value("spThemed()", stack "spDemo") is empty, value("spThemed()", stack "spDemo")
+   set the foregroundColor of field "spCount" to empty
+   set the backgroundColor of field "spText" to empty
+   set the style of button "spAdd" to "standard"
+   set the backgroundColor of graphic "spUseBg" to empty
+   check "words, a ground and two buttons left to the system are named", value("spThemed()", stack "spDemo") is "spUse spAdd spText(ground) spCount", value("spThemed()", stack "spDemo")
+   delete graphic "spAgainBg"
+   send "mouseEnter" to button "spAgain" of stack "spDemo"
+   check "so is a button with nothing under it", value("spThemed()", stack "spDemo") contains "spAgain(missing)", value("spThemed()", stack "spDemo")
+   check "a range with a space or a line's end in it is no word", value("spRangesAreWords(" & quote & "1,3" & quote & ")", stack "spDemo") is true \
+         and value("spRangesAreWords(" & quote & "1,5" & quote & ")", stack "spDemo") is false, char 1 to 5 of field "spText"
+   delete field "spWordsCap"
+   send "spScRun" to stack "spDemo"
+   put logCloses() into tLog
+   check "the self-check goes red, and names what is missing", tLog contains "boot self-check has FAILURES" and tLog contains "(missing: spWordsCap)" \
+         and tLog contains "spWordsCap(missing)" and linesStarting(tLog, "FAIL") is 2, oneLine(tLog)
+   check "and the status line says so", field "uiStatus" contains "Boot self-check: 2 FAILED" and the foregroundColor of field "uiStatus" is "176,58,46", field "uiStatus"
+   closeDemo
+   delete stack "spDemo"
+end testSelfCheck
+
+-- ---------------------------------------------------------------------
+-- The stack's own download, with no internet: from a folder that stands
+-- for it, and then with every road to it closed.
+-- ---------------------------------------------------------------------
+command testDownloadHere pPath, pDictionaries
+   local tFolder, tInternet, tData, tLicense, tStart
+   put newFolder(empty) into tFolder
+   put newFolder(pDictionaries) into tInternet
+   -- what the internet has is damaged: one byte of the words
+   put url ("binfile:" & tInternet & "/en/index.dic") into tData
+   put "x" into byte 200000 of tData
+   put tData into url ("binfile:" & tInternet & "/en/index.dic")
+   openDemo pPath, tFolder, tInternet
+   chooseLanguage "en"
+   press "spLicenseBtn"
+   check "before the download the license says where to read it", field "spLicense" contains spellDictionaryURL("en", "license"), oneLine(field "spLicense")
+   press "spUse"
+   check "a dictionary is asked for license first, once, whatever is pressed meanwhile", the uSpTestAsked of stack "spDemo" is "en/license en/index.aff en/index.dic ", the uSpTestAsked of stack "spDemo"
+   check "one byte of it damaged, it is not used", field "uiStatus" contains "The English dictionary was not downloaded: what arrived is not the file" \
+         and the foregroundColor of field "uiStatus" is "176,58,46" and stateItem(3) is empty and spellOpenCount() is 0, field "uiStatus"
+   check "and the damaged file is not kept", there is no file (tFolder & "/en/index.dic") and the label of button "spUse" is "Download and use", files(tFolder & "/en")
+   -- the internet has it whole now
+   put url ("binfile:" & pDictionaries & "/en/index.dic") into url ("binfile:" & tInternet & "/en/index.dic")
+   set the uSpTestAsked of stack "spDemo" to empty
+   press "spUse"
+   check "asked for again, it arrives and is used", the uSpTestAsked of stack "spDemo" is "en/license en/index.aff en/index.dic " and stateItem(3) is "en" \
+         and field "uiStatus" contains "Checking with the English", field "uiStatus"
+   put textDecode(url ("binfile:" & pDictionaries & "/en/license"), "UTF-8") into tLicense
+   check "and the license shown is now its own file", the text of field "spLicense" is tLicense and the number of chars of tLicense > 1000, the number of chars of field "spLicense"
+   press "spLicenseBtn"
+   set the uSpTestAsked of stack "spDemo" to empty
+   press "spUse"
+   check "one that is here is not asked for again", the uSpTestAsked of stack "spDemo" is empty and stateItem(3) is "en", the uSpTestAsked of stack "spDemo"
+   -- two dictionaries of the catalog have no license file: none is asked for
+   chooseLanguage "et"
+   press "spUse"
+   check "a license that is not there is not asked for, and a file that does not come ends it", the uSpTestAsked of stack "spDemo" is "et/index.aff " \
+         and field "uiStatus" contains "The Estonian dictionary was not downloaded: nothing arrived" and stateItem(3) is "en", the uSpTestAsked of stack "spDemo" && "/" && field "uiStatus"
+   check "the language chosen stays chosen", field "spDictInfo" contains "(et)" and line (the hilitedLine of field "spDicts") of spellDictionaryList() is "et", field "spDictInfo"
+   closeDemo
+
+   -- the real one, on a computer with no road to the internet: the engine
+   -- is told to use a network it does not have (an address set aside for
+   -- documentation), and fails at once
+   openDemo pPath, tFolder
+   chooseLanguage "de"
+   set the defaultNetworkInterface to "203.0.113.1"
+   put the milliseconds into tStart
+   press "spUse"
+   put the milliseconds - tStart into tStart
+   set the defaultNetworkInterface to empty
+   check "with no internet a download says so, after three tries", field "uiStatus" contains "The German dictionary was not downloaded: nothing arrived (is this computer online?)" \
+         and tStart >= 900, field "uiStatus" && tStart && "ms"
+   check "nothing of it is kept, and the one in use stays", there is no folder (tFolder & "/de") and stateItem(3) is "en" and spellOpenCount() is 1, folders(tFolder)
+   closeDemo
+   check "after the downloads nothing is open", spellOpenCount() is 0, spellOpenCount()
+   delete stack "spDemo"
+end testDownloadHere
+
+-- ---------------------------------------------------------------------
+-- Which dictionary opens with the stack: the one used last, if it is here.
+-- The folder is given a second dictionary by copying English's files under
+-- another tag of the catalog; the stack opens what is in a folder, and only
+-- a download is held to the catalog's bytes.
+-- ---------------------------------------------------------------------
+command testLastUsed pPath, pDictionaries
+   local tFolder, tName, tLine, tTag, tTop, tHigh
+   set the wholeMatches to true
+   put newFolder(pDictionaries) into tFolder
+   -- (and under that tag in other letters: one more folder where a file
+   -- system tells letters apart, the same folder where it does not)
+   repeat for each item tTag in "en-GB,EN-gb"
+      if there is no folder (tFolder & "/" & tTag) then
+         create folder (tFolder & "/" & tTag)
+      end if
+      repeat for each item tName in "index.aff,index.dic,license"
+         put url ("binfile:" & tFolder & "/en/" & tName) into url ("binfile:" & tFolder & "/" & tTag & "/" & tName)
+      end repeat
+   end repeat
+   openDemo pPath, tFolder
+   check "with two dictionaries and none used yet, English opens", stateItem(3) is "en", stateItem(3)
+   check "and is written down as the one used last", url ("file:" & tFolder & "/last-used.txt") is "en", url ("file:" & tFolder & "/last-used.txt")
+   put lineOffset("en-GB", spellDictionaryList()) into tLine
+   set the hilitedLine of field "spDicts" to tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "the other one is on this computer too", the label of button "spUse" is "Use this one" and field "spDictInfo" contains "(en-GB)", field "spDictInfo"
+   press "spUse"
+   check "Use this one opens it, in the first one's place", stateItem(3) is "en-GB" and spellOpenCount() is 1 \
+         and field "uiStatus" contains "(en-GB)", value("spState()", stack "spDemo") && spellOpenCount()
+   check "and it is the one used last now", url ("file:" & tFolder & "/last-used.txt") is "en-GB", url ("file:" & tFolder & "/last-used.txt")
+   put the vScroll of field "spDicts" into tTop
+   put the effective textHeight of field "spDicts" into tHigh
+   check "and the list is scrolled to it, with languages before and after it in view", tTop > 0 and tTop <= (tLine - 3) * tHigh and tTop + the height of field "spDicts" >= (tLine + 2) * tHigh, \
+         tLine && tHigh && tTop && the height of field "spDicts"
+   closeDemo
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+   check "opened again, the one used last opens", stateItem(3) is "en-GB", stateItem(3)
+   closeDemo
+   -- what the file says goes into a path: only a tag of the catalog, letter
+   -- for letter, is taken from it
+   repeat for each item tName in "../en,EN-gb,xx,en-GB/../en"
+      put tName into url ("file:" & tFolder & "/last-used.txt")
+      send "openStack" to stack "spDemo"
+      set the defaultStack to "spDemo"
+      check "a last-used file that says" && tName && "is not believed", stateItem(3) is "en", stateItem(3)
+      closeDemo
+   end repeat
+   check "after all of it nothing is open", spellOpenCount() is 0, spellOpenCount()
+   delete stack "spDemo"
+end testLastUsed
+
+-- ---------------------------------------------------------------------
+-- With the extension and NO dictionary: it says so, and nothing throws.
+-- ---------------------------------------------------------------------
+command testNoDictionary pPath
+   local tFolder, tLog
+   put newFolder(empty) into tFolder
+   openDemo pPath, tFolder
+   check "with no dictionary: the status line says there is none yet", field "uiStatus" contains "No dictionary on this computer yet" \
+         and the foregroundColor of field "uiStatus" is "150,110,40", field "uiStatus"
+   check "the list is there, with English chosen and to download", the number of lines of field "spDicts" >= 80 \
+         and field "spDictInfo" contains "English (en)" and the label of button "spUse" is "Download and use", field "spDictInfo"
+   put logCloses() into tLog
+   check "the self-check skips what needs one, and is GREEN", tLog contains "boot self-check GREEN" and linesStarting(tLog, "FAIL") is 0 \
+         and linesStarting(tLog, "SKIP") is 1, oneLine(tLog)
+   typeText "Helo wrold"
+   wait 500 milliseconds with messages
+   caretAfter 3
+   press "spAdd"
+   press "spAgain"
+   check "typing and the buttons do nothing, and throw nothing", flags() is empty and spellOpenCount() is 0 and stateItem(4) is 0, oneLine(flags())
+   check "and the window still says what to do first", field "uiStatus" contains "No dictionary on this computer yet" and field "spWord" is "Choose a language on the right to begin.", field "uiStatus" && field "spWord"
+   check "nothing was written", files(tFolder) is empty and folders(tFolder) is "..", oneLine(files(tFolder)) && oneLine(folders(tFolder))
+   closeDemo
+   delete stack "spDemo"
+end testNoDictionary
+
+-- ---------------------------------------------------------------------
+-- The stack's own download, from the internet, when asked for.
+-- ---------------------------------------------------------------------
+command testDownload pPath
+   local tFolder, tPart, tOk, tWhy
+   if $SPELLXT_DEMO_DOWNLOAD is not 1 then
+      put "INFO the stack's own download was not run (SPELLXT_DEMO_DOWNLOAD is not 1)" & return
+      exit testDownload
+   end if
+   -- a tag is a whole line of the list ("en" is inside other tags too)
+   set the wholeMatches to true
+   put newFolder(empty) into tFolder
+   openDemo pPath, tFolder
+   press "spUse"
+   check "Download and use: the status line says English is in use", field "uiStatus" contains "English" and field "uiStatus" contains "(en)" \
+         and stateItem(3) is "en", field "uiStatus"
+   put true into tOk
+   repeat for each item tPart in "aff,dic,license"
+      if not spellDictionaryVerify("en", tPart, url ("binfile:" & tFolder & "/en/" & value("spFileName(" & quote & tPart & quote & ")", stack "spDemo"))) then
+         put false into tOk
+         put tPart && spellLastError() & "; " after tWhy
+      end if
+   end repeat
+   check "the three files that arrived are the catalog's", tOk, tWhy
+   check "and the text is checked with them", flaggedWords() is "borwn" & return & "sentense" & return & "mistaks" & return & "mispelled", oneLine(flaggedWords())
+   set the itemDelimiter to tab
+   check "the list marks English as on this computer now", item 3 of line lineOffset("en", spellDictionaryList()) of field "spDicts" is "here" \
+         and the label of button "spUse" is "Use this one", the label of button "spUse"
+   set the itemDelimiter to comma
+   closeDemo
+   check "after the download: closed, nothing open", spellOpenCount() is 0, spellOpenCount()
+   delete stack "spDemo"
+end testDownload
+
+-- ---------------------------------------------------------------------
+-- WITHOUT the extension: it opens, says what is missing, and skips.
+-- ---------------------------------------------------------------------
+command testWithout pPath
+   local tFolder, tLog, tName
+   put newFolder(empty) into tFolder
+   openDemo pPath, tFolder
+   check "without spellxt: the window is still built", there is a field "spText" and there is a field "spLog" and there is a button "spUse", \
+         the number of controls of this card
+   check "the status line says the extension is not installed", field "uiStatus" contains "spellxt extension is not installed" \
+         and the foregroundColor of field "uiStatus" is "176,58,46", field "uiStatus"
+   put logCloses() into tLog
+   check "the self-check skips what needs it, with no failure", tLog contains "boot self-check GREEN" and linesStarting(tLog, "FAIL") is 0 \
+         and linesStarting(tLog, "SKIP") is 1, oneLine(tLog)
+   typeText "Helo wrold"
+   wait 500 milliseconds with messages
+   caretAfter 3
+   press "spAdd"
+   press "spAgain"
+   press "spUse"
+   press "spLicenseBtn"
+   press "spLicenseBtn"
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   send "mouseUp" to field "spSuggest" of stack "spDemo"
+   check "typing and every button do nothing, and throw nothing", flags() is empty and field "uiStatus" contains "not installed", field "uiStatus"
+   check "the window says what to do", field "spWord" is "Install the spellxt extension to check this text." and field "spDictInfo" is "Choose a language in the list." \
+         and field "spDicts" is empty and field "spWordsCap" contains tFolder, field "spWord" && "/" && field "spDictInfo"
+   check "nothing was written", files(tFolder) is empty and folders(tFolder) is "..", oneLine(files(tFolder)) && oneLine(folders(tFolder))
+   closeDemo
+   -- the stack as somebody saved it on a computer that has the extension
+   set the flaggedRanges of field "spText" to "1,4"
+   repeat for each item tName in "spWord,spSuggest,spCount,spLicense,spDicts,spDictInfo"
+      put "from another computer" into field tName
+   end repeat
+   send "openStack" to stack "spDemo"
+   set the defaultStack to "spDemo"
+   check "saved where the extension is and opened where it is not, it shows nothing of there", flags() is empty and field "spSuggest" is empty and field "spCount" is empty \
+         and field "spLicense" is empty and field "spDicts" is empty and field "spDictInfo" is "Choose a language in the list." \
+         and field "spWord" is "Install the spellxt extension to check this text.", flags() && "/" && field "spWord" && "/" && field "spDicts" && "/" && field "spDictInfo"
+   closeDemo
+   delete stack "spDemo"
+end testWithout
+
+-- ---------------------------------------------------------------------
+local tDemo
+put 0 into sPassed
+put 0 into sFailed
+put $0 into tDemo
+put "INFO engine " & the version && the platform && the processor & return
+try
+   if $# < 1 or there is no file tDemo then
+      check "the demo's file is named", false, "usage: engine-demo.lc DEMO [MODULE LIBRARY [DICTIONARIES]]"
+   else if $# < 3 then
+      put "INFO opened WITHOUT the spellxt extension" & return
+      testWithout tDemo
+   else
+      set the revLibraryMapping["spellxt"] to $2
+      load extension from file $1
+      check "the extension loads", the result is empty and "org.openxtalk.library.spellxt" is among the lines of the loadedExtensions, \
+            "result '" & oneLine(the result) & "'"
+      if sFailed is 0 then
+         put "INFO " & spellLibraryVersion() & return
+         if $# >= 4 then
+            testWhole tDemo, $3
+            testLastUsed tDemo, $3
+            testAround tDemo, $3
+            testBehind tDemo, $3
+            testOtherABI tDemo, $3
+            testSelfCheck tDemo, $3
+            testDownloadHere tDemo, $3
+         else
+            put "INFO no dictionary folder was named: the stack is opened with none" & return
+         end if
+         testNoDictionary tDemo
+         testDownload tDemo
+         check "nothing is left open", spellOpenCount() is 0, spellOpenCount()
+      end if
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+removeFolders
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>
