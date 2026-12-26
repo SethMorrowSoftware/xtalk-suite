@@ -71,7 +71,7 @@ Returns: An https address, or empty for a code that cannot be one.
 Language data is not inside the library: a stack downloads the languages it needs, once, into a folder of its own, saving each as its code and .traineddata, and names that folder to `ocrOpen`. The address names a fixed commit of Tesseract's tessdata_fast or tessdata_best repository, so the file it gives never changes. English (fast) is about 4 MB. This only builds the address; nothing is downloaded.
 
 ```
-put specialFolderPath("support") & "/MyApp/tessdata" into tFolder
+put specialFolderPath("documents") & "/MyApp/tessdata" into tFolder
 put URL ocrLanguageURL("eng", 0) into tData
 put tData into URL ("binfile:" & tFolder & "/eng.traineddata")
 ```

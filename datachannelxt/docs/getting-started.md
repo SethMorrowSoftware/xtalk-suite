@@ -21,10 +21,12 @@ those steps as designed behaviour. The dated record is in
 DataChannelXT is a standard OXT extension package: the LCB module
 (`datachannel.lcb`, library `org.openxtalk.library.datachannel`) with the
 native library bundled per platform under `code/<arch>-<platform>/
-datachannelxt.{so,dll,dylib}`. Install it through the OXT Extension Manager
-like any other extension; the engine then resolves the `c:datachannelxt>`
-binding automatically via `the revLibraryMapping`: no loose files, no `sudo`,
-no `LD_LIBRARY_PATH`. The Linux libraries need glibc 2.38 or newer.
+datachannelxt.{so,dll,dylib}`. Download its `.lce` from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#datachannelxt)
+and choose it in **Tools > Extension Manager** with **+**; the engine then
+resolves the `c:datachannelxt>` binding automatically via `the
+revLibraryMapping`: no loose files, no `sudo`, no `LD_LIBRARY_PATH`. The Linux
+libraries need glibc 2.38 or newer.
 
 Also put `examples/datachannel-helpers.livecodescript` where your app can
 `start using` it: it is the poll dispatcher every app wants.

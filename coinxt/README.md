@@ -54,8 +54,10 @@ section 2.1; the pins, the file lists and the table-size decision are `native/ve
 
 ## Install and verify
 
-1. Install the packaged **coinxt** extension (`org.openxtalk.library.coin`) through the Extension
-   Manager. The native library for your platform resolves from inside it.
+1. Install the packaged **coinxt** extension (`org.openxtalk.library.coin`): download its `.lce`
+   from the [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#coinxt) and choose it
+   in **Tools > Extension Manager** with **+**. The native library for your platform resolves from
+   inside it.
 2. Put the **script layer** in the message path: the encoders, addresses, HD wallet and transaction
    builders are `src/coinxt.livecodescript`, a script, and load separately with
    `start using stack "coinxt"`.
