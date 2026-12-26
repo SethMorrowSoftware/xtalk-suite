@@ -262,11 +262,17 @@ jobs:
             platform_id: universal-mac
             acquire: none
             cmake_args: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"'
+            oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
+          # `oxt` is the archive of the engine this row also runs: this
+          # platform's, of the release the pins above name.
           - name: windows-x86_64
             os: windows-2025
             platform_id: x86_64-win32
             acquire: none
             cmake_args: "-A x64"
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
           - name: windows-x86
             os: windows-2025
             platform_id: x86-win32
@@ -377,6 +383,68 @@ jobs:
             if [ -f "$f" ]; then cp "$f" "dist/${{ matrix.platform_id }}/"; fi
           done
           test -n "$(ls "dist/${{ matrix.platform_id }}/")"
+
+      # What the `engine` job does on Linux, on this platform's own engine
+      # over the library just built. A script can be right on one platform
+      # and wrong on another: textEncode knows "ISO-8859-1" on Linux alone,
+      # which the self-test had wrong until a Windows engine ran it. The
+      # suite runs the same self-test on every desktop platform once the
+      # packages are published; here a fault is found before they are.
+      - name: Fetch OXT-Beyond's tools for this platform
+        if: matrix.oxt
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt-archive" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/${{ matrix.oxt }}"
+          have=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$RUNNER_TEMP/oxt-archive")
+          if [ "$have" != "${{ matrix.oxt_sha256 }}" ]; then
+            echo "::error::${{ matrix.oxt }} has SHA-256 $have, pinned ${{ matrix.oxt_sha256 }}"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/oxt/unpacked"
+          case "${{ matrix.oxt }}" in
+            *.zip) python3 -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$RUNNER_TEMP/oxt/unpacked" ;;
+            *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$RUNNER_TEMP/oxt/unpacked" ;;
+          esac
+          rm "$RUNNER_TEMP/oxt-archive"
+          # one folder in the archive holds everything (Release on the Mac,
+          # win-x86_64-bin on Windows)
+          mv "$RUNNER_TEMP/oxt/unpacked"/*/ "$RUNNER_TEMP/oxt/engine"
+      - name: The binding, the self-test and the demo on this platform's engine
+        if: matrix.oxt
+        shell: bash
+        run: |
+          set -euo pipefail
+          # An engine writes a path with /, and the runner's own paths on
+          # Windows have \ in them.
+          slashed() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          temp=$(slashed "$RUNNER_TEMP")
+          engine="$temp/oxt/engine"
+          module="$temp/lcb/spellxt.lcm"
+          library="$(slashed "$PWD")/dist/${{ matrix.platform_id }}/spellxt"
+          SPELLXT_TEST_DICTIONARIES=$(slashed "$SPELLXT_TEST_DICTIONARIES")
+          export SPELLXT_TEST_DICTIONARIES
+          mkdir -p "$temp/lcb"
+          "$engine/lc-compile" -Werror --modulepath "$engine/modules/lci" --modulepath "$temp/lcb" \
+            --output "$module" src/spellxt.lcb
+          # WHAT, then the command. Green needs an exit of 0 and a SUMMARY
+          # line with no failure, as in the `engine` job.
+          run() {
+            what="$1"; shift
+            "$@" | tr -d '\r' | tee "$temp/engine.log"
+            grep -E '^SUMMARY [1-9][0-9]* 0$' "$temp/engine.log"
+            echo "$what: $(grep '^SUMMARY ' "$temp/engine.log" | awk '{print $2 " passed, " $3 " failed"}') on OXT-Beyond $OXT_BEYOND_TAG (${{ matrix.name }})." >> "$GITHUB_STEP_SUMMARY"
+          }
+          run "Engine self-test" "$engine/server-community" tests/engine-selftest.lc "$module" "$library"
+          run "Demo" "$engine/server-community" tests/engine-demo.lc \
+            examples/spellxt-demo.livecodescript "$module" "$library" "$SPELLXT_TEST_DICTIONARIES"
+          run "Demo without the extension" "$engine/server-community" tests/engine-demo.lc \
+            examples/spellxt-demo.livecodescript
+          if [ "$RUNNER_OS" = macOS ]; then
+            run "Engine self-test, the Intel half" arch -x86_64 "$engine/server-community" \
+              tests/engine-selftest.lc "$module" "$library"
+          fi
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4

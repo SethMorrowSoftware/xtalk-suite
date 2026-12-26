@@ -135,6 +135,12 @@ if(MSVC)
     target_compile_options(spellxt_hunspell PRIVATE /w /EHsc /utf-8)
 else()
     target_compile_options(spellxt_hunspell PRIVATE -w)
+    if(WIN32)
+        # csutil.cxx, myopen: every other test passes in such a build.
+        message(WARNING "Hunspell opens a path as UTF-8 only where MSVC built it: this library will open "
+                        "a dictionary in a folder named outside the system code page as one with no words. "
+                        "The suite's own Windows libraries are built with MSVC.")
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

@@ -73,7 +73,9 @@ builds the 32-bit library.
 On Windows the compiler is MSVC (`-A x64` or `-A Win32`), and the library carries the C and
 C++ runtimes, so a PC without the Visual C++ Redistributable loads it. A dictionary's path is
 UTF-8 on every platform; on Windows the shim opens it through the wide-character API, so a
-folder named in any alphabet works.
+folder named in any alphabet works. Hunspell opens a path so only where MSVC built it: MinGW
+builds a library too, and the configure warns that a dictionary in such a folder would open
+there with no words.
 
 On macOS, `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds both architectures in one pass
 (Hunspell has no per-architecture source files) and the tests run the Intel half with
@@ -109,7 +111,10 @@ lines and a `SUMMARY passed failed` line, and exits non-zero on any failure. It 
 range `spellCheckText` gives as the flaggedRanges of a real field and reads it back, so it is
 the test of the claim the native one can only play at: that the places are a field's own
 chars. `LC_ALL=C.UTF-8` is for one check, a dictionary in a folder named in three alphabets:
-the engine cannot make such a folder under the plain C locale, and the check says so.
+on Linux the engine cannot make such a folder under the plain C locale, and the check says so.
+On Windows and macOS the command is the same with the paths written with `/`, and the native
+lane runs both tests there as well, on 64-bit Windows and on a Mac, over the library it has
+just built.
 
 `tests/engine-demo.lc` opens `examples/spellxt-demo.livecodescript` on the same engine and
 drives it, with what a person does sent as the messages the engine would send:

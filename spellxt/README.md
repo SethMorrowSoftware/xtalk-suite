@@ -136,14 +136,20 @@ Joined the suite on 2026-12-26. What has run, and where:
   listed its suggestions, a click on one replaced the word, and Add kept a word. On 0.2.10's
   two engines the demo did the same: 69/0 and 75/0, and the same keys and clicks on the
   virtual screen, where the word added in the earlier run was still known.
+- **The Windows engine, under Wine**, the same day: the 64-bit Windows server engines of both
+  releases ran on Linux over a MinGW build of the library. The demo passed 69/0, and pressed
+  its own download. The self-test passed 224 of 225: Hunspell opens a path as UTF-8 only
+  where MSVC built it (as the released libraries are), so the folder named in three alphabets
+  failed, and with a file opening that reads UTF-8 put into that build it was 225/0. This is
+  not a real Windows.
 - **For the web**, the same day: the archive OXT-Beyond's web engine would link
   (`src/code/wasm32-emscripten/spellxt.a`, built with Emscripten 6.0.12) passed the same two
   tests under node, the smoke test 12702/0 with the real English dictionary. Three builds of
   it, in different folders and from a fresh download of Hunspell, gave the same bytes.
 - **Not yet:** no desktop or Android library is committed (`src/code/` holds the web archive
-  alone until the suite's release dispatch builds them). No engine on Windows, macOS, 32-bit
-  Linux, ARM, Android or the web has loaded it, no IDE has, and no person has typed into the
-  demo at a real screen: there, it is verified statically; needs an OXT pass.
+  alone until the suite's release dispatch builds them). No engine on a real Windows, macOS,
+  32-bit Linux, ARM, Android or the web has loaded it, no IDE has, and no person has typed
+  into the demo at a real screen: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

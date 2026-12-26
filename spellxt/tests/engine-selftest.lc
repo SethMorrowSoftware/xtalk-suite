@@ -32,8 +32,9 @@
 --
 -- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
 -- exit status is the number of failures (1 when the run did not finish).
--- What this is NOT: a pass in the IDE or on Windows, macOS, Android or the
--- web. It runs the Linux x86-64 library on the Linux x86-64 server engine.
+-- What this is NOT: a pass in the IDE, on a screen, on Android or on the
+-- web. The native lane runs it on the server engines of Linux, Windows and
+-- macOS (both architectures), each over the library that lane built.
 
 local sPassed, sFailed, sFolder
 
@@ -88,6 +89,16 @@ function plainDic
    return "36" & return & tWords & return
 end plainDic
 
+-- Text as ISO 8859-1. Not textEncode: the engine knows that name on Linux
+-- alone (it throws on Windows, whose name is CP1252, and on a Mac).
+function latin1Of pText
+   local tBytes, tCode
+   repeat for each codepoint tCode in pText
+      put numToByte(codepointToNum(tCode)) after tBytes
+   end repeat
+   return tBytes
+end latin1Of
+
 command writeFile pName, pBytes
    put pBytes into url ("binfile:" & sFolder & "/" & pName)
    if the result is not empty then
@@ -107,10 +118,10 @@ command makeFiles
    put "SET ISO8859-1,TRY esianrtolcdugmphbyfvkwz" & cp(228) & cp(246) & cp(252) & cp(223) & ",REP 1,REP ss " & cp(223) \
          & ",SFX N Y 1,SFX N 0 n [^n]" into tLines
    replace comma with return in tLines
-   writeFile "latin1.aff", textEncode(tLines & return, "ISO-8859-1")
+   writeFile "latin1.aff", latin1Of(tLines & return)
    put "6,Stra" & cp(223) & "e/N,M" & cp(228) & "dchen," & cp(252) & "ber,gr" & cp(252) & "n,und,die" into tGerman
    replace comma with return in tGerman
-   writeFile "latin1.dic", textEncode(tGerman & return, "ISO-8859-1")
+   writeFile "latin1.dic", latin1Of(tGerman & return)
    -- Russian words in KOI8-R: privet, mir, slovo
    writeFile "koi8r.aff", "SET KOI8-R" & return & "TRY " & bytesOf("207,197,193,201,206,212,211,210,215,204,203,205,196,208,213") & return
    writeFile "koi8r.dic", "3" & return & bytesOf("208,210,201,215,197,212") & return & bytesOf("205,201,210") & return \
