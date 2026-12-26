@@ -1932,16 +1932,18 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   WebSocket in a web page; quality of service 0 to 2, retained messages, a last will, kept
   sessions, keep-alive and reconnecting, every event a message. A demo (`examples/mqtt-desk`,
   in the launcher) and a device Home Assistant's discovery finds
-  (`examples/home-assistant-device`). Records, all 2026-12-26, Linux x86-64:
-  `tools/run-engine-tests.py` in OXT-Beyond's standalone engine with `-ui`, 0.2.9 and
-  0.2.7-rc.6, each also with `explicitVariables`, against brokers the run starts on
-  127.0.0.1 (a Python broker that also goes wrong on purpose, and Mosquitto 2.0.18),
-  Python checking what the brokers received; and the same tests in the web Stack Player of
-  0.2.9 in headless Chromium. Its native lane repeats the engine run on Linux, Windows and
-  a Mac on both releases, and the page run. The engine behaviours its transport is built
-  around are in `mqttxt/docs/engine-findings.md`. No broker that is not the tests' own, no
-  board and no IDE: verified against local brokers; needs a live pass, and the demo's
-  window an OXT pass.
+  (`examples/home-assistant-device`). Records, all 2026-12-26, x86-64:
+  `tools/run-engine-tests.py` in OXT-Beyond's standalone engines 0.2.10, 0.2.9 and
+  0.2.7-rc.6, on Linux and on Windows 11, with a window and without, also with
+  `explicitVariables`, against brokers the run starts on 127.0.0.1 (a Python broker that
+  also goes wrong on purpose, and on Linux Mosquitto 2.0.18), Python checking what the
+  brokers received; the same tests in the web Stack Player of 0.2.10 in headless Chromium;
+  and in 0.2.10's IDE on Linux, on a virtual screen, the package installed and the demo
+  opened from `start-here` and used with the mouse. Its native lane repeats the engine run
+  on Linux, Windows and a Mac on 0.2.10 and 0.2.7-rc.6, and the page run. The engine
+  behaviours its transport is built around are in `mqttxt/docs/engine-findings.md`. No
+  broker that is not the tests' own and no board: verified against local brokers; needs a
+  live pass, and the demo an OXT pass by hand and in the other IDEs.
 - Binaries: none; an lce package carries the script library alone.
 - Publishing: `SethMorrowSoftware/mqttxt` is to be created empty by the owner; a
   publish-members dispatch then adopts it (row 9).
@@ -1951,9 +1953,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 1 | A live pass with Home Assistant on the tester's own network (its Mosquitto add-on, a user of its own): `examples/home-assistant-device` found by discovery, its reading shown, its switch thrown from Home Assistant and from the stack, the device shown unavailable when the stack quits | S1 + a Home Assistant of the tester's own | - | each on the record; the labels in `mqttxt/README.md` narrowed to what ran |
 | 2 | A live pass with a board: an ESP32 or Arduino sketch (PubSubClient) publishing to a stack and switched from it, through the tester's own broker | S1 + a board + a broker | - | messages both ways on the record |
 | 3 | A broker that is not on the same computer, over `mqtts://` and `wss://` with a certificate from a public authority and no `caFile` (the tests' certificates are an authority of their own, so the computer's own list of authorities has never decided a connection), and a line that really drops: the reconnect and what was queued | S1 + an account of the tester's own at a broker | - | connected with no option but the address; a pulled network cable survived |
-| 4 | The first IDE pass on Windows, Linux and a Mac, and in HyperXTalk and LiveCode Community 9: `examples/mqtt-desk` from the launcher (its window has been looked at only in pictures the engine drew of it with no display, 2026-12-26), its thermometer and switch against a local broker, and its protocol log | S1 + Mosquitto on the tester's own machine | - | the window on the record on each, and the demo's honesty paragraph narrowed |
+| 4 | PARTLY DONE 2026-12-26 (OXT-Beyond 0.2.10's IDE on Linux x86-64, on a virtual screen, driven by a script and the screen's mouse: the package installed, the demo opened from the launcher and used against a local broker; `mqttxt/docs/testing.md`). OWED: the same by hand, and on Windows, a Mac, and in HyperXTalk and LiveCode Community 9: `examples/mqtt-desk` from the launcher, its thermometer and switch against a local broker, and its protocol log | S1 + Mosquitto on the tester's own machine | - | the window on the record on each, and the demo's honesty paragraph narrowed |
 | 5 | Android and iOS: a client on a phone, the app sent to the background and brought back (the keep-alive, the reconnect) | S1 + a device | - | on the record, or the limits written into the guide |
-| 6 | Engines up to OXT-Beyond 0.2.9 accept a trusted certificate that has no common name and names only other hosts (`mqttxt/docs/engine-findings.md`, finding 12); OXT-Beyond's main refuses it since its pull request 817. When a release carries that, the lane gains a row on it and the test's "refused or taken" check becomes "refused" there | an OXT-Beyond release with the fix | - | the lane shows the refusal on that release, and the finding names the last engine that took it |
+| 6 | DONE 2026-12-26: OXT-Beyond 0.2.10 refuses a trusted certificate that has no common name and names only other hosts (`mqttxt/docs/engine-findings.md`, finding 12; 0.2.9 is the last that takes it), and the lane's rows on 0.2.10 hold it to that (`--strict-names`) | - | - | the lane shows the refusal on that release, and the finding names the last engine that took it |
 | 7 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 8 | An in-engine harness folded into the suite paste (the tests that need no broker: topics, the packet codec, addresses, the refusals), replacing its NO_HARNESS entry | coding | - | the board's mqttxt row has a pill and a Run |
 | 9 | The repository `SethMorrowSoftware/mqttxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |

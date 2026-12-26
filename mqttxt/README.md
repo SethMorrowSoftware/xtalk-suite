@@ -16,6 +16,11 @@ examples/mqtt-desk.livecodescript           a demo: a pretend lamp and thermomet
 examples/home-assistant-device.livecodescript   a stack that Home Assistant finds by itself
 ```
 
+To install it in the IDE, download the `mqttxt` package, an `.lce` file, from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#mqttxt), open
+**Tools > Extension Manager**, click **+** and choose it. The
+[guide](docs/getting-started.md) has the other ways.
+
 ## What it can do
 
 - **Connect** (`mqttConnect`) over plain TCP (`mqtt://`), TLS (`mqtts://`), WebSockets
@@ -91,32 +96,38 @@ set up by hand there.
 Joined the suite on 2026-12-26. What has run, and where:
 
 - **On an engine**, 2026-12-26: `tools/run-engine-tests.py` ran the library in OXT-Beyond's
-  standalone engine with `-ui` (0.2.9 and 0.2.7-rc.6, Linux x86-64), also with
-  `explicitVariables` and loaded as an IDE loads an installed extension, against a test
-  broker written for it and against Mosquitto 2.0.18, both on 127.0.0.1: all four
-  transports, quality of service 0, 1 and 2 both ways, retained messages, wills, kept
-  sessions, keep-alive, every way of losing a connection that the test broker can stage,
-  and the refusals (untrusted and wrong-name certificates, each CONNACK refusal, wrong
-  WebSocket answers, a silent broker, a closed port, bad input). Python then reads what
-  the broker received. Both examples run inside it, built and driven by script.
+  standalone engines 0.2.10, 0.2.9 and 0.2.7-rc.6, on Linux x86-64 and on Windows 11
+  x86-64, with a window and without one (`-ui`), also with `explicitVariables` and loaded
+  as an IDE loads an installed extension, against a test broker written for it and, on
+  Linux, against Mosquitto 2.0.18, all on 127.0.0.1: all four transports, quality of
+  service 0, 1 and 2 both ways, retained messages, wills, kept sessions, keep-alive, every
+  way of losing a connection that the test broker can stage, and the refusals (untrusted
+  and wrong-name certificates, each CONNACK refusal, wrong WebSocket answers, a silent
+  broker, a closed port, bad input). Python then reads what the broker received. Both
+  examples run inside it, built and driven by script. The suite's lane repeats it on
+  Linux, Windows and macOS for every change.
 - **In a web page**, 2026-12-26: the same tests ran inside the web Stack Player of
-  OXT-Beyond 0.2.9 in headless Chromium, over `ws://` and `wss://`, against both brokers.
+  OXT-Beyond 0.2.10 in headless Chromium, over `ws://` and `wss://`, against both brokers.
+- **In an IDE**, 2026-12-26: OXT-Beyond 0.2.10's on Linux x86-64, on a virtual screen. The
+  package was installed with the command behind the Extension Manager's **+**, a new stack
+  used the library with nothing else set up, and MQTT Desk, opened from the suite's
+  `start-here` stack, was used with the mouse ([docs/testing.md](docs/testing.md)).
 - **Not yet:** no run has reached a real Home Assistant, a board, or a broker on another
-  machine; it has not run on Windows, macOS, Android or iOS, in an IDE, in HyperXTalk or
-  LiveCode Community, or in a browser other than Chromium: verified statically; needs an
-  OXT pass (and a live pass). The demo's window has been looked at only in pictures that
-  the engine drew of it with no display (Linux, 2026-12-26), never used by hand.
-- **An engine fault to know about:** engines up to OXT-Beyond 0.2.9 accept a trusted
+  machine; it has not run on Android or iOS, in an IDE on Windows or macOS, in HyperXTalk
+  or LiveCode Community, or in a browser other than Chromium: verified statically; needs
+  an OXT pass (and a live pass). Nobody has used the demo by hand.
+- **Two engine faults to know about.** Engines up to OXT-Beyond 0.2.9 accept a trusted
   certificate that has no common name for any host. mqttxt cannot check what the engine
   did not; [docs/engine-findings.md](docs/engine-findings.md), finding 12, says what
-  narrows it.
+  narrows it. And on Windows, a script that runs without a window (`-ui`) needs OXT-Beyond
+  0.2.8 or later for `mqtts://` and `wss://` (finding 6).
 
 ## Building and testing
 
 There is nothing to build. To test, with an OXT-Beyond engine:
 
 ```sh
-python3 tools/run-engine-tests.py <path to standalone-community> [--explicit] [--as-extension]
+python3 tools/run-engine-tests.py <path to standalone-community> [--explicit] [--as-extension] [--window]
 python3 tools/run-engine-tests.py --web <the StackPlayer folder of a web-player archive>
 bash tools/run-gates.sh
 ```

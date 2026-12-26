@@ -531,6 +531,25 @@ function isUp pClient
    return (tOk is true)
 end isUp
 
+-- True when a message that TLS client pClient sent itself, after its
+-- connection had been quiet for a while, arrives.
+-- ENGINE (docs/engine-findings.md, finding 6): on Windows, without a
+-- window, an engine before OXT-Beyond 0.2.8 sends nothing on a TLS
+-- connection that has been quiet until the broker has sent something. So
+-- there, and nowhere else, the broker is made to, with a message to
+-- pNudge, and what was held back must arrive then.
+function arrivesAfterQuiet pClient, pTopic, pNudge
+   local tN
+   if the platform is "Win32" and $MQTTXT_WINDOW is not "1" and awaitMsg(pClient, pTopic, empty, 1, 3000) is 0 then
+      put connectTo(addressOf("mqtt", "py.tcp"), opts("mx-nudge")) into tN
+      mqttPublish tN, pNudge, "say something", 1
+      get delivered(tN)
+      bye tN
+      emit "# ENGINE: nothing was sent on the quiet TLS connection until the broker had sent something (finding 6)"
+   end if
+   return (awaitMsg(pClient, pTopic) > 0)
+end arrivesAfterQuiet
+
 function delivered pClient, pMs
    local tOk
    if pMs is empty then put 15000 into pMs
@@ -1328,7 +1347,8 @@ on testTls
    -- that names only another host and has NO common name. Engines up to
    -- OXT-Beyond 0.2.9, and LiveCode's, take it for any host; mqttxt never
    -- sees a certificate, so it cannot refuse what the engine took. The
-   -- test says which engine this is, and fails only when it is neither.
+   -- test says which engine this is. It fails when it is neither, and when
+   -- the runner was told that this engine refuses it (--strict-names).
    put opts("mx-tls-nocn") into tOpts
    put sConf["ca"] into tOpts["caFile"]
    put false into tOpts["reconnect"]
@@ -1337,11 +1357,11 @@ on testTls
    wait until evCount("connected" && tC && "*") > 0 or evCount("error" && tC && "*") > 0 or the milliseconds > tUntil with messages
    if evCount("error" && tC && "*certificate*") > 0 then
       check true, "a trusted certificate with no common name, for another host: this engine refuses it"
-   else if evCount("connected" && tC && "*") > 0 then
+   else if evCount("connected" && tC && "*") > 0 and $MQTTXT_STRICT_NAMES is not "1" then
       emit "# ENGINE: a trusted certificate with no common name, for another host, was TAKEN (finding 12)"
       check true, "a trusted certificate with no common name, for another host: this engine takes it (its fault, noted)"
    else
-      check false, "a trusted certificate with no common name, for another host: refused or taken", line -1 of sEv
+      check false, "a trusted certificate with no common name, for another host: refused, or taken by an engine known to take it", line -1 of sEv
    end if
    mqttDisconnect tC
    -- verify false: no check at all
@@ -1360,8 +1380,12 @@ on testTls
    -- ENGINE (docs/engine-findings.md, finding 10): the client before this
    -- one did not verify, which leaves the engine holding a text about a
    -- certificate for the next TLS failure of any socket. This is that
-   -- failure, and the text is not its reason.
-   check (not (line 1 of evLines("error" && tC && "*") contains "certificate")), "... and not an earlier connection's certificate", line 1 of evLines("error" && tC && "*")
+   -- failure, and the text is not its reason. (Where the engine only says
+   -- that the socket closed, as on Windows, mqttxt names what can end a
+   -- connection there, a certificate among it: that is not this text.)
+   put line 1 of evLines("error" && tC && "*") into tText
+   emit "# TLS to a port without it: " & tText
+   check (tText is not empty and not (tText contains "the certificate of" or tText contains "issue")), "... and not an earlier connection's certificate", tText
    same mqttState(tC), "closed", "... and with reconnect false the client is closed"
    mqttDisconnect tC
    -- and no TLS asked of a port that does
@@ -1394,7 +1418,7 @@ on testTls
    put connectTo(addressOf("mqtts", "f.stray"), tOpts) into tC
    check awaitEv("error" && tC && "*certificate*"), "beside it, a certificate is refused", line -1 of sEv
    mqttPublish tA, "t/beside/one", "after a refused certificate", 1
-   check (awaitMsg(tA, "t/beside/one") > 0), "... and the client still sends and receives", mqttLastError(tA)
+   check arrivesAfterQuiet(tA, "t/beside/one", "t/beside/nudge1"), "... and the client still sends and receives", mqttLastError(tA)
    mqttDisconnect tC
    put "mx-tls-twice" into tOpts["clientId"]
    put connectTo(addressOf("mqtts", "py.tls"), tOpts) into tC
@@ -1405,7 +1429,7 @@ on testTls
    put line 1 of evLines("disconnected" && tC && "*") into tText
    emit "# a broker that hangs up without TLS's goodbye: " & tText
    mqttPublish tA, "t/beside/two", "after a broker hung up", 1
-   check (awaitMsg(tA, "t/beside/two") > 0), "... and the client beside them still sends and receives", mqttLastError(tA)
+   check arrivesAfterQuiet(tA, "t/beside/two", "t/beside/nudge2"), "... and the client beside them still sends and receives", mqttLastError(tA)
    same mqttState(tA), "connected", "... it is connected"
    emit "# ENGINE: the client beside them was connected" && infoOf(tA, "connections") && "time(s) (finding 10)"
    mqttDisconnect tC
@@ -1564,6 +1588,38 @@ on testFaults
       same mqttSocketError(tSock, item 1 of tCase), true, "mqttSocketError takes the message for its socket (" & item 1 of tCase & ")"
       same mqttLastError(tC), "mqttxt: the connection to 127.0.0.1 failed (" & item 1 of tCase & item 2 of tCase & ")", item 3 of tCase
       same mqttState(tC), "closed", "... and the connection is over"
+      mqttDrop tC
+      settle 100
+   end repeat
+   -- ENGINE (docs/engine-findings.md, finding 13): a Windows engine with a
+   -- window gives a connection that the other side ended as the number of
+   -- one that was cut, where others say that it closed. Before the first
+   -- answer that is what a wrong port does, so the reason has to say more
+   -- than the number. A port that never answers holds a client at each of
+   -- the three steps, and the number is handed over as the engine does it.
+   if the platform is "Win32" then
+      put "Error 10053 on socket: the connection was aborted" into tN
+   else if the platform is "MacOS" or the platform is "iphone" then
+      put "Error 54 on socket: the connection was reset" into tN
+   else
+      put "Error 104 on socket: the connection was reset" into tN
+   end if
+   repeat for each line tCase in "mqtt|127.0.0.1 closed the connection instead of accepting it (NUMBER)|a broker that cuts the line instead of accepting" & return & \
+         "ws|127.0.0.1 closed the connection instead of answering the WebSocket request (NUMBER)|a server that cuts the line instead of answering the WebSocket request" & return & \
+         "mqtts|localhost closed the connection while TLS was starting (NUMBER; a broker whose certificate is not trusted ends this way too, and so does a port that does not speak TLS)|a port that cuts the line while TLS starts"
+      replace "NUMBER" with tN in tCase
+      put opts("mx-cut") into tOpts
+      put false into tOpts["reconnect"]
+      put connectTo(addressOf(item 1 of tCase, "f.silent"), tOpts) into tC
+      -- its first bytes gone, and nothing but silence after them
+      settle 400
+      put empty into tSock
+      repeat for each line tLine in the openSockets
+         if tLine contains "|mqttxt" then put tLine into tSock
+      end repeat
+      same mqttState(tC), "connecting", item 3 of tCase & ": the client waits for its answer"
+      get mqttSocketError(tSock, char 1 to (offset(":", tN) - 1) of tN)
+      same mqttLastError(tC), "mqttxt:" && item 2 of tCase, "... the reason says what that means, and gives the number"
       mqttDrop tC
       settle 100
    end repeat
@@ -2099,12 +2155,14 @@ end testAlive
 
 on testObjects
    local tOpts, tA, tSink, tScript, tSeen, tSock, tP, tLog, tWasDefault, tUntil
+   local tInterval
    put the defaultStack into tWasDefault
    create invisible stack "mqttxtTestHolder"
    set the defaultStack to "mqttxtTestHolder"
    create button "sink"
    put "on mqttConnected pClient" & return & "set the uSeen of me to the uSeen of me & " & quote & "connected " & quote & " & pClient & return" & return & "end mqttConnected" & return & \
-         "on mqttMessage pClient, pTopic, pMessage" & return & "set the uSeen of me to the uSeen of me & " & quote & "message " & quote & " & pTopic && pMessage & return" & return & "end mqttMessage" into tScript
+         "on mqttMessage pClient, pTopic, pMessage" & return & "set the uSeen of me to the uSeen of me & " & quote & "message " & quote & " & pTopic && pMessage & return" & return & \
+         "set the uDefault of me to the short name of the defaultStack" & return & "end mqttMessage" into tScript
    set the script of button "sink" to tScript
    put the long id of button "sink" into tSink
    put opts("mx-target") into tOpts
@@ -2112,13 +2170,18 @@ on testObjects
    put connectTo(addressOf("mqtt", "py.tcp"), tOpts) into tA
    mqttSubscribe tA, "t/target/#", 1
    check isUp(tA), "a client with a target connects"
+   -- another stack is the defaultStack when the message comes, as it is
+   -- in an app with two windows
+   set the defaultStack to tWasDefault
    mqttPublish tA, "t/target/a", "for the button", 1
    check delivered(tA), "... and publishes"
    put the milliseconds + 5000 into tUntil
    wait until the uSeen of tSink contains "message" or the milliseconds > tUntil with messages
    settle 300
    put the uSeen of tSink into tSeen
+   set the defaultStack to "mqttxtTestHolder"
    same tSeen, "connected" && tA & return & "message t/target/a for the button" & return, "the target gets the client's messages"
+   same the uDefault of tSink, "mqttxtTestHolder", "... with its own stack as the defaultStack: the fields beside it need no long name"
    same evCount("connected" && tA & " *") + msgCount(tA, empty), 0, "... and the object that called mqttConnect does not"
    -- the target goes away: nothing breaks
    mqttSetLog true
@@ -2155,6 +2218,33 @@ on testObjects
       same the uGot of button "behind", tSock, "socketClosed for a socket of the app's own is passed on by mqttxt"
       remove the script of button "behind" from back
       if tSock is among the lines of the openSockets then close socket tSock
+
+      -- The engine sends socketTimeout each time a read has waited for the
+      -- socketTimeoutInterval, and on Windows, without a window, an engine
+      -- before OXT-Beyond 0.2.10 can stop for ever when it does (docs/
+      -- engine-findings.md, finding 14). What mqttxt reads and writes has a
+      -- limit of its own: a quiet connection sends none, and the property
+      -- is what the app made it. (The frontscript is asked before mqttxt,
+      -- which takes the message for its own sockets away.)
+      create button "front"
+      put "on socketTimeout pSocket" & return & "set the uTimeouts of me to the uTimeouts of me + 1" & return & "pass socketTimeout" & return & "end socketTimeout" into tScript
+      set the script of button "front" to tScript
+      set the uTimeouts of button "front" to 0
+      insert the script of button "front" into front
+      put the socketTimeoutInterval into tInterval
+      set the socketTimeoutInterval to 300
+      put opts("mx-nolimit") into tOpts
+      put 0 into tOpts["keepAlive"]
+      put connectTo(addressOf("mqtt", "py.tcp"), tOpts) into tA
+      check isUp(tA), "with the socketTimeoutInterval at 300 ms, a client connects"
+      settle 1500
+      same the uTimeouts of button "front", 0, "... its connection is quiet for 1500 ms and no socketTimeout is sent"
+      same the socketTimeoutInterval, 300, "... the property is what this stack made it"
+      mqttPublish tA, "t/nolimit/a", "still there", 1
+      check delivered(tA), "... and the connection carries a message"
+      bye tA
+      remove the script of button "front" from front
+      set the socketTimeoutInterval to tInterval
    end if
    set the defaultStack to tWasDefault
    delete stack "mqttxtTestHolder"
@@ -2209,6 +2299,12 @@ function deskShows pField, pPattern, pMs
    end repeat
 end deskShows
 
+-- What a click on one of the desk's buttons does: the button gets mouseUp,
+-- and the stack's script decides by the button's name.
+command deskClick pButton
+   dispatch "mouseUp" to button pButton of stack "MQTT Desk"
+end deskClick
+
 on testDemo
    local tScript, tWasDefault, tLog, tBase, tAddress
    if sConf["demo"] is empty then
@@ -2238,93 +2334,105 @@ on testDemo
 
    -- Connect
    put addressOf("mqtt", "py.tcp") into field "mdAddress" of stack "MQTT Desk"
-   send "mdConnect" to stack "MQTT Desk"
+   deskClick "mdConnect"
    check deskShows("uiStatus", "Connected to*"), "Connect: the desk connects to the broker in the field, and says so", field "uiStatus" of stack "MQTT Desk"
    same field "mdPill" of stack "MQTT Desk", "connected", "... the pill says connected"
 
    -- Plug the device in
-   send "mdPlug" to stack "MQTT Desk"
-   check deskShows("mdDeviceSays", "*online*"), "Plug the device in: the desk hears, through the broker, that it is online", field "mdDeviceSays" of stack "MQTT Desk"
+   deskClick "mdUnplug"
+   same field "uiStatus" of stack "MQTT Desk", "No device is plugged in.", "Pull its plug before there is one: the status line says so"
+   deskClick "mdPlug"
+   same field "uiStatus" of stack "MQTT Desk", "The device is plugged in. It connects as a client of its own.", "Plug the device in: the status line says so"
+   check deskShows("mdDeviceSays", "*online*"), "... and the desk hears, through the broker, that it is online", field "mdDeviceSays" of stack "MQTT Desk"
+   deskClick "mdPlug"
+   same field "uiStatus" of stack "MQTT Desk", "The device is plugged in already.", "... a second click plugs nothing in"
    check deskShows("mdTemp", "*[0-9].[0-9]"), "the thermometer's reading arrives", field "mdTemp" of stack "MQTT Desk"
    check matchText(field "mdTemp" of stack "MQTT Desk", "^[0-9]+\.[0-9]$"), "... as a number with one decimal", field "mdTemp" of stack "MQTT Desk"
    check deskShows("mdLampCap", "desk lamp: OFF"), "the device says how its lamp is: off", field "mdLampCap" of stack "MQTT Desk"
 
    -- Switch the lamp
-   send "mdSwitchLamp" to stack "MQTT Desk"
+   deskClick "mdLamp"
    check deskShows("mdLampCap", "desk lamp: ON"), "Switch the lamp: the desk asks, the device does it and says so", field "mdLampCap" of stack "MQTT Desk"
    same the backgroundColor of graphic "mdLampGfx" of stack "MQTT Desk", "255,196,58", "... and the lamp is painted lit"
-   send "mdSwitchLamp" to stack "MQTT Desk"
+   deskClick "mdLamp"
    check deskShows("mdLampCap", "desk lamp: OFF"), "Switch the lamp again: off", field "mdLampCap" of stack "MQTT Desk"
 
    -- the log, and saying something
    check deskShows("mdLog", "*" & tBase & "/attic/temperature  *"), "the log lists what arrives: a temperature"
    check deskShows("mdLog", "*" & tBase & "/lamp/state  ON*"), "... and the lamp's state"
-   send "mdPublish" to stack "MQTT Desk"
+   deskClick "mdPublish"
    check deskShows("mdLog", "*" & tBase & "/hello  hello from the desk*"), "Publish: what the desk says comes back through its own subscription"
-   set the hilite of button "mdRetain" of stack "MQTT Desk" to true
+   deskClick "mdRetain"
+   same the hilite of button "mdRetain" of stack "MQTT Desk", true, "a click ticks the box"
    put tBase & "/kept" into field "mdTopic" of stack "MQTT Desk"
-   send "mdPublish" to stack "MQTT Desk"
+   deskClick "mdPublish"
    check deskShows("mdLog", "*" & tBase & "/kept  hello from the desk*"), "Publish with the box ticked"
    -- stop listening, and listen again: the kept message is handed over, marked
-   send "mdUnsubscribe" to stack "MQTT Desk"
+   deskClick "mdUnsubscribe"
+   same field "uiStatus" of stack "MQTT Desk", "The log no longer lists what matches " & tBase & "/#.", "Stop: the status line says so"
+   deskClick "mdUnsubscribe"
+   same field "uiStatus" of stack "MQTT Desk", "The log is not subscribed to anything.", "... and a second click has nothing to stop"
    settle 300
    put empty into field "mdLog" of stack "MQTT Desk"
-   send "mdSubscribe" to stack "MQTT Desk"
-   check deskShows("mdLog", "*" & tBase & "/kept  hello from the desk  (retained)*"), "Stop, then Subscribe: the broker hands over what it kept, and the log marks it retained", field "mdLog" of stack "MQTT Desk"
+   deskClick "mdSubscribe"
+   same field "uiStatus" of stack "MQTT Desk", "The log lists what matches " & tBase & "/#.", "Subscribe: the status line says so"
+   check deskShows("mdLog", "*" & tBase & "/kept  hello from the desk  (retained)*"), "... the broker hands over what it kept, and the log marks it retained", field "mdLog" of stack "MQTT Desk"
 
    -- Pull its plug
-   send "mdUnplug" to stack "MQTT Desk"
-   check deskShows("mdDeviceSays", "*OFFLINE*"), "Pull its plug: the desk learns of it from the device's last will", field "mdDeviceSays" of stack "MQTT Desk"
+   deskClick "mdUnplug"
+   check (field "uiStatus" of stack "MQTT Desk" begins with "The plug is out"), "Pull its plug: the status line says so", field "uiStatus" of stack "MQTT Desk"
+   check deskShows("mdDeviceSays", "*OFFLINE*"), "... and the desk learns of it from the device's last will", field "mdDeviceSays" of stack "MQTT Desk"
 
    -- a mistake in the address, typed while the desk is connected: it is
    -- said, it stays said, and the connection stays up
    put field "mdAddress" of stack "MQTT Desk" into tAddress
    put "http://127.0.0.1" into field "mdAddress" of stack "MQTT Desk"
-   send "mdConnect" to stack "MQTT Desk"
+   deskClick "mdConnect"
    settle 800
    check (field "uiStatus" of stack "MQTT Desk" begins with "mqttxt:"), "a wrong address while connected: the status line says so, and goes on saying so", field "uiStatus" of stack "MQTT Desk"
    same field "mdPill" of stack "MQTT Desk", "connected", "... and the desk is still connected"
    -- the device uses the address the desk connected with, whatever is in
    -- the field by now
-   send "mdPlug" to stack "MQTT Desk"
+   deskClick "mdPlug"
    check deskShows("mdDeviceSays", "The device says it is online."), "... and the device can still be plugged in: it uses the desk's address, not what is being typed", field "mdDeviceSays" of stack "MQTT Desk"
    put tAddress into field "mdAddress" of stack "MQTT Desk"
 
    -- a second Connect while connected starts over, with nothing left of
    -- what the desk knew
    check deskShows("mdTemp", "*[0-9].[0-9]"), "the thermometer reads again"
-   send "mdConnect" to stack "MQTT Desk"
+   deskClick "mdConnect"
    same field "mdTemp" of stack "MQTT Desk", "--.-", "Connect again starts over: the old reading is gone"
    -- asked for before the broker has said yes: the desk says that it
    -- waits, and it goes out then
    put tBase & "/waited" into field "mdTopic" of stack "MQTT Desk"
-   set the hilite of button "mdRetain" of stack "MQTT Desk" to false
-   send "mdPublish" to stack "MQTT Desk"
+   deskClick "mdRetain"
+   same the hilite of button "mdRetain" of stack "MQTT Desk", false, "a second click clears the box"
+   deskClick "mdPublish"
    same field "uiStatus" of stack "MQTT Desk", "No connection just now. It goes to " & tBase & "/waited as soon as there is one.", "Publish while the desk is still connecting: the status line says that it waits"
-   send "mdSwitchLamp" to stack "MQTT Desk"
+   deskClick "mdLamp"
    same field "uiStatus" of stack "MQTT Desk", "No connection just now. The lamp is asked for ON as soon as there is one.", "... and so does the lamp's switch"
    check deskShows("uiStatus", "Connected to*"), "... and the desk connects"
    check deskShows("mdLog", "*" & tBase & "/waited  hello from the desk*"), "... and what waited is published", field "mdLog" of stack "MQTT Desk"
    settle 500
    same field "mdPill" of stack "MQTT Desk", "connected", "... and stays connected: the goodbye of the connection before is not its own"
    -- Disconnect
-   send "mdDisconnect" to stack "MQTT Desk"
+   deskClick "mdDisconnect"
    check deskShows("uiStatus", "Disconnected."), "Disconnect: the desk says goodbye", field "uiStatus" of stack "MQTT Desk"
    same field "mdPill" of stack "MQTT Desk", "not connected", "... and the pill says not connected"
 
    -- a broker that says no, which is final
    put addressOf("mqtt", "f.refuse5") into field "mdAddress" of stack "MQTT Desk"
-   send "mdConnect" to stack "MQTT Desk"
+   deskClick "mdConnect"
    check deskShows("mdPill", "refused"), "a broker that refuses the desk: the pill says so", field "mdPill" of stack "MQTT Desk"
    check (field "uiStatus" of stack "MQTT Desk" begins with "mqttxt:"), "... and the status line says why", field "uiStatus" of stack "MQTT Desk"
-   send "mdPublish" to stack "MQTT Desk"
+   deskClick "mdPublish"
    check (field "uiStatus" of stack "MQTT Desk" begins with "Connect first:"), "... Publish asks for Connect, and keeps nothing for a broker that said no", field "uiStatus" of stack "MQTT Desk"
-   send "mdPlug" to stack "MQTT Desk"
+   deskClick "mdPlug"
    check (field "uiStatus" of stack "MQTT Desk" begins with "Connect the desk first:"), "... and so does the device's plug", field "uiStatus" of stack "MQTT Desk"
 
    -- an address that is not one
    put "http://127.0.0.1" into field "mdAddress" of stack "MQTT Desk"
-   send "mdConnect" to stack "MQTT Desk"
+   deskClick "mdConnect"
    check (field "uiStatus" of stack "MQTT Desk" begins with "mqttxt:"), "an address that is not a broker's is refused in the status line", field "uiStatus" of stack "MQTT Desk"
 
    send "closeStack" to stack "MQTT Desk"

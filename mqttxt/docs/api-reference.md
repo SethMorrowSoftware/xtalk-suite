@@ -862,7 +862,9 @@ It does not wait for a client that has closed for good: what is left
 then stays in the client's queue until [`mqttReconnect`](#mqttreconnect). When the
 connection is lost while a message of quality of service 0 is being
 sent, it says so at once: such a message is not sent again, and nobody
-can tell whether it arrived. Send what must arrive with 1 or 2.
+can tell whether it arrived. (Windows takes a whole message at once,
+however large, so there it counts as sent from then on.) Send what must
+arrive with 1 or 2.
 
 ## Asking how things are
 

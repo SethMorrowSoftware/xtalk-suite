@@ -6,7 +6,7 @@ reaches a public broker, a Home Assistant or anybody's device.
 ## The engine run
 
 ```sh
-python3 tools/run-engine-tests.py <path to standalone-community> [--explicit] [--as-extension]
+python3 tools/run-engine-tests.py <path to standalone-community> [--explicit] [--as-extension] [--window]
 ```
 
 `tools/run-engine-tests.py` starts the brokers, then runs
@@ -16,7 +16,13 @@ does not compile leaves a `-ui` engine idle with no message.
 
 The library is loaded with `start using`, as an app does it. `--as-extension` puts it into
 the backscripts instead, as an IDE does with a script library that was installed as an
-extension; `--explicit` turns `explicitVariables` on first. The tests are the same.
+extension; `--explicit` turns `explicitVariables` on first. `--window` starts the engine
+with its user interface, as every app with a window has it: a Windows engine then hears of
+its sockets in another way (docs/engine-findings.md, findings 6, 13 and 14), so a green
+run without a window says little about one with it there. The tests open no window of their
+own; on Linux the engine needs a display (`xvfb-run -a` gives it one) and GTK 2. The tests
+are the same whatever the options. `--strict-names` is for an engine that refuses the
+certificate of finding 12, and makes taking it a failure.
 
 A run needs Python 3 and an `openssl` command: the brokers' certificates are made for each
 run, by an authority of the run's own, and thrown away with it. `MQTTXT_OPENSSL` names the
@@ -115,27 +121,45 @@ It does not prove:
 - that a real Home Assistant shows the example's device (the test plays Home Assistant's
   part from its documentation), or that any board or cloud broker accepts it. Until a run
   reaches one: verified against local brokers; needs a live pass;
-- anything about Windows, macOS, Android or iOS, an IDE, HyperXTalk or LiveCode Community
-  9, or a browser other than Chromium: verified statically; needs an OXT pass. The suite's
-  lane (below) runs the desktop tests on Windows and macOS;
+- anything about Android or iOS, HyperXTalk or LiveCode Community 9, or a browser other
+  than Chromium: verified statically; needs an OXT pass;
+- anything about an IDE: what has been seen in one is below, by itself;
 - that a certificate from a public authority is accepted with no `caFile`: that needs a
   public broker, which no test here touches;
-- that the demo looks right on a screen. Its window is built and driven by script on an
-  engine with no display, and has been looked at only in pictures that engine drew of it
-  (Linux, 2026-12-26), where the system's own buttons and fields are not drawn; nobody has
-  used it by hand;
+- that the demo looks right on a screen: its window is built and its buttons are clicked by
+  script, out of sight (what has been looked at is below);
 - that every wrong certificate is refused on every engine: see docs/engine-findings.md,
   finding 12, which the run reports as a NOTE on an engine that has the fault.
 
 ## Engines
 
-Green on 2026-12-26, Linux x86-64, with Mosquitto 2.0.18:
+Green on 2026-12-26:
 
-- OXT-Beyond 0.2.9's standalone engine, also with `--explicit`;
-- OXT-Beyond 0.2.7-rc.6's, the release the suite's lanes pin, also with `--explicit`. It
-  has the engine's TLS write hold (finding 6), which HyperXTalk and LiveCode Community 9
-  are taken to share;
-- the web Stack Player of OXT-Beyond 0.2.9 in Playwright's headless Chromium.
+- OXT-Beyond's standalone engines 0.2.10, 0.2.9 and 0.2.7-rc.6 on Linux x86-64, with
+  Mosquitto 2.0.18, without a window and with one, also with `--explicit` and
+  `--as-extension`. 0.2.7-rc.6 is the release the suite's lanes pin; it has the engine's
+  TLS write hold (finding 6), which HyperXTalk and LiveCode Community 9 are taken to share;
+- the same three on Windows 11 x86-64, without a window. With one, all but two checks
+  passed there, both about the words of an error (finding 13); the library's words were
+  changed, and those groups passed when they ran again;
+- the web Stack Player of OXT-Beyond 0.2.10 in Playwright's headless Chromium.
 
 `.github/workflows/native-mqttxt.yml` in the suite runs the desktop tests on Linux, Windows
-and macOS, and the page run on Linux.
+and macOS, on 0.2.10 and 0.2.7-rc.6, three ways each: as they are, with `--explicit`, and
+with `--window --as-extension`; and the page run on Linux.
+
+## In an IDE
+
+Seen once, on 2026-12-26, in OXT-Beyond 0.2.10's IDE on Linux x86-64, on a virtual screen
+with a window manager, driven by a script and the screen's own mouse pointer:
+
+- the member's `.lce` package installed by the command that the Extension Manager's **+**
+  uses; the IDE then listed mqttxt as installed, and a new stack called it with nothing
+  else set up;
+- MQTT Desk opened from the suite's `start-here` stack, its boot self-check green, and
+  every one of these clicked with the mouse, against the test broker: Connect, Plug the
+  device in, Switch the lamp, the retained box, Publish, Pull its plug, Disconnect. The
+  pictures of each step were looked at.
+
+Owed: the same by hand, and on Windows, macOS, HyperXTalk and LiveCode Community 9
+(verified statically; needs an OXT pass).

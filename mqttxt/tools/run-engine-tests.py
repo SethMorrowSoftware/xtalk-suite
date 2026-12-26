@@ -5,6 +5,7 @@ brokers on this computer, and check what the brokers received.
     python3 tools/run-engine-tests.py ENGINE
     python3 tools/run-engine-tests.py ENGINE --explicit   # explicitVariables on
     python3 tools/run-engine-tests.py ENGINE --as-extension   # as an IDE loads it
+    python3 tools/run-engine-tests.py ENGINE --window   # with its user interface
     python3 tools/run-engine-tests.py ENGINE --only tls,ws   # some groups
     python3 tools/run-engine-tests.py --web PLAYER        # in a web page
 
@@ -37,6 +38,15 @@ HOW THE LIBRARY IS LOADED. With "start using", as an app does it; with
 --as-extension, into the backscripts, as an IDE does it with a script
 library that was installed as an extension. The tests are the same.
 
+HOW THE ENGINE RUNS. With -ui, which is how a script runs without a
+window. With --window the same tests run in the engine as an app has it,
+its user interface started. It matters on Windows, where the two have
+nothing in common below a script's socket commands: with a user interface
+Windows posts a message for each socket that has something to do, and
+without one the engine asks select() (docs/engine-findings.md, findings 6
+and 14). The tests are over before any window would open, so nothing
+appears on the screen. On Linux --window needs an X display.
+
 WHAT GREEN MEANS. The engine exited 0, its last line is "SUMMARY passed
 failed" with no failure and at least FLOOR checks, and every Python check
 passed, of at least PY_FLOOR. A run that printed nothing, or stopped part
@@ -62,6 +72,7 @@ import functools
 import http.server
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -95,12 +106,12 @@ HA = os.path.join(EXAMPLES_DIR, "home-assistant-device.livecodescript")
 # same two parts. The floors sit at the counts: raise them with the
 # counts, never lower them to pass. They are there because a run that
 # checks less than it did is not the run that was green before.
-FLOOR = 774
+FLOOR = 794
 FLOOR_MOSQUITTO = 219
 PY_FLOOR = 84
 PY_FLOOR_MOSQUITTO = 24
 # The same four for a run in a web page (--web), counted the same day.
-WEB_FLOOR = 464
+WEB_FLOOR = 465
 WEB_FLOOR_MOSQUITTO = 149
 WEB_PY_FLOOR = 48
 WEB_PY_FLOOR_MOSQUITTO = 14
@@ -140,17 +151,29 @@ def free_ports(count):
     return ports
 
 
-DEAD = []
-
-
 def dead_port():
-    """A port nothing listens on, and nothing will: bound for as long as the
-    run lasts and never listened on, so a connection to it is refused and no
-    other program can be given it."""
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    DEAD.append(s)
-    return s.getsockname()[1]
+    """A port nothing listens on, where the system refuses a connection at
+    once. It is taken from below the ports a system hands out by itself
+    (from 32768 on Linux, from 49152 on Windows and macOS), so no listener
+    of this run and no program that asks for any port can be given it. To
+    hold it, bound and not listening, would be surer still, but macOS then
+    answers a connection with silence and not with a refusal (seen in the
+    lane, 2026-12-26). That it refuses is tried before it is used."""
+    for port in random.sample(range(20000, 30000), 200):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue    # somebody has it
+        with socket.socket() as s:
+            s.settimeout(5)
+            try:
+                s.connect(("127.0.0.1", port))
+            except ConnectionRefusedError:
+                return port
+            except OSError:
+                pass        # no answer, or another error: not a refusal
+    raise RuntimeError("no port on this computer refuses a connection")
 
 
 def patterned(count):
@@ -668,6 +691,11 @@ def main():
                     help="turn explicitVariables on before loading the library")
     ap.add_argument("--as-extension", action="store_true",
                     help="load the library as an IDE loads an installed extension: into the backscripts")
+    ap.add_argument("--window", action="store_true",
+                    help="start the engine with its user interface, as an app has it, and not with -ui")
+    ap.add_argument("--strict-names", action="store_true",
+                    help="fail when the engine takes a trusted certificate that names only another host and has no "
+                         "common name (OXT-Beyond 0.2.10 and later refuse it; docs/engine-findings.md, finding 12)")
     ap.add_argument("--only", default="",
                     help="run only these groups (comma-separated); the floor is then not applied")
     ap.add_argument("--require-mosquitto", action="store_true",
@@ -679,9 +707,9 @@ def main():
     if args.web:
         if not os.path.isfile(os.path.join(args.engine, "play", "index.html")):
             sys.exit("run-engine-tests: %s is not a Stack Player folder (no play/index.html in it)" % args.engine)
-        if args.explicit or args.as_extension:
-            sys.exit("run-engine-tests: --explicit and --as-extension are for a desktop engine "
-                     "(the script is the same one)")
+        if args.explicit or args.as_extension or args.window or args.strict_names:
+            sys.exit("run-engine-tests: --explicit, --as-extension, --window and --strict-names are for a "
+                     "desktop engine")
     elif not os.path.isfile(args.engine):
         sys.exit("run-engine-tests: no engine at %s" % args.engine)
     work = tempfile.mkdtemp(prefix="mqttxt-tests-")
@@ -750,16 +778,20 @@ def run_on_engine(args, work, conf):
     out = os.path.join(work, "out.txt")
     open(out, "w").close()
     env = dict(os.environ)
-    for k in ("DISPLAY", "WAYLAND_DISPLAY"):
-        env.pop(k, None)
+    if not args.window:
+        for k in ("DISPLAY", "WAYLAND_DISPLAY"):
+            env.pop(k, None)
     env.update({"MQTTXT_LIB": xpath(LIB), "MQTTXT_CONF": xpath(conf_file), "MQTTXT_OUT": xpath(out),
+                "MQTTXT_WINDOW": "1" if args.window else "0",
+                "MQTTXT_STRICT_NAMES": "1" if args.strict_names else "0",
                 "MQTTXT_EXPLICIT": "1" if args.explicit else "0", "MQTTXT_ONLY": args.only,
                 "MQTTXT_EXTENSION": "1" if args.as_extension else "0",
                 "MQTTXT_VERBOSE": "1" if args.verbose else "0"})
     log = open(os.path.join(work, "engine.log"), "w+")
     # The engine's output goes to a file it inherits: on Windows the
     # engine is a GUI-subsystem program, and a pipe loses what it writes.
-    proc = subprocess.Popen([args.engine, "-ui", xpath(TEST)], env=env, cwd=work, stdout=log,
+    command = [args.engine] + ([] if args.window else ["-ui"]) + [xpath(TEST)]
+    proc = subprocess.Popen(command, env=env, cwd=work, stdout=log,
                             stderr=subprocess.STDOUT, start_new_session=(os.name != "nt"))
     try:
         code = proc.wait(timeout=TIMEOUT)

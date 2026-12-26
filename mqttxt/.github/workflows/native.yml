@@ -44,8 +44,10 @@ jobs:
   # other lanes pin, and an engine from before 0.2.8's socket fixes: it
   # holds the first write of a TLS connection (mqttxt/docs/engine-findings.md,
   # finding 6), as HyperXTalk and LiveCode Community 9 do, so it is the
-  # engine that shows mqttxt's way around that. 0.2.9 is the release people
-  # run. Bump a row's tag, archive and checksum together.
+  # engine that shows mqttxt's way around that. 0.2.10 is the release people
+  # run, and the first that refuses a trusted certificate with no common
+  # name for another host (finding 12): --strict-names holds it to that.
+  # Bump a row's tag, archive and checksum together.
   engine:
     name: engine ${{ matrix.name }}
     strategy:
@@ -58,36 +60,36 @@ jobs:
             oxt: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
             oxt_sha256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
             flags: --require-mosquitto
-          - name: linux-x86_64-0.2.9
+          - name: linux-x86_64-0.2.10
             os: ubuntu-24.04
-            tag: v0.2.9
-            oxt: OXT-Beyond-0.2.9-linux-x86_64-binaries.tar.xz
-            oxt_sha256: 1cb6d736b453ccf59f5d92be3d1b02b83d3044014ad3c19785578bad3312bea1
-            flags: --require-mosquitto
+            tag: v0.2.10
+            oxt: OXT-Beyond-0.2.10-linux-x86_64-binaries.tar.xz
+            oxt_sha256: 1d353476e78def92cf1eb4f81aca1380116deae295eca1ac2b33a6bf4583265c
+            flags: --require-mosquitto --strict-names
           - name: windows-x86_64-0.2.7-rc.6
             os: windows-2025
             tag: v0.2.7-rc.6
             oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
             oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
             flags: ""
-          - name: windows-x86_64-0.2.9
+          - name: windows-x86_64-0.2.10
             os: windows-2025
-            tag: v0.2.9
-            oxt: OXT-Beyond-0.2.9-win-x86_64-binaries.zip
-            oxt_sha256: 1821f1dc1ce0afe5936b0cff68be3dee75dd7c7c3ff8280bddd8ec62e739f09d
-            flags: ""
+            tag: v0.2.10
+            oxt: OXT-Beyond-0.2.10-win-x86_64-binaries.zip
+            oxt_sha256: baddd9df4d8a2cf5021acc51c1a07ac1e1494affd193d023cc18e4b4ab0edb08
+            flags: --strict-names
           - name: macos-universal-0.2.7-rc.6
             os: macos-15
             tag: v0.2.7-rc.6
             oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
             oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
             flags: ""
-          - name: macos-universal-0.2.9
+          - name: macos-universal-0.2.10
             os: macos-15
-            tag: v0.2.9
-            oxt: OXT-Beyond-0.2.9-mac-universal-binaries.tar.xz
-            oxt_sha256: 7c849ac2c093e882e7336a9676bc5c77f7b67eace067a16d6305f81bcd5038fa
-            flags: ""
+            tag: v0.2.10
+            oxt: OXT-Beyond-0.2.10-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f937c220215176626e3e8945fcda8f44bd527cfccaf4f4a8ccffffc5209db51
+            flags: --strict-names
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -96,7 +98,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The standalone engine's core libraries (-ui needs no X display), and
+      # The standalone engine's core libraries, what it needs beside them to
+      # have a user interface (GTK 2, and a screen that is not there), and
       # Mosquitto. The package starts a broker of its own on port 1883: it
       # is stopped, so that the only brokers on the runner are the ones a
       # run starts and ends itself.
@@ -105,6 +108,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libglib2.0-0t64 libfontconfig1 libfreetype6 mosquitto mosquitto-clients
+          sudo apt-get install -y --no-install-recommends libgtk2.0-0t64 xvfb xauth
           sudo systemctl disable --now mosquitto || true
           mosquitto -h | head -n 1 || true
 
@@ -159,6 +163,13 @@ jobs:
             echo "MQTTXT_OPENSSL=$(command -v openssl)" >> "$GITHUB_ENV"
           fi
 
+      # The last run below has a user interface and opens no window, and a
+      # Mac slows down the clocks of such an app (App Nap). What is timed
+      # here is the library.
+      - name: Let an app that shows no window keep its pace (macOS)
+        if: runner.os == 'macOS'
+        run: defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
+
       - name: The test broker, checked with Python's own client and Mosquitto's
         shell: bash
         run: python tools/test-mqttbroker.py
@@ -171,11 +182,17 @@ jobs:
         shell: bash
         run: python tools/run-engine-tests.py "$OXT_ENGINE" --explicit ${{ matrix.flags }} | tee engine-tests-explicit.txt
 
-      # An IDE loads a script library that was installed as an extension
-      # into the backscripts, not with `start using`.
-      - name: Again, loaded as an installed extension is
+      # As an IDE has it: the engine with its user interface, which on
+      # Windows is another way to a script's sockets than -ui is (mqttxt/
+      # docs/engine-findings.md, findings 6 and 14), and the library in the
+      # backscripts, where an IDE loads a script library that was installed
+      # as an extension. No window opens; Linux needs a screen all the same.
+      - name: Again as in an IDE, with a user interface and loaded as an installed extension is
         shell: bash
-        run: python tools/run-engine-tests.py "$OXT_ENGINE" --as-extension ${{ matrix.flags }} | tee engine-tests-extension.txt
+        run: |
+          screen=""
+          if [ "$RUNNER_OS" = "Linux" ]; then screen="xvfb-run -a"; fi
+          $screen python tools/run-engine-tests.py "$OXT_ENGINE" --window --as-extension ${{ matrix.flags }} | tee engine-tests-ide.txt
 
       - name: Keep the test output
         if: always()
@@ -191,13 +208,13 @@ jobs:
   # wss://, and Chromium is told to accept the test broker's key and no
   # other (tools/run-engine-tests.py, "IN A WEB PAGE").
   web:
-    name: web (the Stack Player of 0.2.9 in headless Chromium)
+    name: web (the Stack Player of 0.2.10 in headless Chromium)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      OXT_BEYOND_TAG: v0.2.9
-      OXT_PLAYER: OXT-Beyond-0.2.9-web-player.zip
-      OXT_PLAYER_SHA256: 825ce2d32f980c52f187a1c0f48720df8de98d56898f981aa2dd1b33c60759ad
+      OXT_BEYOND_TAG: v0.2.10
+      OXT_PLAYER: OXT-Beyond-0.2.10-web-player.zip
+      OXT_PLAYER_SHA256: d9879a796ac45a4fb0d8906dfa1c910ac38470c1414fa812380f367be742201d
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

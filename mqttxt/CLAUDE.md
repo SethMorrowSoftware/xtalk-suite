@@ -30,7 +30,10 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
    broker.
 2. **Nothing blocks, and every wait has an end.** Reads and writes are the message forms.
    Every try has a deadline, kept by one housekeeping timer (`mqttOnTick`); the two waiting
-   commands are `wait until ... with messages` against a deadline.
+   commands are `wait until ... with messages` against a deadline. Every read and write of
+   a socket goes through `__mqttRead` and `__mqttWrite`, which take the engine's own time
+   limit off it: at that limit a Windows engine without a window can stop for good
+   (docs/engine-findings.md, finding 14).
 3. **No handler of the app's runs inside a socket message.** What the app is told is queued
    (`__mqttEmit`) with its target captured, and sent from `mqttOnDeliver`. An error in the
    app's handler is the app's to see and leaves no connection half handled.
@@ -62,11 +65,11 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
    (`tools/build-api-docs.py`, `NOT_API`). Every example must compile: the engine run
    compiles each one.
 10. **Done means:** `bash tools/run-gates.sh` passes, and `tools/run-engine-tests.py`
-    passes on an engine (also with `--explicit`) and with `--web`. New behaviour gets a
-    test, a fix the test that would have caught it, and the runner's floors rise with the
-    counts. The API reference is generated: edit the doc blocks, then run
-    `tools/build-api-docs.py`. After a library edit the suite's `tools/sync-demo-embeds.py`
-    refreshes the demo.
+    passes on an engine (also with `--explicit` and with `--window`) and with `--web`. New
+    behaviour gets a test, a fix the test that would have caught it, and the runner's
+    floors rise with the counts. The API reference is generated: edit the doc blocks, then
+    run `tools/build-api-docs.py`. After a library edit the suite's
+    `tools/sync-demo-embeds.py` refreshes the demo.
 
 ## Gotchas (each cost a run)
 
@@ -98,13 +101,26 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
   crashes otherwise.
 - In a page nothing says why a WebSocket failed; three different causes read alike. Do not
   write a test that expects them told apart.
+- Windows with a window and Windows without one hear of their sockets by different code in
+  the engine (findings 6, 13 and 14). Run both. A connection that the other side ends is a
+  `socketClosed` in the one and often "Error 10053 on socket" in the other: word a reason
+  for both (`__mqttHungUp`).
+- On Windows without a window, before 0.2.8, what is published on a quiet TLS connection
+  waits in the engine until the broker speaks (finding 6). A test that publishes on one and
+  waits uses `arrivesAfterQuiet`, which makes the broker speak there, and says so.
+- macOS answers a connection to a port that is bound and not listened on with silence, not
+  with a refusal: `dead_port` in the runner picks a port nobody has.
+- `this stack` is the defaultStack, not the stack whose script is running. To name that
+  one, use `me`.
 
 ## Status
 
-Verified on OXT-Beyond's standalone engines with `-ui` (0.2.9 and 0.2.7-rc.6, Linux x86-64,
-2026-12-26), also with `explicitVariables` and loaded as an installed extension is,
-against the test broker and Mosquitto 2.0.18;
-and in the web Stack Player of 0.2.9 in headless Chromium. No Windows, macOS or mobile
-engine, IDE, HyperXTalk or LiveCode Community, real Home Assistant, board or public broker
-has run it: verified statically; needs an OXT pass and a live pass. Open work is in the
-suite's `docs/WORK-PLAN.md`.
+Verified on 2026-12-26 on OXT-Beyond's standalone engines 0.2.10, 0.2.9 and 0.2.7-rc.6, on
+Linux x86-64 and Windows 11 x86-64, with a window and without, also with
+`explicitVariables` and loaded as an installed extension is, against the test broker and,
+on Linux, Mosquitto 2.0.18; in the web Stack Player of 0.2.10 in headless Chromium; and in
+0.2.10's IDE on Linux, on a virtual screen (the package installed, the demo used with the
+mouse: docs/testing.md). macOS runs it only in the suite's lane. No mobile engine, no IDE
+on Windows or macOS, no HyperXTalk or LiveCode Community, no real Home Assistant, board or
+public broker has run it: verified statically; needs an OXT pass and a live pass. Open
+work is in the suite's `docs/WORK-PLAN.md`.

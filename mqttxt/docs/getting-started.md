@@ -9,17 +9,18 @@ most sensors speak it. mqttxt lets a stack be one of the things that connect.
 You need a broker to talk to. Home Assistant has one as an add-on (Mosquitto broker);
 `mosquitto` runs on any PC or Raspberry Pi; many routers and NAS boxes can run one.
 
-mqttxt is one script library. Put `src/mqttxt.livecodescript` where your app can reach it
-and start using it:
+mqttxt is one script library. To install it in the IDE, download the `mqttxt` package, an
+`.lce` file, from the [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#mqttxt),
+open **Tools > Extension Manager**, click **+** and choose it. Or put
+`src/mqttxt.livecodescript` where your app can reach it and start using it:
 
 ```livecodescript
 start using stack (specialFolderPath("resources") & "/mqttxt.livecodescript")
 ```
 
-or install it as a library from the extensions site, or paste the whole file into a
-stack's script. Nothing else is needed: it uses the engine's own sockets, in OXT-Beyond,
-HyperXTalk and LiveCode Community 9. In a web page it uses the browser's WebSocket (see
-"In a web page" below).
+or paste the whole file into a stack's script. Nothing else is needed: it uses the
+engine's own sockets, in OXT-Beyond, HyperXTalk and LiveCode Community 9. In a web page it
+uses the browser's WebSocket (see "In a web page" below).
 
 ## 1. Connect, listen, say something
 
@@ -54,7 +55,8 @@ That is a whole app. Three things to know about it:
 - **What happens later arrives as messages**, sent to the object whose script called
   `mqttConnect`: `mqttConnected`, `mqttMessage`, `mqttDisconnected`, `mqttError`,
   `mqttSubscribed`, `mqttUnsubscribed`, `mqttPublished`. Write a handler for the ones you
-  want. A handler must not be `private`.
+  want. A handler must not be `private`. It runs with that object's own stack as the
+  defaultStack, so `field "Log"` is the one beside it, whichever window is in front.
 - **A command answers in `it` and reports a refusal in `the result`**, as text that begins
   "mqttxt:". Check the result where it matters. Nothing throws.
 
@@ -225,6 +227,11 @@ OXT-Beyond 0.2.9 accept a trusted certificate that has no common name for any ho
 nothing but your broker, that leaves nothing to exploit; for a public broker, use an
 engine that has the fix.
 
+**On Windows, for a script that runs without a window** (an engine started with `-ui`),
+use OXT-Beyond 0.2.8 or later with `mqtts://` and `wss://`: an older one keeps back what
+you publish on a quiet TLS connection until the broker sends something (finding 6). Apps
+with a window are not affected.
+
 ## 7. WebSockets, and in a web page
 
 Some brokers are reachable only over WebSockets, and a web page can reach a broker no
@@ -299,6 +306,8 @@ likely to meet:
 | the certificate of host is not for that host name | the name in the address and the names in the certificate (section 6) |
 | the certificate of host was refused (...) | the broker's authority is not trusted: `caFile` |
 | host closed the connection while TLS was starting | a port that does not speak TLS, or a certificate that is not trusted |
+| host closed the connection instead of accepting it | the port: one that wants TLS or a WebSocket, or that is not a broker's at all |
+| host closed the connection instead of answering the WebSocket request | the port: not a WebSocket's |
 | host answered the WebSocket request with "..." | not a WebSocket port, or the wrong path |
 | the broker closed the connection | another client with your `clientId`; or the broker's own log says why |
 | the broker stopped answering | the network between you and it |

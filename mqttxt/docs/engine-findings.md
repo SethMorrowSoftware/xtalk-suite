@@ -4,10 +4,13 @@ mqttxt talks MQTT over the engine's own sockets, and in a web page over the brow
 WebSocket. These are the engine behaviours its transport was built around. Each was
 OBSERVED with a probe or a test on OXT-Beyond's Linux standalone engines run with `-ui`,
 0.2.9 and 0.2.7-rc.6 (2026-12-25 and 26), against brokers on 127.0.0.1, unless it says
-otherwise. The engine source cited is OXT-Beyond's `engine/src/opensslsocket.cpp` and
-`engine/src/mcssl.cpp`. Findings 1 to 6 were first recorded by mailxt, the suite's email
-library, on 0.2.8-dp.3; they are repeated here because mqttxt's tests hold each of them
-again, and the library's comments cite them by these numbers.
+otherwise. mqttxt's tests pass on 0.2.10 too (2026-12-26); findings 12 and 14 are what
+changed there. What is said of Windows was seen on Windows 11 with these three releases,
+unless it says otherwise. The engine source cited is OXT-Beyond's
+`engine/src/opensslsocket.cpp` and `engine/src/mcssl.cpp`. Findings 1 to 6 were first
+recorded by mailxt, the suite's email library, on 0.2.8-dp.3; they are repeated here
+because mqttxt's tests hold each of them again, and the library's comments cite them by
+these numbers.
 
 If a later engine changes one of these, the transport may be simplified;
 `tools/run-engine-tests.py` is the run that says whether it still holds.
@@ -73,6 +76,19 @@ arrive, which usually wins the race (on 127.0.0.1 mailxt saw the tickets win it 
 in three). When the first write has not been reported done after a third of the `timeout`
 option, the socket is dropped and the same try goes on with a new one, up to three sockets
 a try. The full run is green on 0.2.7-rc.6.
+
+**On Windows, without a user interface (`-ui`), it is every write after a quiet moment.**
+There the engine tries each read as soon as the script asks for it, finds nothing yet, and
+takes that for a read half done (`dskw32.cpp`, `Poll`). From then on nothing is sent on a
+TLS connection until the broker has sent something. OBSERVED on 0.2.7-rc.6, Windows 11,
+2026-12-26: a message published on a quiet connection stayed in the engine, and went out
+the moment another client's message had come in. A script cannot reach that state, so
+mqttxt cannot clear it. What is held back at quality of service 1 or 2 is not lost: the
+ping is held back too, so mqttxt takes the line for dead, connects again and sends it. An
+engine with its user interface, as every app with a window has it, asks Windows first
+whether there is something to read, and does not do this; nor do Linux and macOS, nor
+OXT-Beyond since 0.2.8. For a script that runs with `-ui` on Windows and wants `mqtts://`
+or `wss://`, use one of those.
 
 ## 7. A folder in `the sslCertificates` is read from the wrong place
 
@@ -147,9 +163,10 @@ With verification on, the engine compares the names in a certificate with the ho
 names ONLY another host, and which has no common name, is ACCEPTED: the tests' `nocn.pem`
 (for `other.example.test`, reached as `localhost`) connects on both. A certificate for
 another host that does have a common name is refused, as finding 2's test shows.
-OXT-Beyond fixed this after 0.2.9 (its pull request 817). HyperXTalk and LiveCode
-Community 9 have not been run; their socket code has the same origin, so they are taken
-to have the fault (INFERRED).
+OXT-Beyond 0.2.10 refuses it (its pull request 817; OBSERVED, 2026-12-26, on Linux and
+Windows), and mqttxt's lane holds that release to it (`--strict-names`). HyperXTalk and
+LiveCode Community 9 have not been run; their socket code has the same origin, so they are
+taken to have the fault (INFERRED).
 
 **mqttxt cannot close this.** Script never sees the broker's certificate, so the library
 cannot check a name the engine did not. Public authorities now issue certificates with no
@@ -180,9 +197,10 @@ refused".
   megabytes for a broker that was slow to read were lost when the app quit after the
   client had said it was disconnected. So a client that is leaving says goodbye when the
   write of its last message has been reported, and `mqttWaitForDelivery` waits for the
-  same. (EXPECTED, not seen in a run yet: Windows takes a write of any size at once, so
-  there the engine reports it at once, and a connection that is lost afterwards takes the
-  rest of the message with it without a word.)
+  same. Windows takes a write of any size at once: there the engine reported eight
+  megabytes as written after a millisecond, for a broker that was not reading, and when
+  the connection was cut afterwards the rest of the message was gone without a word
+  (OBSERVED on 0.2.9, Windows Server 2025, 2026-12-26).
 - `codepointOffset(needle, text, skip)` answers with a position counted from the start of
   the text, where `offset` with a skip answers from the skip. mqttxt gives no skip and cuts
   the text instead.
@@ -210,6 +228,39 @@ refused".
   failed as "Error n on socket" with the C library's number, not Winsock's, so the number
   there is often 0; and a Windows engine run with `-ui` reports a refused connection as
   "select error", with no number at all.
+- A connection that the other side ends is a `socketClosed` on Linux, and on Windows
+  without a window. With one, a Windows engine is told by Windows itself, and passes on
+  what it says: often `socketError` with "Error 10053 on socket", the number of a
+  connection that was cut, and now and then a close, as the moment has it (OBSERVED on all
+  three releases, 2026-12-26). Where that happens before the broker's first answer, it is
+  mostly the wrong port, so mqttxt says of a cut line what it says of a closed one, with
+  the number added.
+
+## 14. On Windows, without a window, an engine before 0.2.10 can stop for ever at a socket's time limit
+
+The engine gives every read and every write the `socketTimeoutInterval` of the moment it
+was asked for (10 seconds, unless a script set it), and sends `socketTimeout` each time it
+has waited that long. An MQTT client always has a read waiting, and a broker with nothing
+to say is no fault, so on a quiet connection the limit fell every ten seconds.
+
+Without a user interface (`-ui`), a Windows engine can stop there for good. READ IN THE
+ENGINE'S SOURCE: the wait it does then (`MCUIDC::wait` in `uidc.cpp`) reads the clock only
+after it has had something to wait for; the clock counts whole milliseconds; and in the
+very millisecond of the limit there is nothing to wait for and nothing to report yet, so
+it goes round in that one instant for ever, and no timer and no time limit of the script's
+own ends it. OBSERVED on 0.2.7-rc.6 and 0.2.9, Windows 11, 2026-12-26: a processor core at
+full load, and the run never came back. OXT-Beyond 0.2.10 reads the clock each time round
+(its pull request 794, which counts such a hang about two times in three for a server that
+does not answer), and the same test ends there. An engine with its user interface has
+another loop, which always did (the test ends on 0.2.9 with a window), and the clocks of
+Linux and macOS are finer than a millisecond. HyperXTalk and LiveCode Community 9 are
+taken to have it (INFERRED: the code is LiveCode's).
+
+mqttxt asks for each of its reads and writes with a `socketTimeoutInterval` of 24 days,
+and puts the property back at once. So the limit does not come, its sockets send no
+`socketTimeout`, and the property is what the app made it. The tests hold a quiet
+connection to that with the property at 300 ms. A socket of the app's own can still stop
+such an engine.
 
 ## In a web page
 

@@ -58,13 +58,15 @@ script "mqttxt"
 -- an error thrown. Topics are text. A payload you publish with mqttPublish
 -- is text, sent as UTF-8; mqttPublishData sends bytes as they are.
 --
--- STATUS. Run on OXT-Beyond's standalone engines 0.2.9 and 0.2.7-rc.6
--- (Linux x86-64, 2026-12-26) by tools/run-engine-tests.py, against the
--- test broker of tools/mqttbroker.py and against Mosquitto, over all four
--- transports; and in the web Stack Player of 0.2.9 in headless Chromium,
--- over ws:// and wss://. No run has been on Windows, macOS, Android or
--- iOS, in an IDE, in HyperXTalk or LiveCode Community 9, or against a real
--- Home Assistant or a board: verified statically; needs an OXT pass.
+-- STATUS. Run on OXT-Beyond's standalone engines 0.2.10, 0.2.9 and
+-- 0.2.7-rc.6 (Linux and Windows 11, x86-64, 2026-12-26) by
+-- tools/run-engine-tests.py, against the test broker of
+-- tools/mqttbroker.py and, on Linux, against Mosquitto, over all four
+-- transports; in the web Stack Player of 0.2.10 in headless Chromium, over
+-- ws:// and wss://; and in 0.2.10's IDE on Linux. macOS runs it in the
+-- suite's lane only. No run has been on Android or iOS, in an IDE on
+-- Windows or macOS, in HyperXTalk or LiveCode Community 9, or against a
+-- real Home Assistant or a board: verified statically; needs an OXT pass.
 -- docs/testing.md says what a green run proves and what it does not.
 
 constant kMqttVersion = "0.1.0"
@@ -91,12 +93,17 @@ constant kMqttStableMs = 10000
 constant kMqttCloseMs = 2000
 -- The most writes handed to the engine and not yet reported done.
 constant kMqttMaxWrites = 64
+-- ENGINE (finding 14): the socketTimeoutInterval mqttxt's own reads and
+-- writes are asked for with, in milliseconds: 24 days (see __mqttRead).
+constant kMqttNoLimit = 2147483647
 -- A packet the broker sends may be this big, unless the options say
 -- otherwise: a broker that announces more is cut off, not obeyed.
 constant kMqttMaxPacket = 16777216
 -- The most an MQTT packet can carry after its fixed header.
 constant kMqttMaxRemaining = 268435455
 constant kMqttWsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+-- What else can be behind a connection that ends while TLS starts.
+constant kMqttTlsEnds = "a broker whose certificate is not trusted ends this way too, and so does a port that does not speak TLS"
 -- How many of your handlers one pass of the delivery loop calls before it
 -- lets the engine do other things.
 constant kMqttDeliverBatch = 32
@@ -1661,7 +1668,7 @@ end __mqttSendConnect
 -- nothing here waits, and the count of writes not yet reported is what
 -- tells a full pipe from an empty one.
 private command __mqttWrite pId, pBytes
-   local tSock, tErr
+   local tSock, tErr, tInterval
    put sMqttC[pId]["socket"] into tSock
    if tSock is empty then exit __mqttWrite
    put the milliseconds into sMqttC[pId]["lastOut"]
@@ -1670,8 +1677,14 @@ private command __mqttWrite pId, pBytes
       exit __mqttWrite
    end if
    add 1 to sMqttC[pId]["writes"]
-   write pBytes to socket tSock with message "mqttOnSocketWritten"
-   put the result into tErr
+   put the socketTimeoutInterval into tInterval
+   set the socketTimeoutInterval to kMqttNoLimit
+   try
+      write pBytes to socket tSock with message "mqttOnSocketWritten"
+      put the result into tErr
+   finally
+      set the socketTimeoutInterval to tInterval
+   end try
    if tErr is not empty and __mqttOn(pId, tSock) then
       if sMqttC[pId]["first"] is true then
          -- not one byte went out (finding 11): there was no connection
@@ -1681,6 +1694,28 @@ private command __mqttWrite pId, pBytes
       end if
    end if
 end __mqttWrite
+
+-- Asks the engine for whatever the socket brings next. Every read has a
+-- message, so nothing here waits.
+--
+-- ENGINE (docs/engine-findings.md, finding 14): the engine gives a read or
+-- a write the socketTimeoutInterval of the moment it was asked for (10
+-- seconds, unless somebody set it), and sends socketTimeout each time it
+-- has waited that long. On Windows, without a window (-ui), an engine
+-- before OXT-Beyond 0.2.10 can stop for ever at that moment, in the middle
+-- of a wait. A broker with nothing to say is no fault, and mqttxt keeps
+-- time itself, so what mqttxt asks for has a limit that does not come. The
+-- property is the whole app's: it is put back at once.
+private command __mqttRead pSocket
+   local tInterval
+   put the socketTimeoutInterval into tInterval
+   set the socketTimeoutInterval to kMqttNoLimit
+   try
+      read from socket pSocket with message "mqttOnSocketData"
+   finally
+      set the socketTimeoutInterval to tInterval
+   end try
+end __mqttRead
 
 -- One MQTT packet, as bytes, to the broker: in a WebSocket frame where the
 -- connection is one.
@@ -1777,7 +1812,7 @@ on mqttOnSocketWritten pSocket
       end if
       -- The handshake is over (the write could not have gone out before
       -- it), so a read is safe now, and from here one is always waiting.
-      read from socket pSocket with message "mqttOnSocketData"
+      __mqttRead pSocket
       exit mqttOnSocketWritten
    end if
    -- A client that is closing is NOT ended here, when its goodbye has
@@ -1803,7 +1838,7 @@ on mqttOnSocketData pSocket, pData
       if __mqttOn(tId, pSocket) then __mqttDown tId, "internal error while reading (" & line 1 of tErr & ")"
    end try
    if __mqttOn(tId, pSocket) and pSocket is among the lines of the openSockets then
-      read from socket pSocket with message "mqttOnSocketData"
+      __mqttRead pSocket
    end if
 end mqttOnSocketData
 
@@ -1999,10 +2034,8 @@ function mqttSocketClosed pSocket
          if sMqttC[tId]["first"] is true then
             -- not one byte went out (finding 11): there was no connection
             __mqttDown tId, "could not connect to" && tHost & ":" & sMqttC[tId]["port"] && "(the connection ended before anything was sent)"
-         else if sMqttC[tId]["state"] is "upgrading" then
-            __mqttDown tId, tHost && "closed the connection instead of answering the WebSocket request"
          else
-            __mqttDown tId, tHost && "closed the connection instead of accepting it"
+            __mqttDown tId, tHost && __mqttHungUp(tId)
          end if
          break
       default
@@ -2010,6 +2043,16 @@ function mqttSocketClosed pSocket
    end switch
    return true
 end mqttSocketClosed
+
+-- What the other side did that ended a connection before its first answer.
+private function __mqttHungUp pId
+   if sMqttC[pId]["state"] is "securing" then
+      return "closed the connection while TLS was starting"
+   else if sMqttC[pId]["state"] is "upgrading" then
+      return "closed the connection instead of answering the WebSocket request"
+   end if
+   return "closed the connection instead of accepting it"
+end __mqttHungUp
 
 on socketClosed pSocket
    if mqttSocketClosed(pSocket) then exit socketClosed
@@ -2056,6 +2099,8 @@ function mqttSocketError pSocket, pError
             -- the caFile could not be read: nothing stale about that
             put "TLS with" && tHost && "could not start (" & tWhy & ")" into tText
             put not sMqttC[tId]["everUp"] into tFatal
+         else if tKind is "cut" then
+            put tHost && __mqttHungUp(tId) && "(" & tWhy & ";" && kMqttTlsEnds & ")" into tText
          else if tKind is empty then
             put "TLS with" && tHost && "failed (" & tWhy & ")" into tText
          else if sMqttC[tId]["verify"] is not true then
@@ -2091,7 +2136,14 @@ function mqttSocketError pSocket, pError
          end if
          break
       default
-         if tKind is "name" or tKind is "chain" then
+         if tKind is "cut" and sMqttC[tId]["state"] is among the items of "upgrading,handshaking" then
+            -- ENGINE (docs/engine-findings.md, finding 13): the other side
+            -- ended the connection before its first answer, and a Windows
+            -- engine with a window gives that as an error's number and not
+            -- as a close. What it means is the same, a wrong port as often
+            -- as not, so the same is said (mqttSocketClosed).
+            put tHost && __mqttHungUp(tId) && "(" & tWhy & ")" into tText
+         else if tKind is "name" or tKind is "chain" then
             -- finding 10 again: a text about a certificate, long after
             -- the certificate was accepted, is not about this failure
             put "the connection to" && tHost && "failed" into tText
@@ -2106,7 +2158,8 @@ end mqttSocketError
 -- What the engine said about a socket, as one line, and what kind of
 -- thing it is about: "name" (the certificate is for another host), "chain"
 -- (the certificate is not trusted), "authority" (the caFile could not be
--- read), or empty for anything else.
+-- read), "cut" (the other side ended the connection), or empty for
+-- anything else.
 private function __mqttWhy pError, @rKind
    local tReason, tIssuer, tSubject, tText
    put empty into rKind
@@ -2134,6 +2187,7 @@ private function __mqttWhy pError, @rKind
    if matchText(tText, "^Error ([0-9]+) ", tReason) then
       put __mqttErrnoMeans(tReason) into tReason
       if tReason is not empty then put ":" && tReason after tText
+      if tReason is among the items of "the connection was reset,the connection was aborted,the other side had closed the connection" then put "cut" into rKind
    end if
    return tText
 end __mqttWhy
@@ -2260,7 +2314,7 @@ private command __mqttTickOne pId, pNow
          break
       case "securing"
          if sMqttC[pId]["goneAt"] > 0 and pNow >= sMqttC[pId]["goneAt"] then
-            __mqttDown pId, sMqttC[pId]["host"] && "closed the connection while TLS was starting (a broker whose certificate is not trusted ends this way too, and so does a port that does not speak TLS)"
+            __mqttDown pId, sMqttC[pId]["host"] && __mqttHungUp(pId) && "(" & kMqttTlsEnds & ")"
             break
          end if
          if sMqttC[pId]["holdAt"] > 0 and pNow >= sMqttC[pId]["holdAt"] and sMqttC[pId]["holdTry"] < kMqttHoldTries and pNow < sMqttC[pId]["deadline"] then
@@ -3514,7 +3568,9 @@ It does not wait for a client that has closed for good: what is left
 then stays in the client's queue until <mqttReconnect>. When the
 connection is lost while a message of quality of service 0 is being
 sent, it says so at once: such a message is not sent again, and nobody
-can tell whether it arrived. Send what must arrive with 1 or 2.
+can tell whether it arrived. (Windows takes a whole message at once,
+however large, so there it counts as sent from then on.) Send what must
+arrive with 1 or 2.
 
 References: mqttPublish (command), mqttWaitForConnection (command)
 
