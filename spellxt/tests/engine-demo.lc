@@ -198,6 +198,31 @@ command caretAfter pAfter
    send "selectionChanged" to field "spText" of stack "spDemo"
 end caretAfter
 
+-- A person pressed the mouse on a line of a list. Before it sends any
+-- message the engine has marked the line and taken the caret out of the
+-- field it was in. (A script's own `select` takes only in a field whose
+-- traversalOn is true, so the list has it for that moment.)
+command pressInList pList, pLine
+   set the traversalOn of field pList of stack "spDemo" to true
+   if the text of field pList of stack "spDemo" is empty then
+      select before text of field pList of stack "spDemo"
+   else
+      select line pLine of field pList of stack "spDemo"
+      set the hilitedLine of field pList of stack "spDemo" to pLine
+   end if
+   set the traversalOn of field pList of stack "spDemo" to false
+end pressInList
+
+-- Where the caret or the selection is in the text: "8,7" before char 8.
+function caretInText
+   local tChunk
+   put the selectedChunk of field "spText" of stack "spDemo" into tChunk
+   if tChunk is empty then
+      return empty
+   end if
+   return word 2 of tChunk & comma & word 4 of tChunk
+end caretInText
+
 command openDemo pPath, pFolder
    if there is a stack "spDemo" then
       delete stack "spDemo"
@@ -338,6 +363,38 @@ command testWhole pPath, pDictionaries
    send "mouseUp" to field "spDicts" of stack "spDemo"
    check "one that is not here says how much there is to download", field "spDictInfo" contains "German (de)" and field "spDictInfo" contains "A download of" \
          and field "spDictInfo" contains "MB" and the label of button "spUse" is "Download and use", field "spDictInfo"
+
+   -- A click in a list ends with the caret back in the text, where it was.
+   -- With the text EMPTY that is what keeps it taking keys at all: no click
+   -- in an empty text brings them back.
+   caretAfter 7
+   pressInList "spDicts", tLine
+   check "a press in a list takes the caret out of the text", caretInText() is empty, caretInText()
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "a click in the languages puts the caret back", caretInText() is "8,7" and the hilitedLine of field "spDicts" is tLine, \
+         caretInText() && the hilitedLine of field "spDicts"
+   select char 2 to 4 of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   pressInList "spDicts", tLine
+   send "mouseRelease" to field "spDicts" of stack "spDemo"
+   check "a press let go outside it puts a selection back", caretInText() is "2,4", caretInText()
+   select before text of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   pressInList "spSuggest", 1
+   send "mouseRelease" to field "spSuggest" of stack "spDemo"
+   check "so does a click in the suggestions when there are none", field "spSuggest" is empty and caretInText() is "1,0", caretInText()
+   put the text of field "spText" into tText
+   select after text of field "spText"
+   send "selectionChanged" to field "spText" of stack "spDemo"
+   put char 1 to 3 of tText into field "spText"
+   pressInList "spDicts", tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "a text that is shorter now has the caret at its end", caretInText() is "4,3", caretInText()
+   put empty into field "spText"
+   pressInList "spDicts", tLine
+   send "mouseUp" to field "spDicts" of stack "spDemo"
+   check "and an empty one has it too", caretInText() is "1,0", caretInText() && the selectedField
+   put tText into field "spText"
 
    -- the license, in the list's place
    press "spLicenseBtn"

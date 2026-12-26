@@ -1947,11 +1947,11 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
   x86_64) over a locally built library, 225 checks, none failed, every range set as a real
   field's `flaggedRanges` and read back; the demo stack opened and driven on that engine by
-  `tests/engine-demo.lc`, 69 checks, none failed, and its own download of English from the
+  `tests/engine-demo.lc`, 75 checks, none failed, and its own download of English from the
   internet; the demo drawn, typed into and clicked with real keys and a pointer on that
   release's desktop engine on a virtual screen; all of that again on 0.2.10's two engines,
   with the same results; both releases' Windows server engines run under Wine over a MinGW
-  build, the demo 69 of 69 with its own download, the self-test 224 of 225 (a folder named
+  build, the demo 75 of 75 with its own download, the self-test 224 of 225 (a folder named
   in three alphabets, which Hunspell opens only where MSVC built it, as the released
   libraries are), which found a fault of the self-test's own: `textEncode` knows
   "ISO-8859-1" on Linux alone; the web archive built with Emscripten 6.0.12, its tests run

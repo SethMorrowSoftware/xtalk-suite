@@ -104,6 +104,7 @@ local sSpTag                   -- the tag of the dictionary that is open, or emp
 local sSpPending               -- the id of the spCheckNow message on its way, or empty
 local sSpWord                  -- the misspelled word the suggestions are for, or empty
 local sSpWordFrom, sSpWordTo   -- its first and its last char in the field, or 0
+local sSpCaret                 -- where the caret last was in the text, as the engine says it ("9,8"), or empty
 local sSpTags                  -- the catalog's tags, one a line, in the order of the list's lines
 local sSpLicenseShown          -- true while a license is shown in the list's place
 local sSpBusy                  -- true while a dictionary is being downloaded
@@ -775,6 +776,7 @@ end closeStack
 
 on textChanged
    if the short name of the target is "spText" then
+      spNoteCaret
       spCheckSoon
    else
       pass textChanged
@@ -783,6 +785,7 @@ end textChanged
 
 on selectionChanged
    if the short name of the target is "spText" then
+      spNoteCaret
       spShowWord
    else
       pass selectionChanged
@@ -808,9 +811,11 @@ on mouseUp
          break
       case "spSuggest"
          spPickSuggestion
+         spBackToText
          break
       case "spDicts"
          spShowDictionary
+         spBackToText
          break
       default
          pass mouseUp
@@ -844,6 +849,10 @@ end mouseDown
 
 on mouseRelease
    spPressEnd
+   -- a press in a list let go outside it, or in a list with nothing in it
+   if the short name of the target is among the items of "spSuggest,spDicts" then
+      spBackToText
+   end if
    pass mouseRelease
 end mouseRelease
 
@@ -1479,7 +1488,41 @@ command spShowWord
    end if
 end spShowWord
 
--- A click on a suggestion puts it in the word's place.
+-- Where the caret is in the text, kept each time it moves.
+command spNoteCaret
+   local tChunk
+   set the defaultStack to the short name of this stack
+   put the selectedChunk of field "spText" into tChunk
+   if tChunk is not empty then
+      put (word 2 of tChunk) & comma & (word 4 of tChunk) into sSpCaret
+   end if
+end spNoteCaret
+
+-- A click in a list takes the keys away from the text, though the list
+-- wants none (its traversalOn is false), and while the text is EMPTY no
+-- click in it brings them back: the engine gives a field the keys again
+-- when a click puts the caret between its chars, and there are none (found
+-- with a real mouse, 2026-12-26). So a click in a list ends by putting the
+-- caret back where it was.
+command spBackToText
+   local tFrom, tTo, tMany
+   set the defaultStack to the short name of this stack
+   put the number of chars in field "spText" into tMany
+   put item 1 of sSpCaret into tFrom
+   put item 2 of sSpCaret into tTo
+   if tFrom is not a number or tTo is not a number or tTo > tMany then
+      select after text of field "spText"
+   else if tTo >= tFrom then
+      select char tFrom to tTo of field "spText"
+   else if tTo > 0 then
+      select after char tTo of field "spText"
+   else
+      select before text of field "spText"
+   end if
+end spBackToText
+
+-- A click on a suggestion puts it in the word's place, and the caret after
+-- it.
 command spPickSuggestion
    local tLine, tWith
    if sSpWordFrom is 0 then
@@ -1494,7 +1537,9 @@ command spPickSuggestion
       exit spPickSuggestion
    end if
    put tWith into char sSpWordFrom to sSpWordTo of field "spText"
-   select after char (sSpWordFrom + the number of chars in tWith - 1) of field "spText"
+   add the number of chars in tWith to sSpWordFrom
+   put sSpWordFrom & comma & (sSpWordFrom - 1) into sSpCaret
+   spBackToText
    spCheckNow
 end spPickSuggestion
 

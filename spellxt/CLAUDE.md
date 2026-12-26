@@ -171,13 +171,20 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
     typographic apostrophe said there was none, in the shim and in Hunspell. On Android every
     `memchr` of the library goes through the shim's `__wrap_memchr` (CMakeLists.txt says how
     to see it at work on Linux). Found by the lane's first run on the emulator, 2026-12-26.
+13. **A click in a list takes the keys from the text field, and an EMPTY one never gets them
+    back from a click.** The engine makes the list its active field though the list's
+    `traversalOn` is false, and makes a focused field active again only when a click puts the
+    caret between its chars. So the demo ends every click in a list with `spBackToText`
+    (`mouseUp` and `mouseRelease`). No message sent by a script shows it: only a real pointer
+    does, on a desktop engine (seen on 0.2.7-rc.6 and 0.2.10, 2026-12-26). And `textEncode`
+    knows "ISO-8859-1" on Linux alone: a test that needs such bytes makes them itself.
 
 ## Status
 
 Verified natively on x86_64 Linux (the smoke test 12702/0 with the real English dictionary,
 and the fuzz test, both clean under ASan/UBSan; the same counts built as 32-bit x86 there),
 as the wasm32 archive under node (the same 12702/0), and on OXT-Beyond 0.2.7-rc.6's headless
-Linux server engine (`tests/engine-selftest.lc` 225/0 and `tests/engine-demo.lc` 69/0,
+Linux server engine (`tests/engine-selftest.lc` 225/0 and `tests/engine-demo.lc` 75/0,
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
 release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
 same results. The web archive is committed (placed by hand that day); no desktop or Android
