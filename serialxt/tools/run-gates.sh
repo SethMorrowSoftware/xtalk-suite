@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # run-gates.sh - serialxt's OWN gate list: what CI and a contributor run.
-# Compiler-free: python3 and sha256sum are all it needs. The three tests that
-# need a compiler or an engine are not this list's: tests/smoke_test.c and
-# tests/fuzz_test.c are the CMake build's (ctest), and
-# tests/engine-selftest.lc is run by the native lane on a real engine over
-# the library that build made. Any gate file added under tools/ or tests/
-# MUST be named here: the suite's tools/check-member-standalone.py refuses a
-# gate file this script never names.
+# Compiler-free: python3 and sha256sum are all it needs. The tests that need
+# a compiler or an engine are not this list's: tests/smoke_test.c and
+# tests/fuzz_test.c are the CMake build's (ctest), and the native lane
+# (the suite's .github/workflows/native-serialxt.yml, job `engine`) runs the
+# rest on a real engine over the library that build made:
+# tests/engine-selftest.lc (the binding), tests/demo-drive.livecodescript
+# and tests/demo-drive-mutants.py (the demo, and that its drive can fail),
+# tests/guide-example.livecodescript (the guide's worked example), and
+# tests/board-sketch (the Arduino sketch on an emulated Uno, and that its
+# test can fail). Any gate file added under tools/ or tests/ MUST be named
+# here: the suite's tools/check-member-standalone.py refuses a gate file this
+# script never names.
 #
 # Fail-loud, in order: set -e stops at the first gate that fails, so the last
 # banner printed is the one that broke. A fixture test runs before its gate.
@@ -32,6 +37,10 @@ echo "== serialxt: tools/check-shim-coverage.py =="
 python3 tools/check-shim-coverage.py
 
 # docs/api-reference.md is generated from the doc blocks; stale is a failure.
+# The fixture first: --check compares the page with the generator's own
+# output, so only the fixture can see a paragraph or a link it drops.
+echo "== serialxt: tools/test-build-api-reference.py =="
+python3 tools/test-build-api-reference.py
 echo "== serialxt: tools/build-api-reference.py --check =="
 python3 tools/build-api-reference.py --check
 

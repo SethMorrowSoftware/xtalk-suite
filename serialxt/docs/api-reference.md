@@ -2,8 +2,8 @@
 
 The 41 public handlers, from the doc blocks in `src/serialxt.lcb` (the IDE dictionary reads the
 same blocks; `tools/build-api-reference.py` writes this file from them, and its `--check` is a
-gate). Read [getting-started.md](getting-started.md) first: it has the conventions, the limits and
-worked examples: loading a library, passing data, timers and events.
+gate). Read [getting-started.md](getting-started.md) first: it has the conventions (nothing throws,
+reading and events on a timer), the limits, and worked examples from a first port to an Arduino.
 
 ## The library
 
@@ -54,7 +54,11 @@ Returns the names of the serial ports this machine has now.
 
 Returns: The names, one to a line; empty if there are none.
 
-On Windows the names are COM3, COM4 and so on. On macOS they look like /dev/cu.usbmodem14101, and on Linux like /dev/ttyUSB0 or /dev/ttyACM0. Give a name as it is listed to <serialOpen>.
+On Windows the names are COM3, COM4 and so on. On macOS they look like /dev/cu.usbmodem14101, and on Linux like /dev/ttyUSB0 or /dev/ttyACM0. Give a name as it is listed to `serialOpen`.
+
+The list is read from the system each time, so a board plugged in a moment ago is on it. `serialPortInfo` says what each port is, and `serialPortsChanged` says cheaply whether the list is worth reading again.
+
+The simulated ports are not on this list; `serialSimulatedPorts` names them.
 
 ```
 put serialPorts() into button "Port"
@@ -66,11 +70,13 @@ put serialPorts() into button "Port"
 
 Returns what is known about one serial port.
 
-- pName: The port's name, as <serialPorts> lists it.
+- pName: The port's name, as `serialPorts` lists it.
 
 Returns: An array with the keys "name", "description", "manufacturer", "product", "serialNumber", "vendorID", "productID", "transport" and "location"; an empty array if there is no such port.
 
 What the system does not know is empty. "vendorID" and "productID" are the four hex digits of a USB device, such as 2341 and 0043 for an Arduino Uno. "transport" is "usb", "bluetooth", "native" for a port built into the machine, "virtual" for one made by software, or "simulated". "location" says where on the machine it is plugged in.
+
+The serial number is the one to remember a particular board by, since the name of its port can change when it is plugged in somewhere else.
 
 ```
 repeat for each line tName in serialPorts()
@@ -85,7 +91,7 @@ end repeat
 
 Returns whether the machine's serial ports have changed since they were last listed.
 
-Returns: True if a port has come or gone since the last <serialPorts>, <serialFindPorts> or <serialPortInfo>.
+Returns: True if a port has come or gone since the last `serialPorts`, `serialFindPorts` or `serialPortInfo`.
 
 This is cheap, and meant to be asked from a timer, so that a menu of ports follows a board being plugged in or pulled out. It is true before the first listing.
 
@@ -123,6 +129,10 @@ Returns: The names, one to a line.
 
 A simulated port needs no device and behaves the same on every system, so a stack can be written, tried and shown with nothing plugged in.
 
+"sim:loopback" sends back everything written to it. "sim:board" is a small board at 9600 baud. A second after it is opened it says "READY serialxt simulated board", and then once a second it sends a reading such as "n=1 temp=18.5 light=341 led=0". It answers the commands PING, ID, LED ON, LED OFF, LED?, RATE followed by milliseconds, ECHO followed by text, and HELP, each ended by a line feed. "sim:link-a" and "sim:link-b" are the two ends of one cable, so a stack can talk to itself or to another stack in the same program.
+
+Bytes arrive at the speed the port is set to, and a port set to the wrong speed or shape reads rubbish and reports errors, as a real one does. What such a port sends, the board does not hear: it answers nothing, and the next line sent at its own speed is heard whole. Add a colon and a name of your own, as in "sim:board:two", to have more than one of a kind.
+
 ```
 put serialPorts() & return & serialSimulatedPorts() into button "Port"
 ```
@@ -135,12 +145,18 @@ put serialPorts() & return & serialSimulatedPorts() into button "Port"
 
 Opens a serial port.
 
-- pName: The port's name, as <serialPorts> or <serialSimulatedPorts> lists it.
+- pName: The port's name, as `serialPorts` or `serialSimulatedPorts` lists it.
 - pBaud: The speed in bits per second, such as 9600 or 115200.
 
-Returns: A port to give to the other handlers, or 0 if it could not be opened (<serialLastError> says why).
+Returns: A port to give to the other handlers, or 0 if it could not be opened (`serialLastError` says why).
 
-The port opens with 8 data bits, no parity, 1 stop bit and no flow control, which is what nearly every device wants; <serialSetFormat> and <serialSetFlowControl> change that. The speed must be the one the device uses.
+The port opens with 8 data bits, no parity, 1 stop bit and no flow control, which is what nearly every device wants; `serialSetFormat` and `serialSetFlowControl` change that. The speed must be the one the device uses.
+
+Both DTR and RTS are turned on, as a terminal program does. On most Arduino boards that restarts the sketch, so wait a second or two for the board before you write to it.
+
+The port belongs to this program until it is closed with `serialClose`, and another program cannot open it meanwhile. Up to 64 ports may be open at once. On Windows a name may be given as COM3, com3 or COM3 with a colon.
+
+Opening does not wait for the device. Read from a timer with `serialReadLine` or `serialRead`.
 
 ```
 put serialOpen("COM3", 115200) into sPort
@@ -156,7 +172,7 @@ end if
 
 Closes a serial port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 What was written and has not gone out yet is still sent, for up to a second. What had arrived and was not read is thrown away. Closing a port twice, or one that was never opened, does nothing.
 
@@ -182,9 +198,9 @@ Useful in a stack's shutdown handler, and while writing a stack, to free ports t
 
 Returns whether a port is open.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
-Returns: True if it is open. It stays true when the device is pulled out, until the port is closed; <serialStatus> says whether the device is still there.
+Returns: True if it is open. It stays true when the device is pulled out, until the port is closed; `serialStatus` says whether the device is still there.
 
 ### `serialOpenCount`
 
@@ -217,7 +233,7 @@ end repeat
 
 Changes the speed of an open port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pBaud: The speed in bits per second, 50 to 20000000.
 
 Returns: True if the port took the speed. If it is refused the port keeps the speed it had.
@@ -230,7 +246,7 @@ Any speed the device's driver takes may be asked for, not only the usual 9600, 1
 
 Changes the shape of each byte on the wire.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pDataBits: The data bits in a byte, 5 to 8.
 - pParity: "none", "odd", "even", "mark" or "space".
 - pStopBits: 1 or 2.
@@ -249,12 +265,14 @@ get serialSetFormat(sPort, 7, "even", 1)
 
 Turns flow control on or off.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pKind: "none", "hardware" or "software".
 
 Returns: True if the port took it.
 
 Flow control lets the end that is receiving ask the other to stop for a moment, so that nothing is lost when it cannot keep up. "hardware" uses the RTS and CTS lines and needs a cable that has them. "software" uses the bytes XON and XOFF (17 and 19), so it suits text and not binary data. Both ends must agree. A port opens with "none", which is right for an Arduino.
+
+With "hardware" on, RTS belongs to the port and `serialSetRTS` is refused. Turning it off hands RTS back, turned on.
 
 ### `serialSettings`
 
@@ -262,11 +280,11 @@ Flow control lets the end that is receiving ask the other to stop for a moment, 
 
 Returns how an open port is set.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: An array with the keys "name", "baud", "dataBits", "parity", "stopBits", "flowControl", "simulated", "receiveBuffer" and "sendBuffer"; an empty array if the port is not open.
 
-"parity" and "flowControl" are the same words that <serialSetFormat> and <serialSetFlowControl> take. "simulated" is true for a simulated port. The two buffer sizes are in bytes, as set by <serialSetBufferSize>.
+"parity" and "flowControl" are the same words that `serialSetFormat` and `serialSetFlowControl` take. "simulated" is true for a simulated port. The two buffer sizes are in bytes, as set by `serialSetBufferSize`.
 
 ```
 put serialSettings(sPort) into tSet
@@ -279,7 +297,7 @@ put tSet["name"] && "at" && tSet["baud"] into field "status"
 
 Changes how many bytes a port keeps waiting.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pReceiveBytes: How many bytes that have arrived it keeps until they are read, 64 to 67108864.
 - pSendBytes: How many bytes that were written it keeps until they are sent, 64 to 67108864.
 
@@ -295,7 +313,7 @@ Both start at 1048576, one megabyte, which is more than most uses ever fill. Whe
 
 Returns how many bytes have arrived and wait to be read.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The number of bytes waiting; 0 if the port is not open.
 
@@ -305,12 +323,12 @@ Returns: The number of bytes waiting; 0 if the port is not open.
 
 Reads bytes that have arrived, as binary data.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pMaxBytes: The most bytes to take. 0 takes everything that has arrived.
 
 Returns: The bytes, as binary data; empty if nothing has arrived.
 
-This never waits. It gives what has arrived so far, which may be part of a message, and takes it off the port. To read a fixed number of bytes, wait until <serialAvailable> says they are all there. For text that comes in lines, <serialReadLine> is easier.
+This never waits. It gives what has arrived so far, which may be part of a message, and takes it off the port. To read a fixed number of bytes, wait until `serialAvailable` says they are all there. For text that comes in lines, `serialReadLine` is easier.
 
 ```
 put serialRead(sPort, 0) into tBytes
@@ -325,11 +343,11 @@ end repeat
 
 Reads everything that has arrived, as text.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The text; empty if nothing has arrived.
 
-The bytes are read as UTF-8, which is also right for plain ASCII. Bytes that are not UTF-8 are read as ISO 8859-1 (Latin 1), so nothing is ever dropped. A character whose last bytes have not arrived yet is left for the next call. This never waits. Line endings are left as the device sent them; <serialReadLine> takes them off.
+The bytes are read as UTF-8, which is also right for plain ASCII. Bytes that are not UTF-8 are read as ISO 8859-1 (Latin 1), so nothing is ever dropped. A character whose last bytes have not arrived yet is left for the next call. This never waits. Line endings are left as the device sent them; `serialReadLine` takes them off.
 
 ```
 put serialReadText(sPort) after field "terminal"
@@ -341,7 +359,7 @@ put serialReadText(sPort) after field "terminal"
 
 Sets what ends a line on a port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pEnding: The bytes that end a line, 1 to 16 of them.
 
 Returns: True if it was set.
@@ -358,11 +376,11 @@ get serialSetLineEnding(sPort, numToByte(13))  -- lines that end with a carriage
 
 Returns how many whole lines have arrived and wait to be read.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The number of whole lines waiting; 0 if the port is not open.
 
-A line counts once the bytes that end it have arrived (see <serialSetLineEnding>). The start of a line that is still arriving is not counted, and <serialReadLine> leaves it alone.
+A line counts once the bytes that end it have arrived (see `serialSetLineEnding`). The start of a line that is still arriving is not counted, and `serialReadLine` leaves it alone.
 
 ```
 on readPort
@@ -379,11 +397,11 @@ end readPort
 
 Reads the next whole line that has arrived, as text.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The line, without what ends it; empty if no whole line has arrived yet.
 
-A device may send an empty line, so ask <serialLineCount> to tell an empty line from no line. The text is read as <serialReadText> reads it. This never waits; the start of a line that is still arriving stays on the port until the rest of it comes.
+A device may send an empty line, so ask `serialLineCount` to tell an empty line from no line. The text is read as `serialReadText` reads it. This never waits; the start of a line that is still arriving stays on the port until the rest of it comes.
 
 ```
 if serialLineCount(sPort) > 0 then put serialReadLine(sPort) into field "reading"
@@ -395,11 +413,11 @@ if serialLineCount(sPort) > 0 then put serialReadLine(sPort) into field "reading
 
 Reads the next whole line that has arrived, as binary data.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The bytes of the line, without what ends it; empty if no whole line has arrived yet.
 
-The same as <serialReadLine>, for lines that are not text or are in an encoding of their own, which you can then decode with textDecode.
+The same as `serialReadLine`, for lines that are not text or are in an encoding of their own, which you can then decode with textDecode.
 
 ### `serialDiscard`
 
@@ -407,7 +425,7 @@ The same as <serialReadLine>, for lines that are not text or are in an encoding 
 
 Throws away bytes that are waiting on a port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pWhich: "input" for what has arrived and was not read, "output" for what was written and has not been sent, or "both".
 
 Returns: True if it was done.
@@ -426,12 +444,14 @@ get serialDiscard(sPort, "input")  -- forget the board's start-up chatter
 
 Sends bytes to a port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pBytes: The bytes to send, as binary data.
 
-Returns: True if all of them were queued to be sent; false if none were (<serialLastError> says why).
+Returns: True if all of them were queued to be sent; false if none were (`serialLastError` says why).
 
-The bytes go out in the background, in the order they were written, and this returns at once. <serialWritePending> says how many have not gone yet, and a "sent" event arrives when the last one has. A write is taken whole or not at all.
+The bytes go out in the background, in the order they were written, and this returns at once. `serialWritePending` says how many have not gone yet, and a "sent" event arrives when the last one has. A write is taken whole or not at all.
+
+Text given here is sent as the system's own one-byte characters. Use `serialWriteText` for text, which sends it as UTF-8.
 
 ```
 get serialWrite(sPort, numToByte(2) & numToByte(255) & numToByte(3))
@@ -443,12 +463,12 @@ get serialWrite(sPort, numToByte(2) & numToByte(255) & numToByte(3))
 
 Sends text to a port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pText: The text to send.
 
-Returns: True if all of it was queued to be sent; false if none was (<serialLastError> says why).
+Returns: True if all of it was queued to be sent; false if none was (`serialLastError` says why).
 
-The text is sent as UTF-8, which for plain ASCII is one byte for each character. Nothing is added, so end a command with what the device expects, which is usually return (a line feed) and sometimes a carriage return before it, numToChar(13). The text goes out in the background, as with <serialWrite>.
+The text is sent as UTF-8, which for plain ASCII is one byte for each character. Nothing is added, so end a command with what the device expects, which is usually return (a line feed) and sometimes a carriage return before it, numToChar(13). The text goes out in the background, as with `serialWrite`.
 
 ```
 get serialWriteText(sPort, "LED ON" & return)
@@ -460,11 +480,11 @@ get serialWriteText(sPort, "LED ON" & return)
 
 Returns how many written bytes have not been sent yet.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The number of bytes still to go; 0 when everything has been sent.
 
-At 9600 baud a port sends about 960 bytes a second, so a long write takes a while. A "sent" event (see <serialNextEvent>) says when this reaches 0.
+At 9600 baud a port sends about 960 bytes a second, so a long write takes a while. A "sent" event (see `serialNextEvent`) says when this reaches 0.
 
 ## The signal lines
 
@@ -474,7 +494,7 @@ At 9600 baud a port sends about 960 bytes a second, so a long write takes a whil
 
 Turns the DTR line on or off.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pOn: True for on, false for off.
 
 Returns: True if the line was set.
@@ -493,7 +513,7 @@ get serialSetDTR(sPort, true)   -- restarts most Arduino boards
 
 Turns the RTS line on or off.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pOn: True for on, false for off.
 
 Returns: True if the line was set. It is refused while hardware flow control is on, because the port runs RTS itself then.
@@ -506,12 +526,12 @@ RTS is on from the moment a port is opened. Some adapters for RS-485 use it to s
 
 Starts or ends a break on a port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pOn: True to start a break, false to end it.
 
 Returns: True if it was done.
 
-A break holds the sending wire in its zero state for longer than any byte takes, which some devices read as "attention" or "start again". Nothing can be sent while it lasts. <serialSendBreak> starts one that ends by itself.
+A break holds the sending wire in its zero state for longer than any byte takes, which some devices read as "attention" or "start again". Nothing can be sent while it lasts. `serialSendBreak` starts one that ends by itself.
 
 ### `serialSendBreak`
 
@@ -519,12 +539,12 @@ A break holds the sending wire in its zero state for longer than any byte takes,
 
 Sends a break of a given length.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 - pMilliseconds: How long the break lasts, 1 to 10000.
 
 Returns: True if the break was started.
 
-This returns at once and the break ends by itself. The "break" key of <serialSignals> is true while it lasts. What is written meanwhile is sent after it.
+This returns at once and the break ends by itself. The "break" key of `serialSignals` is true while it lasts. What is written meanwhile is sent after it.
 
 ```
 get serialSendBreak(sPort, 250)
@@ -536,11 +556,11 @@ get serialSendBreak(sPort, 250)
 
 Returns the state of a port's signal lines.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: An array with the keys "cts", "dsr", "dcd", "ring", "dtr", "rts" and "break", each true or false; an empty array if the port is not open.
 
-CTS, DSR, DCD and RING are set by the device at the other end. DTR, RTS and the break are what this end has set with <serialSetDTR>, <serialSetRTS> and <serialSetBreak>. Many USB devices have no real lines and leave the four that come in off. A change of one of those four is also reported as an event by <serialNextEvent>.
+CTS, DSR, DCD and RING are set by the device at the other end. DTR, RTS and the break are what this end has set with `serialSetDTR`, `serialSetRTS` and `serialSetBreak`. Many USB devices have no real lines and leave the four that come in off. A change of one of those four is also reported as an event by `serialNextEvent`.
 
 ```
 put serialSignals(sPort) into tLines
@@ -555,9 +575,9 @@ set the hilite of button "CTS" to tLines["cts"]
 
 Returns how many events are waiting on a port.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
-Returns: The number of events not yet read with <serialNextEvent>.
+Returns: The number of events not yet read with `serialNextEvent`.
 
 ### `serialNextEvent`
 
@@ -565,11 +585,21 @@ Returns: The number of events not yet read with <serialNextEvent>.
 
 Returns the oldest event that is waiting on a port, and removes it.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: An array with the keys "kind", "on", "count" and "time"; an empty array when no event is waiting.
 
 "kind" says what happened.
+
+"cts", "dsr", "dcd" and "ring" mean that line changed; "on" is true if it is now on.
+
+"break", "framing" and "parity" mean the port heard a break, or bytes that were damaged on the wire; "count" says how many. Framing and parity errors nearly always mean the speed or the shape set here is not the device's. On macOS these three are not reported, because the system does not count them.
+
+"overrun" means bytes were lost because they came faster than they were taken; "count" says how many.
+
+"full" means the port's receive buffer filled and it has stopped taking bytes until some are read. "sent" means everything written has gone out. "lost" means the device is gone, for instance pulled out of its USB socket; the port then refuses everything until it is closed.
+
+"time" is when it happened, in seconds since the port was opened, with fractions. Events wait until they are read, up to 4096 of them (`serialEventsDropped` counts any beyond that). A port that has just been opened reports the lines that are already on.
 
 ```
 on checkPort
@@ -591,7 +621,7 @@ end checkPort
 
 Returns how many events were lost because too many waited unread.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: The number of events dropped since the port was opened; 0 normally.
 
@@ -603,7 +633,7 @@ A port keeps up to 4096 events. When more than that wait, the oldest are dropped
 
 Returns the counts a port has kept since it was opened.
 
-- pPort: A port from <serialOpen>.
+- pPort: A port from `serialOpen`.
 
 Returns: An array with the keys "connected", "bytesRead", "bytesWritten", "framingErrors", "parityErrors", "bytesLost", "breaks", "full" and "lostReason"; an empty array if the port is not open.
 
@@ -622,7 +652,7 @@ if not tStatus["connected"] then answer "Gone:" && tStatus["lostReason"]
 
 Moves a simulated port's clock forward.
 
-- pPort: A simulated port from <serialOpen>.
+- pPort: A simulated port from `serialOpen`.
 - pMilliseconds: How far to move its clock, 0 to 3600000.
 
 Returns: True if the clock was moved; false for a real port.
@@ -641,7 +671,7 @@ put serialReadLine(tPort)   -- READY serialxt simulated board
 
 Makes something happen to a simulated port, as the outside world would.
 
-- pPort: A simulated port from <serialOpen>.
+- pPort: A simulated port from `serialOpen`.
 - pWhat: "framing", "parity", "overrun", "break", "ring on", "ring off" or "unplug".
 
 Returns: True if it was done; false for a real port.

@@ -11,7 +11,7 @@ block changed, 2026-11-14).
 
 For each public handler: its signature line, its Summary, one bullet per
 parameter line (`pName: ...`, continuation lines joined), its Returns and its
-Description. The headings are the binding's own section banners, in its
+Description (every paragraph of it). The headings are the binding's own section banners, in its
 order. The count in the first paragraph is counted here, never typed.
 """
 
@@ -28,9 +28,16 @@ BANNER = re.compile(r"^-- =+$")
 
 
 def parse_block(text):
-    """({element: text}, [(param, text)]) of one doc block."""
+    """({element: text}, [(param, text)]) of one doc block.
+
+    A blank line ends an element, bar the Description: the dictionary reads
+    it to the next element, paragraphs and all, so its paragraphs are kept
+    (joined by a blank line). The --check gate compares the page with this
+    same output and cannot see a paragraph dropped here;
+    tools/test-build-api-reference.py can."""
     elements, params = {}, []
     current = None
+    paragraph = False
     for line in text.split("\n"):
         m = ELEMENT.match(line)
         if m and not line.startswith(" ") and (re.match(r"^p[A-Z]", m.group(1))
@@ -42,14 +49,20 @@ def parse_block(text):
             else:
                 elements[name] = rest
                 current = [name, None]
+            paragraph = False
             continue
         if current is None:
             continue
         if line.strip() == "":
+            if current[1] is None and current[0] == "Description":
+                paragraph = bool(elements["Description"])
+                continue
             current = None
             continue
         if current[1] is None:
             sep = "\n" if current[0] == "Example" else " "
+            if paragraph:
+                sep, paragraph = "\n\n", False
             elements[current[0]] = (elements[current[0]] + sep + line.strip()).strip()
         else:
             current[1] = (current[1] + " " + line.strip()).strip()
@@ -86,8 +99,8 @@ def entries(text):
 
 
 def plain(text):
-    """<jsName> links of the dictionary become code spans on the page."""
-    return re.sub(r"<(wp\w+)>", r"`\1`", text)
+    """<serialName> links of the dictionary become code spans on the page."""
+    return re.sub(r"<(serial\w+)>", r"`\1`", text)
 
 
 def render(text):
@@ -116,8 +129,8 @@ def render(text):
     head = ["# serialxt API reference", "",
             "The %d public handlers, from the doc blocks in `src/serialxt.lcb` (the IDE dictionary reads the" % count,
             "same blocks; `tools/build-api-reference.py` writes this file from them, and its `--check` is a",
-            "gate). Read [getting-started.md](getting-started.md) first: it has the conventions, the limits and",
-            "worked examples: loading a library, passing data, timers and events.", ""]
+            "gate). Read [getting-started.md](getting-started.md) first: it has the conventions (nothing throws,",
+            "reading and events on a timer), the limits, and worked examples from a first port to an Arduino.", ""]
     return "\n".join(head + body)
 
 

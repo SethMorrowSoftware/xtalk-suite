@@ -1,0 +1,190 @@
+# Building serialxt
+
+A C compiler and CMake 3.22. Nothing is fetched and nothing is vendored: the library is
+this member's own C11 over the system's serial interface.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSERIALXT_BUILD_TESTS=ON
+cmake --build build -j
+(cd build && ctest --output-on-failure)
+```
+
+The result is ONE library under its bare name: `build/serialxt.so` (Linux),
+`serialxt.dylib` (macOS) or `serialxt.dll` (Windows). It exports the `srx_*` functions and
+nothing else.
+
+## What is built where
+
+| System | Sources beside `src/serial_shim.c` | Links |
+|---|---|---|
+| Linux | `serial_posix.c`, `serial_linux_termios2.c` (any speed, through `BOTHER`) | pthreads |
+| macOS | `serial_posix.c` (any speed through `IOSSIOSPEED`; the list of ports from IOKit) | IOKit, CoreFoundation |
+| Windows | `serial_win.c` (overlapped I/O; the list of ports from SetupAPI) | setupapi, cfgmgr32, advapi32 |
+| anything else | none: `SRX_NO_BACKEND`, the simulated ports alone | |
+
+The Windows library carries its C runtime, so a PC without the Visual C++ Redistributable
+loads it. On macOS the suite builds a universal library for 10.15 and later.
+
+The simulated ports are all in `src/serial_shim.c`, so that one file is a whole library:
+
+```sh
+gcc -std=c11 -shared -fPIC -DSRX_NO_BACKEND=1 src/serial_shim.c -o /tmp/serialxt.so
+```
+
+## Sanitizers
+
+```sh
+cmake -S . -B build-address -DSERIALXT_BUILD_TESTS=ON -DSERIALXT_SANITIZE=address
+cmake --build build-address -j && (cd build-address && ctest --output-on-failure)
+
+cmake -S . -B build-thread -DSERIALXT_BUILD_TESTS=ON -DSERIALXT_SANITIZE=thread
+cmake --build build-thread -j && (cd build-thread && ctest --output-on-failure)
+```
+
+`address` is ASan and UBSan; `thread` is TSan, which matters here because every open port
+has a thread of its own that shares the port's buffers with the stack. Both must end with
+no report. gcc or clang.
+
+## The tests
+
+| Test | Needs | What it proves |
+|---|---|---|
+| `tests/smoke_test.c` | a compiler | Every export. On the simulated ports, whose clock it steps: bytes whole and in order at the speed set, lines, flow control, the signal lines, every event with its time, an unplugged device, every refusal, stale handles. Then the system's own serial code where there is something to run it on (below). |
+| `tests/fuzz_test.c` | a compiler | Random calls with random arguments, 40 seeds: no crash, no out-of-bounds read, no leak. `serialxt_fuzz 17` runs seed 17 again. |
+| `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary. |
+| `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes. |
+| `tests/demo-drive-mutants.py` | an engine | That the drive can fail: breaks a copy of the demo one way at a time. |
+| `tests/guide-example.livecodescript` | an engine | The worked example of `getting-started.md`, taken out of the page and run against the simulated board. |
+| `tests/board-sketch/run.sh` | an engine, an AVR compiler, simavr | The Arduino sketch, built for an Uno and run on an emulated one, answers as the simulated board does. |
+| `tests/board-sketch/mutants.py` | the same | That the sketch test can fail. |
+
+The first two are `ctest`'s. The rest are run by the suite's native lane, and by hand as
+below.
+
+### The system's serial code without a serial device
+
+The smoke test opens no port of the machine's unless told to (it lists them and leaves
+them alone). What it does open:
+
+- **A pseudo terminal** (Linux, macOS), which it makes itself: a real tty to the kernel
+  and to `serial_posix.c`, with no lines, no speed and no error counts.
+  `SERIALXT_TEST_NO_PTY=1` skips it.
+- **A pair of ports that are each other's far end**, when the environment names them.
+  Two pseudo terminals joined by socat do:
+
+  ```sh
+  socat -d -d pty,raw,echo=0,link=/tmp/vcom0 pty,raw,echo=0,link=/tmp/vcom1 &
+  SERIALXT_TEST_PORT=/tmp/vcom0 SERIALXT_TEST_PEER=/tmp/vcom1 build/serialxt_smoke
+  ```
+
+  A null-modem cable between two real ports, or a com0com pair on Windows, is named the
+  same way, and then the lines and the speeds are real.
+- **One port alone**: `SERIALXT_TEST_PORT=<name>` opens it, sets it and closes it. With
+  `SERIALXT_TEST_UNPLUG=1` beside it, the test opens the port and waits for you to pull
+  it out.
+
+### The Windows code without Windows
+
+MinGW-w64 builds it and Wine runs it, with Wine's COM1 and COM2 mapped onto the socat
+pair above:
+
+```sh
+cat > /tmp/mingw64.cmake <<'EOF'
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)
+set(CMAKE_FIND_ROOT_PATH /usr/x86_64-w64-mingw32)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+EOF
+cmake -S . -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/mingw64.cmake -DSERIALXT_BUILD_TESTS=ON
+cmake --build build-win
+
+export WINEPREFIX=/tmp/wineprefix WINEDEBUG=-all
+wineboot -i
+ln -sf /tmp/vcom0 "$WINEPREFIX/dosdevices/com1"
+ln -sf /tmp/vcom1 "$WINEPREFIX/dosdevices/com2"
+(cd build-win && SERIALXT_TEST_PORT=COM1 SERIALXT_TEST_PEER=COM2 wine ./serialxt_smoke.exe)
+```
+
+Wine wants a runtime directory (`XDG_RUNTIME_DIR`, such as `/run/user/<uid>`). **Name the
+two COM ports yourself**, as above: left alone, Wine maps COM numbers onto the machine's
+own ports, and on a cloud machine or a container the first of those is often the console.
+
+This runs `serial_win.c` for real (overlapped reads and writes, the port's thread, the
+events), over Wine's serial layer and not over Windows' drivers.
+
+### On an engine
+
+With OXT-Beyond's engines (the `-binaries` archive of a release holds `server-community`,
+`LiveCode-Community` and `lc-compile`):
+
+```sh
+lc-compile -Werror --modulepath <engine>/modules/lci --output serialxt.lcm src/serialxt.lcb
+
+# the binding: must end "SUMMARY n 0"
+<engine>/server-community tests/engine-selftest.lc serialxt.lcm build/serialxt
+
+# the demo, in its three modes: each must end "DRIVE n 0"
+export SB_DEMO=$PWD/examples/serial-bench.livecodescript
+SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt <engine>/LiveCode-Community -ui tests/demo-drive.livecodescript
+<engine>/LiveCode-Community -ui tests/demo-drive.livecodescript                 # without serialxt
+SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=/nowhere/serialxt SB_MODE=broken <engine>/LiveCode-Community -ui tests/demo-drive.livecodescript
+
+# that the drive can fail
+OXT_ENGINE=<engine>/LiveCode-Community SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt \
+   python3 tests/demo-drive-mutants.py
+
+# the guide's worked example: must end "GUIDE n 0"
+SB_GUIDE=$PWD/docs/getting-started.md SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt \
+   <engine>/LiveCode-Community -ui tests/guide-example.livecodescript
+```
+
+The library is named WITHOUT its extension (`build/serialxt` for `build/serialxt.so`).
+`-ui` runs the desktop engine with no display. For pictures of the demo the drive takes
+them itself on the windowed engine when `SB_SHOTS` names a folder; this member's
+`CLAUDE.md` has the recipe.
+
+### The Arduino sketch
+
+`examples/serialxt-board/serialxt-board.ino` promises to speak as the simulated board
+does. `tests/board-sketch/run.sh` holds it to that with no board:
+
+```sh
+sudo apt-get install gcc-avr avr-libc arduino-core-avr libsimavr-dev libelf-dev
+bash tests/board-sketch/run.sh <engine>/server-community serialxt.lcm build/serialxt
+
+OXT_SERVER=<engine>/server-community SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt \
+   python3 tests/board-sketch/mutants.py
+```
+
+It compiles the sketch as the Arduino IDE does for an Uno, with every warning on;
+`avr-uno-pty.c` runs the result on simavr's ATmega328P and joins its serial port to a
+pseudo terminal; `sketch-test.lc` opens that through serialxt beside `sim:board`, says the
+same things to both and wants the same answers. The compiler, the Arduino core and simavr
+are tools of this test only: nothing of theirs is in the library or in the package.
+
+It is an emulated processor behind a pseudo terminal. It is not a board on a wire.
+
+## The gates
+
+```sh
+bash tools/run-gates.sh
+```
+
+Compiler-free: the script gate, shim coverage (every export called by the smoke test and
+bound once; every public handler in the engine sweep; one ABI number), the generated API
+reference and its fixture, and the manifest of committed libraries.
+
+## A library into the tree
+
+```sh
+python3 tools/package-extension.py --build-dir build
+```
+
+copies a freshly built library to `src/code/<arch>-<platform>/` under its bare name,
+stripped. The platform ids are `x86_64-linux`, `x86-linux`, `arm64-linux`, `x86_64-win32`,
+`x86-win32` and `universal-mac`. The libraries the suite ships are built on every platform
+and committed by its release workflow, and the installable package (`.lce`) is made from
+that tree by the suite's `tools/build-lce-packages.py`.

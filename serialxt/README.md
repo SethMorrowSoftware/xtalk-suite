@@ -1,0 +1,208 @@
+# serialxt
+
+**Serial ports for OpenXTalk / the xTalk family.**
+
+serialxt lets xTalk script talk to an Arduino or another board on USB, a USB-to-serial
+adapter, a Bluetooth serial device or a built-in COM port: it lists the ports with what is
+plugged into each, reads whole lines or raw bytes without ever blocking, writes in the
+background, sets and watches the signal lines, and says when a device is pulled out. It
+comes with **simulated ports** (a loopback plug, a cable, and a small board that behaves
+like an Arduino sketch) that run on every platform, so a stack can be written, tried and
+tested with nothing plugged in.
+
+It wraps no library. The shim talks to each system's own serial interface directly:
+
+```
+termios (Linux, macOS)   the Win32 communications API (Windows)   the simulated ports
+   |- C shim   src/serial_shim.c + one backend  ->  serialxt.{so,dll,dylib}   (ABI: srx_*, v1)
+        |- LCB binding  src/serialxt.lcb    (org.openxtalk.library.serialxt; public serial*)
+```
+
+## What it can do
+
+- **Find the port.** `serialPorts()` lists them; `serialPortInfo` says what each is (its
+  description, maker, product, serial number, USB numbers, where it is plugged in);
+  `serialFindPorts("Arduino")` or `serialFindPorts("2341:0043")` finds one by what it is,
+  not by a COM number that changes; `serialPortsChanged()` says when something was plugged
+  in or pulled out.
+- **Read without waiting.** Every call returns at once with what has arrived.
+  `serialReadLine` hands over one whole line at a time, however the bytes were chunked on
+  the way; `serialRead` gives bytes as binary data, every value intact; `serialReadText`
+  reads UTF-8 and never splits a character.
+- **Write in the background.** `serialWrite` and `serialWriteText` queue and return;
+  `serialWritePending` and a "sent" event say when it has all gone.
+- **Any speed and shape.** 50 to 20,000,000 baud (250000 for DMX, 31250 for MIDI, 74880
+  for an ESP8266's boot messages), 5 to 8 data bits, every parity, 1 or 2 stop bits,
+  hardware or software flow control.
+- **The signal lines.** Set DTR and RTS (DTR off and on restarts most Arduino boards), send
+  a break, read CTS, DSR, DCD and RING, and get each change as an event.
+- **Events and counts.** Line changes, framing and parity errors, overruns, a full buffer,
+  "sent", and "lost" when the device is gone, each with its time, read from a queue on the
+  stack's own timer. `serialStatus` keeps the counts.
+- **Simulated ports**, the same calls and the same refusals with no device:
+  `sim:loopback` sends back what it is sent, `sim:link-a` and `sim:link-b` are two ends of a
+  cable, and `sim:board` is a small board that says READY, sends readings and answers
+  commands. `serialSimStep` moves a simulated port's clock, so a test gets the same bytes
+  at the same moments every run, and `serialSimInject` unplugs it or damages a byte.
+- **The family's rules.** Each open port has one thread that only moves bytes and queues
+  events; the stack reads the queue from its own timer, so nothing calls script from
+  another thread (rule 1). The shim is C and nothing throws (rule 2). A port is a
+  generation-tagged integer handle, and a stale one is a harmless no-op (rule 4).
+
+## Quick taste
+
+Find an Arduino, open it, and show every line it sends:
+
+```livecodescript
+local sPort = 0
+
+on openStack
+   local tName
+   put line 1 of serialFindPorts("Arduino") into tName
+   if tName is empty then put "sim:board" into tName   -- nothing plugged in: a simulated one
+   put serialOpen(tName, 9600) into sPort
+   if sPort is 0 then
+      answer serialLastError()
+      exit openStack
+   end if
+   send "readPort" to me in 100 milliseconds
+end openStack
+
+on readPort
+   repeat while serialLineCount(sPort) > 0
+      put serialReadLine(sPort) & return after field "monitor"
+   end repeat
+   if serialIsOpen(sPort) then send "readPort" to me in 100 milliseconds
+end readPort
+
+on closeStack
+   serialClose sPort
+end closeStack
+```
+
+To send a command: `get serialWriteText(sPort, "LED ON" & return)`.
+[docs/getting-started.md](docs/getting-started.md) carries on from there.
+
+## The demo
+
+`examples/serial-bench.livecodescript`, **Serial Bench**, is a serial monitor and a plotter
+in one window. It opens on the simulated board and plays five scenes (readings drawn as
+they arrive, commands and their answers, the signal lines, the wrong speed, the board
+unplugged and opened again), then hands the port over: buttons that ask the board, a line
+that sends what you type, and a list of the simulated ports and this computer's own. A real
+port is opened only when you click it, and is sent only what you type or click. Without
+serialxt installed the window still opens, says so, and plays the scenes as a recording.
+
+Open it from the suite's `start-here.livecodescript`, or paste the file into a new stack's
+stack script, apply, then close the stack and open it again.
+
+## The sketch
+
+`examples/serialxt-board/serialxt-board.ino` is an Arduino sketch (Uno, Nano, Mega) that
+makes a real board speak the language of the simulated one: READY, a reading every second,
+and the same answers to PING, LED ON, LED OFF, LED?, RATE, ID, ECHO and HELP. A stack
+written against `sim:board` then talks to the board with only the port's name changed, and
+Serial Bench draws the board's readings when its port is clicked. Nothing needs wiring.
+
+## The engine's own serial ports
+
+The engine has always had serial ports of its own: `open driver`, `read from driver`,
+`write to driver` and `the serialControlString`. serialxt changes none of that. It adds no
+command and overrides no word of the language; every handler it has is a new function
+named `serial...`, so a stack that uses `open driver` works exactly as before, with
+serialxt installed or not.
+
+What it adds to them: the list of ports with what each one is, reading that never blocks,
+whole lines, events (a line changed, a byte was damaged, the device is gone), the signal
+lines, any speed, and ports that need no hardware. Open one port with one of the two at a
+time: serialxt asks the system for a port for itself alone, and two readers of one port
+each get some of its bytes.
+
+## Platforms
+
+**Windows** (x86, x86_64), **macOS** (universal: arm64 and x86_64, 10.15 or later) and
+**Linux** (x86, x86_64, arm64, which includes a Raspberry Pi's own serial pins and
+anything on its USB).
+
+- On Linux a user must be allowed to open the device: in the `dialout` group on Debian,
+  Ubuntu and Raspberry Pi OS, `uucp` on Arch.
+- macOS does not count framing errors, parity errors or breaks, so those three events are
+  not reported there, and it takes neither "mark" nor "space" parity.
+- **Not Android.** An app has no serial device file to open there: USB serial goes through
+  Android's USB host API in Java, behind a permission dialog, which is another design.
+- **Not the web.** A build over the browser's Web Serial (Chromium only) is not written.
+  On any system with no backend the library is the simulated ports alone.
+
+## Status
+
+Joined the suite on 2026-12-26. What has run, and where:
+
+- **Natively**, on x86_64 Linux: the smoke test calls every export of the shim. On the
+  simulated ports, with their clocks stepped, it holds bytes to the microsecond they
+  arrive at, text to its characters, lines to their endings, flow control, a full buffer,
+  every event in order, a device unplugged, every refusal and stale handles. Then it runs
+  the system's own serial code over a pseudo terminal (open, lock, raw mode, the port's
+  thread, both directions under load, a hang-up), and over a pair of linked pseudo
+  terminals opened by name as two ports: 1375 checks with the pair, clean under ASan and
+  UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
+  calls with random arguments under the same sanitizers.
+- **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
+  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1216
+  checks, and the fuzz test. That is the Win32 code path running; it is not Windows, a
+  Windows driver or MSVC.
+- **On an engine**: `tests/engine-selftest.lc` ran on OXT-Beyond's headless Linux server
+  engine (9.7.1-OXT, x86_64) over a locally built library: 176 checks, none failed. It
+  loaded the module, passed the ABI check, called every public handler, and carried every
+  byte value, a NUL inside a line and characters outside ASCII both ways.
+- **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux
+  desktop engine, headless and windowed on a virtual display: every scene and every
+  button, with serialxt, without it, and with its native library missing.
+  `tests/demo-drive-mutants.py` then broke the demo one way at a time, and the drive
+  failed each time at the check that mutant names.
+- **The sketch**: `tests/board-sketch/run.sh` compiled it for an Uno (avr-gcc 7.3, the
+  Arduino AVR core 1.8.6), ran it on simavr 1.6's emulated ATmega328P with its serial port
+  joined to a pseudo terminal, and opened that through serialxt on the server engine beside
+  `sim:board`: the two gave the same answer to every command and readings of the same
+  shape, 57 checks. `tests/board-sketch/mutants.py` then broke the sketch 14 ways, and the
+  test failed each time at the check that mutant names. That is the sketch's own machine
+  code running on an emulated processor; no board has run it.
+- **The guide**: the worked example of `docs/getting-started.md` is taken out of the page
+  and run against the simulated board by `tests/guide-example.livecodescript` (21 checks on
+  the desktop engine), and the same stack script, by hand, found, read and switched the
+  sketch on the emulated Uno.
+- **Not yet: no real serial device.** No Arduino, no USB adapter and no built-in port has
+  been opened by this member on any system: a pseudo terminal has no UART, no signal lines
+  and no USB, so speeds, parity, the lines, breaks, error counts and unplugging a real
+  device are tested on the simulated ports and compiled, not observed, for real hardware.
+  The macOS code has not been compiled anywhere yet, nor has MSVC built the Windows code;
+  the suite's native lane is the first to do both. No library is committed under
+  `src/code/` (the suite's release dispatch builds them), and no IDE and no engine on
+  Windows, macOS or ARM has loaded it. Beyond the records above it is verified
+  statically; needs an OXT pass with a real device on each platform.
+
+## Building and testing
+
+```sh
+cmake -S . -B build -DSERIALXT_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && (cd build && ctest)
+cmake -S . -B build-asan -DSERIALXT_BUILD_TESTS=ON -DSERIALXT_SANITIZE=address && cmake --build build-asan -j && (cd build-asan && ctest)
+bash tools/run-gates.sh
+```
+
+A C compiler and CMake 3.22 are all it needs; nothing is fetched and nothing is vendored.
+[docs/building.md](docs/building.md) has the details, the tests that need a pair of ports,
+and how the Windows code is run without Windows.
+
+## Documentation
+
+- [docs/getting-started.md](docs/getting-started.md) - finding a port, opening it, lines,
+  bytes, commands, events, an Arduino from start to finish (with the sketch), the simulated
+  ports, what goes wrong with real devices.
+- [docs/api-reference.md](docs/api-reference.md) - every `serial*` handler, generated from
+  the binding's doc blocks.
+- [docs/building.md](docs/building.md) - builds, sanitizers, every test and what it needs,
+  the gates.
+- [CLAUDE.md](CLAUDE.md) - rules and gotchas for anyone changing this member.
+
+## License
+
+MIT (see [LICENSE](LICENSE)). No third-party code is bundled.
