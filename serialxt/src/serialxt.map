@@ -1,0 +1,22 @@
+/*
+ * serialxt.map
+ * ----------------------------------------------------------------------------
+ * The GNU ld version script for the serialxt shared library: srx_* is the
+ * whole of what leaves it. Everything else is local, so that nothing in
+ * here can meet a same-named symbol of the engine or of another extension
+ * in the one process they share. The two halves of this library talk
+ * through srxi_lock, srxi_rx_deliver and the rest of serial_internal.h:
+ * those are hidden (-fvisibility=hidden) and are named srxi_, not srx_, so
+ * that no pattern here or in a gate can take one for an export.
+ *
+ * CMakeLists.txt passes this file to GNU ld and, by the same pattern
+ * ("_srx_*"), an exported symbols list to ld64. On Windows only
+ * __declspec(dllexport) names leave a DLL, so no list is needed there.
+ * ----------------------------------------------------------------------------
+ */
+{
+  global:
+    srx_*;
+  local:
+    *;
+};

@@ -1,0 +1,622 @@
+<?lc
+-- engine-selftest.lc - serialxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY
+--      MODULE   serialxt.lcm, compiled from src/serialxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../serialxt for .../serialxt.so)
+--
+-- tests/smoke_test.c proves the C shim. This proves the layer above it, the
+-- one a compile cannot: that every binding resolves by name in the built
+-- library, that the words a script passes ("even", "hardware", "input")
+-- reach the shim as the numbers it means, that an event arrives as an
+-- array, and that bytes and text cross both ways whole: every byte value,
+-- a NUL in the middle of a line, and characters outside ASCII.
+--
+-- It runs on the SIMULATED PORTS, which need no device, with their clocks
+-- stepped by hand, so every byte arrives at a moment this file names. The
+-- machine's own ports are listed and printed as INFO, and none is opened:
+-- a test has no business with whatever is plugged into the machine it
+-- runs on.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE, on Windows or macOS, or with a real
+-- device. It runs the Linux x86-64 library on the Linux x86-64 server
+-- engine.
+
+local sPassed, sFailed
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=serialxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " " in pText
+   return pText
+end oneLine
+
+-- One element of an array a function returned (script cannot index a call)
+function elementOf pArray, pName
+   return pArray[pName]
+end elementOf
+
+-- Every byte value, in an order that is not its own
+function allBytes
+   local tData, tIndex
+   repeat with tIndex = 0 to 255
+      put numToByte((tIndex * 7 + 3) mod 256) after tData
+   end repeat
+   return tData
+end allBytes
+
+-- An event as one word and its numbers: "cts on", "framing 3", "sent"
+function eventText pEvent
+   if pEvent["kind"] is empty then return "none"
+   if pEvent["kind"] is among the items of "cts,dsr,dcd,ring" then
+      if pEvent["on"] then return pEvent["kind"] && "on"
+      return pEvent["kind"] && "off"
+   end if
+   if pEvent["count"] is 0 then return pEvent["kind"]
+   return pEvent["kind"] && pEvent["count"]
+end eventText
+
+-- The next event of a port, as eventText tells it
+function nextEvent pPort
+   return eventText(serialNextEvent(pPort))
+end nextEvent
+
+command dropEvents pPort
+   repeat while serialEventCount(pPort) > 0
+      get serialNextEvent(pPort)
+   end repeat
+end dropEvents
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   local tWant
+   set the caseSensitive to true
+   check "ABI", serialABIVersion() is 1, serialABIVersion()
+   check "version text", serialLibraryVersion() begins with "serialxt ABI 1; ", serialLibraryVersion()
+   switch the platform
+      case "linux"
+         put "Linux" into tWant
+         break
+      case "win32"
+         put "Windows" into tWant
+         break
+      case "macos"
+         put "macOS" into tWant
+         break
+      default
+         put empty into tWant
+   end switch
+   if tWant is not empty then
+      check "the version names the system it was built for", serialLibraryVersion() ends with "; " & tWant, serialLibraryVersion()
+   end if
+   check "nothing open", serialOpenCount() is 0 and serialOpenPorts() is empty, serialOpenCount()
+   check "the simulated ports, by name", serialSimulatedPorts() is "sim:loopback" & return & "sim:board" & return & "sim:link-a" & return & "sim:link-b", \
+         oneLine(serialSimulatedPorts())
+   check "no error after a call that worked", serialLastError() is empty, serialLastError()
+end testLibrary
+
+-- The machine's own ports: listed, described, and left alone.
+command testListing
+   local tPorts, tName, tInfo, tLine
+   set the caseSensitive to true
+   put serialPorts() into tPorts
+   check "the machine's ports are listed without a refusal", serialLastError() is empty, serialLastError()
+   put "INFO this machine has" && the number of lines of tPorts && "serial ports" & return
+   repeat for each line tName in tPorts
+      put serialPortInfo(tName) into tInfo
+      check "a listed port is known by its name: " & tName, tInfo["name"] is tName, tInfo["name"]
+      put "INFO port" && tName
+      repeat for each item tLine in "description,manufacturer,product,serialNumber,vendorID,productID,transport,location"
+         if tInfo[tLine] is not empty then put ";" && tLine && tInfo[tLine] after it
+      end repeat
+      put it & return
+   end repeat
+   check "nothing came or went since that listing", serialPortsChanged() is false
+   check "looking for nothing finds every port", serialFindPorts(empty) is tPorts, oneLine(serialFindPorts(empty))
+   check "looking for what no port has finds none", serialFindPorts("no port has this in what is known of it") is empty
+   put serialPortInfo("sim:board") into tInfo
+   check "a simulated port describes itself", tInfo["name"] is "sim:board" and tInfo["transport"] is "simulated" and tInfo["manufacturer"] is "serialxt" \
+         and tInfo["product"] is "Simulated board" and tInfo["description"] begins with "Simulated board (" and tInfo["vendorID"] is empty, \
+         tInfo["name"] && tInfo["transport"] && tInfo["product"]
+   check "its name in any case, with a name of its own", elementOf(serialPortInfo("SIM:Loopback:Two"), "name") is "sim:loopback:two", \
+         elementOf(serialPortInfo("SIM:Loopback:Two"), "name")
+   check "a port that is not there is an empty array and a reason", the number of elements of serialPortInfo("serialxt-no-such-port") is 0 \
+         and serialLastError() contains "there is no serial port named", serialLastError()
+   check "...and is not opened", serialOpen("serialxt-no-such-port", 9600) is 0 and serialLastError() contains "there is no serial port named", serialLastError()
+   check "a simulated port that is not one", serialOpen("sim:teapot", 9600) is 0 and serialLastError() contains "no simulated port named", serialLastError()
+   check "no name at all", serialOpen(empty, 9600) is 0 and serialLastError() is "no port was named", serialLastError()
+   check "a speed out of range", serialOpen("sim:loopback", 7) is 0 and serialLastError() contains "50 to 20000000 baud", serialLastError()
+   if the platform is "linux" then
+      check "a file that is no serial port is refused by name", serialOpen("/dev/null", 9600) is 0 and serialLastError() contains "is not a serial port", serialLastError()
+   end if
+   check "nothing was left open by any of that", serialOpenCount() is 0, serialOpenCount()
+end testListing
+
+-- The loopback plug: what is written comes back, at the port's speed.
+command testLoopback
+   local tPort, tSet, tText, tBytes, tStatus, tLines
+   set the caseSensitive to true
+   put serialOpen("sim:loopback", 9600) into tPort
+   check "a simulated port opens", tPort > 0 and serialIsOpen(tPort) and serialOpenCount() is 1 and serialLastError() is empty, serialLastError()
+   check "the open ports, as handle and name", serialOpenPorts() is tPort & comma & "sim:loopback", oneLine(serialOpenPorts())
+   check "the same port twice is refused", serialOpen("sim:loopback", 9600) is 0 and serialLastError() contains "already open here", serialLastError()
+   put serialSettings(tPort) into tSet
+   check "it opens as 9600 8N1, no flow control", tSet["name"] is "sim:loopback" and tSet["baud"] is 9600 and tSet["dataBits"] is 8 and tSet["parity"] is "none" \
+         and tSet["stopBits"] is 1 and tSet["flowControl"] is "none" and tSet["simulated"] is true, tSet["baud"] && tSet["dataBits"] && tSet["parity"] && tSet["stopBits"] && tSet["flowControl"]
+   check "its buffers are a megabyte each", tSet["receiveBuffer"] is 1048576 and tSet["sendBuffer"] is 1048576, tSet["receiveBuffer"] && tSet["sendBuffer"]
+
+   -- the first step stops the port's clock following the real one
+   check "the clock is taken in hand", serialSimStep(tPort, 0), serialLastError()
+   check "a new port reports the lines that are on", serialEventCount(tPort) is 3, serialEventCount(tPort)
+   check "...CTS, DSR and DCD, in that order", nextEvent(tPort) is "cts on" and nextEvent(tPort) is "dsr on" and nextEvent(tPort) is "dcd on" and nextEvent(tPort) is "none"
+   put serialSignals(tPort) into tLines
+   check "the lines, as an array of yes and no", tLines["cts"] and tLines["dsr"] and tLines["dcd"] and tLines["dtr"] and tLines["rts"] \
+         and tLines["ring"] is false and tLines["break"] is false and the number of elements of tLines is 7, the keys of tLines
+
+   -- text out and back
+   check "a line is written", serialWriteText(tPort, "hello" & return) and serialWritePending(tPort) is 6, serialLastError() && serialWritePending(tPort)
+   check "nothing arrives before its time", serialAvailable(tPort) is 0 and serialLineCount(tPort) is 0 and serialReadLine(tPort) is empty
+   check "5 milliseconds on, 4 bytes have come and no line", serialSimStep(tPort, 5) and serialAvailable(tPort) is 4 and serialLineCount(tPort) is 0, serialAvailable(tPort)
+   check "...and the start of a line is left where it is", serialReadLine(tPort) is empty and serialAvailable(tPort) is 4
+   check "5 more, the line is whole", serialSimStep(tPort, 5) and serialAvailable(tPort) is 6 and serialLineCount(tPort) is 1 and serialWritePending(tPort) is 0, serialAvailable(tPort)
+   check "the line, without its ending", serialReadLine(tPort) is "hello" and serialAvailable(tPort) is 0 and serialLineCount(tPort) is 0
+   check "a sent event says the last byte left", nextEvent(tPort) is "sent" and nextEvent(tPort) is "none"
+
+   -- every byte value, both ways
+   check "256 bytes are written, every value", serialWrite(tPort, allBytes()), serialLastError()
+   get serialSimStep(tPort, 300)
+   check "...and all of them wait", serialAvailable(tPort) is 256, serialAvailable(tPort)
+   put serialRead(tPort, 0) into tBytes
+   check "...and come back as they went", tBytes is allBytes(), the number of bytes of tBytes
+   check "a text given to serialWrite goes as its bytes", serialWrite(tPort, "abcdef") and serialSimStep(tPort, 20) and serialAvailable(tPort) is 6
+   check "a read of some takes the first", serialRead(tPort, 2) is "ab" and serialAvailable(tPort) is 4
+   check "a read of more than there is takes the rest", serialRead(tPort, 100) is "cdef" and serialAvailable(tPort) is 0
+   check "a read of nothing is empty", serialRead(tPort, 0) is empty and serialReadText(tPort) is empty and the number of bytes of serialReadLineData(tPort) is 0
+   check "writing nothing is not an error", serialWrite(tPort, empty) and serialWriteText(tPort, empty) and serialWritePending(tPort) is 0, serialLastError()
+
+   -- text beyond ASCII: UTF-8 on the wire
+   put "caf" & numToCodepoint(233) && numToCodepoint(960) & numToCodepoint(8364) && numToCodepoint(128512) into tText
+   check "text beyond ASCII is written as UTF-8", serialWriteText(tPort, tText & return) and serialWritePending(tPort) is the number of bytes of textEncode(tText & return, "UTF-8"), \
+         serialWritePending(tPort)
+   get serialSimStep(tPort, 100)
+   check "...and read back as the same characters", serialReadLine(tPort) is tText
+   get serialWriteText(tPort, tText)
+   get serialSimStep(tPort, 100)
+   check "...whose bytes are the UTF-8 ones", serialRead(tPort, 0) is textEncode(tText, "UTF-8")
+   get serialWriteText(tPort, tText)
+   get serialSimStep(tPort, 100)
+   check "...with no line ending needed to read text", serialReadText(tPort) is tText
+   -- a character cut in two by the moment of reading is not spoiled
+   get serialWrite(tPort, numToByte(195))
+   get serialSimStep(tPort, 5)
+   check "the first half of a character is kept back", serialReadText(tPort) is empty and serialAvailable(tPort) is 1
+   get serialWrite(tPort, numToByte(169))
+   get serialSimStep(tPort, 5)
+   check "...until its second half comes", serialReadText(tPort) is numToCodepoint(233) and serialAvailable(tPort) is 0
+   -- bytes that are not UTF-8 are read as Latin 1, never dropped
+   get serialWrite(tPort, numToByte(233) & numToByte(65) & numToByte(255))
+   get serialSimStep(tPort, 10)
+   check "bytes that are not UTF-8 are read as Latin 1", serialReadText(tPort) is numToCodepoint(233) & "A" & numToCodepoint(255)
+   -- a NUL in the middle of a line
+   get serialWrite(tPort, "a" & numToByte(0) & "b" & numToByte(10))
+   get serialSimStep(tPort, 10)
+   put serialReadLine(tPort) into tText
+   check "a NUL in a line crosses as a character", the number of chars of tText is 3 and codepointToNum(char 2 of tText) is 0 and char 3 of tText is "b", the number of chars of tText
+   get serialWrite(tPort, "a" & numToByte(0) & "b" & numToByte(10))
+   get serialSimStep(tPort, 10)
+   check "...and as a byte", serialReadLineData(tPort) is "a" & numToByte(0) & "b"
+   dropEvents tPort
+
+   -- lines
+   get serialWriteText(tPort, "one" & numToChar(13) & numToChar(10) & "two" & numToChar(10) & numToChar(10) & "thr")
+   get serialSimStep(tPort, 50)
+   check "three whole lines and the start of a fourth", serialLineCount(tPort) is 3, serialLineCount(tPort)
+   check "a carriage return before the line feed is taken off too", serialReadLine(tPort) is "one"
+   check "a line feed alone ends a line", serialReadLine(tPort) is "two"
+   check "an empty line is a line", serialLineCount(tPort) is 1 and serialReadLine(tPort) is empty and serialLineCount(tPort) is 0
+   check "the start of a line waits for its end", serialReadLine(tPort) is empty and serialAvailable(tPort) is 3
+   get serialWriteText(tPort, "ee" & return)
+   get serialSimStep(tPort, 10)
+   check "...and is read whole when it comes", serialReadLine(tPort) is "three"
+   check "another ending: a semicolon", serialSetLineEnding(tPort, ";"), serialLastError()
+   get serialWriteText(tPort, "a;b" & return & "c;d")
+   get serialSimStep(tPort, 20)
+   check "...ends lines, and a line feed no longer does", serialLineCount(tPort) is 2 and serialReadLine(tPort) is "a" and serialReadLine(tPort) is "b" & return & "c" and serialAvailable(tPort) is 1
+   check "an ending of two bytes", serialSetLineEnding(tPort, numToByte(13) & numToByte(10)), serialLastError()
+   get serialWriteText(tPort, numToChar(10) & "e" & numToChar(13) & numToChar(10))
+   get serialSimStep(tPort, 10)
+   check "...is looked for whole", serialLineCount(tPort) is 1 and serialReadLine(tPort) is "d" & numToChar(10) & "e"
+   check "no ending at all is refused", serialSetLineEnding(tPort, empty) is false and serialLastError() contains "1 to 16 bytes", serialLastError()
+   check "an ending of 17 bytes is refused", serialSetLineEnding(tPort, "12345678901234567") is false and serialLastError() contains "1 to 16 bytes", serialLastError()
+   check "back to a line feed", serialSetLineEnding(tPort, return), serialLastError()
+
+   -- throwing away
+   get serialWriteText(tPort, "unwanted")
+   get serialSimStep(tPort, 3)
+   check "some has arrived and some has not", serialAvailable(tPort) is 2 and serialWritePending(tPort) is 6, serialAvailable(tPort) && serialWritePending(tPort)
+   check "the output is thrown away", serialDiscard(tPort, "output") and serialWritePending(tPort) is 0, serialLastError()
+   get serialSimStep(tPort, 20)
+   check "...the byte that was half sent with it, so no more arrives", serialAvailable(tPort) is 2, serialAvailable(tPort)
+   check "the input is thrown away", serialDiscard(tPort, "INPUT") and serialAvailable(tPort) is 0, serialLastError()
+   check "both, by word and by empty", serialDiscard(tPort, "both") and serialDiscard(tPort, empty), serialLastError()
+   check "a word that is neither is refused", serialDiscard(tPort, "sideways") is false and serialLastError() contains "input, output or both", serialLastError()
+   dropEvents tPort
+
+   -- settings, by word
+   check "another speed", serialSetBaud(tPort, 115200) and elementOf(serialSettings(tPort), "baud") is 115200, serialLastError()
+   check "a speed out of range is refused and changes nothing", serialSetBaud(tPort, 10) is false and serialLastError() contains "50 to 20000000 baud" \
+         and elementOf(serialSettings(tPort), "baud") is 115200, serialLastError()
+   check "7 data bits, even parity, 2 stop bits", serialSetFormat(tPort, 7, "even", 2), serialLastError()
+   put serialSettings(tPort) into tSet
+   check "...are what the port says it has", tSet["dataBits"] is 7 and tSet["parity"] is "even" and tSet["stopBits"] is 2, tSet["dataBits"] && tSet["parity"] && tSet["stopBits"]
+   check "each parity by its word, in any case", serialSetFormat(tPort, 8, "ODD", 1) and elementOf(serialSettings(tPort), "parity") is "odd" \
+         and serialSetFormat(tPort, 8, "Mark", 1) and elementOf(serialSettings(tPort), "parity") is "mark" \
+         and serialSetFormat(tPort, 8, "space", 1) and elementOf(serialSettings(tPort), "parity") is "space" \
+         and serialSetFormat(tPort, 8, "e", 1) and elementOf(serialSettings(tPort), "parity") is "even" \
+         and serialSetFormat(tPort, 8, empty, 1) and elementOf(serialSettings(tPort), "parity") is "none", serialLastError()
+   check "a parity that is no word is refused", serialSetFormat(tPort, 8, "sideways", 1) is false and serialLastError() contains "parity must be", serialLastError()
+   check "9 data bits are refused", serialSetFormat(tPort, 9, "none", 1) is false and serialLastError() contains "data bits must be", serialLastError()
+   check "3 stop bits are refused", serialSetFormat(tPort, 8, "none", 3) is false and serialLastError() contains "stop bits must be", serialLastError()
+   check "...and the port is still 8N1", elementOf(serialSettings(tPort), "dataBits") is 8 and elementOf(serialSettings(tPort), "stopBits") is 1
+   check "hardware flow control", serialSetFlowControl(tPort, "hardware") and elementOf(serialSettings(tPort), "flowControl") is "hardware", serialLastError()
+   check "...takes RTS over", serialSetRTS(tPort, false) is false and serialLastError() contains "hardware flow control", serialLastError()
+   check "software flow control", serialSetFlowControl(tPort, "Software") and elementOf(serialSettings(tPort), "flowControl") is "software", serialLastError()
+   check "none, by word and by empty", serialSetFlowControl(tPort, "none") and serialSetFlowControl(tPort, empty) and elementOf(serialSettings(tPort), "flowControl") is "none", serialLastError()
+   check "a flow control that is no word is refused", serialSetFlowControl(tPort, "sideways") is false and serialLastError() contains "flow control must be", serialLastError()
+   get serialSetBaud(tPort, 9600)
+   dropEvents tPort
+
+   -- a small buffer, filled
+   check "small buffers", serialSetBufferSize(tPort, 64, 64) and elementOf(serialSettings(tPort), "receiveBuffer") is 64 and elementOf(serialSettings(tPort), "sendBuffer") is 64, serialLastError()
+   check "a write that could never fit is refused whole", serialWrite(tPort, allBytes()) is false and serialLastError() contains "send it in pieces" and serialWritePending(tPort) is 0, serialLastError()
+   put byte 1 to 64 of allBytes() into tBytes
+   check "one that fits is taken", serialWrite(tPort, tBytes) and serialWritePending(tPort) is 64, serialLastError()
+   check "a second that does not fit behind it is refused", serialWrite(tPort, "x") is false and serialLastError() contains "the write queue is full", serialLastError()
+   get serialSimStep(tPort, 100)
+   check "64 arrive and fill the buffer", serialAvailable(tPort) is 64 and elementOf(serialStatus(tPort), "full") is true, serialAvailable(tPort)
+   check "a buffer smaller than what waits is refused", serialSetBufferSize(tPort, 64, 1048576) and serialSetBufferSize(tPort, 1048576, 1048576) \
+         and serialWrite(tPort, tBytes) and serialSimStep(tPort, 100) and serialSetBufferSize(tPort, 100, 1048576) is false \
+         and serialLastError() contains "128 bytes are waiting to be read", serialLastError()
+   check "all 128 are there, in order", serialRead(tPort, 0) is tBytes & tBytes
+   check "a buffer of 10 bytes is refused", serialSetBufferSize(tPort, 10, 10) is false and serialLastError() contains "a buffer holds 64 to", serialLastError()
+   dropEvents tPort
+
+   -- the lines this end sets
+   check "DTR off", serialSetDTR(tPort, false), serialLastError()
+   check "...is heard by the plug as DSR and DCD off", nextEvent(tPort) is "dsr off" and nextEvent(tPort) is "dcd off" and nextEvent(tPort) is "none"
+   put serialSignals(tPort) into tLines
+   check "...and is what the lines say", tLines["dtr"] is false and tLines["dsr"] is false and tLines["dcd"] is false and tLines["rts"] and tLines["cts"]
+   check "RTS off is CTS off", serialSetRTS(tPort, false) and nextEvent(tPort) is "cts off" and elementOf(serialSignals(tPort), "cts") is false, serialLastError()
+   check "both on again", serialSetDTR(tPort, true) and serialSetRTS(tPort, true) and elementOf(serialSignals(tPort), "dsr") and elementOf(serialSignals(tPort), "cts"), serialLastError()
+   dropEvents tPort
+   check "a break is held", serialSetBreak(tPort, true) and elementOf(serialSignals(tPort), "break") is true, serialLastError()
+   check "...and heard by the plug", nextEvent(tPort) is "break 1" and elementOf(serialStatus(tPort), "breaks") is 1
+   check "...and let go", serialSetBreak(tPort, false) and elementOf(serialSignals(tPort), "break") is false, serialLastError()
+   dropEvents tPort
+   check "a timed break", serialSendBreak(tPort, 50) and elementOf(serialSignals(tPort), "break") is true, serialLastError()
+   get serialSimStep(tPort, 49)
+   check "...still lasts after 49 milliseconds", elementOf(serialSignals(tPort), "break") is true
+   get serialSimStep(tPort, 2)
+   check "...and has ended by itself after 51", elementOf(serialSignals(tPort), "break") is false
+   check "a break of no time is refused", serialSendBreak(tPort, 0) is false and serialLastError() contains "1 to 10000 milliseconds", serialLastError()
+   dropEvents tPort
+
+   -- the outside world, and the counts
+   check "a framing error from outside", serialSimInject(tPort, "framing") and nextEvent(tPort) is "framing 1", serialLastError()
+   check "a parity error", serialSimInject(tPort, "Parity") and nextEvent(tPort) is "parity 1", serialLastError()
+   check "a lost byte", serialSimInject(tPort, "overrun") and nextEvent(tPort) is "overrun 1", serialLastError()
+   check "a break", serialSimInject(tPort, "break") and nextEvent(tPort) is "break 1", serialLastError()
+   check "the RING line on", serialSimInject(tPort, "ring on") and nextEvent(tPort) is "ring on" and elementOf(serialSignals(tPort), "ring") is true, serialLastError()
+   check "...and off", serialSimInject(tPort, "ring off") and nextEvent(tPort) is "ring off" and elementOf(serialSignals(tPort), "ring") is false, serialLastError()
+   check "what cannot be simulated is refused", serialSimInject(tPort, "earthquake") is false and serialLastError() is "no such thing to simulate", serialLastError()
+   put serialStatus(tPort) into tStatus
+   check "the counts so far", tStatus["connected"] is true and tStatus["framingErrors"] is 1 and tStatus["parityErrors"] is 1 and tStatus["bytesLost"] is 1 \
+         and tStatus["breaks"] is 3 and tStatus["full"] is false and tStatus["lostReason"] is empty, \
+         tStatus["framingErrors"] && tStatus["parityErrors"] && tStatus["bytesLost"] && tStatus["breaks"]
+   check "bytes sent and bytes arrived are counted, and on a plug they are the same", tStatus["bytesRead"] > 400 and tStatus["bytesWritten"] is tStatus["bytesRead"], \
+         tStatus["bytesRead"] && tStatus["bytesWritten"]
+   check "an event's time is the port's clock, in seconds", serialSimInject(tPort, "framing") and elementOf(serialNextEvent(tPort), "time") > 0.9, serialLastError()
+   check "no events were dropped", serialEventsDropped(tPort) is 0, serialEventsDropped(tPort)
+   check "a step backwards is refused", serialSimStep(tPort, -1) is false and serialLastError() contains "a step is 0 to", serialLastError()
+
+   -- the device pulled out
+   get serialWriteText(tPort, "kept" & return)
+   get serialSimStep(tPort, 20)
+   dropEvents tPort
+   check "the plug is pulled", serialSimInject(tPort, "unplug") and nextEvent(tPort) is "lost" and nextEvent(tPort) is "none", serialLastError()
+   put serialStatus(tPort) into tStatus
+   check "...and the port says so, with a reason", tStatus["connected"] is false and tStatus["lostReason"] is "the simulated device was unplugged", tStatus["lostReason"]
+   check "...refuses a write", serialWriteText(tPort, "anyone?") is false and serialLastError() contains "the port is gone", serialLastError()
+   check "...is still open, and still has what had arrived", serialIsOpen(tPort) and serialReadLine(tPort) is "kept"
+   serialClose tPort
+   check "closed", serialIsOpen(tPort) is false and serialOpenCount() is 0 and serialOpenPorts() is empty, serialOpenCount()
+   serialClose tPort
+   check "a closed port answers quietly", serialAvailable(tPort) is 0 and serialRead(tPort, 0) is empty and serialReadLine(tPort) is empty \
+         and serialWriteText(tPort, "x") is false and serialLastError() is "that port has been closed" \
+         and the number of elements of serialSettings(tPort) is 0 and the number of elements of serialSignals(tPort) is 0 \
+         and the number of elements of serialStatus(tPort) is 0 and the number of elements of serialNextEvent(tPort) is 0, serialLastError()
+   check "a port that never was", serialSetBaud(0, 9600) is false and serialLastError() is "not a serialxt handle" \
+         and serialSetBaud(-7, 9600) is false and serialLastError() is "not a serialxt handle", serialLastError()
+end testLoopback
+
+-- The simulated board: a second to start, a reading a second, commands.
+command testBoard
+   local tPort, tLine
+   set the caseSensitive to true
+   put serialOpen("sim:board", 9600) into tPort
+   check "the board opens", tPort > 0 and serialSimStep(tPort, 0), serialLastError()
+   dropEvents tPort
+   get serialSimStep(tPort, 1000)
+   check "it says nothing for its first second", serialAvailable(tPort) is 0, serialAvailable(tPort)
+   get serialSimStep(tPort, 34)
+   check "then that it is ready", serialLineCount(tPort) is 1 and serialReadLine(tPort) is "READY serialxt simulated board", serialLineCount(tPort)
+   get serialSimStep(tPort, 1000)
+   check "its first reading, a second later", serialReadLine(tPort) is "n=1 temp=18.5 light=341 led=0"
+   get serialSimStep(tPort, 1000)
+   check "its second", serialReadLine(tPort) is "n=2 temp=18.8 light=412 led=0"
+   check "PING", serialWriteText(tPort, "PING" & return) and serialSimStep(tPort, 12) and serialReadLine(tPort) is "PONG", serialLastError()
+   check "in small letters, ended CR LF", serialWriteText(tPort, "ping" & numToChar(13) & numToChar(10)) and serialSimStep(tPort, 20) and serialReadLine(tPort) is "PONG", serialLastError()
+   check "ID", serialWriteText(tPort, "ID" & return) and serialSimStep(tPort, 50) and serialReadLine(tPort) is "ID serialxt simulated board 1", serialLastError()
+   check "LED ON", serialWriteText(tPort, "LED ON" & return) and serialSimStep(tPort, 20) and serialReadLine(tPort) is "OK LED ON", serialLastError()
+   check "LED?", serialWriteText(tPort, "LED?" & return) and serialSimStep(tPort, 20) and serialReadLine(tPort) is "LED ON", serialLastError()
+   check "ECHO", serialWriteText(tPort, "ECHO Hello, board" & return) and serialSimStep(tPort, 50) and serialReadLine(tPort) is "Hello, board", serialLastError()
+   check "HELP", serialWriteText(tPort, "HELP" & return) and serialSimStep(tPort, 100) \
+         and serialReadLine(tPort) is "COMMANDS PING, ID, LED ON, LED OFF, LED?, RATE ms, ECHO text, HELP", serialLastError()
+   check "a command it does not know", serialWriteText(tPort, "what" & return) and serialSimStep(tPort, 50) and serialReadLine(tPort) is "ERR unknown command: what", serialLastError()
+   check "RATE out of range", serialWriteText(tPort, "RATE 5" & return) and serialSimStep(tPort, 70) \
+         and serialReadLine(tPort) is "ERR RATE takes 0, or 10 to 60000 milliseconds", serialLastError()
+   -- no readings, then ten a second
+   get serialWriteText(tPort, "RATE 0" & return)
+   get serialSimStep(tPort, 500)
+   repeat while serialLineCount(tPort) > 1
+      get serialReadLine(tPort)
+   end repeat
+   check "RATE 0", serialReadLine(tPort) is "OK RATE 0"
+   get serialSimStep(tPort, 5000)
+   check "...stops the readings", serialAvailable(tPort) is 0, serialAvailable(tPort)
+   check "RATE 100", serialWriteText(tPort, "RATE 100" & return) and serialSimStep(tPort, 30) and serialReadLine(tPort) is "OK RATE 100", serialLastError()
+   get serialSimStep(tPort, 1050)
+   check "...is ten readings a second", serialLineCount(tPort) is 10, serialLineCount(tPort)
+   put serialReadLine(tPort) into tLine
+   check "...each with the LED as it now is", tLine begins with "n=" and tLine ends with " led=1", tLine
+   get serialDiscard(tPort, "both")
+   -- DTR off and on starts it again
+   check "DTR off and on", serialSetDTR(tPort, false) and serialSetDTR(tPort, true), serialLastError()
+   get serialSimStep(tPort, 990)
+   check "...restarts the board: silence for a second", serialAvailable(tPort) is 0, serialAvailable(tPort)
+   get serialSimStep(tPort, 50)
+   check "...then ready again", serialReadLine(tPort) is "READY serialxt simulated board"
+   get serialSimStep(tPort, 1000)
+   put serialReadLine(tPort) into tLine
+   check "...counting from 1, the LED off", tLine begins with "n=1 " and tLine ends with " led=0", tLine
+   -- the wrong speed
+   get serialDiscard(tPort, "both")
+   dropEvents tPort
+   get serialSetBaud(tPort, 115200)
+   get serialSimStep(tPort, 1100)
+   check "at the wrong speed the bytes come as rubbish", serialAvailable(tPort) is 31 and not (serialRead(tPort, 0) begins with "n=2 temp="), serialAvailable(tPort)
+   check "...with a framing error for each", nextEvent(tPort) is "framing 31" and elementOf(serialStatus(tPort), "framingErrors") is 31, elementOf(serialStatus(tPort), "framingErrors")
+   serialClose tPort
+   check "the board is closed", serialOpenCount() is 0, serialOpenCount()
+end testBoard
+
+-- A cable: two ports of this one program, end to end.
+command testLink
+   local tA, tB
+   set the caseSensitive to true
+   put serialOpen("sim:link-a", 19200) into tA
+   put serialOpen("sim:link-b", 19200) into tB
+   check "both ends of a cable open", tA > 0 and tB > 0 and tA is not tB and serialOpenCount() is 2, serialLastError()
+   check "the open ports, one to a line", serialOpenPorts() is tA & comma & "sim:link-a" & return & tB & comma & "sim:link-b", oneLine(serialOpenPorts())
+   get serialSimStep(tA, 0)
+   dropEvents tA
+   dropEvents tB
+   check "what one end writes", serialWriteText(tA, "from a" & return), serialLastError()
+   get serialSimStep(tA, 10)
+   check "...the other reads, and the writer does not", serialReadLine(tB) is "from a" and serialAvailable(tA) is 0
+   check "and back", serialWriteText(tB, "from b" & return) and serialSimStep(tB, 10) and serialReadLine(tA) is "from b", serialLastError()
+   check "each end is told when its own bytes have gone", nextEvent(tA) is "sent" and nextEvent(tB) is "sent" and nextEvent(tA) is "none" and nextEvent(tB) is "none"
+   check "DTR at one end is DSR and DCD at the other", serialSetDTR(tA, false) and nextEvent(tB) is "dsr off" and nextEvent(tB) is "dcd off", serialLastError()
+   check "RTS at one end is CTS at the other", serialSetRTS(tA, false) and nextEvent(tB) is "cts off" and elementOf(serialSignals(tB), "cts") is false, serialLastError()
+   get serialSetDTR(tA, true)
+   get serialSetRTS(tA, true)
+   dropEvents tB
+   check "a break at one end is heard at the other", serialSendBreak(tA, 20) and serialSimStep(tA, 30) and nextEvent(tB) is "break 1", serialLastError()
+   -- one end at another speed reads rubbish
+   get serialDiscard(tA, "both")
+   get serialDiscard(tB, "both")
+   dropEvents tB
+   get serialSetBaud(tB, 9600)
+   get serialWriteText(tA, "0123456789")
+   get serialSimStep(tA, 50)
+   check "ends at two speeds do not understand each other", serialAvailable(tB) > 0 and serialRead(tB, 0) is not "0123456789" \
+         and elementOf(serialStatus(tB), "framingErrors") > 0, elementOf(serialStatus(tB), "framingErrors")
+   serialClose tA
+   check "one end closed, the other is still open", serialIsOpen(tB) and serialOpenCount() is 1, serialOpenCount()
+   check "serialCloseAll closes what is left and counts it", serialCloseAll() is 1 and serialOpenCount() is 0 and serialIsOpen(tB) is false, serialOpenCount()
+   check "...and has nothing to close after that", serialCloseAll() is 0
+end testLink
+
+-- With its clock left alone, a simulated port keeps time with the real one.
+command testRealTime
+   local tPort, tUntil
+   put serialOpen("sim:loopback:live", 115200) into tPort
+   get serialWriteText(tPort, "in real time" & return)
+   put the milliseconds + 3000 into tUntil
+   repeat until serialLineCount(tPort) > 0 or the milliseconds > tUntil
+      wait 5 milliseconds
+   end repeat
+   check "a port that is not stepped keeps time by itself", serialReadLine(tPort) is "in real time", serialAvailable(tPort)
+   serialClose tPort
+end testRealTime
+
+-- Values of the wrong shape at the typed boundary: a refusal or an LCB
+-- error the script can catch, never a crash.
+command testTypedBoundary
+   local tPort, tCaught
+   put serialOpen("sim:loopback", 9600) into tPort
+   put false into tCaught
+   try
+      get serialSetBaud(tPort, "fast")
+   catch tError
+      put true into tCaught
+   end try
+   check "a word where a speed goes is an error the script can catch", tCaught
+   put false into tCaught
+   try
+      get serialAvailable(empty)
+   catch tError
+      put true into tCaught
+   end try
+   check "an empty port is an error the script can catch", tCaught
+   put false into tCaught
+   try
+      get serialSetDTR(tPort, "maybe")
+   catch tError
+      put true into tCaught
+   end try
+   check "a word that is neither true nor false is an error the script can catch", tCaught
+   check "a number given as text is taken as the number", serialSetBaud(tPort, "19200") and elementOf(serialSettings(tPort), "baud") is 19200, serialLastError()
+   check "true and false given as text are taken", serialSetDTR(tPort, "false") and elementOf(serialSignals(tPort), "dtr") is false and serialSetDTR(tPort, "true"), serialLastError()
+   check "a number where a name goes is taken as its text, and refused as a name", serialOpen(42, 9600) is 0 and serialLastError() is not empty, serialLastError()
+   serialClose tPort
+end testTypedBoundary
+
+-- Every public handler, called once with zeros and empties. A bind that
+-- does not resolve throws here, by name. tools/check-shim-coverage.py holds
+-- this list to the binding's public handlers.
+command sweepEveryHandler
+   local tName
+   try
+      put "serialABIVersion" into tName
+      get serialABIVersion()
+      put "serialLibraryVersion" into tName
+      get serialLibraryVersion()
+      put "serialLastError" into tName
+      get serialLastError()
+      put "serialPorts" into tName
+      get serialPorts()
+      put "serialPortInfo" into tName
+      get serialPortInfo(empty)
+      put "serialPortsChanged" into tName
+      get serialPortsChanged()
+      put "serialFindPorts" into tName
+      get serialFindPorts(empty)
+      put "serialSimulatedPorts" into tName
+      get serialSimulatedPorts()
+      put "serialOpen" into tName
+      serialClose serialOpen(empty, 0)
+      put "serialClose" into tName
+      serialClose 0
+      put "serialCloseAll" into tName
+      get serialCloseAll()
+      put "serialIsOpen" into tName
+      get serialIsOpen(0)
+      put "serialOpenCount" into tName
+      get serialOpenCount()
+      put "serialOpenPorts" into tName
+      get serialOpenPorts()
+      put "serialSetBaud" into tName
+      get serialSetBaud(0, 0)
+      put "serialSetFormat" into tName
+      get serialSetFormat(0, 0, empty, 0)
+      put "serialSetFlowControl" into tName
+      get serialSetFlowControl(0, empty)
+      put "serialSettings" into tName
+      get serialSettings(0)
+      put "serialSetBufferSize" into tName
+      get serialSetBufferSize(0, 0, 0)
+      put "serialAvailable" into tName
+      get serialAvailable(0)
+      put "serialRead" into tName
+      get serialRead(0, 0)
+      put "serialReadText" into tName
+      get serialReadText(0)
+      put "serialSetLineEnding" into tName
+      get serialSetLineEnding(0, empty)
+      put "serialLineCount" into tName
+      get serialLineCount(0)
+      put "serialReadLine" into tName
+      get serialReadLine(0)
+      put "serialReadLineData" into tName
+      get serialReadLineData(0)
+      put "serialDiscard" into tName
+      get serialDiscard(0, empty)
+      put "serialWrite" into tName
+      get serialWrite(0, empty)
+      put "serialWriteText" into tName
+      get serialWriteText(0, empty)
+      put "serialWritePending" into tName
+      get serialWritePending(0)
+      put "serialSetDTR" into tName
+      get serialSetDTR(0, false)
+      put "serialSetRTS" into tName
+      get serialSetRTS(0, false)
+      put "serialSetBreak" into tName
+      get serialSetBreak(0, false)
+      put "serialSendBreak" into tName
+      get serialSendBreak(0, 0)
+      put "serialSignals" into tName
+      get serialSignals(0)
+      put "serialEventCount" into tName
+      get serialEventCount(0)
+      put "serialNextEvent" into tName
+      get serialNextEvent(0)
+      put "serialEventsDropped" into tName
+      get serialEventsDropped(0)
+      put "serialStatus" into tName
+      get serialStatus(0)
+      put "serialSimStep" into tName
+      get serialSimStep(0, 0)
+      put "serialSimInject" into tName
+      get serialSimInject(0, empty)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["serialxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.serialxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & serialLibraryVersion() & return
+      testLibrary
+      testListing
+      testLoopback
+      testBoard
+      testLink
+      testRealTime
+      testTypedBoundary
+      sweepEveryHandler
+      check "nothing is left open", serialOpenCount() is 0, serialOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>
