@@ -191,18 +191,38 @@ static int g_is;
 
 static void sleep_ms(int ms);
 
-/* How much later than it was asked to the system ends a wait. */
-static double g_late;
-static void measure(void)
+/* HOW LATE THE SYSTEM IS. It ends a wait some time after it was asked to:
+ * Windows at the next tick of its clock, up to a sixtieth of a second on, and
+ * a Mac of GitHub's, which puts its timers together, up to a tenth. That is
+ * no doing of the library's. So the waits of its thread are measured, and
+ * those of this one, and where a check is about how soon a thing happens,
+ * what the system has added to them is taken off. */
+static double g_added = 0.0;
+static void waited(double since, double asked)
 {
-    int i;
-    sleep_ms(1); /* the next ones begin where a tick of its clock ended */
-    for (i = 0; i < 3; i++) {
-        double before = srxi_monotonic_us();
-        sleep_ms(1);
-        before = srxi_monotonic_us() - before - 1000.0;
-        if (i == 0 || before < g_late) g_late = before;
-    }
+    double added = srxi_monotonic_us() - since - asked;
+    guard();
+    if (added > 0.0) g_added += added;
+    unguard();
+}
+
+/* When such a thing begins, */
+static double from_now(void)
+{
+    guard();
+    g_added = 0.0;
+    unguard();
+    return srxi_monotonic_us();
+}
+
+/* and the time since then, without what the system has added. */
+static double net(double since)
+{
+    double us = srxi_monotonic_us() - since;
+    guard();
+    us -= g_added;
+    unguard();
+    return us;
 }
 
 /* Waiting for something since then. At first it is only another thread's
@@ -220,6 +240,7 @@ static void a_moment(double since)
 
 static void sleep_ms(int ms)
 {
+    const double since = srxi_monotonic_us();
 #if defined(_WIN32)
     Sleep((DWORD)ms);
 #else
@@ -228,6 +249,7 @@ static void sleep_ms(int ms)
     t.tv_nsec = (long)(ms % 1000) * 1000000L;
     nanosleep(&t, NULL);
 #endif
+    waited(since, ms * 1000.0);
 }
 
 /* THE STACK AND THE PORT'S THREAD AT ONE DEVICE. meet_in() says where the
@@ -237,7 +259,8 @@ static void sleep_ms(int ms)
  * call waits for the lock instead: the thread goes on by itself after a
  * quarter of a second, and the call comes after it. Which of the two a
  * library does is its own affair, and what is checked is what came of it. */
-static int g_meet_in = 0, g_met = 0, g_part = 0;
+static int g_meet_in = 0, g_met = 0;
+static int g_meetings = 0, g_parted = 0; /* the last one, and the last one that is over */
 
 #if defined(_MSC_VER)
     #define A_THREADS_OWN static __declspec(thread)
@@ -250,7 +273,8 @@ static void meet_in(int place)
 {
     guard();
     g_meet_in = place;
-    g_met = g_part = 0;
+    g_met = 0;
+    g_meetings++;
     unguard();
 }
 
@@ -259,7 +283,7 @@ static void meeting(void) { SOON(IS(g_met)); }
 static void part(void)
 {
     guard();
-    g_part = 1;
+    g_parted = g_meetings;
     g_meet_in = 0;
     unguard();
 }
@@ -267,7 +291,7 @@ static void part(void)
 static void meet(int place)
 {
     double since = srxi_monotonic_us(), longest = t_locks > 0 ? 250000.0 : 5000000.0;
-    int here, over = 0;
+    int here, over = 0, mine;
     if (is_test_thread()) return;
     guard();
     here = g_meet_in == place;
@@ -275,11 +299,12 @@ static void meet(int place)
         g_meet_in = 0;
         g_met = 1;
     }
+    mine = g_meetings; /* (the next one may be wanted before this thread sees that this one is over) */
     unguard();
     while (here && !over && srxi_monotonic_us() - since < longest) {
         a_moment(since);
         guard();
-        over = g_part;
+        over = g_parted >= mine;
         unguard();
     }
 }
@@ -893,6 +918,29 @@ static void *dev_calloc(size_t count, size_t size)
     return block;
 }
 
+static DWORD dev_wait(DWORD count, const HANDLE *of, BOOL all, DWORD ms)
+{
+    const double since = srxi_monotonic_us();
+    DWORD result = WaitForMultipleObjects(count, of, all, ms);
+    if (result == WAIT_TIMEOUT) waited(since, ms * 1000.0);
+    return result;
+}
+
+static DWORD dev_wait_one(HANDLE of, DWORD ms)
+{
+    const double since = srxi_monotonic_us();
+    DWORD result = WaitForSingleObject(of, ms);
+    if (result == WAIT_TIMEOUT) waited(since, ms * 1000.0);
+    return result;
+}
+
+static void dev_sleep(DWORD ms)
+{
+    const double since = srxi_monotonic_us();
+    Sleep(ms);
+    waited(since, ms * 1000.0);
+}
+
 static HANDLE dev_event(SECURITY_ATTRIBUTES *security, BOOL by_hand, BOOL is_set, const wchar_t *name)
 {
     HANDLE event;
@@ -913,6 +961,9 @@ static HANDLE dev_event(SECURITY_ATTRIBUTES *security, BOOL by_hand, BOOL is_set
     #define ClearCommError dev_clear_error
     #define SetCommMask dev_set_mask
     #define WaitCommEvent dev_wait_event
+    #define WaitForMultipleObjects dev_wait
+    #define WaitForSingleObject dev_wait_one
+    #define Sleep dev_sleep
     #define GetOverlappedResult dev_result
     #define ReadFile dev_read
     #define WriteFile dev_write
@@ -1360,14 +1411,26 @@ int srxi_linux_get_speed(int fd)
 /* Writable means that the driver has room. */
 static int dev_poll(struct pollfd *p, nfds_t count, int ms)
 {
+    const double since = srxi_monotonic_us();
     int ready;
     if (!can_wait()) return -1;
     if (!has_room()) p[0].events &= (short)~POLLOUT;
     ready = poll(p, count, ms);
+    if (ready == 0) waited(since, ms * 1000.0);
     if (ready >= 0) errno = EBADF;
     return ready;
 }
         #define poll dev_poll
+
+/* (this is how it naps) */
+static int dev_select(int top, fd_set *in, fd_set *out, fd_set *odd, struct timeval *time)
+{
+    const double since = srxi_monotonic_us(), asked = (double)time->tv_sec * 1e6 + (double)time->tv_usec;
+    int ready = select(top, in, out, odd, time);
+    waited(since, asked);
+    return ready;
+}
+        #define select dev_select
 
 static int dev_pipe(int ends[2], int flags)
 {
@@ -1378,10 +1441,12 @@ static int dev_pipe(int ends[2], int flags)
     #else
 static int dev_select(int top, fd_set *in, fd_set *out, fd_set *odd, struct timeval *time)
 {
+    const double since = srxi_monotonic_us(), asked = (double)time->tv_sec * 1e6 + (double)time->tv_usec;
     int ready;
     if (in != NULL && !can_wait()) return -1; /* (a nap has nothing to wait for) */
     if (out != NULL && !has_room()) FD_ZERO(out);
     ready = select(top, in, out, odd, time);
+    if (ready == 0) waited(since, asked);
     if (ready >= 0) errno = EBADF;
     return ready;
 }
@@ -1965,18 +2030,18 @@ static void test_breaks(void)
      * have other things to do), and a long one ends in its time (one of
      * three, for the same reason) */
     for (i = in_time = 0; i < 20; i++) {
-        before = srxi_monotonic_us();
+        before = from_now();
         CHECK(srx_send_break(port, 2));
         SOON(IS(!d.breaking));
-        in_time += srxi_monotonic_us() - before < 12000.0 + g_late;
+        in_time += net(before) < 12000.0;
         sleep_ms(i);
     }
     CHECK(in_time >= 10);
     for (i = 0; i < 3; i++) {
-        before = srxi_monotonic_us();
+        before = from_now();
         CHECK(srx_send_break(port, 200));
         SOON(IS(!d.breaking));
-        if (srxi_monotonic_us() - before < 380000.0) break;
+        if (net(before) < 380000.0) break;
     }
     CHECK(i < 3);
     /* one whose end went by while the port's thread was at something else is
@@ -1989,15 +2054,14 @@ static void test_breaks(void)
     part();
     SOON(IS(!d.breaking));
     /* also when the thread had known of it before (that is, if it looks
-     * before the end: one of five times, for the machine may have other
-     * things to do) */
+     * before the end: so it is one of 60 milliseconds, or if the machine is
+     * late one of 120, and so on) */
     for (i = in_time = 0; i < 5 && !in_time; i++) {
-        CHECK(srx_send_break(port, 60));
-        sleep_ms(5);
+        CHECK(srx_send_break(port, 60 << i));
         meet_in(IN_LINES);
         meeting();
         in_time = IS(d.breaking);
-        sleep_ms(80);
+        sleep_ms((60 << i) + 20);
         part();
         SOON(IS(!d.breaking));
     }
@@ -2184,10 +2248,10 @@ static void test_input(void)
         if (i % 2) lines_become(d.lines ^ SRX_SIGNAL_CTS);
         meeting();
         far_sends("in between", 10);
-        before = srxi_monotonic_us();
+        before = from_now();
         part();
         SOON(srx_available(port) == 10);
-        if (srxi_monotonic_us() - before < 12000.0) {
+        if (net(before) < 12000.0) {
             at_once++;
             for_that += i % 2;
         }
@@ -2205,9 +2269,9 @@ static void test_input(void)
         SOON(srx_available(port) == 64);
         sleep_ms(1);
         CHECK(srx_read(port, 0) == 64);
-        before = srxi_monotonic_us();
+        before = from_now();
         SOON(srx_available(port) == 64);
-        at_once += srxi_monotonic_us() - before < 12000.0;
+        at_once += net(before) < 12000.0;
         CHECK(srx_read(port, 0) == 64);
     }
     CHECK(at_once >= 10);
@@ -2220,10 +2284,10 @@ static void test_input(void)
     CHECK(srx_set_buffers(port, 131072, 1024));
     for (i = 0; i < (int)sizeof lots; i++) lots[i] = (char)(i * 7 + i / 251);
     for (i = at_once = 0; i < 5 && at_once == 0; i++) {
-        double before = srxi_monotonic_us();
+        double before = from_now();
         far_sends(lots, (int)sizeof lots);
         SOON(srx_available(port) == (int)sizeof lots);
-        at_once += srxi_monotonic_us() - before < 100000.0;
+        at_once += net(before) < 100000.0;
         CHECK(srx_read(port, 0) == (int)sizeof lots && memcmp(srx_bytes(), lots, sizeof lots) == 0);
     }
     CHECK(at_once == 1);
@@ -2306,10 +2370,10 @@ static void test_output(int pends)
         guard();
         d.sent_count = 0;
         unguard();
-        before = srxi_monotonic_us();
+        before = from_now();
         CHECK(put(port, "now"));
         SOON(was_sent("now"));
-        at_once += srxi_monotonic_us() - before < 12000.0;
+        at_once += net(before) < 12000.0;
         CHECK(next_is(port, EVT_SENT, 0));
     }
     CHECK(at_once >= 10);
@@ -2457,11 +2521,11 @@ static void test_output(int pends)
     for (i = at_once = 0; i < 15; i++) {
         double before;
         SOON(device_holds());
-        before = srxi_monotonic_us();
+        before = from_now();
         device_sends(HOLD);
         if (i == 14) break;
         SOON(device_holds());
-        at_once += srxi_monotonic_us() - before < 12000.0;
+        at_once += net(before) < 12000.0;
     }
     CHECK(at_once >= 7);
     CHECK(next_is(port, EVT_SENT, 0));
@@ -2498,10 +2562,10 @@ static void test_output(int pends)
         guard();
         d.sent_count = 0;
         unguard();
-        before = srxi_monotonic_us();
+        before = from_now();
         CHECK(srx_write(port, g_lots, (int)sizeof g_lots));
         SOON(IS(d.sent_count == (int)sizeof g_lots));
-        at_once += srxi_monotonic_us() - before < 150000.0;
+        at_once += net(before) < 150000.0;
         CHECK(IS(memcmp(d.sent, g_lots, sizeof g_lots) == 0));
         CHECK(next_is(port, EVT_SENT, 0));
     }
@@ -2840,9 +2904,9 @@ static void test_closing(int pends)
         d.keeps = d.leaks = 1;
         port = srx_open(NAME, 9600);
         CHECK(put(port, "goodbye"));
-        before = srxi_monotonic_us();
+        before = from_now();
         srx_close(port);
-        at_once += srxi_monotonic_us() - before < 800000.0;
+        at_once += net(before) < 800000.0;
         CHECK(was_sent("goodbye"));
         CHECK(d.closes == 1 && d.flushes == 1 && d.misuse == 0);
     }
@@ -2855,9 +2919,9 @@ static void test_closing(int pends)
         d.pends = pends;
         port = srx_open(NAME, 9600);
         sleep_ms(i);
-        before = srxi_monotonic_us();
+        before = from_now();
         srx_close(port);
-        at_once += srxi_monotonic_us() - before < 12000.0;
+        at_once += net(before) < 12000.0;
         CHECK(d.closes == 1 && d.misuse == 0);
     }
     CHECK(at_once >= 10);
@@ -3144,7 +3208,6 @@ int main(void)
 #else
     g_test_thread = pthread_self();
 #endif
-    measure();
     plug_in();
     srx_close(srx_open(NAME, 9600)); /* the first use of a thing may open something for good */
     open_before = held_open();
