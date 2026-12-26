@@ -80,6 +80,7 @@ on:
       - 'lanxt/src/**'
       - 'gpioxt/src/**'
       - 'camxt/src/**'
+      - 'serialxt/src/**'
       - 'barcodext/src/**'
       - 'oscxt/src/**'
       - 'midixt/src/**'

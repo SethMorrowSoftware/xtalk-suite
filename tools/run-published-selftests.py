@@ -34,6 +34,19 @@ self-test and ships to the desktop ships to all four 64-bit desktop ids.
 What a self-test itself could not reach (no camera, no GPU, no speech
 model) it says in its INFO lines, which are printed here.
 
+ONE STATE IS NEITHER (2026-12-26): WAITS. A native member commits no
+library on the day it joins; its first release dispatch lands them, and
+until then tools/build-lce-packages.py makes no package for it (its row
+there waits). Such a member has a self-test and nothing published to run
+it over, and before this date it read as FAILED "expected one package,
+found 0" on every platform, so the day a member joined turned this
+workflow red on main for a reason that was no fault. A member with no
+package AND no library committed anywhere under its src/code/ (a web
+archive is not one: no package carries it) is named with the word WAITS
+and counted apart. The day it commits one library a missing package is
+the failure it always was, and a run in which every member waits has
+tested nothing and is refused.
+
 Fixture: tools/test-run-published-selftests.py.
 """
 
@@ -99,10 +112,20 @@ def package_of(lce_dir, member):
                   if pattern.match(os.path.basename(p)))
 
 
+def commits_a_library(mdir, member):
+    """Whether the member's tree holds a library a package would carry:
+    src/code/<platform>/<member>.so, .dll or .dylib, on any platform."""
+    return any(glob.glob(os.path.join(mdir, "src", "code", "*", member + ext))
+               for ext in sorted(set(LIB_EXT.values())))
+
+
 def run_member(args, member, work):
     """One row: (member, word, detail, lines to show under it)."""
     mdir = os.path.join(args.suite, member)
     packages = package_of(args.lce_dir, member)
+    if not packages and not commits_a_library(mdir, member):
+        return member, "WAITS", ("no library is committed under its src/code/ "
+                                 "yet, so there is no package to test"), []
     if len(packages) != 1:
         return member, "FAILED", "expected one package, found %d" % len(packages), []
     out = os.path.join(work, member)
@@ -195,19 +218,26 @@ def main(argv):
         print("no member with a tests/engine-selftest.lc under " + args.suite)
         return 2
     work = tempfile.mkdtemp(prefix="published-selftests-")
-    failed = 0
+    failed = waiting = 0
     print("platform %s%s" % (args.platform,
                              " (under %s)" % args.wrap if args.wrap else ""))
     for member in members:
         name, word, detail, show = run_member(args, member, work)
-        if word != "ok":
+        if word == "WAITS":
+            waiting += 1
+        elif word != "ok":
             failed += 1
         print("%-12s %-7s %s" % (name, word, detail))
         for line in show:
             print("             " + line[:300])
         sys.stdout.flush()
-    print("RESULT %d of %d members green on %s" % (
-        len(members) - failed, len(members), args.platform))
+    tested = len(members) - waiting
+    print("RESULT %d of %d members green on %s%s" % (
+        tested - failed, tested, args.platform,
+        "; %d waiting for a first library" % waiting if waiting else ""))
+    if not tested:
+        print("no member was tested: every one of them waits")
+        return 2
     return 1 if failed else 0
 
 

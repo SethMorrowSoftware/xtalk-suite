@@ -136,6 +136,7 @@ EXCUSED = {}
 # Members whose libraries hold no mark, and why.
 UNMARKED = {
     "gpioxt": "lg is in the public domain and leaves no text of its own in the library",
+    "serialxt": "it bundles nothing: the library is the suite's own code over each system's own serial calls",
 }
 
 # {member: names its licence files must keep}, each the holder of a file that

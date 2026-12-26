@@ -706,6 +706,26 @@ MEMBERS = [
         # dynamic symbols, every one cmx_*).
         "closure": {"elf": [], "pe": [], "macho": []},
     },
+    # serialxt joined 2026-12-26 with no library committed: `ships` stays
+    # empty until its first release-binaries dispatch. Its rows will be the
+    # six desktop platforms (no Android, no web: tools/build-android.sh's
+    # DESKTOP_ONLY says why).
+    {
+        "name": "serialxt",
+        "lib": "serialxt",
+        "lcb": ["serialxt/src/serialxt.lcb"],
+        "ships": [],
+        "shim": "serialxt/src/serial_shim.c",
+        "prefix": "srx_",
+        "abi_header": "serialxt/src/serial_shim.c",
+        "abi_define": "SRX_ABI_VERSION",
+        "abi_symbol": "srx_abi_version",
+        # src/serialxt.map and the ld64 pattern export srx_* and nothing
+        # else (measured on x86_64-linux, 2026-12-26: 48 dynamic symbols,
+        # every one srx_*). What a system's backend file gives the shim is
+        # srxi_*, which is not exported and does not begin with the prefix.
+        "closure": {"elf": [], "pe": [], "macho": []},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

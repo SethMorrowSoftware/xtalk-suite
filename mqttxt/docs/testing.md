@@ -77,6 +77,10 @@ script), `ha` (the Home
 Assistant example, with the test playing Home Assistant's part) and `all`
 (`mqttDisconnectAll`).
 
+**What it ran on** is the first line that the engine prints (`# RUN ON:`), in the engine's
+own words. OXT-Beyond 0.2.10 and 0.2.9 say 9.7.1-BeyondEngine there, 0.2.7-rc.6 and
+OpenXTalk Lite 9.7.1-OXT, and LiveCode Community 9.6.3.
+
 **Two verdicts.** The engine's own checks, and Python's: the runner reads what the test
 broker recorded and what the Python client received. Every CONNECT says MQTT 3.1.1, and
 nothing sent broke the specification or RFC 6455. The client got the text as UTF-8, all
@@ -167,8 +171,8 @@ It does not prove:
 - that a real Home Assistant shows the example's device (the test plays Home Assistant's
   part from its documentation), or that any board or cloud broker accepts it. Until a run
   reaches one: verified against local brokers; needs a live pass;
-- anything about Android or iOS, HyperXTalk or LiveCode Community 9, or a browser other
-  than Chromium: verified statically; needs an OXT pass;
+- anything about Android or iOS, HyperXTalk, or a browser other than Chromium: verified
+  statically; needs an OXT pass;
 - anything about an IDE: what has been seen in one is below, by itself;
 - that a certificate from a public authority is accepted with no `caFile`: that needs a
   public broker, which no test here touches;
@@ -184,7 +188,7 @@ Green on 2026-12-26:
 - OXT-Beyond's standalone engines 0.2.10, 0.2.9 and 0.2.7-rc.6 on Linux x86-64, with
   Mosquitto 2.0.18, without a window and with one, also with `--explicit` and
   `--as-extension`. 0.2.7-rc.6 is the release the suite's lanes pin; it has the engine's
-  TLS write hold (finding 6), which HyperXTalk and LiveCode Community 9 are taken to share;
+  TLS write hold (finding 6), as LiveCode Community 9.6.3 has, and HyperXTalk is taken to;
 - the same three on Windows 11 x86-64, without a window. With one, all but two checks
   passed there, both about the words of an error (finding 13); the library's words were
   changed, and those groups passed when they ran again. The suite's lane then lost one
@@ -193,6 +197,11 @@ Green on 2026-12-26:
   0.2.7-rc.6 and 0.2.10 under Wine, where it failed before. What came last, the `busy` group
   and a broker that is slow to start TLS, passes on those two under Wine, with a window and
   without, and in the suite's lane on Windows Server 2025;
+- LiveCode Community 9.6.3's 64-bit engine for Windows (build 15543) and OpenXTalk Lite
+  9.7.1's, on Windows 11, by hand: with `--window`, with `--window --as-extension`, and
+  without a window, 860 checks in the engine and 89 in Python each time. No Mosquitto was
+  there. The first was taken from an older OpenXTalk Lite, which carries it: it is the
+  `standalone-community.exe` in LiveCode's own installer, byte for byte;
 - 0.2.10 and 0.2.7-rc.6 on macOS 15 (Apple silicon), in the suite's lane only, in each of
   its three ways. A Mac there is a slow and uneven computer: from `mqttConnect` to connected
   it is 54 to 334 ms with a broker on the same machine, where Linux and Windows take 51 to

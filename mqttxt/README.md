@@ -107,6 +107,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   examples run inside it, built and driven by script. The suite's lane repeats it for
   every change, on Linux, Windows Server 2025 and macOS 15 (Apple silicon), on 0.2.10 and
   0.2.7-rc.6: green on all of them the same day.
+- **On LiveCode Community 9.6.3's engine**, 2026-12-26, the 64-bit one for Windows, and on
+  OpenXTalk Lite 9.7.1's, on Windows 11: the same tests against the test broker, with a
+  window, with a window and loaded as an installed extension is, and without a window. All
+  of them passed.
 - **With six more brokers**, 2026-12-26, by hand, on Linux x86-64, engine 0.2.10, all four
   transports: ActiveMQ Artemis, Mochi MQTT, HiveMQ CE, aedes, amqtt and RabbitMQ. mqttxt
   works with each; [docs/testing.md](docs/testing.md) says what each does its own way, and
@@ -118,14 +122,15 @@ Joined the suite on 2026-12-26. What has run, and where:
   used the library with nothing else set up, and MQTT Desk, opened from the suite's
   `start-here` stack, was used with the mouse ([docs/testing.md](docs/testing.md)).
 - **Not yet:** no run has reached a real Home Assistant, a board, or a broker on another
-  machine; it has not run on Android or iOS, in an IDE on Windows or macOS, in HyperXTalk
-  or LiveCode Community, or in a browser other than Chromium: verified statically; needs
-  an OXT pass (and a live pass). Nobody has used the demo by hand.
-- **Three engine faults to know about.** Engines up to OXT-Beyond 0.2.9 accept a trusted
-  certificate that has no common name for any host. mqttxt cannot check what the engine
-  did not; [docs/engine-findings.md](docs/engine-findings.md), finding 12, says what
-  narrows it. On Windows, a script that runs without a window (`-ui`) needs OXT-Beyond
-  0.2.8 or later for `mqtts://` and `wss://` (finding 6). And on every engine so far, a
+  machine; it has not run on Android or iOS, in an IDE on Windows or macOS or in LiveCode
+  Community's, in HyperXTalk, or in a browser other than Chromium: verified statically;
+  needs an OXT pass (and a live pass). Nobody has used the demo by hand.
+- **Three engine faults to know about.** Engines up to OXT-Beyond 0.2.9, and LiveCode
+  Community's and OpenXTalk Lite's, accept a trusted certificate that has no common name
+  for any host. mqttxt cannot check what the engine did not;
+  [docs/engine-findings.md](docs/engine-findings.md), finding 12, says what narrows it. On
+  Windows, a script that runs without a window (`-ui`) needs OXT-Beyond 0.2.8 or later for
+  `mqtts://` and `wss://` (finding 6). And on every engine so far, a
   socket that your own script opens in the handler that has just closed another one, or
   dropped a client, can be cut at once (finding 5): open it from a
   `send ... in 50 milliseconds` that is the last thing your handler does.

@@ -17,6 +17,9 @@
 #
 # WHAT A GREEN ROW MEANS: on that platform every self-test loaded its
 # module, bound every foreign handler in the packaged library and passed.
+# A member that has committed no library yet (a new one, before its first
+# release dispatch) has no package: the runner says WAITS for it, which is
+# neither green nor a failure.
 # The server engine has no window, sound card, camera or GPU to offer:
 # what a self-test could not reach it says in its INFO lines, which the
 # job summary carries. macOS x86-64 runs under Rosetta on an arm64 runner
@@ -103,7 +106,7 @@ jobs:
             sha256: b3ecc6d2e1798a65458d0e5c5ba3f4d621e512b79b98be0009ccc36faa7e3488
             engine: livecode-community-server
             wrap: 'arch -x86_64'
-            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,webpxt,xlsxt'
+            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,serialxt,webpxt,xlsxt'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -132,7 +135,18 @@ jobs:
               sys.exit("the server archive is %s, not the pinned %s" % (got, sys.argv[2]))
           PY
           mkdir -p "$RUNNER_TEMP/oxt"
-          unzip -q "$RUNNER_TEMP/server.zip" -d "$RUNNER_TEMP/oxt"
+          # GitHub's Windows image lost its unzip in December 2026 (every run
+          # from 2026-12-24 ended here). Python's unpacker stands in where
+          # there is none, and only there: it keeps neither a link nor the
+          # right to run a file, which the macOS and Linux archives may need.
+          # tools/test-run-published-selftests.py runs these lines both ways.
+          # >>> unpack
+          if command -v unzip > /dev/null; then
+            unzip -q "$RUNNER_TEMP/server.zip" -d "$RUNNER_TEMP/oxt"
+          else
+            python -m zipfile -e "$RUNNER_TEMP/server.zip" "$RUNNER_TEMP/oxt"
+          fi
+          # <<< unpack
           chmod +x "$RUNNER_TEMP/oxt/${{ matrix.engine }}" || true
 
       # The newest PUBLISHED release that holds .lce packages (a draft and a

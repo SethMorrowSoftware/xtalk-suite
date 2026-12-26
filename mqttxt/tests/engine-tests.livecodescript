@@ -104,6 +104,8 @@ command runAll pLibrary
    put 0 into sMsgCount
    put 0 into sThrows
    put 0 into sErrorDialogs
+   -- What this ran on: a record of a run is worth little without it.
+   emit "# RUN ON: engine" && the version & ", build" && the buildNumber & "," && the platform && the processor
    try
       if sAsExtension then
          insert the script of stack pLibrary into back

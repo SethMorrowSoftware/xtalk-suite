@@ -157,6 +157,8 @@ CORPUS = [
     # mqttxt (2026-12-26), a script library like docxt, and like it on the
     # extensions site and not shipped by Beyond yet.
     "mqttxt/src/mqttxt.livecodescript",
+    # serialxt (2026-12-26), not shipped by Beyond yet either.
+    "serialxt/src/serialxt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

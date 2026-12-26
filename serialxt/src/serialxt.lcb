@@ -1,0 +1,1497 @@
+/*
+serialxt.lcb - xTalk Builder (LCB) binding library for serial ports (COM
+               ports, USB serial adapters, Arduino and other boards), via
+               the serial_shim C shim, which talks to the operating system
+               itself. Part of serialxt for OpenXTalk.
+
+Once this extension is loaded, every public handler below is callable
+directly from xTalk script, e.g.
+    put serialOpen("COM3", 9600) into tPort
+    get serialWriteText(tPort, "LED ON" & return)
+    put serialReadLine(tPort) into tAnswer
+
+Conventions (the shim, src/serial_shim.c, is where each is enforced):
+  * A PORT is an integer handle (0 = invalid). A stale or 0 handle is
+    harmless: getters return 0, -1, empty or an empty array, actions
+    return false.
+  * Nothing here throws, bar the ABI check. A refusal returns false, 0 or
+    empty, and serialLastError() says why.
+  * NOTHING WAITS. A read gives what has arrived; a write is queued and
+    goes out behind the script's back. Neither can hang a stack.
+  * NO MESSAGE ARRIVES BY ITSELF. What happens to a port (a line changed,
+    an error, the device pulled out) waits in a queue that the stack reads
+    with serialNextEvent, from a timer of its own.
+  * A yes/no crosses the public boundary as a Boolean and the C boundary as
+    an int (`tR is not 0` on the way back).
+  * Bytes cross as a pointer and a length. Text out is a Pointer the
+    binding copies, never ZStringNative.
+  * THE SIMULATED PORTS (names that begin "sim:") are this same code with
+    no device under it, the same on every platform.
+  * THE ENGINE'S OWN SERIAL PORTS (open driver, serialControlString) are
+    not touched by any of this: every name here is new.
+
+The foreign handlers bind to the shared library "serialxt" (built by
+CMakeLists.txt). Bindings resolve on first use, so the library only needs to
+be present at run time.
+*/
+
+/**
+Talks to serial ports: an Arduino or other board on USB, a USB serial
+adapter, a Bluetooth serial link, a COM port, and the instruments,
+printers, scales and modems that speak through one.
+
+List the machine's ports with <serialPorts> and see what each one is with
+<serialPortInfo>. Open one with <serialOpen>, giving its name and speed.
+Send with <serialWriteText> or <serialWrite>. Read what has arrived with
+<serialReadLine>, <serialReadText> or <serialRead>. Close it with
+<serialClose> (in closeStack, say).
+
+Nothing here waits. A read gives what has arrived so far, and a write
+goes out in the background, so a stack never hangs on a device that has
+stopped talking. Read from a timer of your own, a few times a second.
+
+The port tells you what happens to it: a line such as CTS changing, an
+error on the wire, the device being pulled out. These wait in a list that
+you read with <serialNextEvent> from the same timer.
+
+With no device at hand, open one of the simulated ports that
+<serialSimulatedPorts> lists. "sim:board" behaves like a small board that
+sends readings and answers commands, "sim:loopback" sends back whatever
+you write, and "sim:link-a" and "sim:link-b" are the two ends of one
+cable. They work the same on Windows, macOS and Linux.
+
+The engine's own serial ports (open driver, the serialControlString) are
+left exactly as they are. Every handler here has a new name, and a stack
+may use either.
+
+Tags: Serial, COM port, Arduino, Hardware, Library
+*/
+library org.openxtalk.library.serialxt
+
+use com.livecode.foreign
+
+-- The engine's own builders, resolved by NAME (so no leading underscore).
+-- An LCB Data does not bridge to a C pointer: an input is its byte pointer
+-- and length, and a result is built from a pointer the shim owns.
+foreign handler MCStringCreateWithBytes(in pBytes as Pointer, in pByteCount as CUInt, in pEncoding as CUInt, in pIsExternalRep as CBool, out rString as String) returns CBool binds to "<builtin>"
+foreign handler MCStringEncode(in pString as String, in pEncoding as CInt, in pIsExternalRep as CBool, out rData as Data) returns CBool binds to "<builtin>"
+foreign handler MCDataGetBytePtr(in pData as Data) returns Pointer binds to "<builtin>"
+foreign handler MCDataGetLength(in pData as Data) returns CUInt binds to "<builtin>"
+foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pLength as CUInt, out rData as Data) returns CBool binds to "<builtin>"
+
+metadata title is "Serial Ports for OpenXTalk"
+metadata author is "OpenXTalk"
+metadata version is "0.1.0"
+metadata summary is "Serial ports, USB serial adapters and Arduino boards: list, open, read lines, write, and follow the signal lines, with simulated ports for every platform."
+
+-- =====================================================================
+-- Foreign bindings to the shim (private). One per export of
+-- src/serial_shim.c; the suite's tools/check-lcb-signatures.py holds every
+-- line to the C definition it binds (return type, each parameter type).
+-- =====================================================================
+
+private foreign handler _abi_version() returns CInt binds to "c:serialxt>srx_abi_version!cdecl"
+private foreign handler _library_version() returns Pointer binds to "c:serialxt>srx_library_version!cdecl"
+private foreign handler _last_error() returns Pointer binds to "c:serialxt>srx_last_error!cdecl"
+private foreign handler _text_length(in pText as Pointer) returns CInt binds to "c:serialxt>srx_text_length!cdecl"
+private foreign handler _last_text() returns Pointer binds to "c:serialxt>srx_text!cdecl"
+private foreign handler _text_size() returns CInt binds to "c:serialxt>srx_text_size!cdecl"
+private foreign handler _last_bytes() returns Pointer binds to "c:serialxt>srx_bytes!cdecl"
+private foreign handler _bytes_length() returns CInt binds to "c:serialxt>srx_bytes_length!cdecl"
+private foreign handler _ports_text() returns Pointer binds to "c:serialxt>srx_ports_text!cdecl"
+private foreign handler _ports_find(in pPart as ZStringUTF8) returns Pointer binds to "c:serialxt>srx_ports_find!cdecl"
+private foreign handler _ports_changed() returns CInt binds to "c:serialxt>srx_ports_changed!cdecl"
+private foreign handler _sim_ports_text() returns Pointer binds to "c:serialxt>srx_sim_ports_text!cdecl"
+private foreign handler _port_known(in pName as ZStringUTF8) returns CInt binds to "c:serialxt>srx_port_known!cdecl"
+private foreign handler _port_info(in pName as ZStringUTF8, in pWhich as CInt) returns Pointer binds to "c:serialxt>srx_port_info!cdecl"
+private foreign handler _port_open(in pName as ZStringUTF8, in pBaud as CInt) returns CInt binds to "c:serialxt>srx_open!cdecl"
+private foreign handler _port_close(in pHandle as CInt) returns nothing binds to "c:serialxt>srx_close!cdecl"
+private foreign handler _close_all() returns CInt binds to "c:serialxt>srx_close_all!cdecl"
+private foreign handler _port_is_valid(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_is_valid!cdecl"
+private foreign handler _open_count() returns CInt binds to "c:serialxt>srx_open_count!cdecl"
+private foreign handler _open_text() returns Pointer binds to "c:serialxt>srx_open_text!cdecl"
+private foreign handler _port_name(in pHandle as CInt) returns Pointer binds to "c:serialxt>srx_name!cdecl"
+private foreign handler _set_baud(in pHandle as CInt, in pBaud as CInt) returns CInt binds to "c:serialxt>srx_set_baud!cdecl"
+private foreign handler _set_format(in pHandle as CInt, in pDataBits as CInt, in pParity as CInt, in pStopBits as CInt) returns CInt binds to "c:serialxt>srx_set_format!cdecl"
+private foreign handler _set_flow(in pHandle as CInt, in pFlow as CInt) returns CInt binds to "c:serialxt>srx_set_flow!cdecl"
+private foreign handler _one_setting(in pHandle as CInt, in pWhich as CInt) returns CInt binds to "c:serialxt>srx_setting!cdecl"
+private foreign handler _set_buffers(in pHandle as CInt, in pReceiveBytes as CInt, in pSendBytes as CInt) returns CInt binds to "c:serialxt>srx_set_buffers!cdecl"
+private foreign handler _bytes_available(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_available!cdecl"
+private foreign handler _read_bytes(in pHandle as CInt, in pMax as CInt) returns CInt binds to "c:serialxt>srx_read!cdecl"
+private foreign handler _read_text(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_read_text!cdecl"
+private foreign handler _set_line_ending(in pHandle as CInt, in pBytes as Pointer, in pCount as CInt) returns CInt binds to "c:serialxt>srx_set_line_ending!cdecl"
+private foreign handler _line_count(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_line_count!cdecl"
+private foreign handler _read_line(in pHandle as CInt, in pAsBytes as CInt) returns CInt binds to "c:serialxt>srx_read_line!cdecl"
+private foreign handler _discard_waiting(in pHandle as CInt, in pWhich as CInt) returns CInt binds to "c:serialxt>srx_discard!cdecl"
+private foreign handler _write_bytes(in pHandle as CInt, in pBytes as Pointer, in pCount as CInt) returns CInt binds to "c:serialxt>srx_write!cdecl"
+private foreign handler _write_pending(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_write_pending!cdecl"
+private foreign handler _set_signal(in pHandle as CInt, in pWhich as CInt, in pOn as CInt) returns CInt binds to "c:serialxt>srx_set_signal!cdecl"
+private foreign handler _send_break(in pHandle as CInt, in pMilliseconds as CInt) returns CInt binds to "c:serialxt>srx_send_break!cdecl"
+private foreign handler _signal_bits(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_signals!cdecl"
+private foreign handler _event_count(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_event_count!cdecl"
+private foreign handler _event_next(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_event_next!cdecl"
+private foreign handler _event_kind(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_event_kind!cdecl"
+private foreign handler _event_value(in pHandle as CInt) returns CInt binds to "c:serialxt>srx_event_value!cdecl"
+private foreign handler _event_time(in pHandle as CInt) returns CDouble binds to "c:serialxt>srx_event_time!cdecl"
+private foreign handler _events_dropped(in pHandle as CInt) returns CDouble binds to "c:serialxt>srx_events_dropped!cdecl"
+private foreign handler _one_status(in pHandle as CInt, in pWhich as CInt) returns CDouble binds to "c:serialxt>srx_status!cdecl"
+private foreign handler _lost_reason(in pHandle as CInt) returns Pointer binds to "c:serialxt>srx_lost_reason!cdecl"
+private foreign handler _sim_step(in pHandle as CInt, in pMilliseconds as CDouble) returns CInt binds to "c:serialxt>srx_sim_step!cdecl"
+private foreign handler _sim_inject(in pHandle as CInt, in pWhat as CInt, in pValue as CInt) returns CInt binds to "c:serialxt>srx_sim_inject!cdecl"
+
+-- =====================================================================
+-- Helpers (private)
+-- =====================================================================
+
+-- The binding and the native library must come from the same release: a
+-- changed export list read through an old binding is a marshalling fault in
+-- a call that looks right in both files. The number is SRX_ABI_VERSION in
+-- src/serial_shim.c (the suite's check-binary-freshness.py compares the
+-- two). Called where a script first reaches the library: the listings,
+-- every open (no other handler does anything without a port) and
+-- serialLibraryVersion.
+private handler checkABI()
+   variable tV as Integer
+   unsafe
+      put _abi_version() into tV
+   end unsafe
+   if tV is not 1 then
+      throw "serialxt: incompatible native library (this binding needs ABI 1) - update the serialxt library beside the engine"
+   end if
+end handler
+
+-- pLength bytes of UTF-8 the shim owns, copied into a String. The shim
+-- hands back a pointer to a buffer IT owns, so the foreign handlers return
+-- Pointer and never ZStringNative: the engine frees a returned C string
+-- (box3dxt's first engine run, 2026-11-20). Encoding 4 is UTF-8.
+private handler textOfLength(in pText as Pointer, in pLength as Integer) returns String
+   variable tResult as String
+   variable tOk as CBool
+   if pLength <= 0 then
+      return ""
+   end if
+   unsafe
+      put MCStringCreateWithBytes(pText, pLength, 4, false, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return ""
+   end if
+   return tResult
+end handler
+
+-- One of the shim's own C strings (a name, a message), copied into a
+-- String at once: the shim's next call may replace it.
+private handler textOf(in pText as Pointer) returns String
+   variable tLength as Integer
+   unsafe
+      put _text_length(pText) into tLength
+   end unsafe
+   return textOfLength(pText, tLength)
+end handler
+
+-- The text the shim's last read left (a line, or all that had arrived).
+-- It has a size of its own, because what a device sends may hold a NUL.
+private handler lastText() returns String
+   variable tLength as Integer
+   variable tP as Pointer
+   unsafe
+      put _text_size() into tLength
+      put _last_text() into tP
+   end unsafe
+   return textOfLength(tP, tLength)
+end handler
+
+-- The bytes of the shim's last read, copied into a Data at once.
+private handler lastBytes() returns Data
+   variable tLength as Integer
+   variable tP as Pointer
+   variable tResult as Data
+   variable tOk as CBool
+   unsafe
+      put _bytes_length() into tLength
+   end unsafe
+   if tLength <= 0 then
+      return the empty data
+   end if
+   unsafe
+      put _last_bytes() into tP
+      put MCDataCreateWithBytes(tP, tLength, tResult) into tOk
+   end unsafe
+   if not tOk then
+      return the empty data
+   end if
+   return tResult
+end handler
+
+-- Queues bytes on a port. An empty Data has no bytes to point at, so it is
+-- given a pointer that is certainly valid (the shim's own error text)
+-- beside its length of 0: the shim checks the length before it reads.
+private handler writeData(in pPort as Integer, in pBytes as Data) returns Boolean
+   variable tPointer as Pointer
+   variable tLength as Integer
+   variable tR as Integer
+   unsafe
+      put MCDataGetLength(pBytes) into tLength
+      if tLength is 0 then
+         put _last_error() into tPointer
+      else
+         put MCDataGetBytePtr(pBytes) into tPointer
+      end if
+      put _write_bytes(pPort, tPointer, tLength) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- One setting of a port as a number (-1 for a port that is not open).
+private handler settingOf(in pPort as Integer, in pWhich as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _one_setting(pPort, pWhich) into tR
+   end unsafe
+   return tR
+end handler
+
+-- One count of a port (-1 for a port that is not open).
+private handler statusOf(in pPort as Integer, in pWhich as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _one_status(pPort, pWhich) into tR
+   end unsafe
+   return tR
+end handler
+
+-- DTR (1), RTS (2) or a break (3), on or off.
+private handler setSignal(in pPort as Integer, in pWhich as Integer, in pOn as Boolean) returns Boolean
+   variable tR as Integer
+   variable tOn as Integer
+   put 0 into tOn
+   if pOn then
+      put 1 into tOn
+   end if
+   unsafe
+      put _set_signal(pPort, pWhich, tOn) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- The library
+-- =====================================================================
+
+/**
+Summary: Returns the ABI number of the native library that is loaded.
+
+Returns: The ABI number; this binding needs 1.
+*/
+public handler serialABIVersion() returns Integer
+   variable tR as Integer
+   unsafe
+      put _abi_version() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the version of the native library and the system it was built for.
+
+Returns: Text such as "serialxt ABI 1; Windows".
+
+Example:
+put serialLibraryVersion() into field "status"
+
+Description: A good first call. It throws if the library on disk has a
+different ABI from this binding, which means the two come from different
+releases.
+*/
+public handler serialLibraryVersion() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _library_version() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns why the last call was refused.
+
+Returns: A sentence, or empty if the last call was not refused.
+
+Example:
+put serialOpen("COM3", 9600) into sPort
+if sPort is 0 then answer serialLastError()
+
+Description: Every call clears this first, so it always describes the
+most recent call. A typical sentence is "COM3 is in use by another
+program (or this user may not open it)".
+*/
+public handler serialLastError() returns String
+   variable tP as Pointer
+   unsafe
+      put _last_error() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+-- =====================================================================
+-- The ports the machine has
+-- =====================================================================
+
+/**
+Summary: Returns the names of the serial ports this machine has now.
+
+Returns: The names, one to a line; empty if there are none.
+
+Example:
+put serialPorts() into button "Port"
+
+Description: On Windows the names are COM3, COM4 and so on. On macOS they
+look like /dev/cu.usbmodem14101, and on Linux like /dev/ttyUSB0 or
+/dev/ttyACM0. Give a name as it is listed to <serialOpen>.
+
+The list is read from the system each time, so a board plugged in a
+moment ago is on it. <serialPortInfo> says what each port is, and
+<serialPortsChanged> says cheaply whether the list is worth reading
+again.
+
+The simulated ports are not on this list; <serialSimulatedPorts> names
+them.
+*/
+public handler serialPorts() returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _ports_text() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns what is known about one serial port.
+
+pName: The port's name, as <serialPorts> lists it.
+
+Returns: An array with the keys "name", "description", "manufacturer", "product", "serialNumber", "vendorID", "productID", "transport" and "location"; an empty array if there is no such port.
+
+Example:
+repeat for each line tName in serialPorts()
+   put serialPortInfo(tName) into tInfo
+   put tName && tInfo["description"] & return after field "ports"
+end repeat
+
+Description: What the system does not know is empty. "vendorID" and
+"productID" are the four hex digits of a USB device, such as 2341 and
+0043 for an Arduino Uno. "transport" is "usb", "bluetooth", "native" for
+a port built into the machine, "virtual" for one made by software, or
+"simulated". "location" says where on the machine it is plugged in.
+
+The serial number is the one to remember a particular board by, since
+the name of its port can change when it is plugged in somewhere else.
+
+The answer is how things are now: once a board is pulled out, its port is
+an empty array.
+
+The "location" of a Bluetooth port is the address of the device at the
+other end, such as 98:D3:31:F5:1A:2B. Windows gives such a device two
+ports, and only one of them reaches it: that one has the address, and the
+device's name in "product" and "description". The other is described as
+"Bluetooth (incoming)" and has no address. On Linux a Bluetooth port is
+listed once it has been set up with rfcomm, connected or not. On macOS
+the name of the port is made from the device's name.
+*/
+public handler serialPortInfo(in pName as String) returns Array
+   variable tInfo as Array
+   variable tKeys as List
+   variable tIndex as Integer
+   variable tKnown as Integer
+   variable tP as Pointer
+   put {} into tInfo
+   checkABI()
+   unsafe
+      put _port_known(pName) into tKnown
+   end unsafe
+   if tKnown is 0 then
+      return tInfo
+   end if
+   put ["name", "description", "manufacturer", "product", "serialNumber", "vendorID", "productID", "transport", "location"] into tKeys
+   repeat with tIndex from 0 up to 8
+      unsafe
+         put _port_info(pName, tIndex) into tP
+      end unsafe
+      put textOf(tP) into tInfo[tKeys[tIndex + 1]]
+   end repeat
+   return tInfo
+end handler
+
+/**
+Summary: Returns whether the machine's serial ports have changed since they were last listed.
+
+Returns: True if a port has come or gone since the last <serialPorts> or <serialFindPorts>.
+
+Example:
+on watchPorts
+   if serialPortsChanged() then put serialPorts() into button "Port"
+   send "watchPorts" to me in 1 second
+end watchPorts
+
+Description: This is cheap, and meant to be asked from a timer, so that a
+menu of ports follows a board being plugged in or pulled out. It is true
+before the first listing. Asking about one port with <serialPortInfo>
+does not count as a listing, and hides no change from it.
+*/
+public handler serialPortsChanged() returns Boolean
+   variable tR as Integer
+   unsafe
+      put _ports_changed() into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the names of the serial ports that have some text in what is known about them.
+
+pText: What to look for, in any case. Empty finds every port.
+
+Returns: The names of the ports that match, one to a line.
+
+Example:
+put line 1 of serialFindPorts("Arduino") into tName
+if tName is empty then put line 1 of serialFindPorts("2341:0043") into tName
+
+Description: The text is looked for in a port's name, description,
+manufacturer, product, serial number, transport and location. A USB
+device is also found by its two numbers with a colon between them, such
+as "2341:0043", or by the first alone, "2341:".
+*/
+public handler serialFindPorts(in pText as String) returns String
+   variable tP as Pointer
+   checkABI()
+   unsafe
+      put _ports_find(pText) into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+/**
+Summary: Returns the names of the simulated ports.
+
+Returns: The names, one to a line.
+
+Example:
+put serialPorts() & return & serialSimulatedPorts() into button "Port"
+
+Description: A simulated port needs no device and behaves the same on
+every system, so a stack can be written, tried and shown with nothing
+plugged in.
+
+"sim:loopback" sends back everything written to it. "sim:board" is a
+small board at 9600 baud. A second after it is opened it says
+"READY serialxt simulated board", and then once a second it sends a
+reading such as "n=1 temp=18.5 light=341 led=0". It answers the commands
+PING, ID, LED ON, LED OFF, LED?, RATE followed by milliseconds, ECHO
+followed by text, and HELP, each ended by a line feed. Asked for readings
+faster than 9600 baud carries them, it sends them one behind the other and
+leaves none out, as a real board does. "sim:link-a" and "sim:link-b" are
+the two ends of one cable, so a stack can talk to itself or to another
+stack in the same program.
+
+Bytes arrive at the speed the port is set to, and a port set to the
+wrong speed or shape reads rubbish and reports errors, as a real one
+does. What such a port sends, the board does not hear: it answers
+nothing, and the next line sent at its own speed is heard whole. Add a
+colon and a name of your own, as in "sim:board:two", to have more than
+one of a kind.
+*/
+public handler serialSimulatedPorts() returns String
+   variable tP as Pointer
+   unsafe
+      put _sim_ports_text() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+-- =====================================================================
+-- Opening and closing
+-- =====================================================================
+
+/**
+Summary: Opens a serial port.
+
+pName: The port's name, as <serialPorts> or <serialSimulatedPorts> lists it.
+pBaud: The speed in bits per second, such as 9600 or 115200.
+
+Returns: A port to give to the other handlers, or 0 if it could not be opened (<serialLastError> says why).
+
+Example:
+put serialOpen("COM3", 115200) into sPort
+if sPort is 0 then
+   answer serialLastError()
+   exit to top
+end if
+
+Description: The port opens with 8 data bits, no parity, 1 stop bit and
+no flow control, which is what nearly every device wants;
+<serialSetFormat> and <serialSetFlowControl> change that. The speed must
+be the one the device uses.
+
+Both DTR and RTS are turned on, as a terminal program does. On most
+Arduino boards that restarts the sketch, so wait a second or two for the
+board before you write to it.
+
+The port belongs to this program until it is closed with <serialClose>,
+and another program cannot open it meanwhile. Up to 64 ports may be open
+at once. On Windows a name may be given as COM3, com3 or COM3 with a
+colon.
+
+Opening does not wait for the device to say something. Read from a timer
+with <serialReadLine> or <serialRead>.
+
+On Linux a port that was plugged in a moment ago still belongs to root:
+the system gives it to the group that may use it shortly after. This waits
+for that, up to a second, so a stack can open a board as soon as
+<serialPortsChanged> says that something came.
+
+A Bluetooth port is a connection. Windows and macOS make it before this
+returns, which takes seconds. Linux makes it behind the open port, so what
+is written meanwhile is sent once it is made, and a device that does not
+answer gives a "lost" event (<serialNextEvent>) some seconds later. A
+Bluetooth port needs a second between closing and opening it again: on
+Linux this waits for what is left of it.
+*/
+public handler serialOpen(in pName as String, in pBaud as Integer) returns Integer
+   variable tR as Integer
+   checkABI()
+   unsafe
+      put _port_open(pName, pBaud) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Closes a serial port.
+
+pPort: A port from <serialOpen>.
+
+Example:
+on closeStack
+   serialClose sPort
+end closeStack
+
+Description: What was written and has not gone out yet is still sent,
+for up to a second. What had arrived and was not read is thrown away.
+Closing a port twice, or one that was never opened, does nothing.
+*/
+public handler serialClose(in pPort as Integer)
+   unsafe
+      _port_close(pPort)
+   end unsafe
+end handler
+
+/**
+Summary: Closes every serial port this program has open.
+
+Returns: How many ports were closed.
+
+Description: Useful in a stack's shutdown handler, and while writing a
+stack, to free ports that an earlier run left open.
+*/
+public handler serialCloseAll() returns Integer
+   variable tR as Integer
+   unsafe
+      put _close_all() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns whether a port is open.
+
+pPort: A port from <serialOpen>.
+
+Returns: True if it is open. It stays true when the device is pulled out, until the port is closed; <serialStatus> says whether the device is still there.
+*/
+public handler serialIsOpen(in pPort as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _port_is_valid(pPort) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many serial ports this program has open.
+
+Returns: The number of open ports.
+*/
+public handler serialOpenCount() returns Integer
+   variable tR as Integer
+   unsafe
+      put _open_count() into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the serial ports this program has open.
+
+Returns: One line for each open port, holding the port, a comma and its name.
+
+Example:
+repeat for each line tLine in serialOpenPorts()
+   put item 1 of tLine into tPort
+   put item 2 to -1 of tLine into tName
+end repeat
+*/
+public handler serialOpenPorts() returns String
+   variable tP as Pointer
+   unsafe
+      put _open_text() into tP
+   end unsafe
+   return textOf(tP)
+end handler
+
+-- =====================================================================
+-- Settings
+-- =====================================================================
+
+/**
+Summary: Changes the speed of an open port.
+
+pPort: A port from <serialOpen>.
+pBaud: The speed in bits per second, 50 to 20000000.
+
+Returns: True if the port took the speed. If it is refused the port keeps the speed it had.
+
+Description: Any speed the device's driver takes may be asked for, not
+only the usual 9600, 19200, 115200 and so on. DTR and RTS stay as they
+are, so changing the speed does not restart a board.
+*/
+public handler serialSetBaud(in pPort as Integer, in pBaud as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_baud(pPort, pBaud) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Changes the shape of each byte on the wire.
+
+pPort: A port from <serialOpen>.
+pDataBits: The data bits in a byte, 5 to 8.
+pParity: "none", "odd", "even", "mark" or "space".
+pStopBits: 1 or 2.
+
+Returns: True if the port took them. If they are refused the port keeps what it had.
+
+Example:
+get serialSetFormat(sPort, 7, "even", 1)
+
+Description: A port opens as 8, "none", 1, often written 8N1. Older
+instruments and some scales want 7 data bits with even parity, 7E1.
+With 5 data bits, 2 stop bits means one and a half, which is all the
+hardware does. Not every device takes every shape, and macOS takes
+neither "mark" nor "space".
+*/
+public handler serialSetFormat(in pPort as Integer, in pDataBits as Integer, in pParity as String, in pStopBits as Integer) returns Boolean
+   variable tR as Integer
+   variable tParity as Integer
+   variable tWord as String
+   put the lower of pParity into tWord
+   if tWord is "none" or tWord is "" or tWord is "n" then
+      put 0 into tParity
+   else if tWord is "odd" or tWord is "o" then
+      put 1 into tParity
+   else if tWord is "even" or tWord is "e" then
+      put 2 into tParity
+   else if tWord is "mark" or tWord is "m" then
+      put 3 into tParity
+   else if tWord is "space" or tWord is "s" then
+      put 4 into tParity
+   else
+      -- a number the shim refuses, with its sentence
+      put 99 into tParity
+   end if
+   unsafe
+      put _set_format(pPort, pDataBits, tParity, pStopBits) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Turns flow control on or off.
+
+pPort: A port from <serialOpen>.
+pKind: "none", "hardware" or "software".
+
+Returns: True if the port took it.
+
+Description: Flow control lets the end that is receiving ask the other
+to stop for a moment, so that nothing is lost when it cannot keep up.
+"hardware" uses the RTS and CTS lines and needs a cable that has them.
+"software" uses the bytes XON and XOFF (17 and 19), so it suits text and
+not binary data. Both ends must agree. A port opens with "none", which
+is right for an Arduino.
+
+With "hardware" on, RTS belongs to the port and <serialSetRTS> is
+refused. Turning it off hands RTS back, turned on.
+*/
+public handler serialSetFlowControl(in pPort as Integer, in pKind as String) returns Boolean
+   variable tR as Integer
+   variable tFlow as Integer
+   variable tWord as String
+   put the lower of pKind into tWord
+   if tWord is "none" or tWord is "" then
+      put 0 into tFlow
+   else if tWord is "hardware" or tWord is "rts/cts" or tWord is "rtscts" then
+      put 1 into tFlow
+   else if tWord is "software" or tWord is "xon/xoff" or tWord is "xonxoff" then
+      put 2 into tFlow
+   else
+      put 99 into tFlow
+   end if
+   unsafe
+      put _set_flow(pPort, tFlow) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how an open port is set.
+
+pPort: A port from <serialOpen>.
+
+Returns: An array with the keys "name", "baud", "dataBits", "parity", "stopBits", "flowControl", "simulated", "receiveBuffer" and "sendBuffer"; an empty array if the port is not open.
+
+Example:
+put serialSettings(sPort) into tSet
+put tSet["name"] && "at" && tSet["baud"] into field "status"
+
+Description: "parity" and "flowControl" are the same words that
+<serialSetFormat> and <serialSetFlowControl> take. "simulated" is true
+for a simulated port. The two buffer sizes are in bytes, as set by
+<serialSetBufferSize>.
+*/
+public handler serialSettings(in pPort as Integer) returns Array
+   variable tSet as Array
+   variable tParities as List
+   variable tFlows as List
+   variable tValue as Integer
+   variable tP as Pointer
+   put {} into tSet
+   put settingOf(pPort, 0) into tValue
+   if tValue < 0 then
+      return tSet
+   end if
+   put ["none", "odd", "even", "mark", "space"] into tParities
+   put ["none", "hardware", "software"] into tFlows
+   unsafe
+      put _port_name(pPort) into tP
+   end unsafe
+   put textOf(tP) into tSet["name"]
+   put tValue into tSet["baud"]
+   put settingOf(pPort, 1) into tSet["dataBits"]
+   put settingOf(pPort, 2) into tValue
+   if tValue >= 0 and tValue <= 4 then
+      put tParities[tValue + 1] into tSet["parity"]
+   else
+      put "" into tSet["parity"]
+   end if
+   put settingOf(pPort, 3) into tSet["stopBits"]
+   put settingOf(pPort, 4) into tValue
+   if tValue >= 0 and tValue <= 2 then
+      put tFlows[tValue + 1] into tSet["flowControl"]
+   else
+      put "" into tSet["flowControl"]
+   end if
+   put settingOf(pPort, 5) is 1 into tSet["simulated"]
+   put settingOf(pPort, 6) into tSet["receiveBuffer"]
+   put settingOf(pPort, 7) into tSet["sendBuffer"]
+   return tSet
+end handler
+
+/**
+Summary: Changes how many bytes a port keeps waiting.
+
+pPort: A port from <serialOpen>.
+pReceiveBytes: How many bytes that have arrived it keeps until they are read, 64 to 67108864.
+pSendBytes: How many bytes that were written it keeps until they are sent, 64 to 67108864.
+
+Returns: True if the sizes were taken. A size smaller than what is waiting now is refused.
+
+Description: Both start at 1048576, one megabyte, which is more than
+most uses ever fill. When the receive buffer is full the port stops
+taking bytes from the system and says so with a "full" event; nothing is
+lost until the system's own buffer overflows too, which is reported as
+an "overrun". A write that does not fit in the send buffer is refused
+whole.
+*/
+public handler serialSetBufferSize(in pPort as Integer, in pReceiveBytes as Integer, in pSendBytes as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _set_buffers(pPort, pReceiveBytes, pSendBytes) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- Reading
+-- =====================================================================
+
+/**
+Summary: Returns how many bytes have arrived and wait to be read.
+
+pPort: A port from <serialOpen>.
+
+Returns: The number of bytes waiting; 0 if the port is not open.
+*/
+public handler serialAvailable(in pPort as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _bytes_available(pPort) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Reads bytes that have arrived, as binary data.
+
+pPort: A port from <serialOpen>.
+pMaxBytes: The most bytes to take. 0 takes everything that has arrived.
+
+Returns: The bytes, as binary data; empty if nothing has arrived.
+
+Example:
+put serialRead(sPort, 0) into tBytes
+repeat with i = 1 to the number of bytes in tBytes
+   put byteToNum(byte i of tBytes) & space after field "hex"
+end repeat
+
+Description: This never waits. It gives what has arrived so far, which
+may be part of a message, and takes it off the port. To read a fixed
+number of bytes, wait until <serialAvailable> says they are all there.
+For text that comes in lines, <serialReadLine> is easier.
+*/
+public handler serialRead(in pPort as Integer, in pMaxBytes as Integer) returns Data
+   variable tR as Integer
+   unsafe
+      put _read_bytes(pPort, pMaxBytes) into tR
+   end unsafe
+   if tR <= 0 then
+      return the empty data
+   end if
+   return lastBytes()
+end handler
+
+/**
+Summary: Reads everything that has arrived, as text.
+
+pPort: A port from <serialOpen>.
+
+Returns: The text; empty if nothing has arrived.
+
+Example:
+put serialReadText(sPort) after field "terminal"
+
+Description: The bytes are read as UTF-8, which is also right for plain
+ASCII. Bytes that are not UTF-8 are read as ISO 8859-1 (Latin 1), so
+nothing is ever dropped. A character whose last bytes have not arrived
+yet is left for a later call, however often you ask; if a quarter of a
+second passes with nothing after it, it is read as it is. This never
+waits. Line endings are left as the device sent them; <serialReadLine>
+takes them off.
+*/
+public handler serialReadText(in pPort as Integer) returns String
+   variable tR as Integer
+   unsafe
+      put _read_text(pPort) into tR
+   end unsafe
+   if tR <= 0 then
+      return ""
+   end if
+   return lastText()
+end handler
+
+/**
+Summary: Sets what ends a line on a port.
+
+pPort: A port from <serialOpen>.
+pEnding: The bytes that end a line, 1 to 16 of them.
+
+Returns: True if it was set.
+
+Example:
+get serialSetLineEnding(sPort, numToByte(13))  -- lines that end with a carriage return alone
+
+Description: A port starts with a line feed, which script calls return.
+While the ending is a line feed alone, a carriage return just before it
+is taken off the line as well, so the lines of a device that sends CR
+and LF and of one that sends LF alone both read clean. Set another
+ending for a device that ends its lines with a carriage return alone, a
+semicolon, or a prompt such as an angle bracket.
+*/
+public handler serialSetLineEnding(in pPort as Integer, in pEnding as Data) returns Boolean
+   variable tPointer as Pointer
+   variable tLength as Integer
+   variable tR as Integer
+   unsafe
+      put MCDataGetLength(pEnding) into tLength
+      if tLength is 0 then
+         -- no bytes to point at; the shim refuses the count first
+         put _last_error() into tPointer
+      else
+         put MCDataGetBytePtr(pEnding) into tPointer
+      end if
+      put _set_line_ending(pPort, tPointer, tLength) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns how many whole lines have arrived and wait to be read.
+
+pPort: A port from <serialOpen>.
+
+Returns: The number of whole lines waiting; 0 if the port is not open.
+
+Example:
+on readPort
+   repeat while serialLineCount(sPort) > 0
+      handleLine serialReadLine(sPort)
+   end repeat
+   send "readPort" to me in 100 milliseconds
+end readPort
+
+Description: A line counts once the bytes that end it have arrived (see
+<serialSetLineEnding>). The start of a line that is still arriving is
+not counted, and <serialReadLine> leaves it alone.
+*/
+public handler serialLineCount(in pPort as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _line_count(pPort) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Reads the next whole line that has arrived, as text.
+
+pPort: A port from <serialOpen>.
+
+Returns: The line, without what ends it; empty if no whole line has arrived yet.
+
+Example:
+if serialLineCount(sPort) > 0 then put serialReadLine(sPort) into field "reading"
+
+Description: A device may send an empty line, so ask <serialLineCount>
+to tell an empty line from no line. The text is read as
+<serialReadText> reads it. This never waits; the start of a line that
+is still arriving stays on the port until the rest of it comes.
+*/
+public handler serialReadLine(in pPort as Integer) returns String
+   variable tR as Integer
+   unsafe
+      put _read_line(pPort, 0) into tR
+   end unsafe
+   if tR is 0 then
+      return ""
+   end if
+   return lastText()
+end handler
+
+/**
+Summary: Reads the next whole line that has arrived, as binary data.
+
+pPort: A port from <serialOpen>.
+
+Returns: The bytes of the line, without what ends it; empty if no whole line has arrived yet.
+
+Description: The same as <serialReadLine>, for lines that are not text
+or are in an encoding of their own, which you can then decode with
+textDecode.
+*/
+public handler serialReadLineData(in pPort as Integer) returns Data
+   variable tR as Integer
+   unsafe
+      put _read_line(pPort, 1) into tR
+   end unsafe
+   if tR is 0 then
+      return the empty data
+   end if
+   return lastBytes()
+end handler
+
+/**
+Summary: Throws away bytes that are waiting on a port.
+
+pPort: A port from <serialOpen>.
+pWhich: "input" for what has arrived and was not read, "output" for what was written and has not been sent, or "both".
+
+Returns: True if it was done.
+
+Example:
+get serialDiscard(sPort, "input")  -- forget the board's start-up chatter
+
+Description: What the system itself still holds is thrown away too.
+*/
+public handler serialDiscard(in pPort as Integer, in pWhich as String) returns Boolean
+   variable tR as Integer
+   variable tWhich as Integer
+   variable tWord as String
+   put the lower of pWhich into tWord
+   if tWord is "input" or tWord is "in" then
+      put 1 into tWhich
+   else if tWord is "output" or tWord is "out" then
+      put 2 into tWhich
+   else if tWord is "both" or tWord is "" then
+      put 3 into tWhich
+   else
+      put 99 into tWhich
+   end if
+   unsafe
+      put _discard_waiting(pPort, tWhich) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+-- =====================================================================
+-- Writing
+-- =====================================================================
+
+/**
+Summary: Sends bytes to a port.
+
+pPort: A port from <serialOpen>.
+pBytes: The bytes to send, as binary data.
+
+Returns: True if all of them were queued to be sent; false if none were (<serialLastError> says why).
+
+Example:
+get serialWrite(sPort, numToByte(2) & numToByte(255) & numToByte(3))
+
+Description: The bytes go out in the background, in the order they were
+written, and this returns at once. <serialWritePending> says how many
+have not gone yet, and a "sent" event arrives when the last one has.
+A write is taken whole or not at all.
+
+Text given here is sent as the system's own one-byte characters. Use
+<serialWriteText> for text, which sends it as UTF-8.
+*/
+public handler serialWrite(in pPort as Integer, in pBytes as Data) returns Boolean
+   return writeData(pPort, pBytes)
+end handler
+
+/**
+Summary: Sends text to a port.
+
+pPort: A port from <serialOpen>.
+pText: The text to send.
+
+Returns: True if all of it was queued to be sent; false if none was (<serialLastError> says why).
+
+Example:
+get serialWriteText(sPort, "LED ON" & return)
+
+Description: The text is sent as UTF-8, which for plain ASCII is one
+byte for each character. Nothing is added, so end a command with what
+the device expects, which is usually return (a line feed) and sometimes
+a carriage return before it, numToChar(13). The text goes out in the
+background, as with <serialWrite>.
+*/
+public handler serialWriteText(in pPort as Integer, in pText as String) returns Boolean
+   variable tData as Data
+   variable tOk as CBool
+   unsafe
+      put MCStringEncode(pText, 4, false, tData) into tOk
+   end unsafe
+   if not tOk then
+      put the empty data into tData
+   end if
+   return writeData(pPort, tData)
+end handler
+
+/**
+Summary: Returns how many written bytes have not been sent yet.
+
+pPort: A port from <serialOpen>.
+
+Returns: The number of bytes still to go; 0 when everything has been sent.
+
+Description: At 9600 baud a port sends about 960 bytes a second, so a
+long write takes a while. A "sent" event (see <serialNextEvent>) says
+when this reaches 0.
+*/
+public handler serialWritePending(in pPort as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _write_pending(pPort) into tR
+   end unsafe
+   return tR
+end handler
+
+-- =====================================================================
+-- The signal lines
+-- =====================================================================
+
+/**
+Summary: Turns the DTR line on or off.
+
+pPort: A port from <serialOpen>.
+pOn: True for on, false for off.
+
+Returns: True if the line was set.
+
+Example:
+get serialSetDTR(sPort, false)
+wait 100 milliseconds
+get serialSetDTR(sPort, true)   -- restarts most Arduino boards
+
+Description: DTR is on from the moment a port is opened. Many boards
+use it as a reset: turning it off and on again restarts the sketch.
+*/
+public handler serialSetDTR(in pPort as Integer, in pOn as Boolean) returns Boolean
+   return setSignal(pPort, 1, pOn)
+end handler
+
+/**
+Summary: Turns the RTS line on or off.
+
+pPort: A port from <serialOpen>.
+pOn: True for on, false for off.
+
+Returns: True if the line was set. It is refused while hardware flow control is on, because the port runs RTS itself then.
+
+Description: RTS is on from the moment a port is opened. Some adapters
+for RS-485 use it to switch between sending and listening, and some
+boards use it together with DTR to enter their boot loader.
+*/
+public handler serialSetRTS(in pPort as Integer, in pOn as Boolean) returns Boolean
+   return setSignal(pPort, 2, pOn)
+end handler
+
+/**
+Summary: Starts or ends a break on a port.
+
+pPort: A port from <serialOpen>.
+pOn: True to start a break, false to end it.
+
+Returns: True if it was done.
+
+Description: A break holds the sending wire in its zero state for
+longer than any byte takes, which some devices read as "attention" or
+"start again". Nothing can be sent while it lasts. <serialSendBreak>
+starts one that ends by itself.
+*/
+public handler serialSetBreak(in pPort as Integer, in pOn as Boolean) returns Boolean
+   return setSignal(pPort, 3, pOn)
+end handler
+
+/**
+Summary: Sends a break of a given length.
+
+pPort: A port from <serialOpen>.
+pMilliseconds: How long the break lasts, 1 to 10000.
+
+Returns: True if the break was started.
+
+Example:
+get serialSendBreak(sPort, 250)
+
+Description: This returns at once and the break ends by itself. The
+"break" key of <serialSignals> is true while it lasts. What is written
+meanwhile is sent after it.
+*/
+public handler serialSendBreak(in pPort as Integer, in pMilliseconds as Integer) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _send_break(pPort, pMilliseconds) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Returns the state of a port's signal lines.
+
+pPort: A port from <serialOpen>.
+
+Returns: An array with the keys "cts", "dsr", "dcd", "ring", "dtr", "rts" and "break", each true or false; an empty array if the port is not open.
+
+Example:
+put serialSignals(sPort) into tLines
+set the hilite of button "CTS" to tLines["cts"]
+
+Description: CTS, DSR, DCD and RING are set by the device at the other
+end. DTR, RTS and the break are what this end has set with
+<serialSetDTR>, <serialSetRTS> and <serialSetBreak>. Many USB devices
+have no real lines and leave the four that come in off. A change of one
+of those four is also reported as an event by <serialNextEvent>.
+*/
+public handler serialSignals(in pPort as Integer) returns Array
+   variable tLines as Array
+   variable tBits as Integer
+   put {} into tLines
+   unsafe
+      put _signal_bits(pPort) into tBits
+   end unsafe
+   if tBits < 0 then
+      return tLines
+   end if
+   put (tBits bitwise and 1) is not 0 into tLines["cts"]
+   put (tBits bitwise and 2) is not 0 into tLines["dsr"]
+   put (tBits bitwise and 4) is not 0 into tLines["dcd"]
+   put (tBits bitwise and 8) is not 0 into tLines["ring"]
+   put (tBits bitwise and 16) is not 0 into tLines["dtr"]
+   put (tBits bitwise and 32) is not 0 into tLines["rts"]
+   put (tBits bitwise and 64) is not 0 into tLines["break"]
+   return tLines
+end handler
+
+-- =====================================================================
+-- Events and counts
+-- =====================================================================
+
+/**
+Summary: Returns how many events are waiting on a port.
+
+pPort: A port from <serialOpen>.
+
+Returns: The number of events not yet read with <serialNextEvent>.
+*/
+public handler serialEventCount(in pPort as Integer) returns Integer
+   variable tR as Integer
+   unsafe
+      put _event_count(pPort) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the oldest event that is waiting on a port, and removes it.
+
+pPort: A port from <serialOpen>.
+
+Returns: An array with the keys "kind", "on", "count" and "time"; an empty array when no event is waiting.
+
+Example:
+on checkPort
+   repeat while serialEventCount(sPort) > 0
+      put serialNextEvent(sPort) into tEvent
+      if tEvent["kind"] is "lost" then
+         answer "The board was unplugged."
+         serialClose sPort
+         exit checkPort
+      end if
+   end repeat
+   send "checkPort" to me in 200 milliseconds
+end checkPort
+
+Description: "kind" says what happened.
+
+"cts", "dsr", "dcd" and "ring" mean that line changed; "on" is true if
+it is now on.
+
+"break", "framing" and "parity" mean the port heard a break, or bytes
+that were damaged on the wire; "count" says how many. Framing and parity
+errors nearly always mean the speed or the shape set here is not the
+device's. "overrun" means bytes were lost because they came faster than
+they were taken; "count" says how many.
+
+These four are the system's to notice. macOS does not count them, so
+there none of them is reported. Windows says that one happened and not
+how often, so there "count" is 1 for each report, however many bytes
+were hit.
+
+"full" means the port's receive buffer filled and it has stopped
+taking bytes until some are read. "sent" means everything written has
+gone out. "lost" means the device is gone, for instance pulled out of
+its USB socket; the port then refuses everything until it is closed.
+
+"time" is when it happened, in seconds since the start of 1970 with
+fractions, so the time between two events is one subtracted from the
+other. (Once <serialSimStep> has been called on a simulated port, its
+events are timed by its own clock, which started at 0 when it was
+opened.)
+
+Events wait until they are read, up to 4096 of them
+(<serialEventsDropped> counts any beyond that). A port that has just
+been opened reports the lines that are already on.
+*/
+public handler serialNextEvent(in pPort as Integer) returns Array
+   variable tEvent as Array
+   variable tGot as Integer
+   variable tKind as Integer
+   variable tValue as Integer
+   variable tTime as Number
+   variable tKinds as List
+   put {} into tEvent
+   unsafe
+      put _event_next(pPort) into tGot
+   end unsafe
+   if tGot is 0 then
+      return tEvent
+   end if
+   unsafe
+      put _event_kind(pPort) into tKind
+      put _event_value(pPort) into tValue
+      put _event_time(pPort) into tTime
+   end unsafe
+   if tKind < 1 or tKind > 11 then
+      return tEvent
+   end if
+   put ["cts", "dsr", "dcd", "ring", "break", "framing", "parity", "overrun", "full", "sent", "lost"] into tKinds
+   put tKinds[tKind] into tEvent["kind"]
+   if tKind <= 4 then
+      put tValue is not 0 into tEvent["on"]
+      put 0 into tEvent["count"]
+   else
+      put false into tEvent["on"]
+      put tValue into tEvent["count"]
+   end if
+   put tTime into tEvent["time"]
+   return tEvent
+end handler
+
+/**
+Summary: Returns how many events were lost because too many waited unread.
+
+pPort: A port from <serialOpen>.
+
+Returns: The number of events dropped since the port was opened; 0 normally.
+
+Description: A port keeps up to 4096 events. When more than that wait,
+the oldest are dropped to make room, and counted here.
+*/
+public handler serialEventsDropped(in pPort as Integer) returns Number
+   variable tR as Number
+   unsafe
+      put _events_dropped(pPort) into tR
+   end unsafe
+   return tR
+end handler
+
+/**
+Summary: Returns the counts a port has kept since it was opened.
+
+pPort: A port from <serialOpen>.
+
+Returns: An array with the keys "connected", "bytesRead", "bytesWritten", "framingErrors", "parityErrors", "bytesLost", "breaks", "full" and "lostReason"; an empty array if the port is not open.
+
+Example:
+put serialStatus(sPort) into tStatus
+if not tStatus["connected"] then answer "Gone:" && tStatus["lostReason"]
+
+Description: "connected" is false once the device is gone, and
+"lostReason" then says why in a few words. "bytesRead" and
+"bytesWritten" count what has arrived and what has been sent.
+"bytesLost" counts bytes lost to overruns. "full" is true while the
+receive buffer is full and the port has stopped taking bytes in.
+
+The errors, breaks and lost bytes of a real port are counted by the
+system. On Windows each report of one adds 1, however many bytes were
+hit, and on macOS they stay at 0 (see <serialNextEvent>).
+*/
+public handler serialStatus(in pPort as Integer) returns Array
+   variable tStatus as Array
+   variable tValue as Number
+   variable tP as Pointer
+   put {} into tStatus
+   put statusOf(pPort, 0) into tValue
+   if tValue < 0 then
+      return tStatus
+   end if
+   put tValue is 1 into tStatus["connected"]
+   put statusOf(pPort, 1) into tStatus["bytesRead"]
+   put statusOf(pPort, 2) into tStatus["bytesWritten"]
+   put statusOf(pPort, 3) into tStatus["framingErrors"]
+   put statusOf(pPort, 4) into tStatus["parityErrors"]
+   put statusOf(pPort, 5) into tStatus["bytesLost"]
+   put statusOf(pPort, 6) into tStatus["breaks"]
+   put statusOf(pPort, 7) is 1 into tStatus["full"]
+   unsafe
+      put _lost_reason(pPort) into tP
+   end unsafe
+   put textOf(tP) into tStatus["lostReason"]
+   return tStatus
+end handler
+
+-- =====================================================================
+-- The simulated ports' outside world
+-- =====================================================================
+
+/**
+Summary: Moves a simulated port's clock forward.
+
+pPort: A simulated port from <serialOpen>.
+pMilliseconds: How far to move its clock, 0 to 3600000.
+
+Returns: True if the clock was moved; false for a real port.
+
+Example:
+put serialOpen("sim:board", 9600) into tPort
+get serialSimStep(tPort, 1100)
+put serialReadLine(tPort)   -- READY serialxt simulated board
+
+Description: A simulated port normally keeps time with the real clock.
+The first call of this stops that, and from then on the port's time
+moves only when it is stepped, which makes a test exact: it gets the
+same bytes at the same moments every run, however fast the machine is.
+The two ends of a simulated cable share one clock.
+*/
+public handler serialSimStep(in pPort as Integer, in pMilliseconds as Number) returns Boolean
+   variable tR as Integer
+   unsafe
+      put _sim_step(pPort, pMilliseconds) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+/**
+Summary: Makes something happen to a simulated port, as the outside world would.
+
+pPort: A simulated port from <serialOpen>.
+pWhat: "framing", "parity", "overrun", "break", "ring on", "ring off" or "unplug".
+
+Returns: True if it was done; false for a real port.
+
+Example:
+get serialSimInject(tPort, "unplug")
+put serialNextEvent(tPort) into tEvent   -- its kind is "lost"
+
+Description: This is for trying the parts of a stack that are hard to
+try with a real device. "framing", "parity", "overrun" and "break"
+report one such error. "ring on" and "ring off" move the RING line.
+"unplug" takes the device away, as pulling out a USB plug does.
+*/
+public handler serialSimInject(in pPort as Integer, in pWhat as String) returns Boolean
+   variable tR as Integer
+   variable tWhat as Integer
+   variable tValue as Integer
+   variable tWord as String
+   put 0 into tValue
+   put the lower of pWhat into tWord
+   if tWord is "framing" then
+      put 1 into tWhat
+   else if tWord is "parity" then
+      put 2 into tWhat
+   else if tWord is "overrun" then
+      put 3 into tWhat
+   else if tWord is "break" then
+      put 4 into tWhat
+   else if tWord is "ring on" then
+      put 5 into tWhat
+      put 1 into tValue
+   else if tWord is "ring off" then
+      put 5 into tWhat
+   else if tWord is "unplug" then
+      put 6 into tWhat
+   else
+      put 99 into tWhat
+   end if
+   unsafe
+      put _sim_inject(pPort, tWhat, tValue) into tR
+   end unsafe
+   return tR is not 0
+end handler
+
+end library
