@@ -104,8 +104,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   way of losing a connection that the test broker can stage, and the refusals (untrusted
   and wrong-name certificates, each CONNACK refusal, wrong WebSocket answers, a silent
   broker, a closed port, bad input). Python then reads what the broker received. Both
-  examples run inside it, built and driven by script. The suite's lane repeats it on
-  Linux, Windows and macOS for every change.
+  examples run inside it, built and driven by script. The suite's lane repeats it for
+  every change, on Linux, Windows Server 2025 and macOS 15 (Apple silicon), on 0.2.10 and
+  0.2.7-rc.6: green on all of them the same day.
 - **In a web page**, 2026-12-26: the same tests ran inside the web Stack Player of
   OXT-Beyond 0.2.10 in headless Chromium, over `ws://` and `wss://`, against both brokers.
 - **In an IDE**, 2026-12-26: OXT-Beyond 0.2.10's on Linux x86-64, on a virtual screen. The

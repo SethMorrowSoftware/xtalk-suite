@@ -131,8 +131,9 @@ Linux x86-64 and Windows 11 x86-64, with a window and without, also with
 `explicitVariables` and loaded as an installed extension is, against the test broker and,
 on Linux, Mosquitto 2.0.18; in the web Stack Player of 0.2.10 in headless Chromium; and in
 0.2.10's IDE on Linux, on a virtual screen (the package installed, the demo used with the
-mouse: docs/testing.md). macOS has run it only in the suite's lane, and Windows the last
-changes of that day (a busy app, a slow TLS start) only there and under Wine. No mobile
-engine, no IDE on Windows or macOS, no HyperXTalk or LiveCode Community, no real Home
-Assistant, board or public broker has run it: verified statically; needs an OXT pass and a
-live pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+mouse: docs/testing.md). macOS 15 on Apple silicon runs it in the suite's lane only, on
+0.2.10 and 0.2.7-rc.6, green the same day; the last changes of that day (a busy app, a slow
+TLS start) have run on Windows in the lane and under Wine. No mobile engine, no IDE on
+Windows or macOS, no HyperXTalk or LiveCode Community, no real Home Assistant, board or
+public broker has run it: verified statically; needs an OXT pass and a live pass. Open
+work is in the suite's `docs/WORK-PLAN.md`.

@@ -293,28 +293,34 @@ and puts the property back at once. So the limit does not come, its sockets send
 connection to that with the property at 300 ms. A socket of the app's own can still stop
 such an engine.
 
-## 15. In a Windows app with a window, timers stand still while TLS starts
+## 15. Under Wine, timers stand still while TLS starts
 
-A connection that is secured waits for the other side's part of the handshake. On a Windows
-engine with a window, the app's own timers come later and later in that time, by up to as
-long as the wait has lasted, and so does everything else that is a pending message: what the
-engine has to say about the connection can come twice as late as the other side's answer.
+A connection that is secured waits for the other side's part of the handshake. When a Windows
+engine runs under Wine, in an app with a window, the app's own timers come later and later in
+that time, by up to as long as the wait has lasted, and so does everything else that is a
+pending message: what the engine has to say about the connection can come twice as late as
+the other side's answer.
 
-OBSERVED on 0.2.7-rc.6 and 0.2.10 under Wine, 2026-12-26, with a broker that waited a second
-before it started TLS: a timer of 10 ms stood still for 80, 239, 697 and 984 ms in a row, and
-the first write was reported after 2.0 seconds. With a broker that starts at once it is 5 to
-11 ms, so nothing is seen of it on a good line. The same engines without a window, and Linux
-ones, keep their time. Not measured on a Windows computer: there, the tests say how long
-their own timer had to wait ("the longest this stack's own timer had to wait").
+OBSERVED on 0.2.7-rc.6 and 0.2.10 under Wine 9.0, 2026-12-26, with a broker that waited a
+second before it started TLS: a timer of 10 ms stood still for 80, 239, 697 and 984 ms in a
+row, and the first write was reported after 2.0 seconds. With a broker that starts at once it
+is 5 to 11 ms, so nothing is seen of it on a good line. Engines without a window, and Linux
+ones, keep their time.
 
-READ IN THE ENGINE'S SOURCE: while it waits, the engine asks Windows to be told when the
-socket can be written to (`MCSocket::sslconnect` in `opensslsocket.cpp`), which it always
-can. Windows says so at once with a window message, and handling that message
-(`WM_USER` in `w32dcw32.cpp`) asks again, more than once each time. So the messages multiply
-for as long as the wait lasts, and are all handled before a timer is looked at.
+**A Windows computer does not do this.** In the suite's lane (Windows Server 2025, the same
+day, the same engines with a window, a broker as slow), the tests' own timer never had to
+wait for more than 33 ms. The tests print that ("the longest this stack's own timer had to
+wait").
 
-mqttxt can only keep it from doing harm: a time limit that runs out while its own timer was
-kept waiting starts again, once (`__mqttMoreTime`).
+READ IN THE ENGINE'S SOURCE: while it waits, the engine asks to be told when the socket can
+be written to (`MCSocket::sslconnect` in `opensslsocket.cpp`), which it always can. The
+answer is a window message, and handling it (`WM_USER` in `w32dcw32.cpp`) asks again, more
+than once each time. INFERRED: under Wine each of these is answered at once, so the messages
+multiply for as long as the wait lasts, and are all handled before a timer is looked at. What
+Windows does otherwise has not been looked into.
+
+mqttxt keeps it from doing harm: a time limit that runs out while its own timer was kept
+waiting starts again, once (`__mqttMoreTime`).
 
 ## A busy app
 

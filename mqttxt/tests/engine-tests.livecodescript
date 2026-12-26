@@ -1462,8 +1462,9 @@ on testTls
    -- the timeout. The first two tries give their sockets up, for the
    -- engines that hold the first write back (finding 6); the third stays
    -- with its first. An engine that really holds it back needs luck then,
-   -- so there is time for many tries. (A Windows engine with a window keeps
-   -- its timers waiting while TLS starts, finding 15: it is said how long.)
+   -- so there is time for many tries. (Under Wine a Windows engine with a
+   -- window keeps its timers waiting while TLS starts, finding 15: it is said
+   -- how long.)
    put opts("mx-tls-slow") into tOpts
    put sConf["ca"] into tOpts["caFile"]
    put 2400 into tOpts["timeout"]

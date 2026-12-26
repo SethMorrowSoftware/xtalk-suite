@@ -157,8 +157,12 @@ Green on 2026-12-26:
   connection on Windows with a window, the way finding 5 describes. mqttxt has opened its
   sockets a moment later since, and the test that stages it passes on the Windows engines
   0.2.7-rc.6 and 0.2.10 under Wine, where it failed before. What came last, the `busy` group
-  and a broker that is slow to start TLS, has run on those two under Wine, with a window and
-  without, and on a Windows computer only in the suite's lane;
+  and a broker that is slow to start TLS, passes on those two under Wine, with a window and
+  without, and in the suite's lane on Windows Server 2025;
+- 0.2.10 and 0.2.7-rc.6 on macOS 15 (Apple silicon), in the suite's lane only, in each of
+  its three ways. A Mac there is a slow and uneven computer: from `mqttConnect` to connected
+  it is 54 to 334 ms with a broker on the same machine, where Linux and Windows take 51 to
+  54;
 - the web Stack Player of OXT-Beyond 0.2.10 in Playwright's headless Chromium.
 
 `.github/workflows/native-mqttxt.yml` in the suite runs the desktop tests on Linux, Windows
