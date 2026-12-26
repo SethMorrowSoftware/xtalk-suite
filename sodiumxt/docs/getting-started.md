@@ -6,9 +6,10 @@ examples see [recipes](recipes.md).
 
 ## Install
 
-1. Get SodiumXT (a release download, or a clone of the repository).
-2. In the OpenXTalk / LiveCode IDE, install it through the **Extension Manager** like any other
-   LiveCode Builder extension.
+1. Download the `sodiumxt` package, an `.lce` file, from the
+   [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#sodiumxt).
+2. In the OpenXTalk / LiveCode IDE, open **Tools > Extension Manager**, click **+** and choose
+   the `.lce`.
 3. The matching native library is bundled inside the extension under
    `src/code/<arch>-<platform>/`, so the engine resolves it automatically - there is nothing to
    install on the system, and no `LD_LIBRARY_PATH`, `sudo`, or library rename.

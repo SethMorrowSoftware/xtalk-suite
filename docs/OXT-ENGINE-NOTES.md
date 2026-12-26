@@ -1394,31 +1394,41 @@ bookkeeping is not a measurement.
 `on closeStack` wrongly reports them without teardown (it did on 2026-08-17).
 
 ### 5.3 An unqualified control resolves against THE DEFAULTSTACK
-**DOCUMENTED** (filed OBSERVED 2026-08-18, corrected 2026-08-19). The throw it
-was filed on, `Chunk: error in object expression` (Hint: `ecDashOnce`,
-REPEATEDLY), was 1.7's argument, evaluated in the CALLER before `uiStatus` was
-reached (the pin landed a commit earlier and did not stop it). No dated engine
-observation stands behind this entry; the rule is documented behaviour.
-`put pText into field "uiStatus"` resolves against the defaultStack, not the
-stack whose script is running. Inside `openStack` those coincide (why every
-startup status line worked); a handler arriving by DELAYED DELIVERY
-(`send ... in`, an engine socket or URL callback, a library dispatch) has no
-such guarantee. With another stack in front the write lands elsewhere or
-resolves to nothing, and a guarded site (`if there is a field "uiStatus"`)
-would fail SILENTLY.
-**Rule:** pin the stack at the delayed entry point:
-`set the defaultStack to the short name of this stack`.
-**Gate:** `tools/check-timer-stack-pin.py`, a closure over same-file handlers
-plus the ui* kit master that stops at any handler already pinning (since
-2026-08-20: 40 unpinned chains in 15 files, all pinned at their entry points).
-Since 2026-09-09 its entry set covers all three delivery classes: `send ... in`
+**OBSERVED 2026-12-26** on OXT-Beyond 0.2.10, 0.2.9 and 0.2.7-rc.6, Linux x86-64,
+with a window and with `-ui`: the deliberate run this entry had asked for. (Filed
+OBSERVED 2026-08-18 on a throw that was 1.7's, `Chunk: error in object
+expression`; DOCUMENTED from 2026-08-19 until that run.)
+`put pText into field "uiStatus"` writes into the defaultStack's field, not into
+that of the stack whose script is running, and `this stack` IS the defaultStack.
+**A message that arrives finds it right.** The engine makes the target's own stack
+the defaultStack for every message it delivers: `send ... in`, a socket's message
+and a library's `dispatch` were tried, with another stack in front (the reason is
+READ in the source: `MCObject::message` and `MCObject::dispatch`, `object.cpp`).
+This entry used to say that a late handler has no such guarantee. It has, so the
+pin in the suite's late handlers, `set the defaultStack to the short name of this
+stack`, sets the defaultStack to itself. Those lines do no harm and stay.
+**A go moves it.** `go stack X`, `go invisible stack X`, `go to card 1 of stack X`
+and `open stack X` make X the defaultStack until the handler that the engine called
+has ended: also when a handler that it calls or sends to did the going, and when
+one that ran during its `wait ... with messages` did. `create stack`, `clone stack`,
+`topLevel`, `palette`, `modeless`, `show stack`, `close stack` and `start using` do
+not. After a go the pin above is no way back. start-here opened a demo and wrote
+"Opened MQTT Desk from ..." over the demo's own first status line, and took the
+demo's empty `the filename of this stack` for its own (the kit's `uiStatus` pins in
+that way in every stack that carries it).
+**Rule:** after a go, come back by name, `set the defaultStack to the short name of
+me` (in a stack's script `me` is the stack), or say whose control it is,
+`field "x" of me`.
+**Gate:** `tools/check-timer-stack-pin.py`: since 2026-12-26, what may follow a go,
+through the handlers of the same file. Its older half asks every late handler for a
+pin before anything it reaches touches a control: a closure over same-file handlers
+plus the ui* kit master that stops at any handler already pinning (2026-08-20: 40
+chains in 15 files), over three delivery classes since 2026-09-09: `send ... in`
 targets, engine socket/URL callbacks (`with message "X"`, `socketError` /
 `socketClosed` / `socketTimeout`) and library-dispatched callbacks
-(`oxSetStreamCallback`, `nxrSetCallback`, `oxhRoute` and friends), 24 more
-chains in 9 files. 298 delayed handlers across 37 files on 2026-09-23 (it
-prints the live count); `tools/test-timer-stack-pin.py` (2026-09-10) refuses a
-scan that finds nothing. **To promote:** one deliberate run (a second stack in
-front, a `send ... in` handler writing an unqualified field), with its own date.
+(`oxSetStreamCallback`, `nxrSetCallback`, `oxhRoute` and friends), 24 more chains in
+9 files. It prints the live counts; `tools/test-timer-stack-pin.py` (2026-09-10)
+refuses a scan that finds nothing.
 **Near miss, 2026-08-20:** two Windows suite pastes ending mid-CROSS-section
 were diagnosed as an `stShow` first-tick throw; the third run, same build,
 completed 1981/0/1 (the first two were early copies). A mechanism that explains

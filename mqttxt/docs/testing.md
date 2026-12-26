@@ -32,6 +32,8 @@ command where the one on PATH will not do.
 standard library only. It keeps a record of every packet it received, which is what makes
 the second verdict below possible, and it holds what it receives to the specification: a
 packet a real broker would let pass and the specification does not is a recorded fault.
+In one thing it asks for more than the specification does: it hangs up on a WebSocket frame
+of more than 65536 bytes, because some brokers do ("Other brokers" below).
 Its listeners:
 
 | Listener | What it is for |
@@ -43,7 +45,8 @@ Its listeners:
 | garbage | answers with bytes that are not MQTT |
 | fragment | sends its answers one byte a segment |
 | no ping | never answers a ping: the client must notice and come back |
-| late | takes 0.6 seconds over CONNACK and over the answer to a ping, as a broker far away does |
+| late | takes 0.6 seconds over CONNACK and over the answer to a ping, as a broker far away does, and waits half a minute longer than others for a client it hears nothing from |
+| no QoS 2 | grants 1 for it and takes a message sent at 2 as one sent at 1, as RabbitMQ does |
 | inject | takes orders from the test on a topic of its own: cut the line, go quiet, stop reading for a while, cut a large message off in the middle, send these bytes |
 | TLS, wrong name | a certificate for another host, from the tests' authority |
 | TLS, stray | a certificate for the right host, from an authority nobody trusts |
@@ -94,6 +97,37 @@ burn time (`taskset`), because the suite's lanes run on machines that can be tha
 the floor of checks (`FLOOR` in the runner, and more with Mosquitto), and every Python
 check passed, of at least its own floor. The floors sit at the counts of a full run: a run
 that checks less than it did is not the run that was green before.
+
+## Other brokers
+
+Six more were tried in Mosquitto's place, on 2026-12-26: the same group of tests (`mosq`) in
+engine 0.2.10 on Linux x86-64, over all four transports, with the broker on the same
+computer. This is done by hand; no lane repeats it. mqttxt connected, subscribed, published
+and received with every one of them. The checks that failed are the ones that ask for
+Mosquitto's own way in something that the broker does in another:
+
+| Broker | Checks that failed | Its own way |
+|---|---|---|
+| ActiveMQ Artemis 2.44.0 | none | hangs up on a WebSocket frame of more than 65536 bytes |
+| Mochi MQTT 2.7.9 | none | |
+| HiveMQ CE 2026.6 | 3 of Python's 28 | messages of different quality of service may overtake each other |
+| aedes 2.2.1, the broker of a Node-RED add-on | 4 of Python's 28 | the same |
+| amqtt 0.12.2 | 10 of the engine's 219, 4 of Python's 28 | delivers at the quality of service of the subscription, also what was published at a lower one; does not pass on the empty message that clears a retained one |
+| RabbitMQ 3.12.1 | 10 of the engine's 219, 4 of Python's 28 | has no quality of service 2; hands out retained messages only to a subscription without a wildcard |
+
+RabbitMQ's run was of a copy of the tests with two changes: the Python client takes a PUBACK
+for what it published at quality of service 2, and the test of retained messages subscribes
+without a wildcard.
+
+Two of the six found a fault in mqttxt 0.1.0. 0.1.1 has neither, and the test broker does
+what the two do, so that they stay found:
+
+- RabbitMQ answers a message published at quality of service 2 as if it had been sent at 1.
+  0.1.0 went on waiting for the other answer: `mqttPublished` never came, and with twenty
+  such messages under way (`maxInflight`) the queue stood still.
+- ActiveMQ Artemis closes the connection when a WebSocket frame is too large for it. 0.1.0
+  sent a message of more than 65536 bytes as one frame, and again after each reconnect.
+  0.1.1 cuts it into several, which MQTT allows.
 
 ## In a web page
 
@@ -157,8 +191,12 @@ Green on 2026-12-26:
   connection on Windows with a window, the way finding 5 describes. mqttxt has opened its
   sockets a moment later since, and the test that stages it passes on the Windows engines
   0.2.7-rc.6 and 0.2.10 under Wine, where it failed before. What came last, the `busy` group
-  and a broker that is slow to start TLS, has run on those two under Wine, with a window and
-  without, and on a Windows computer only in the suite's lane;
+  and a broker that is slow to start TLS, passes on those two under Wine, with a window and
+  without, and in the suite's lane on Windows Server 2025;
+- 0.2.10 and 0.2.7-rc.6 on macOS 15 (Apple silicon), in the suite's lane only, in each of
+  its three ways. A Mac there is a slow and uneven computer: from `mqttConnect` to connected
+  it is 54 to 334 ms with a broker on the same machine, where Linux and Windows take 51 to
+  54;
 - the web Stack Player of OXT-Beyond 0.2.10 in Playwright's headless Chromium.
 
 `.github/workflows/native-mqttxt.yml` in the suite runs the desktop tests on Linux, Windows

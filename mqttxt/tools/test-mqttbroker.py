@@ -345,6 +345,29 @@ class Modes(BrokerCase):
         self.assertGreaterEqual(time.time() - started, mb.LATE)
         a.publish("still/alive", "m", qos=1)
 
+    def test_late_waits_for_a_silent_client(self):
+        # with keepAlive 1 a silent client is dropped after 1.5 seconds
+        # (test_keepalive); this broker gives a busy app more time than that
+        a = self.client("a", port=self.broker.listen("late"), keepalive=1)
+        self.assertFalse(a.wait_closed(2.5))
+        self.assertEqual(self.broker.events("keepalive-timeout"), [])
+
+    def test_qos1(self):
+        """No QoS 2, as RabbitMQ has none: 1 is granted for it, and a
+        message sent at 2 is answered with a PUBACK and passed on at 1."""
+        port = self.broker.listen("qos1")
+        a = self.client("a", port=port)
+        self.assertEqual(a.subscribe("one/#", 2), 1)
+        self.assertEqual(a.subscribe("none/#", 0), 0)
+        b = self.client("b", port=port)
+        b.stream.write(mb.encode({"type": "publish", "topic": "one/x", "data": b"m", "qos": 2, "id": 7}))
+        b.wait_ack("puback", 7)
+        m = a.wait_message(5)
+        self.assertEqual((m["topic"], m["data"], m["qos"]), ("one/x", b"m", 1))
+        b.publish("one/y", "n", qos=1)
+        self.assertEqual(a.wait_message(5)["data"], b"n")
+        self.no_faults()
+
     def test_mute_ends_nothing(self):
         # with keepAlive 1 a silent client is dropped after 1.5 seconds
         # (test_keepalive); a muted connection is the client's to end
@@ -415,9 +438,13 @@ class WebSockets(BrokerCase):
         port = self.broker.listen(transport="ws")
         a = self.client("a", port=port, ws=True)
         a.subscribe("w/#", 1)
-        data = bytes(range(256)) * 300     # over 65535: the 8-byte frame length
+        # over 65536 bytes: two frames on the way there, and one with the
+        # 8-byte length on the way back
+        data = bytes(range(256)) * 300
+        frames = a.stream.frames
         a.publish("w/x", data, qos=1)
         self.assertEqual(a.wait_message(10)["data"], data)
+        self.assertEqual(a.stream.frames - frames, 2)      # the message and its PUBACK
         a.publish("w/y", b"y" * 200, qos=0)   # 126..65535: the 2-byte length
         self.assertEqual(a.wait_message(10)["data"], b"y" * 200)
         self.assertEqual(a.stream.faults, [])
@@ -430,6 +457,29 @@ class WebSockets(BrokerCase):
         a.publish("w/x", b"0123456789" * 50, qos=2)
         self.assertEqual(a.wait_message(10)["data"], b"0123456789" * 50)
         self.assertEqual(a.stream.faults, [])
+
+    def test_the_largest_frame(self):
+        # one frame of MAX_FRAME bytes is taken; one of a byte more ends the
+        # connection, and the record says how large it was
+        a = self.client("a", port=self.broker.listen(transport="ws"), ws=True)
+
+        def send(size, pid):
+            p = {"type": "publish", "topic": "w/x", "qos": 1, "id": pid, "data": b""}
+            # the packet's length takes three bytes here, not the one it
+            # takes when the message is empty
+            p["data"] = b"x" * (size - len(mb.encode(p)) - 2)
+            packet = mb.encode(p)
+            self.assertEqual(len(packet), size)
+            a.stream.stream.write(mb.ws_frame(2, packet, mask=b"\x01\x02\x03\x04"))
+
+        send(mb.MAX_FRAME, 1)
+        a.wait_ack("puback", 1)
+        self.assertEqual(self.broker.events("ws-large"), [])
+        send(mb.MAX_FRAME + 1, 2)
+        self.assertTrue(a.wait_closed(5))
+        self.assertEqual([(e["client"], e["size"]) for e in self.broker.events("ws-large")],
+                         [("a", mb.MAX_FRAME + 1)])
+        self.assertEqual(len(self.broker.packets(client="a", kind="publish")), 1)
 
     def test_unmasked_client_frame_is_a_fault(self):
         port = self.broker.listen(transport="ws")
