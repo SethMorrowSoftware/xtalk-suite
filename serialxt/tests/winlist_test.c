@@ -120,7 +120,7 @@ static void test_bluetooth(void)
     memset(&port, 0, sizeof port);
     snprintf(port.description, sizeof port.description, "Standard Serial over Bluetooth link");
     describe_bluetooth(BLUETOOTH "000000000000_00000001", &port);
-    same(__LINE__, "the incoming port", port.description, "Standard Serial over Bluetooth link (for incoming connections)");
+    same(__LINE__, "the incoming port", port.description, "Bluetooth (incoming)");
     same(__LINE__, "its place", port.location, "");
     same(__LINE__, "its product", port.product, "");
     /* the one that reaches a device says where the device is, and its name if

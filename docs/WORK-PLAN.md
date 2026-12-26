@@ -1944,13 +1944,15 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
   plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
 - Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
-  with two linked pseudo terminals opened by name as ports, 1375 checks) and its random-input
+  with two linked pseudo terminals opened by name as ports, 1389 checks) and its random-input
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
-  under Wine 9.0, COM1 and COM2 the same linked pair (1213 checks);
+  under Wine 9.0, COM1 and COM2 the same linked pair (1227 checks), and built with Visual
+  Studio 2022 for x64 and Win32 and run on Windows 11 with no port opened (1116 checks
+  each, and the two ports of a paired Bluetooth device told apart);
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
-  x86_64) over a locally built library, 177 checks, none failed; the demo driven on the
+  x86_64) over a locally built library, 180 checks, none failed; the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
-  library missing), and 59 broken copies of it each caught; the guide's worked example taken
+  library missing), and 60 broken copies of it each caught; the guide's worked example taken
   out of the page and run; the sketch compiled for an Uno and run on an emulated one
   (simavr), held to the simulated board word for word through serialxt, 57 checks. Its
   native lane repeats all of it. **No real serial device has been opened by it on any

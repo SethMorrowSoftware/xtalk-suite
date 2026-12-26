@@ -111,6 +111,14 @@ command testLibrary
    check "no error after a call that worked", serialLastError() is empty, serialLastError()
 end testLibrary
 
+-- Whether a detail of a port says whose device it is. What this test prints
+-- gets sent to other people when something fails, so a serial number, and
+-- the name and the address of a Bluetooth device, are told by their length.
+function tellsWhose pDetail, pTransport
+   if pDetail is "serialNumber" then return true
+   return pTransport is "bluetooth" and pDetail is among the items of "description,product,location"
+end tellsWhose
+
 -- The machine's own ports: listed, described, and left alone.
 command testListing
    local tPorts, tName, tInfo, tLine
@@ -123,7 +131,9 @@ command testListing
       check "a listed port is known by its name: " & tName, tInfo["name"] is tName, tInfo["name"]
       put "INFO port" && tName
       repeat for each item tLine in "description,manufacturer,product,serialNumber,vendorID,productID,transport,location"
-         if tInfo[tLine] is not empty then put ";" && tLine && tInfo[tLine] after it
+         if tInfo[tLine] is empty then next repeat
+         if tellsWhose(tLine, tInfo["transport"]) then put ";" && tLine && "(" & the number of chars of tInfo[tLine] && "characters)" after it
+         else put ";" && tLine && tInfo[tLine] after it
       end repeat
       put it & return
    end repeat

@@ -80,7 +80,7 @@ The serial number is the one to remember a particular board by, since the name o
 
 The answer is how things are now: once a board is pulled out, its port is an empty array.
 
-The "location" of a Bluetooth port is the address of the device at the other end, such as 98:D3:31:F5:1A:2B. Windows gives such a device two ports, and only one of them reaches it: that one has the address, and the device's name in "product" and "description". The other has no address, and its description ends "(for incoming connections)". On Linux a Bluetooth port is listed once it has been set up with rfcomm, connected or not. On macOS the name of the port is made from the device's name.
+The "location" of a Bluetooth port is the address of the device at the other end, such as 98:D3:31:F5:1A:2B. Windows gives such a device two ports, and only one of them reaches it: that one has the address, and the device's name in "product" and "description". The other is described as "Bluetooth (incoming)" and has no address. On Linux a Bluetooth port is listed once it has been set up with rfcomm, connected or not. On macOS the name of the port is made from the device's name.
 
 ```
 repeat for each line tName in serialPorts()

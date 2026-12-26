@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # run-gates.sh - serialxt's OWN gate list: what CI and a contributor run.
 # Compiler-free: python3 and sha256sum are all it needs. The tests that need
-# a compiler or an engine are not this list's: tests/smoke_test.c and
-# tests/fuzz_test.c are the CMake build's (ctest), and the native lane
-# (the suite's .github/workflows/native-serialxt.yml, job `engine`) runs the
-# rest on a real engine over the library that build made:
+# a compiler or an engine are not this list's: the C tests (tests/smoke_test.c,
+# fuzz_test.c, backend_test.c, sysfs_test.c and winlist_test.c) are the CMake
+# build's (ctest), and the native lane (the suite's
+# .github/workflows/native-serialxt.yml, job `engine`) runs the rest on a real
+# engine over the library that build made:
 # tests/engine-selftest.lc (the binding), tests/demo-drive.livecodescript
 # and tests/demo-drive-mutants.py (the demo, and that its drive can fail),
 # tests/guide-example.livecodescript (the guide's worked example), and

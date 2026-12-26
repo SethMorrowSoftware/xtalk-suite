@@ -144,15 +144,25 @@ Joined the suite on 2026-12-26. What has run, and where:
   every event in order, a device unplugged, every refusal and stale handles. Then it runs
   the system's own serial code over a pseudo terminal (open, lock, raw mode, the port's
   thread, both directions under load, a hang-up), and over a pair of linked pseudo
-  terminals opened by name as two ports: 1375 checks with the pair, clean under ASan and
+  terminals opened by name as two ports: 1389 checks with the pair, clean under ASan and
   UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
-  calls with random arguments under the same sanitizers.
+  calls with random arguments under the same sanitizers. Two more give the code a machine
+  that is made up: boards that come and go and a device that gives every answer one can
+  (`tests/backend_test.c`, 220 checks), and the Linux listing over a `/sys/class/tty` laid
+  out by the test, with an Uno, USB adapters and Bluetooth ports on it
+  (`tests/sysfs_test.c`, 113 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
-  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1216
-  checks, and the fuzz test. That is the Win32 code path running; it is not Windows, a
-  Windows driver or MSVC.
+  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1227
+  checks, the fuzz test, and how a Windows instance id is read, on one of each kind
+  (`tests/winlist_test.c`, 81 checks). That is the Win32 code path running; it is not a
+  Windows driver.
+- **On Windows itself** (Windows 11, build 26300, x86_64), the same day, as Visual Studio
+  2022 builds it for x64 and for Win32: the smoke test without a pair of ports (1116
+  checks in each build) and the fuzz test, and the list of a machine paired with a
+  Bluetooth device, whose two ports it told apart: the one that reaches the device by the
+  device's name and address, the other as the incoming one. No port was opened there.
 - **On an engine**: `tests/engine-selftest.lc` ran on OXT-Beyond's headless Linux server
-  engine (9.7.1-OXT, x86_64) over a locally built library: 177 checks, none failed. It
+  engine (9.7.1-OXT, x86_64) over a locally built library: 180 checks, none failed. It
   loaded the module, passed the ABI check, called every public handler, and carried every
   byte value, a NUL inside a line and characters outside ASCII both ways.
 - **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux
@@ -175,11 +185,11 @@ Joined the suite on 2026-12-26. What has run, and where:
   been opened by this member on any system: a pseudo terminal has no UART, no signal lines
   and no USB, so speeds, parity, the lines, breaks, error counts and unplugging a real
   device are tested on the simulated ports and compiled, not observed, for real hardware.
-  The macOS code has not been compiled anywhere yet, nor has MSVC built the Windows code;
-  the suite's native lane is the first to do both. No library is committed under
-  `src/code/` (the suite's release dispatch builds them), and no IDE and no engine on
-  Windows, macOS or ARM has loaded it. Beyond the records above it is verified
-  statically; needs an OXT pass with a real device on each platform.
+  The macOS code has not been built anywhere yet; the suite's native lane is the first to
+  do it. No library is committed under `src/code/` (the suite's release dispatch builds
+  them), and no IDE and no engine on Windows, macOS or ARM has loaded it. Beyond the
+  records above it is verified statically; needs an OXT pass with a real device on each
+  platform.
 
 ## Building and testing
 

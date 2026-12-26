@@ -1179,6 +1179,15 @@ static void test_handles(void)
 /* the system's own ports                                                     */
 /* ------------------------------------------------------------------------- */
 
+/* Whether a detail of a port says whose device it is. What this test prints
+ * gets sent to other people when something fails, so a serial number, and
+ * the name and the address of a Bluetooth device, are told by their length. */
+static int tells_whose(const char *transport, int detail)
+{
+    if (detail == 4) return 1;
+    return strcmp(transport, "bluetooth") == 0 && (detail == 1 || detail == 3 || detail == 8);
+}
+
 static void test_listing(void)
 {
     static const char *const what[9] = {"name",     "description", "manufacturer", "product", "serial number",
@@ -1199,7 +1208,7 @@ static void test_listing(void)
     snprintf(names, sizeof names, "%s", text);
     CHECK(text_is(srx_ports_find("no port has this in its name or description"), ""));
     for (name = names; *name; name = end) {
-        char line[1200];
+        char line[1200], transport[32];
         size_t at = 0;
         end = strchr(name, '\n');
         if (end != NULL) *end++ = 0;
@@ -1209,10 +1218,14 @@ static void test_listing(void)
         CHECK(text_is(srx_port_info(name, 0), name));
         CHECK(strstr(srx_ports_find(name), name) != NULL);
         line[0] = 0;
+        snprintf(transport, sizeof transport, "%s", srx_port_info(name, 7));
         for (i = 1; i < 9; i++) {
             const char *value = srx_port_info(name, i);
-            if (value[0] && at < sizeof line - 300)
-                at += (size_t)snprintf(line + at, sizeof line - at, "%s%s=%.200s", at ? ", " : "", what[i], value);
+            if (value[0] == 0 || at >= sizeof line - 300) continue;
+            if (tells_whose(transport, i))
+                at += (size_t)snprintf(line + at, sizeof line - at, "%s%s=(%d characters)", at ? ", " : "", what[i],
+                                       srx_text_length(value));
+            else at += (size_t)snprintf(line + at, sizeof line - at, "%s%s=%.200s", at ? ", " : "", what[i], value);
         }
         printf("NOTE listing: %s (%s)\n", name, line);
     }

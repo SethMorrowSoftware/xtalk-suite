@@ -909,18 +909,14 @@ static void bluetooth_name(const char *address, char *into, size_t size)
 
 /* Which of a Bluetooth device's two ports this is. Windows gives both the
  * same words ("Standard Serial over Bluetooth link"), and only one of them
- * reaches the device. That one says whose it is; the other says what it is
- * for. */
+ * reaches the device. That one says whose it is; the other says "incoming",
+ * as Windows' own Bluetooth settings do. Short, and the part that differs
+ * first: this is what a menu of ports shows. */
 static void describe_bluetooth(const char *instance, srx_listed_port *p)
 {
-    char words[200];
     int other_end = address_from_instance(instance, p->location, sizeof p->location);
-    if (other_end < 0) return;
-    if (other_end == 0) {
-        snprintf(words, sizeof words, "%.180s", p->description);
-        snprintf(p->description, sizeof p->description, "%s (for incoming connections)", words[0] ? words : "Bluetooth");
-        return;
-    }
+    if (other_end == 0) snprintf(p->description, sizeof p->description, "Bluetooth (incoming)");
+    if (other_end <= 0) return;
     bluetooth_name(p->location, p->product, sizeof p->product);
     if (p->product[0]) snprintf(p->description, sizeof p->description, "%s (Bluetooth)", p->product);
 }

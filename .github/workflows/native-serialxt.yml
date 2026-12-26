@@ -6,10 +6,10 @@
 # release-binaries.yml dispatch (suite rule 5).
 #
 # FOUR JOBS, each the proof of one sentence in the member's README:
-#   sanitize      the smoke test and the random-input test under ASan/UBSan
-#                 and under TSan (every open port has a thread), then the
-#                 smoke test again over a pair of linked pseudo terminals
-#                 opened by name as two ports, under both;
+#   sanitize      the C tests under ASan/UBSan and under TSan (every open
+#                 port has a thread), then the smoke test again over a pair
+#                 of linked pseudo terminals opened by name as two ports,
+#                 under both;
 #   wine          the WINDOWS code built with MinGW-w64 and run under Wine,
 #                 whose COM1 and COM2 are that same pair: the only place the
 #                 Win32 backend's reading, writing and events run, because a
