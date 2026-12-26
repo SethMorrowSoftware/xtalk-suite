@@ -155,18 +155,24 @@ Joined the suite on 2026-12-26. What has run, and where:
   moment after it came), and over a pair of linked pseudo
   terminals opened by name as two ports: 2116 checks with the pair, clean under ASan and
   UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
-  calls with random arguments under the same sanitizers. Three more give the code a machine
+  calls with random arguments under the same sanitizers. Four more give the code a machine
   that is made up: boards that come and go, also while they are being listed, and a device
   that gives every answer one can
-  (`tests/backend_test.c`, 282 checks), a driver that refuses part of what it is asked and
-  leaves the port as it was (`tests/settings_test.c`, 99 checks), and the Linux listing over
+  (`tests/backend_test.c`, 285 checks), a driver that refuses part of what it is asked and
+  leaves the port as it was (`tests/settings_test.c`, 668 checks), a device that does each
+  thing one can do under the system's own code, slow drivers and pulled plugs among them, and
+  at which the stack and the port's thread are together in one moment every time
+  (`tests/device_test.c`, 1209 checks), and the Linux listing over
   a `/sys/class/tty` laid out by the test, with an Uno, USB adapters and Bluetooth ports on
-  it (`tests/sysfs_test.c`, 124 checks).
+  it (`tests/sysfs_test.c`, 144 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
   COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1943
-  checks, the fuzz test, the settings test over a driver with Windows' rules (122 checks),
-  and how a Windows instance id is read, on one of each kind (`tests/winlist_test.c`, 81
-  checks). That is the Win32 code path running; it is not a Windows driver. OXT-Beyond's
+  checks, the fuzz test, the settings test over a driver with Windows' rules (484 checks),
+  the made-up device answering Windows' calls (1877 checks), and the list of ports over a
+  registry and a setup database that the test makes up, with an Uno, a Leonardo, a clone
+  behind a hub, FTDI adapters, a Bluetooth pair, a modem and a printer's port in them
+  (`tests/winlist_test.c`, 544 checks). That is the Win32 code path running; it is not a
+  Windows driver. OXT-Beyond's
   Windows engines ran there over the same library: the binding on the server engine
   (0.2.8's and 0.2.10's), COM1 and COM2 opened by name through the public handlers among it
   (`tests/engine-selftest.lc`, 201 checks), and the demo on 0.2.10's desktop engine,
@@ -175,7 +181,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   2022 builds it for x64 and for Win32: the smoke test without a pair of ports (1116
   checks in each build) and the fuzz test, and the list of a machine paired with a
   Bluetooth device, whose two ports it told apart: the one that reaches the device by the
-  device's name and address, the other as the incoming one. No port was opened there.
+  device's name and address, the other as the incoming one. The four tests over made-up
+  things passed in both builds as well (the made-up device among them), and all six under
+  Microsoft's AddressSanitizer on x64, with nothing reported. No port was opened there.
 - **On every platform the library ships for**, the same day, in the first run of the suite's
   native lane on GitHub's machines: Windows Server 2025 (Visual Studio 2026, x64 and Win32,
   1113 checks each), macOS 15 on Apple silicon and, the same file, its x86_64 half under
@@ -193,7 +201,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   break and damaged bytes heard. QEMU's FTDI adapter behind `ftdi_sio` and its 16550 behind
   `8250` (283 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
   connected and out of range (64 checks). Then the smoke test over two such boards joined
-  (1256 checks), over the adapter joined to the 16550 (1247), over the 16550 alone (1183)
+  (1951 checks), over the adapter joined to the 16550 (1942), over the 16550 alone (1878)
   and with the adapter pulled out, and the public handlers on the engine below, over the
   boards and the adapter
   (`tests/vm/engine-ports.lc`, 34 checks). The C tests ran again there under ASan and UBSan
@@ -234,7 +242,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   has been opened by this member on any system. On Linux the speeds, the lines, breaks,
   error counts and a pulled plug have met the kernel's drivers with emulated devices behind
   them. On Windows its own driver has been asked for speeds and shapes, over the one port
-  above; bytes, lines and breaks have met Wine's serial layer. On macOS nothing has met
+  above; bytes, lines and breaks have met Wine's serial layer; and its listing has met that
+  port and a Bluetooth device's two, and USB boards only in tables a test makes up. On macOS
+  nothing has met
   more than a pseudo terminal, and the Mac listing no port at all, since GitHub's Macs have
   none: it is read over a registry the test makes up (`tests/maclist_test.c`: an Uno that
   comes and goes, a clone behind a hub, Bluetooth devices). What no driver has met is tested on the simulated

@@ -18,6 +18,7 @@
  *             folder deeper), whose hub must not be taken for it
  *   ttyUSB10  the second port of one FT2232H: the interface says which
  *   ttyUSB2   an adapter whose node in /dev is not there: not listed
+ *   ttyACM1   a board with a name too long for its room
  *   ttyS0     a UART on the board, by the older layout and
  *   ttyAMA0   a Raspberry Pi's, by the newer one
  *   ttyS1     the 8250 driver's place for a UART that is not there
@@ -32,6 +33,7 @@
  * device while the test runs. Linux only; built and run by ctest.
  */
 #include <errno.h>
+#include <fcntl.h>
 #include <ftw.h>
 #include <limits.h>
 #include <stdio.h>
@@ -144,6 +146,12 @@ static void usb(const char *folder, const char *vendor, const char *product_id, 
 
 #define USB_BUS "pci0000:00/0000:00:14.0/usb1"
 
+/* a name of fifty letters, each of three bytes, and what of it there is room for */
+#define TEN_LETTERS \
+    "\xE4\xB8\xB2\xE5\x8F\xA3\xE8\xAE\xBE\xE5\xA4\x87\xE4\xB8\xB2\xE5\x8F\xA3\xE8\xAE\xBE\xE5\xA4\x87\xE4\xB8\xB2\xE5\x8F\xA3"
+#define FIFTY_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS
+#define FORTY_TWO TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS "\xE4\xB8\xB2\xE5\x8F\xA3"
+
 static void lay_out(void)
 {
     usb(USB_BUS, "1d6b", "0002", "Linux 6.8.0 xhci-hcd", "xHCI Host Controller", "0000:00:14.0");
@@ -161,9 +169,14 @@ static void lay_out(void)
     file("sys/devices/" USB_BUS "/1-3/1-3:1.1/bInterfaceNumber", "01\n");
     tty("ttyUSB10", USB_BUS "/1-3/1-3:1.1/ttyUSB10/tty", "../../../ttyUSB10", 1);
 
-    usb(USB_BUS "/1-5", "067b", "2303", "Prolific Technology Inc.", "USB-Serial Controller", NULL);
+    /* (its maker's name ends in a blank, as Prolific's does, and it has a serial number with nothing in it) */
+    usb(USB_BUS "/1-5", "067b", "2303", "Prolific Technology Inc. ", "USB-Serial Controller \r", "");
     file("sys/devices/" USB_BUS "/1-5/1-5:1.0/bInterfaceNumber", "00\n");
     tty("ttyUSB2", USB_BUS "/1-5/1-5:1.0/ttyUSB2/tty", "../../../ttyUSB2", 0);
+
+    usb(USB_BUS "/1-6", "303a", "1001", "Espressif", FIFTY_LETTERS, "0002");
+    file("sys/devices/" USB_BUS "/1-6/1-6:1.0/bInterfaceNumber", "00\n");
+    tty("ttyACM1", USB_BUS "/1-6/1-6:1.0/tty", "../../../1-6:1.0", 1);
 
     tty("ttyS0", "pnp0/00:05/tty", "../../../00:05", 1);
     file("sys/devices/pnp0/00:05/tty/ttyS0/type", "4\n");
@@ -214,7 +227,7 @@ static void port_is(int line, const char *name, const char *const want[9])
 
 static void test_listing(void)
 {
-    IS(srx_ports_text(), "/dev/rfcomm0\n/dev/rfcomm1\n/dev/ttyACM0\n/dev/ttyAMA0\n/dev/ttyGS0\n/dev/ttyS0\n/dev/ttyUSB0\n/dev/ttyUSB10");
+    IS(srx_ports_text(), "/dev/rfcomm0\n/dev/rfcomm1\n/dev/ttyACM0\n/dev/ttyACM1\n/dev/ttyAMA0\n/dev/ttyGS0\n/dev/ttyS0\n/dev/ttyUSB0\n/dev/ttyUSB10");
     CHECK(srx_text_length(srx_last_error()) == 0);
 
     PORT("/dev/ttyACM0", "USB serial device 2341:0043", "Arduino (www.arduino.cc)", "", "55736303831351F0D1C2", "2341", "0043", "usb",
@@ -222,6 +235,8 @@ static void test_listing(void)
     PORT("/dev/ttyUSB0", "CP2102 USB to UART Bridge Controller", "Silicon Labs", "CP2102 USB to UART Bridge Controller", "0001", "10C4",
          "EA60", "usb", "1-4.2:1.0");
     PORT("/dev/ttyUSB10", "Dual RS232-HS", "FTDI", "Dual RS232-HS", "", "0403", "6010", "usb", "1-3:1.1");
+    /* as much of a name as there is room for, cut between two letters */
+    PORT("/dev/ttyACM1", FORTY_TWO, "Espressif", FORTY_TWO, "0002", "303A", "1001", "usb", "1-6:1.0");
     PORT("/dev/ttyS0", "Serial port", "", "", "", "", "", "native", "00:05");
     PORT("/dev/ttyAMA0", "Serial port", "", "", "", "", "", "native", "fe201000.serial:0.0");
     PORT("/dev/rfcomm0", "Bluetooth serial port", "", "", "", "", "", "bluetooth", "98:D3:31:F5:1A:2B");
@@ -264,13 +279,12 @@ static void test_comings_and_goings(void)
      * while the old one is still there, and then moved over it: a file
      * system may hand a number out again once it is free.) */
     IS(srx_port_info("ttyUSB0", 5), "10C4");
-    IS(srx_ports_text(), "/dev/rfcomm0\n/dev/rfcomm1\n/dev/ttyAMA0\n/dev/ttyGS0\n/dev/ttyS0\n/dev/ttyUSB0\n/dev/ttyUSB10");
+    IS(srx_ports_text(), "/dev/rfcomm0\n/dev/rfcomm1\n/dev/ttyACM1\n/dev/ttyAMA0\n/dev/ttyGS0\n/dev/ttyS0\n/dev/ttyUSB0\n/dev/ttyUSB10");
     link_to("sys/class/next", "../../devices/" USB_BUS "/1-5/1-5:1.0/ttyUSB2/tty/ttyUSB2");
     CHECK(srx_ports_changed() == 0);
     if (rename("sys/class/next", "sys/class/tty/ttyUSB0") != 0) stop("rename", "ttyUSB0");
     CHECK(srx_ports_changed() == 1);
-    IS(srx_port_info("ttyUSB0", 5), "067B");
-    IS(srx_port_info("ttyUSB0", 3), "USB-Serial Controller");
+    PORT("/dev/ttyUSB0", "USB-Serial Controller", "Prolific Technology Inc.", "USB-Serial Controller", "", "067B", "2303", "usb", "1-5:1.0");
 
     /* the Arduino again. The kernel names a tty first and makes its node
      * after that, and a stack that watches may ask for the list in between:
@@ -306,6 +320,25 @@ static void test_nothing_there(void)
     CHECK(srx_port_known("/dev/ttyS0") == 0);
 }
 
+/* A stack that watches for boards asks every second, for as long as it is
+ * open: whatever is opened for that is closed again. */
+static int held_open(void)
+{
+    int fd, count = 0;
+    for (fd = 0; fd < 1024; fd++) count += fcntl(fd, F_GETFD) != -1;
+    return count;
+}
+
+static void test_watching(void)
+{
+    int before = held_open(), i;
+    for (i = 0; i < 20; i++) {
+        srx_ports_text();
+        srx_ports_changed();
+    }
+    CHECK(held_open() == before);
+}
+
 static int remove_one(const char *path, const struct stat *info, int kind, struct FTW *where)
 {
     (void)info;
@@ -325,7 +358,9 @@ int main(void)
     lay_out();
     test_listing();
     test_comings_and_goings();
+    test_watching();
     test_nothing_there();
+    test_watching();
     if (chdir("/") != 0) stop("chdir", "/");
     if (nftw(folder, remove_one, 16, FTW_DEPTH | FTW_PHYS) != 0) printf("NOTE could not remove %s\n", folder);
     if (g_failures) {

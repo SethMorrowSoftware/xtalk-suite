@@ -313,6 +313,18 @@ int srxi_only_speed(const srx_settings *want, const srx_settings *before)
            want->stop_bits == was->stop_bits && want->flow == was->flow;
 }
 
+void srxi_copy_text(char *into, size_t size, const char *text)
+{
+    size_t n = strlen(text);
+    if (n >= size) {
+        n = size - 1;
+        /* back to where the character that does not fit begins */
+        while (n > 0 && ((unsigned char)text[n] & 0xC0) == 0x80) n--;
+    }
+    memcpy(into, text, n);
+    into[n] = 0;
+}
+
 /* Seconds since 1970. */
 static double wall_seconds(void)
 {
@@ -666,9 +678,10 @@ size_t srxi_tx_peek(srx_port *port, unsigned char *into, size_t max, unsigned *g
 
 void srxi_tx_done(srx_port *port, size_t count, unsigned generation)
 {
-    if (generation != port->tx_gen) return;
-    if (count > port->tx.len) count = port->tx.len;
-    buf_consume(&port->tx, count);
+    if (generation == port->tx_gen) {
+        if (count > port->tx.len) count = port->tx.len;
+        buf_consume(&port->tx, count);
+    }
     port->n_written += (double)count;
 }
 
@@ -828,9 +841,10 @@ static const unsigned char *find_bytes(const unsigned char *in, size_t n, const 
 /* Counts the whole lines that have arrived since the last count. */
 static void scan_lines(srx_port *p)
 {
-    const unsigned char *d = p->rx.data + p->rx.start;
+    const unsigned char *d;
     size_t n = p->rx.len, m = p->ending_len, i = p->scan;
-    if (p->rx.data == NULL) return;
+    if (p->rx.data == NULL) return; /* (to a null pointer C lets nothing be added, not even 0) */
+    d = p->rx.data + p->rx.start;
     while (i + m <= n) {
         const unsigned char *hit = find_bytes(d + i, n - i, p->ending, m);
         if (hit == NULL) {
@@ -2212,6 +2226,11 @@ SRX_API int srx_discard(int handle, int which)
         return fail("discard input, output or both");
     }
     if (which & 2) {
+        if (p->native != NULL && !p->lost) {
+            /* counted as sent when the system took it, and not sent after all */
+            p->n_written -= (double)srxi_native_out_waiting(p->native);
+            if (p->n_written < 0) p->n_written = 0;
+        }
         buf_consume(&p->tx, p->tx.len);
         p->tx_gen++;
         p->tx_busy_until = 0;

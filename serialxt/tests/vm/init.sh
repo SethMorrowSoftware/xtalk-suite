@@ -50,8 +50,12 @@ plug_boards() {
     other=$(sed -n 's/^PAIR [^ ]* \([^ ]*\).*/\1/p' /pair)
 }
 pull_boards() {
-    kill $boards
+    # they are to be there until now: a test that lost them says only that
+    # its port is gone
+    kill $boards 2> /dev/null
     wait $boards
+    how=$?
+    [ $how -eq 0 ] || echo "== stopped: the program that plays the two boards, with $how: $(cat /pair)"
     # the kernel takes their ports away a moment after the boards have gone
     tries=0
     while { [ -e "$one" ] || [ -e "$other" ]; } && [ $((tries += 1)) -le 200 ]; do sleep 0.1; done

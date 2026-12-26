@@ -28,11 +28,22 @@ library is this member's own C11, in three layers.
    name with the language. A stack that uses `open driver` must behave the same with
    serialxt installed.
 2. **The port's thread only moves bytes and queues.** It waits on the device WITHOUT the
-   lock, takes the one lock (`srxi_lock`) to hand bytes over or to report through the
-   `srxi_report_*` calls, and never calls out, formats into the shared text buffer or
-   touches the last-error text. The shim calls a backend with the lock held, except
-   `srxi_native_open` and `srxi_native_close` (which start and join the thread) and the
-   two listing calls.
+   one lock (`srxi_lock`), reports through the `srxi_report_*` calls with it, and never
+   calls out, formats into the shared text buffer or touches the last-error text. The shim
+   calls a backend with the lock held, except `srxi_native_open` and `srxi_native_close`
+   (which start and join the thread) and the two listing calls. **What the thread decides
+   and what it then does to the device is ONE hold of the lock** wherever the device cannot
+   make it wait: the room and the read and the bytes in their place, the chunk and its
+   write, a break's time and its end. Between two holds the stack may have thrown the bytes
+   away, begun another break or asked for the lines itself, and it was so once: output that
+   was thrown away went out, old input turned up after it, a second break ended with the
+   first. Where a call can wait (`WriteFile`, a USB adapter asked for its lines) the thread
+   makes it without the lock and looks again afterwards at what may have changed
+   (`generation`, `looks`). Where one should not wait and a bad driver might (`ReadFile`),
+   the wait has an end (`finish_read`), for the stack waits with it. And a Windows driver
+   that fails every read or every write, and says at every look that the port is fine, is
+   given a second of that (`fails`): then the port is lost, with the driver's own reason, or
+   the thread would ask it for ever and the stack never hear of it.
 3. **Nothing blocks the stack.** A read returns what has arrived; a write is queued whole
    or refused whole; `srx_close` waits at most a second for what was written; `srx_open`
    on Linux waits for what is left of the second a Bluetooth port needs after this
@@ -42,8 +53,12 @@ library is this member's own C11, in three layers.
 4. **Every argument check is the shim's, before the backend.** A simulated port and a real
    one refuse the same call with the same sentence. A check added in one backend only is a
    stack that works on Linux and fails on Windows.
-5. **Only the port's thread asks Windows what went wrong.** `ClearCommError` tells AND
-   forgets the errors, so a second caller swallows what the thread should report.
+5. **Whoever asks Windows hands on what it was told.** `ClearCommError` tells AND forgets
+   the errors, and it is also the only way to ask how much is still to be sent. So the
+   stack's thread, which asks that, leaves the errors it was told in `errors`, and the
+   port's thread reports them with its own; a caller that drops them swallows an event.
+   The port's thread starts its writes BEFORE it asks: a driver may take a chunk at once and
+   hold it for a while, and "sent" is when the driver says that nothing is left.
 6. **A pseudo terminal is not a UART.** It has no lines, no speed and no error counts. The
    smoke test's pty section checks what the kernel answers for consistency, not for a
    value; a claim about lines, parity, breaks or speeds on real hardware is not proven by
@@ -93,25 +108,36 @@ library is this member's own C11, in three layers.
     to keeps a wrong menu for good: a port the listing leaves out because the system has not
     finished it (Linux names a tty before it makes its node) is not in the stamp either, and
     `refresh_list` takes the stamp on both sides of a listing and lists again if they differ.
-14. **A listing is tested on devices no test machine has.** `tests/backend_test.c` compiles
+14. **What no test machine has is made up, and what takes luck happens every time.**
+    `tests/device_test.c` compiles a backend with every call that reaches a driver answered
+    by the test, and the shim on top of it as it is. Its device does each thing one can do (a
+    line changes, a byte is damaged, a driver keeps what it is given, or a read, the plug is
+    pulled), and the port's thread is stopped at the four places where it and the stack can
+    be at the device together (`meet_in`). A fault of timing is made to happen there, and
+    fails, before it is fixed. A listing goes the same way: `tests/backend_test.c` compiles
     the shim over a made-up system; `tests/sysfs_test.c` compiles the Linux listing over a
-    `/sys/class/tty` laid out by the test; `tests/winlist_test.c` gives the Windows one an
-    instance id of each kind; `tests/maclist_test.c` gives the Mac one a registry of its own.
+    `/sys/class/tty` laid out by the test; `tests/winlist_test.c` gives the Windows one a
+    registry and a setup database, and `tests/maclist_test.c` the Mac one a registry, of
+    their own.
     A new kind of port, or a new way to tell one, goes into those first, from the kernel's
     source, Microsoft's or Apple's documentation or a real device, and the test must fail
     without the change. No serial number, address or name of anybody's own device goes into
     one. What a device does not say stays empty: the nearest thing above it that does say is
-    often the hub it is plugged into.
+    often the hub it is plugged into, with a name and a number of its own. What stands above
+    a port is asked only where the port is a part of it: a function of a board that has
+    several, a port of an FTDI chip (`is_part` on Windows; on Linux and the Mac, up to the
+    USB device and no further).
 15. **A Linux driver is asked, not assumed.** `tests/vm/run.py` runs the tests in a virtual
     machine over a stock kernel's `cdc_acm`, `ftdi_sio`, `8250` and `rfcomm`, with devices
     that are programs. What a driver does with a speed it lacks, a break, a pulled plug or a
     close is found out there, and what is found becomes a check there. On its first day it
     found that what went wrong in the first 25 milliseconds of an open port was counted as
     old, and that a Bluetooth port opened again right after closing was lost. A failure seen
-    there once has a cause to be found before anything runs again: of two such, one was the
-    emulator's (`CONTROLLER` in run.py) and one was a port the library could miss (rule 13),
-    and slowing the machine down on purpose (`busy` in `tests/vm/drivers_test.c`) made that
-    one fail every time. Its boards and
+    there once has a cause to be found before anything runs again: of three such, one was the
+    emulator's (`CONTROLLER` in run.py), one was the test's own (the program that plays two
+    boards had ended, which `init.sh` now says), and one was a port the library could miss
+    (rule 13), and slowing the machine down on purpose (`busy` in `tests/vm/drivers_test.c`)
+    made that one fail every time. Its boards and
     its radio are plugged into the kernel that runs them, so `serialxt_drivers` and
     `serialxt_bluetooth` are for that machine and never for the one you work on.
 
@@ -147,13 +173,15 @@ drive's environment.
 - `bash tools/run-gates.sh` passes (the static gate, shim coverage, the generated API
   reference and its fixture, the manifest).
 - `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
-  (the smoke, random-input, made-up-system and settings tests, and the system's own
-  listing's).
+  (the smoke, random-input, made-up-system, settings and made-up-device tests, and the
+  system's own listing's).
   A change to a backend also passes the smoke test over a pair of ports
   (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), a change
   to `src/serial_posix.c` passes `tests/vm/run.py`, and a change to `src/serial_win.c`
-  passes the smoke test built with MinGW under Wine as well, and the engine self-test on
-  the Windows server engine there, over the same two ports.
+  passes the smoke test built with MinGW under Wine as well, the tests that make their
+  system up there too (the device test above all: the pair under Wine is Wine's serial
+  layer), and the engine self-test on the Windows server engine there, over the same two
+  ports.
 - `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, the demo's drive ends
   `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`.
 - A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.

@@ -19,11 +19,13 @@
  *                             must not be taken for the board's
  *   cu.usbmodem14401          a board on a cable that has Bluetooth in its
  *                             own name: a USB device all the same
+ *   cu.usbmodem14501          a board with a name too long for its room
  *   cu.HC-05-DevB             a paired Bluetooth device on a Mac whose own
  *                             radio is a USB device: the radio's numbers
  *                             must not be taken for the port's
- *   cu.HC-06                  another, by the driver of later systems, which
- *                             runs outside the kernel
+ *   cu.HC-06, cu.ESP32test    two more, by drivers that run outside the
+ *                             kernel, as those of later systems do: each of
+ *                             the three shows in one way only what it is
  *   cu.Bluetooth-Incoming-Port, cu.BLTH   the Bluetooth system's own ports
  *   cu.debug-console          a port of the machine itself
  *   and a service with no device file to open: not listed
@@ -80,6 +82,12 @@ typedef struct {
 #define NUMBER(key, number) {key, NULL, number}
 #define PORT(tty) TEXT("IOTTYDevice", tty), TEXT("IOCalloutDevice", "/dev/cu." tty), TEXT("IODialinDevice", "/dev/tty." tty)
 
+/* a name of fifty letters, each of three bytes, and what of it there is room for */
+#define TEN_LETTERS \
+    "\xE4\xB8\xB2\xE5\x8F\xA3\xE8\xAE\xBE\xE5\xA4\x87\xE4\xB8\xB2\xE5\x8F\xA3\xE8\xAE\xBE\xE5\xA4\x87\xE4\xB8\xB2\xE5\x8F\xA3"
+#define FIFTY_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS
+#define FORTY_TWO TEN_LETTERS TEN_LETTERS TEN_LETTERS TEN_LETTERS "\xE4\xB8\xB2\xE5\x8F\xA3"
+
 /* An entry's number in this table is its handle. 0 is no entry. */
 static const entry k_tree[] = {
     {0, "", "", NULL, {{NULL, NULL, 0}}},
@@ -121,12 +129,12 @@ static const entry k_tree[] = {
      {NUMBER("idVendor", 0x05AC), NUMBER("idProduct", 0x8290), NUMBER("locationID", 0x14700000), TEXT("USB Vendor Name", "Broadcom Corp."),
       TEXT("USB Product Name", "Bluetooth USB Host Controller")}},
     {16, "IOBluetoothHCIController", "AppleBroadcomBluetoothHostController", NULL, {{NULL, NULL, 0}}},
-    {17, "IOBluetoothSerialManager", "IOBluetoothSerialManager", NULL, {TEXT("CFBundleIdentifier", "com.apple.iokit.IOBluetoothSerialManager")}},
+    {17, "IOBluetoothSerialManager", "IOBluetoothSerialManager", NULL, {{NULL, NULL, 0}}},
     {18, "IOBluetoothSerialClientSerialStreamSync", "IOBluetoothSerialClientSerialStreamSync", "IOSerialStreamSync", {{NULL, NULL, 0}}},
     {19, "IOSerialBSDClient", "IOSerialBSDClient", NULL, {PORT("HC-05-DevB")}},
 
     /* 21 to 23: a paired HC-06, by a driver outside the kernel */
-    {1, "IOUserBluetoothSerialDriver", "IOUserService", NULL, {TEXT("IOUserClass", "IOUserBluetoothSerialDriver")}},
+    {1, "IOUserService", "IOUserService", NULL, {TEXT("IOUserClass", "IOUserSerialDriver")}},
     {21, "IOUserSerial", "IOUserSerial", NULL, {TEXT("CFBundleIdentifier", "com.apple.IOUserBluetoothSerialDriver")}},
     {22, "IOSerialBSDClient", "IOSerialBSDClient", NULL, {PORT("HC-06")}},
 
@@ -140,12 +148,22 @@ static const entry k_tree[] = {
 
     /* 28: a service that has no device file */
     {1, "IOSerialBSDClient", "IOSerialBSDClient", NULL, {TEXT("IOTTYDevice", "half-made")}},
+
+    /* 29, 30: a paired ESP32, by another such driver */
+    {1, "IOUserSerial", "IOUserSerial", NULL, {TEXT("CFBundleIdentifier", "com.apple.IOUserSerial"), TEXT("IOUserClass", "IOUserBluetoothSerialDriver")}},
+    {29, "IOSerialBSDClient", "IOSerialBSDClient", NULL, {PORT("ESP32test")}},
+
+    /* 31, 32: a board with a long name */
+    {2, "USB JTAG/serial debug unit@14500000", "AppleUSBDevice", "IOUSBHostDevice",
+     {NUMBER("idVendor", 0x303A), NUMBER("idProduct", 0x1001), NUMBER("locationID", 0x14500000), TEXT("USB Vendor Name", "Espressif"),
+      TEXT("USB Product Name", FIFTY_LETTERS), TEXT("USB Serial Number", "0002")}},
+    {31, "IOSerialBSDClient", "IOSerialBSDClient", NULL, {PORT("usbmodem14501")}},
 };
 #define ENTRIES ((int)(sizeof k_tree / sizeof k_tree[0]))
 #define ITERATOR 1000u
 
 static int g_held[ENTRIES]; /* references the listing holds, by entry */
-static int g_iterator_held;
+static int g_iterators; /* and iterators */
 static int g_values; /* values handed out and not given back */
 static int g_misuse; /* an entry used or released that was not held */
 static int g_at;     /* where the iterator is */
@@ -177,14 +195,14 @@ static kern_return_t tree_matching(CFDictionaryRef match, io_iterator_t *found)
     CFRelease(match); /* the call takes the caller's reference, whatever it answers */
     if (g_refuses) return -1;
     g_at = 0;
-    g_iterator_held = 1;
+    g_iterators++;
     *found = ITERATOR;
     return KERN_SUCCESS;
 }
 
 static io_object_t tree_next(io_iterator_t iterator)
 {
-    if (iterator != ITERATOR || !g_iterator_held) g_misuse++;
+    if (iterator != ITERATOR || g_iterators == 0) g_misuse++;
     while (!g_no_ports && ++g_at < ENTRIES) {
         if (strcmp(k_tree[g_at].kind, "IOSerialBSDClient") != 0 || g_gone[g_at]) continue;
         g_held[g_at]++;
@@ -211,8 +229,7 @@ static kern_return_t tree_retain(io_object_t object)
 static kern_return_t tree_release(io_object_t object)
 {
     if (object == ITERATOR) {
-        if (!g_iterator_held) g_misuse++;
-        g_iterator_held = 0;
+        if (g_iterators-- == 0) g_misuse++;
         return KERN_SUCCESS;
     }
     if (!holds(object)) return -1;
@@ -299,15 +316,16 @@ static void nothing_kept(int line)
     int i, held = 0;
     for (i = 0; i < ENTRIES; i++) held += g_held[i];
     g_checks++;
-    if (held == 0 && g_values == 0 && !g_iterator_held && g_misuse == 0) return;
+    if (held == 0 && g_values == 0 && g_iterators == 0 && g_misuse == 0) return;
     g_failures++;
-    printf("FAIL line %d: after a listing %d entries and %d values are kept, the iterator is %s, and %d calls used what was not theirs\n",
-           line, held, g_values, g_iterator_held ? "kept" : "released", g_misuse);
+    printf("FAIL line %d: after a listing %d entries, %d values and %d iterators are kept, and %d calls used what was not theirs\n",
+           line, held, g_values, g_iterators, g_misuse);
 }
 
 static void test_usb(void)
 {
     const char *uno = "/dev/cu.usbmodem14201", *clone = "/dev/cu.usbserial-1430", *dongle = "/dev/cu.usbmodem14401";
+    const char *board = "/dev/cu.usbmodem14501";
 
     IS(uno, TRANSPORT, "usb");
     IS(uno, VENDOR, "2341");
@@ -335,14 +353,19 @@ static void test_usb(void)
     IS(dongle, MANUFACTURER, "Nordic Semiconductor");
     IS(dongle, DESCRIPTION, "nRF52840 Bluetooth Dongle");
     IS(dongle, SERIAL_NUMBER, "000000000002");
+
+    /* as much of a name as there is room for, cut between two letters */
+    IS(board, PRODUCT, FORTY_TWO);
+    IS(board, DESCRIPTION, FORTY_TWO);
+    IS(board, SERIAL_NUMBER, "0002");
 }
 
 static void test_bluetooth(void)
 {
-    static const char *const ports[] = {"/dev/cu.HC-05-DevB", "/dev/cu.HC-06", "/dev/cu.Bluetooth-Incoming-Port", "/dev/cu.BLTH"};
-    static const char *const names[] = {"HC-05-DevB", "HC-06", "Bluetooth-Incoming-Port", "BLTH"};
+    static const char *const ports[] = {"/dev/cu.HC-05-DevB", "/dev/cu.HC-06", "/dev/cu.ESP32test", "/dev/cu.Bluetooth-Incoming-Port", "/dev/cu.BLTH"};
+    static const char *const names[] = {"HC-05-DevB", "HC-06", "ESP32test", "Bluetooth-Incoming-Port", "BLTH"};
     int i;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         IS(ports[i], TRANSPORT, "bluetooth");
         IS(ports[i], DESCRIPTION, names[i]);
         /* the radio's numbers are not the port's */
@@ -361,8 +384,8 @@ static void test_the_rest(void)
 
     /* the device file to dial out through, never its tty. twin, which waits
      * for a carrier when it is opened; and not the service that has none */
-    CHECK(all != NULL && strcmp(all, "/dev/cu.BLTH\n/dev/cu.Bluetooth-Incoming-Port\n/dev/cu.debug-console\n/dev/cu.HC-05-DevB\n"
-                                     "/dev/cu.HC-06\n/dev/cu.usbmodem14201\n/dev/cu.usbmodem14401\n/dev/cu.usbserial-1430") == 0);
+    CHECK(all != NULL && strcmp(all, "/dev/cu.BLTH\n/dev/cu.Bluetooth-Incoming-Port\n/dev/cu.debug-console\n/dev/cu.ESP32test\n/dev/cu.HC-05-DevB\n"
+                                     "/dev/cu.HC-06\n/dev/cu.usbmodem14201\n/dev/cu.usbmodem14401\n/dev/cu.usbmodem14501\n/dev/cu.usbserial-1430") == 0);
 
     IS(console, TRANSPORT, "");
     IS(console, DESCRIPTION, "debug-console");

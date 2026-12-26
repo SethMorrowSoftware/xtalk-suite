@@ -19,8 +19,8 @@
  *
  * WHAT THE THREAD DOES. It waits (poll on Linux; select on macOS, whose poll
  * does not do devices) on the device and on a pipe the stack's thread writes
- * to (srxi_native_wake), reads and writes WITHOUT the lock, and takes the
- * lock only to hand bytes over. About forty times a second it also reads
+ * to (srxi_native_wake), WITHOUT the lock. It reads and writes with it, for
+ * neither waits (take_in says why). About forty times a second it also reads
  * the signal lines, the system's error counts and the two queues: nothing
  * portable announces a change in those.
  *
@@ -104,12 +104,10 @@ struct srx_native {
     srx_settings set;   /* what the device was last given; the stack's thread only */
     /* under the lock */
     int stop;
-    int drop_held;         /* the stack threw its input away: so goes what this thread holds */
     double break_until_us; /* a timed break ends then; 0 = none */
+    unsigned looks;        /* how often the stack's thread has read the lines itself */
     /* the port's thread only */
     unsigned char in[SRX_IN_CHUNK];
-    size_t held_at; /* bytes read from the device that the shim had no room for yet: */
-    size_t held;    /* where they start in `in`, and how many */
     unsigned char out[SRX_OUT_CHUNK];
 #if defined(__linux__)
     struct serial_icounter_struct counts;
@@ -486,7 +484,8 @@ static int apply_settings(int fd, const srx_settings *want, const srx_settings *
         tcflag_t differs = (got.c_cflag ^ tio.c_cflag) & SRX_FORMAT_BITS;
         put_back(fd, &old, before);
         if (differs & CSIZE) return refuse(why, why_size, "the port does not do %d data bits", want->data_bits);
-        if (differs & CSTOPB) return refuse(why, why_size, "the port does not do %d stop bits", want->stop_bits);
+        if (differs & CSTOPB)
+            return refuse(why, why_size, "the port does not do %d stop bit%s", want->stop_bits, want->stop_bits == 1 ? "" : "s");
         if (differs & CRTSCTS) return refuse(why, why_size, "the port does not do hardware flow control");
         return refuse(why, why_size, "the port does not do %s parity", parity_word(want->parity));
     }
@@ -545,6 +544,7 @@ static int read_signals(int fd)
 int srxi_native_signals(srx_native *native)
 {
     int mask = read_signals(native->fd);
+    native->looks++;
     return mask < 0 ? -1 : mask;
 }
 
@@ -573,7 +573,6 @@ int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, s
 
 void srxi_native_discard(srx_native *native, int input, int output)
 {
-    if (input) native->drop_held = 1;
     if (input && output) tcflush(native->fd, TCIOFLUSH);
     else if (input) tcflush(native->fd, TCIFLUSH);
     else if (output) tcflush(native->fd, TCOFLUSH);
@@ -701,23 +700,88 @@ static void read_errors(srx_native *n, int *framing, int *parity, int *overrun, 
 #endif
 }
 
-/* The forty-times-a-second look. 0 if it found the device gone. */
+/* The forty-times-a-second look. 0 if it found the device gone. The lines
+ * are asked for without the lock, since a USB adapter may have to be asked
+ * over the wire; if the stack's thread asked meanwhile, its answer is the
+ * newer one, and this one is not told after it. */
 static int tick(srx_native *n)
 {
-    int signals = read_signals(n->fd);
-    int framing, parity, overrun, breaks;
+    int signals, framing, parity, overrun, breaks;
     int waiting_in = 0, waiting_out = 0;
+    unsigned looks;
+    srxi_lock();
+    looks = n->looks;
+    srxi_unlock();
+    signals = read_signals(n->fd);
     if (signals == -2) return 0;
     read_errors(n, &framing, &parity, &overrun, &breaks);
     if (ioctl(n->fd, FIONREAD, &waiting_in) != 0) waiting_in = 0;
     if (ioctl(n->fd, TIOCOUTQ, &waiting_out) != 0) waiting_out = 0;
     srxi_lock();
-    if (signals >= 0) srxi_report_signals(n->port, signals);
+    if (signals >= 0 && looks == n->looks) srxi_report_signals(n->port, signals);
     srxi_report_errors(n->port, framing, parity, overrun, breaks);
-    if ((waiting_in > 0 || n->held > 0) && srxi_rx_space(n->port) == 0) srxi_report_full(n->port);
+    if (waiting_in > 0 && srxi_rx_space(n->port) == 0) srxi_report_full(n->port);
     if (waiting_out <= 0 && srxi_tx_waiting(n->port) == 0) srxi_report_sent(n->port);
     srxi_unlock();
     return 1;
+}
+
+/* Takes what the device has, as much as there is room for: how much, 0 at the
+ * end of the device, -1 and errno for anything else. In ONE hold of the lock,
+ * from the room to the bytes in their place, which it can be because the
+ * device is non-blocking. So the stack's thread never finds bytes on their
+ * way between the two: input that it throws away goes from the device and
+ * from the shim, and none turns up after it. */
+static ssize_t take_in(srx_native *n)
+{
+    ssize_t got = -1;
+    size_t space;
+    int error = EAGAIN;
+    srxi_lock();
+    space = srxi_rx_space(n->port);
+    if (space > sizeof n->in) space = sizeof n->in;
+    if (space > 0) {
+        got = read(n->fd, n->in, space);
+        error = errno;
+        if (got > 0) srxi_rx_deliver(n->port, n->in, (size_t)got);
+    }
+    srxi_unlock();
+    errno = error;
+    return got;
+}
+
+/* Gives the device what waits to be sent, as much as it takes: how much, 0
+ * if nothing waits, -1 and errno. In one hold of the lock for the same
+ * reason: output that the stack throws away is either the shim's or the
+ * system's, which both forget it, and never a copy on its way to be sent. */
+static ssize_t give_out(srx_native *n)
+{
+    ssize_t put = 0;
+    size_t count;
+    unsigned generation = 0;
+    int error;
+    srxi_lock();
+    count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
+    if (count > 0) put = write(n->fd, n->out, count);
+    error = errno;
+    if (put > 0) srxi_tx_done(n->port, (size_t)put, generation);
+    srxi_unlock();
+    errno = error;
+    return put;
+}
+
+/* Ends a timed break when its time has come. The lock is held over both the
+ * looking and the ending, or a break that the stack starts in between would
+ * be ended with the one before it. */
+static void end_break(srx_native *n)
+{
+    srxi_lock();
+    if (n->break_until_us > 0 && srxi_monotonic_us() >= n->break_until_us) {
+        ioctl(n->fd, TIOCCBRK);
+        n->break_until_us = 0.0;
+        srxi_report_break_ended(n->port);
+    }
+    srxi_unlock();
 }
 
 /* The port is being closed with bytes still to send: send them, for a
@@ -726,42 +790,14 @@ static void goodbye(srx_native *n)
 {
     double deadline = srxi_monotonic_us() + SRX_GOODBYE_US;
     for (;;) {
-        unsigned generation = 0;
-        size_t count;
         int waiting = 0;
-        srxi_lock();
-        count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
-        srxi_unlock();
-        if (count > 0) {
-            ssize_t put = write(n->fd, n->out, count);
-            if (put > 0) {
-                srxi_lock();
-                srxi_tx_done(n->port, (size_t)put, generation);
-                srxi_unlock();
-                continue;
-            }
-            if (put < 0 && !would_block(errno)) return;
-        } else if (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting <= 0) {
-            return;
-        }
+        ssize_t put = give_out(n);
+        if (put > 0) continue;
+        if (put < 0 && !would_block(errno)) return;
+        if (put == 0 && (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting <= 0)) return;
         if (srxi_monotonic_us() >= deadline) return;
         nap(2);
     }
-}
-
-/* Hands the shim the bytes this thread is holding, as far as it has room.
- * Lock held. */
-static void offer_held(srx_native *n)
-{
-    size_t took;
-    if (n->drop_held) {
-        n->drop_held = 0;
-        n->held = 0;
-    }
-    if (n->held == 0) return;
-    took = srxi_rx_deliver(n->port, n->in + n->held_at, n->held);
-    n->held_at += took;
-    n->held -= took;
 }
 
 static void *port_thread(void *arg)
@@ -773,8 +809,6 @@ static void *port_thread(void *arg)
 
     lost[0] = 0;
     for (;;) {
-        unsigned generation = 0;
-        size_t space, out_count;
         double break_until, now;
         int stop, want_read, want_write, timeout_ms = SRX_TICK_MS, readable, writable, broken, got_some = 0;
 
@@ -783,64 +817,38 @@ static void *port_thread(void *arg)
          * wait: each step below looks again. */
         srxi_lock();
         stop = n->stop;
-        offer_held(n);
-        want_read = n->held == 0 && srxi_rx_space(n->port) > 0;
+        want_read = srxi_rx_space(n->port) > 0;
         want_write = srxi_tx_waiting(n->port) > 0;
         break_until = n->break_until_us;
         srxi_unlock();
         if (stop) break;
 
-        now = srxi_monotonic_us();
         if (break_until > 0) {
-            double left_ms = (break_until - now) / 1000.0;
+            double left_ms = (break_until - srxi_monotonic_us()) / 1000.0;
             if (left_ms < 0) left_ms = 0;
             if (left_ms < timeout_ms) timeout_ms = (int)left_ms + 1;
         }
         wait_ready(n, want_read, want_write, timeout_ms, &readable, &writable, &broken);
 
         if (readable) {
-            ssize_t got;
-            srxi_lock();
-            space = srxi_rx_space(n->port);
-            srxi_unlock();
-            if (space > sizeof n->in) space = sizeof n->in;
-            got = space > 0 ? read(n->fd, n->in, space) : -2;
+            ssize_t got = take_in(n);
             if (got > 0) {
-                size_t took;
-                srxi_lock();
-                took = srxi_rx_deliver(n->port, n->in, (size_t)got);
-                srxi_unlock();
-                /* the buffer was made smaller while the read was on its
-                 * way: the rest is kept, and offered at the next turn */
-                n->held_at = took;
-                n->held = (size_t)got - took;
                 got_some = 1;
             } else if (got == 0) {
                 /* VMIN is 1 and the device is non-blocking: no bytes is
                  * EAGAIN, so nothing at all is the end of the device */
                 snprintf(lost, sizeof lost, "the device was disconnected");
                 gone = 1;
-            } else if (got == -1 && !would_block(errno)) {
+            } else if (!would_block(errno)) {
                 system_words(errno, words, sizeof words);
                 snprintf(lost, sizeof lost, "the device stopped answering (%s)", words);
                 gone = 1;
             }
         }
-        if (!gone && writable) {
-            ssize_t put = 0;
-            srxi_lock();
-            out_count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
-            srxi_unlock();
-            if (out_count > 0) put = write(n->fd, n->out, out_count);
-            if (put > 0) {
-                srxi_lock();
-                srxi_tx_done(n->port, (size_t)put, generation);
-                srxi_unlock();
-            } else if (put < 0 && !would_block(errno)) {
-                system_words(errno, words, sizeof words);
-                snprintf(lost, sizeof lost, "the device stopped taking bytes (%s)", words);
-                gone = 1;
-            }
+        if (!gone && writable && give_out(n) < 0 && !would_block(errno)) {
+            system_words(errno, words, sizeof words);
+            snprintf(lost, sizeof lost, "the device stopped taking bytes (%s)", words);
+            gone = 1;
         }
         /* A device that hung up may still hold bytes that arrived before it
          * did: they are read first, and the next turn finds the end. */
@@ -848,17 +856,8 @@ static void *port_thread(void *arg)
             snprintf(lost, sizeof lost, "the device was disconnected");
             gone = 1;
         }
-
+        if (!gone && break_until > 0) end_break(n);
         now = srxi_monotonic_us();
-        if (!gone && break_until > 0 && now >= break_until) {
-            ioctl(n->fd, TIOCCBRK);
-            srxi_lock();
-            if (n->break_until_us == break_until) {
-                n->break_until_us = 0.0;
-                srxi_report_break_ended(n->port);
-            }
-            srxi_unlock();
-        }
         if (!gone && now - last_tick >= SRX_TICK_US) {
             last_tick = now;
             if (!tick(n)) {
@@ -869,7 +868,6 @@ static void *port_thread(void *arg)
         if (gone) {
             n->gone = 1;
             srxi_lock();
-            offer_held(n);
             srxi_report_lost(n->port, lost);
             srxi_unlock();
             return NULL;
@@ -1112,6 +1110,10 @@ void srxi_native_close(srx_native *native)
 /* the ports the machine has                                                  */
 /* ------------------------------------------------------------------------- */
 
+/* Room for the longest text a device has: 126 letters, which is what a USB
+ * device can say, of up to three bytes each. A listing has room for less. */
+#define SRX_DEVICE_TEXT 512
+
 static srx_listed_port *one_more(srx_listed_port **list, int *count, int *room)
 {
     srx_listed_port *entry;
@@ -1154,14 +1156,16 @@ static unsigned hash_more(unsigned hash, const char *name, unsigned long long nu
 /* The first line of a small file, without its newline. 0 if unreadable. */
 static int file_text(const char *path, char *into, size_t size)
 {
+    char line[SRX_DEVICE_TEXT];
     FILE *f = fopen(path, "r");
     size_t n;
     into[0] = 0;
     if (f == NULL) return 0;
-    if (fgets(into, (int)size, f) == NULL) into[0] = 0;
+    if (fgets(line, (int)sizeof line, f) == NULL) line[0] = 0;
     fclose(f);
-    n = strlen(into);
-    while (n > 0 && (into[n - 1] == '\n' || into[n - 1] == '\r' || into[n - 1] == ' ')) into[--n] = 0;
+    n = strlen(line);
+    while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
+    srxi_copy_text(into, size, line);
     return 1;
 }
 
@@ -1318,9 +1322,10 @@ unsigned srxi_native_list_stamp(void)
 
 static void cf_text(CFTypeRef value, char *into, size_t size)
 {
+    char whole[SRX_DEVICE_TEXT];
     into[0] = 0;
     if (value == NULL || CFGetTypeID(value) != CFStringGetTypeID()) return;
-    if (!CFStringGetCString((CFStringRef)value, into, (CFIndex)size, kCFStringEncodingUTF8)) into[0] = 0;
+    if (CFStringGetCString((CFStringRef)value, whole, (CFIndex)sizeof whole, kCFStringEncodingUTF8)) srxi_copy_text(into, size, whole);
 }
 
 static int cf_number(CFTypeRef value, long long *number)

@@ -674,13 +674,18 @@ static void test_device(void)
     CHECK(srx_event_next(port) == 1 && srx_event_kind(port) == EVT_SENT);
     CHECK(srx_event_count(port) == 0);
     CHECK(srx_status(port, 2) == 5.0);
-    /* thrown away here, and in the system */
+    /* thrown away here, and in the system: what that had not sent of what it
+     * had taken was not sent after all */
     CHECK(put(port, "never") == 1);
-    g_system_has = 9;
+    g_system_has = 2;
     g_discards = 0;
     CHECK(srx_discard(port, 2) == 1);
     CHECK(g_discards == 1 && g_discarded == 2);
     CHECK(srx_write_pending(port) == 0);
+    CHECK(srx_status(port, 2) == 3.0);
+    g_system_has = 9; /* more than was ever written: a system that does not count well */
+    CHECK(srx_discard(port, 2) == 1);
+    CHECK(srx_status(port, 2) == 0.0);
     srxi_lock();
     srxi_report_sent(g_device.port);
     srxi_unlock();
@@ -688,7 +693,8 @@ static void test_device(void)
     CHECK(srx_discard(port, 1) == 1 && g_discarded == 1);
     CHECK(srx_discard(port, 3) == 1 && g_discarded == 3);
     /* thrown away while the thread has a copy of it in its hands: what it
-     * says it sent then is not taken off what was written since */
+     * says it sent then went out, and is not taken off what was written
+     * since */
     {
         unsigned generation = 0;
         CHECK(put(port, "old") == 1);
@@ -701,14 +707,14 @@ static void test_device(void)
         srxi_tx_done(g_device.port, 3, generation);
         srxi_unlock();
         CHECK(srx_write_pending(port) == 5);
-        CHECK(srx_status(port, 2) == 5.0);
+        CHECK(srx_status(port, 2) == 3.0);
         /* and it cannot have sent more than there was */
         srxi_lock();
         CHECK(srxi_tx_peek(g_device.port, (unsigned char *)got, 60, &generation) == 5 && memcmp(got, "newer", 5) == 0);
         srxi_tx_done(g_device.port, 9, generation);
         srxi_unlock();
         CHECK(srx_write_pending(port) == 0);
-        CHECK(srx_status(port, 2) == 10.0);
+        CHECK(srx_status(port, 2) == 8.0);
     }
 
     /* bytes in: a letter whose second byte is late waits a quarter of a

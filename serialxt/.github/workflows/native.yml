@@ -72,6 +72,20 @@ jobs:
           cmake --build build-address --parallel 4
           ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
           ctest --test-dir build-address --output-on-failure --no-tests=error
+      # Once more with clang, which is Apple's compiler too: its UBSan looks at
+      # more than gcc's (0 added to a null pointer stopped the macOS tests and
+      # no Linux one), and here it does so without a Mac.
+      - name: Configure + build + test under clang's ASan and UBSan
+        env:
+          CC: clang
+        run: |
+          cmake -S . -B build-clang \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DSERIALXT_BUILD_TESTS=ON \
+            -DSERIALXT_SANITIZE=address
+          cmake --build build-clang --parallel 4
+          ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+          ctest --test-dir build-clang --output-on-failure --no-tests=error
       # ctest's fuzz run is seeds 1 to 40. More here, from the same build:
       # random calls with random arguments on live and stale handles.
       - name: A longer random-input run
@@ -198,6 +212,8 @@ jobs:
           tail -n 1 "$RUNNER_TEMP/wine-backend.log" | grep -q '^serialxt backend test: OK'
           timeout 600 wine ./serialxt_settings.exe | tee "$RUNNER_TEMP/wine-settings.log"
           tail -n 1 "$RUNNER_TEMP/wine-settings.log" | grep -q '^serialxt settings test: OK'
+          timeout 600 wine ./serialxt_device.exe | tee "$RUNNER_TEMP/wine-device.log"
+          tail -n 1 "$RUNNER_TEMP/wine-device.log" | grep -q '^serialxt device test: OK'
           timeout 600 wine ./serialxt_winlist.exe | tee "$RUNNER_TEMP/wine-winlist.log"
           tail -n 1 "$RUNNER_TEMP/wine-winlist.log" | grep -q '^serialxt Windows listing test: OK'
           {
@@ -206,6 +222,7 @@ jobs:
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-fuzz.log")"
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-backend.log")"
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-settings.log")"
+            echo "- $(tail -n 1 "$RUNNER_TEMP/wine-device.log")"
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-winlist.log")"
             grep '^NOTE pair' "$RUNNER_TEMP/wine-smoke.log" | sort -u | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -537,6 +554,23 @@ jobs:
             grep '^NOTE port' port.txt | sort -u | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The `sanitize` job builds the Linux code and no other, and the `wine`
+      # job's compiler has no sanitizer. This is the code of the other two
+      # systems under one, on those systems. (Visual C++'s is a DLL that is
+      # beside the compiler and on no PATH.)
+      - name: The tests under a sanitizer (Windows x64, and macOS)
+        if: matrix.name == 'windows-x86_64' || matrix.name == 'macos-universal'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DSERIALXT_BUILD_TESTS=ON -DSERIALXT_SANITIZE=address
+          cmake --build build-asan --config RelWithDebInfo --parallel 4
+          cl=$(sed -n 's/^set(CMAKE_C_COMPILER "\(.*cl\.exe\)")$/\1/p' build-asan/CMakeFiles/*/CMakeCCompiler.cmake)
+          if [ -n "$cl" ]; then PATH="$(cygpath -u "$(dirname "$cl")"):$PATH"; fi
+          ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+          ctest --test-dir build-asan --build-config RelWithDebInfo --output-on-failure --no-tests=error
+
       # ctest ran the arm64 slice. The x86_64 slice is EXECUTED too, under
       # Rosetta, each test binary launched through `arch` itself (a fat test
       # spawned from an arm64 parent would run arm64 again).
@@ -553,6 +587,7 @@ jobs:
           arch -x86_64 build/serialxt_fuzz | tail -n 1
           arch -x86_64 build/serialxt_backend | tail -n 1
           arch -x86_64 build/serialxt_settings | tail -n 1
+          arch -x86_64 build/serialxt_device | tail -n 1
           arch -x86_64 build/serialxt_maclist | tail -n 1
 
       - name: Stage the library

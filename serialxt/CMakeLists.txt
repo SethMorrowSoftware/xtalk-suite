@@ -26,7 +26,7 @@ project(serialxt LANGUAGES C)
 
 option(SERIALXT_BUILD_TESTS "Build the serialxt runtime tests" OFF)
 set(SERIALXT_SANITIZE "" CACHE STRING
-    "Sanitizer: '', 'address' (ASan + UBSan) or 'thread' (TSan), gcc or clang")
+    "Sanitizer: '', 'address' (ASan + UBSan; ASan alone with Visual C++) or 'thread' (TSan, gcc or clang)")
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -39,7 +39,10 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # Hidden by default: only SRX_API symbols leave the library.
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 
-if(SERIALXT_SANITIZE STREQUAL "address")
+if(SERIALXT_SANITIZE STREQUAL "address" AND MSVC)
+    # Its DLL is beside cl.exe: that folder has to be on the PATH of a test.
+    add_compile_options(/fsanitize=address /Zi)
+elseif(SERIALXT_SANITIZE STREQUAL "address")
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address,undefined)
 elseif(SERIALXT_SANITIZE STREQUAL "thread")
@@ -129,10 +132,15 @@ endif()
 #   settings what a port is left with when it refuses a speed or a shape: the
 #           system's own code for it, over a driver of the test's own that
 #           keeps the rules of the system it is built on
+#   device  the rest of the system's own code, the port's thread with it,
+#           over a device of the test's own: lines, breaks, errors, a slow
+#           driver, a pulled plug, and the stack and the thread at one device
+#           in one moment
 #   sysfs   Linux only: the listing over a /sys/class/tty of the test's own,
 #           laid out as the kernel lays out USB, Bluetooth and built-in ports
-#   winlist Windows only: the listing's reading of a device's instance id,
-#           on ids of each kind
+#   winlist Windows only: the listing over a registry and a setup database of
+#           the test's own, with an Arduino, a clone behind a hub, FTDI
+#           adapters and a paired Bluetooth device in them
 #   maclist macOS only: the listing over a registry of the test's own, with an
 #           Arduino, a clone behind a hub and paired Bluetooth devices in it
 # Two more are built on Linux and are NOT ctest's: they plug made-up devices
@@ -151,15 +159,17 @@ if(SERIALXT_BUILD_TESTS)
     add_executable(serialxt_backend tests/backend_test.c src/serial_shim.c)
     target_include_directories(serialxt_backend PRIVATE src)
     if(WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        list(APPEND _srx_tests settings)
-        # this one is serial_posix.c or serial_win.c too: the test includes it
-        add_executable(serialxt_settings tests/settings_test.c src/serial_shim.c)
-        target_include_directories(serialxt_settings PRIVATE src)
-        if(WIN32)
-            target_link_libraries(serialxt_settings PRIVATE setupapi advapi32)
-        elseif(APPLE)
-            target_link_libraries(serialxt_settings PRIVATE "-framework IOKit" "-framework CoreFoundation")
-        endif()
+        list(APPEND _srx_tests settings device)
+        # these are serial_posix.c or serial_win.c too: the test includes it
+        foreach(_test settings device)
+            add_executable(serialxt_${_test} tests/${_test}_test.c src/serial_shim.c)
+            target_include_directories(serialxt_${_test} PRIVATE src)
+            if(WIN32)
+                target_link_libraries(serialxt_${_test} PRIVATE setupapi advapi32)
+            elseif(APPLE)
+                target_link_libraries(serialxt_${_test} PRIVATE "-framework IOKit" "-framework CoreFoundation")
+            endif()
+        endforeach()
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND _srx_tests sysfs)
