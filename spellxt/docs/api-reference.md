@@ -181,7 +181,7 @@ Returns the words Hunspell suggests for a misspelled word.
 
 Returns: The suggestions, one a line, the most likely first; empty if there is none.
 
-Hunspell gives at most fifteen. They are written with the kind of apostrophe the word was typed with. For a long word in a large dictionary this can take a moment, so ask when a person asks (a right-click on a marked word), not for every wrong word of a text.
+Hunspell gives at most fifteen. They are written with the kind of apostrophe the word was typed with. A word with a capital is taken for a name first: for "Teh" the list begins with "Te", and "The" is further down. For a long word in a large dictionary this can take a moment, so ask when a person asks (a right-click on a marked word), not for every wrong word of a text.
 
 ```
 put spellSuggest(sSpeller, the selectedText) into field "suggestions"

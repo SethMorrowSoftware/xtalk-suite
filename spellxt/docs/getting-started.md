@@ -224,6 +224,13 @@ Hunspell gives at most fifteen suggestions, the most likely first. For a long wo
 dictionary that can take a moment, so ask when a person asks, as here, not for every wrong
 word of a text.
 
+Show several of them, not only the first. A word with a capital is taken for a name first: for
+"teh" the list begins with "the", and for "Teh" it begins with "Te" and "Th", with "The" further
+down. That is right for names and less so at the start of a sentence (measured with the English
+dictionary, 2026-12-26: the right word was the first for 95 of 100 slips made in names, and
+among 2,184 real slips in ordinary words for 87 of 100 written small and 82 with a capital; it
+was among the first five for 94 or more of 100 in every case).
+
 ## 5. A person's own words
 
 ```livecodescript

@@ -1153,9 +1153,12 @@ function spSize pBytes
 end spSize
 
 -- A few lines to begin with, some words of them misspelled on purpose, and
--- an emoji: a character that long must not move the underlines after it.
+-- an emoji: a character that long must not move the underlines after it. The
+-- right word is the first suggestion for each of them. ("Teh" is not one of
+-- them: Hunspell takes a word with a capital for a name first, and lists
+-- "Te" and "Th" before "The".)
 function spSample
-   return "Teh quick brown fox jumps over the lazy dog. This sentense has a few mistaks in it, so you can see how spelling is checked as you type." \
+   return "The quick borwn fox jumps over the lazy dog. This sentense has a few mistaks in it, so you can see how spelling is checked as you type." \
          & return & return \
          & "Emoji" && numToCodepoint(128512) && "and other long characters do not move the underlines: this mispelled word is still marked in the right place." \
          & return & return \

@@ -108,7 +108,7 @@ end writeFile
 
 command makeFiles
    local tGerman, tLines, tWays
-   put specialFolderPath("temporary") & "/spellxt-selftest-" & the milliseconds into sFolder
+   put specialFolderPath("temporary") & "/spellxt-selftest-" & the processId & "-" & the milliseconds into sFolder
    create folder sFolder
    writeFile "plain.aff", textEncode(plainAff(), "UTF-8")
    writeFile "plain.dic", textEncode(plainDic(), "UTF-8")

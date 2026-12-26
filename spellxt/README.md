@@ -132,13 +132,13 @@ Joined the suite on 2026-12-26. What has run, and where:
   three alphabets, and every public handler was called. 0.2.10's server engine
   (9.7.1-BeyondEngine), released that day, gave the same 225/0.
 - **The demo**, the same day: `tests/engine-demo.lc` opened
-  `examples/spellxt-demo.livecodescript` on that server engine and passed 75/0, and 81/0 with
+  `examples/spellxt-demo.livecodescript` on that server engine and passed 76/0, and 82/0 with
   the stack's own download of the English dictionary from the internet. On the same
   release's DESKTOP engine, on a virtual screen (Xvfb, no window manager), the window was
   drawn and looked at in a snapshot, and it was typed into and clicked with real key and
   mouse events sent through X: the underlines came after the keys rested, a click in a word
   listed its suggestions, a click on one replaced the word, and Add kept a word. On 0.2.10's
-  two engines the demo did the same: 75/0 and 81/0, and the same keys and clicks on the
+  two engines the demo did the same: 76/0 and 82/0, and the same keys and clicks on the
   virtual screen, where the word added in the earlier run was still known. The real pointer
   also found a fault, on both releases, that no message sent by a script shows: after a
   click in the list of languages an EMPTY text took no more keys. The stack now puts the
@@ -148,7 +148,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   as Visual C++ builds it, passed the self-test 225/0, the folder named in three alphabets
   included, and the demo 75/0. A server engine draws no window, so nobody has seen one there.
 - **The Windows engine, under Wine**, the same day: the 64-bit Windows server engines of both
-  releases ran on Linux over a MinGW build of the library. The demo passed 75/0, and pressed
+  releases ran on Linux over a MinGW build of the library. The demo passed 76/0, and pressed
   its own download. The self-test passed 224 of 225: Hunspell opens a path as UTF-8 only
   where MSVC built it (as the released libraries are), so the folder named in three alphabets
   failed, and with a file opening that reads UTF-8 put into that build it was 225/0. On

@@ -73,7 +73,7 @@ end demoScript
 -- English dictionary copied into it when pFrom names where one is.
 function newFolder pFrom
    local tFolder, tName
-   put specialFolderPath("temporary") & "/spellxt-demo-" & the milliseconds & "-" & (the number of lines of sFolders + 1) into tFolder
+   put specialFolderPath("temporary") & "/spellxt-demo-" & the processId & "-" & the milliseconds & "-" & (the number of lines of sFolders + 1) into tFolder
    create folder tFolder
    put tFolder & return after sFolders
    if pFrom is not empty then
@@ -254,7 +254,7 @@ end pendingForDemo
 -- With the extension and the English dictionary: the whole stack.
 -- ---------------------------------------------------------------------
 command testWhole pPath, pDictionaries
-   local tFolder, tLog, tChecks, tLine, tGrin, tFamily, tData, tLicense
+   local tFolder, tLog, tChecks, tLine, tFirsts, tGrin, tFamily, tData, tLicense
    -- a suggestion, or a tag, is a whole line of its list
    set the wholeMatches to true
    put newFolder(pDictionaries) into tFolder
@@ -274,9 +274,15 @@ command testWhole pPath, pDictionaries
    check "and it is closed once", timesIn(tLog, "boot self-check GREEN") is 1 and timesIn(tLog, "== boot self-check") is 1, oneLine(tLog)
 
    -- the sample it opens with
-   check "the sample's four misspelled words are flagged, as chars of the field", flaggedWords() is "Teh" & return & "sentense" & return & "mistaks" & return & "mispelled", \
+   check "the sample's four misspelled words are flagged, as chars of the field", flaggedWords() is "borwn" & return & "sentense" & return & "mistaks" & return & "mispelled", \
          oneLine(flaggedWords()) && "/" && oneLine(flags())
    check "the count under the text says four", field "spCount" begins with "4 words are not in the dictionary.", field "spCount"
+   put empty into tFirsts
+   repeat for each line tLine in flags()
+      caretAfter item 2 of tLine
+      put line 1 of field "spSuggest" & return after tFirsts
+   end repeat
+   check "the first suggestion for each of them is the right word", tFirsts is "brown" & return & "sentence" & return & "mistakes" & return & "misspelled" & return, oneLine(tFirsts)
 
    -- typing: checked after a pause, and once
    put stateItem(4) into tChecks
@@ -548,7 +554,7 @@ command testDownload pPath
       end if
    end repeat
    check "the three files that arrived are the catalog's", tOk, tWhy
-   check "and the text is checked with them", flaggedWords() is "Teh" & return & "sentense" & return & "mistaks" & return & "mispelled", oneLine(flaggedWords())
+   check "and the text is checked with them", flaggedWords() is "borwn" & return & "sentense" & return & "mistaks" & return & "mispelled", oneLine(flaggedWords())
    set the itemDelimiter to tab
    check "the list marks English as on this computer now", item 3 of line lineOffset("en", spellDictionaryList()) of field "spDicts" is "here" \
          and the label of button "spUse" is "Use this one", the label of button "spUse"
