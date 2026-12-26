@@ -232,6 +232,13 @@ refused".
   megabytes as written after a millisecond, for a broker that was not reading, and when
   the connection was cut afterwards the rest of the message was gone without a word
   (OBSERVED on 0.2.9, Windows Server 2025, 2026-12-26).
+- `write ... to socket` with no `with message` waits until the bytes are written. When the
+  other side hangs up in that time, the engine says so in `the result` ("socket closed") and
+  sends no `socketClosed`, neither then nor later (OBSERVED on 0.2.10 and 0.2.7-rc.6, Linux,
+  2026-12-26; the reason is READ IN THE ENGINE'S SOURCE: `MCSocket::doclose` in
+  `opensslsocket.cpp` sends the message only for a socket that no script waits for). mqttxt
+  always writes with a message. A script of your own that waits for its writes has to look
+  at the result of each.
 - `codepointOffset(needle, text, skip)` answers with a position counted from the start of
   the text, where `offset` with a skip answers from the skip. mqttxt gives no skip and cuts
   the text instead.

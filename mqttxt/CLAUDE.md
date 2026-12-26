@@ -116,6 +116,12 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
   returned (finding 5): ask `openedOne()`, which has it opened. A test that has to be
   faster than the engine fails on a slow computer: wait for the event or the line of the
   log, not for a time, and run a new test on a core that it shares with ten busy loops.
+- Brokers differ where the specification lets them, and some do less than it says: RabbitMQ
+  answers a message at quality of service 2 with a PUBACK, ActiveMQ Artemis hangs up on a
+  WebSocket frame of more than 65536 bytes. The test broker does both (mode `qos1`,
+  `MAX_FRAME`). docs/testing.md, "Other brokers", has the six that were tried.
+- In a test, write to a socket of the test's own with a message: a write that waits
+  swallows the `socketClosed` that comes in that time (finding 13).
 - An app that cancels every pending message cancels the library's clock with its own. It is
   looked for (`__mqttWatch`, `__mqttToCome`): a new place that arms or needs it has to ask
   whether the message is still to come, not whether there is an id.

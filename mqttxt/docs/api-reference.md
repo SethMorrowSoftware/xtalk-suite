@@ -525,7 +525,7 @@ Publishes a text message to a topic.
 - `pClient`: The client, from [`mqttConnect`](#mqttconnect).
 - `pTopic`: The topic, such as "home/kitchen/light/set". It holds no + or #.
 - `pMessage`: The text of the message. It is sent as UTF-8.
-- `pQos (optional integer)`: The quality of service. 0 (the default) sends the message once and does not wait for an answer; 1 makes sure it arrives, possibly more than once; 2 makes sure it arrives exactly once.
+- `pQos (optional integer)`: The quality of service. 0 (the default) sends the message once and does not wait for an answer; 1 makes sure it arrives, possibly more than once; 2 makes sure it arrives exactly once. A broker that does not do 2 (RabbitMQ is one) takes the message as at 1.
 - `pRetain (optional boolean)`: true to have the broker keep the message and give it to everyone who subscribes to the topic later. The default is false.
 
 **The result:** Empty, or why the message was refused.
@@ -603,7 +603,7 @@ Subscribes to a topic or to many topics at once.
 
 - `pClient`: The client, from [`mqttConnect`](#mqttconnect).
 - `pFilter`: A topic, or a topic filter with wildcards: + stands for one level ("home/+/temperature"), # for everything below ("home/#").
-- `pQos (optional integer)`: The highest quality of service the broker should use for these messages: 0 (the default), 1 or 2.
+- `pQos (optional integer)`: The highest quality of service the broker should use for these messages: 0 (the default), 1 or 2. It can grant less: mqttSubscribed says what it granted.
 - `pHandler (optional string)`: The name of the message your object is sent for each message that arrives. The default is mqttMessage.
 
 **The result:** Empty, or why the subscription was refused.

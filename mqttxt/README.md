@@ -107,6 +107,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   examples run inside it, built and driven by script. The suite's lane repeats it for
   every change, on Linux, Windows Server 2025 and macOS 15 (Apple silicon), on 0.2.10 and
   0.2.7-rc.6: green on all of them the same day.
+- **With six more brokers**, 2026-12-26, by hand, on Linux x86-64, engine 0.2.10, all four
+  transports: ActiveMQ Artemis, Mochi MQTT, HiveMQ CE, aedes, amqtt and RabbitMQ. mqttxt
+  works with each; [docs/testing.md](docs/testing.md) says what each does its own way, and
+  which two faults of mqttxt 0.1.0 they found.
 - **In a web page**, 2026-12-26: the same tests ran inside the web Stack Player of
   OXT-Beyond 0.2.10 in headless Chromium, over `ws://` and `wss://`, against both brokers.
 - **In an IDE**, 2026-12-26: OXT-Beyond 0.2.10's on Linux x86-64, on a virtual screen. The
