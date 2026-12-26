@@ -2466,6 +2466,29 @@ engine does it: started with `-ui` (6.16) it used 0.03 seconds with the same
 `/dev/null`. A web server gives a script its own standard input, and what one
 gives was not examined here.
 
+### 6.24 On a Linux machine without GLib the server engine crashes at its first `wait`
+**OBSERVED 2026-12-26** (Linux x86_64, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT): `server-community exiting on signal 11`, and
+exit status 255, at the first `wait` of a `.lc` file, `wait 10 milliseconds`
+included, on a machine that has no `libglib-2.0.so.0`. What the script had
+put before the `wait` came out; a script with no `wait` ran to its end. With
+the library there the same file runs. It stopped the engine in serialxt's
+virtual machine (`serialxt/tests/vm/run.py`), which held what `ldd` names for
+the engine: `ldd` does not name GLib.
+**Why:** DOCUMENTED, engine source: every wait calls `g_main_context_prepare`
+(`engine/src/dsklnx.cpp`, `Poll`), one of the functions the engine looks up by
+name in a library that may not be there (`engine/src/linux.stubs`), and an
+empty pointer when it was not. Nothing asks first, though the server build
+means to run without GLib (the comment in `MCNewFontlist::create`,
+`engine/src/lnxflst.cpp`).
+**Rule:** install GLib beside the server engine (`libglib2.0-0t64` on Ubuntu
+24.04, `libglib2.0-0` on Debian 12), above all in a small container image,
+which seldom has it. **Gate:** none; the virtual machine's builder stops by
+name when the machine it runs on has no GLib to give.
+**Does NOT mean:** that the server engine needs a display or GTK: it ran every
+serialxt test with GLib and no display. The desktop engine was not tried
+without it.
+
 ## 7. How to add to this file
 
 Add an entry with the next free number in its section (never reuse or
