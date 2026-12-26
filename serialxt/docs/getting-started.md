@@ -5,6 +5,20 @@ USB-to-serial adapter, a Bluetooth serial device, a built-in COM port. This page
 a first port to a board that answers commands, and shows how to do all of it with nothing
 plugged in.
 
+## Install
+
+Download the `serialxt` package, an `.lce` file, from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#serialxt), open **Tools >
+Extension Manager**, click **+** and choose it. The native library ships inside it, one per
+platform, and the engine loads the right one by itself.
+
+To make the package yourself, open `src/serialxt.lcb` in **Tools > Extension Builder** and
+press **Package**: the `.lce` it makes carries the libraries of `src/code/`, and the
+Extension Manager installs it.
+
+`put serialLibraryVersion()` in the message box is a good first line to try: it answers
+something like `serialxt ABI 1; Windows`.
+
 ## Before you start
 
 - **Nothing here waits for a device.** A read gives what has arrived so far, and a write
@@ -23,9 +37,6 @@ plugged in.
   of a real port's name. See "With nothing plugged in".
 - **The engine's own serial ports** (`open driver`, `read from driver`) are untouched by
   serialxt and still work. Use one or the other on a port, not both at once.
-
-`put serialLibraryVersion()` is a good first line to try: it answers something like
-`serialxt ABI 1; Windows`.
 
 ## Find the port
 
@@ -357,8 +368,9 @@ arrives.
 ## What goes wrong with real devices
 
 No serial device has been opened by serialxt on the project's own machines yet (the README
-says what has run). This list is the library's own refusals, which the tests do reach, and
-what these systems are known to do; it has not been checked at a bench.
+says what has run: on Linux, the kernel's own drivers with devices that are emulated). This
+list is the library's own refusals, which the tests do reach, and what these systems are
+known to do; it has not been checked at a bench.
 
 - **"this user may not open /dev/ttyACM0"** (Linux): add your user to the group that owns
   the device, `dialout` on Debian, Ubuntu and Raspberry Pi OS or `uucp` on Arch, then log
@@ -381,8 +393,15 @@ what these systems are known to do; it has not been checked at a bench.
   the device does not raise it. Use "none".
 - **The device was unplugged**: a "lost" event arrives once and the port refuses everything
   after it. Close the port; open it again when the device is back.
-- **A Bluetooth port takes seconds to open**: the system connects to the device first, and
-  `serialOpen` returns when it has.
+- **A Bluetooth port is a connection**, and when it is made depends on the system. Windows
+  and macOS make it first, so `serialOpen` takes seconds to return. On Linux `serialOpen`
+  returns at once and the connection is made behind it: what you write meanwhile is sent
+  once it is there, most devices then turn their lines on (a "dsr" event), and a device that
+  does not answer gives a "lost" event after some seconds.
+- **A Bluetooth port refuses, or is lost at once, just after it was closed**: the old
+  connection is still ending. Wait a second and open it again. On Linux `serialOpen` does
+  that for you: opened within a second of closing it, a Bluetooth port waits for what is
+  left of the second.
 - **A Bluetooth board has two ports on Windows**, and one of them never answers. The one to
   open has the board's name in its description, so `serialFindPorts("HC-05")` finds it. The
   other is described as "Bluetooth (incoming)": it waits for devices that call this PC.

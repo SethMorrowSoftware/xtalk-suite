@@ -1954,8 +1954,14 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   desktop engine without a display in three states (with the extension, without it, with its
   library missing), and 60 broken copies of it each caught; the guide's worked example taken
   out of the page and run; the sketch compiled for an Uno and run on an emulated one
-  (simavr), held to the simulated board word for word through serialxt, 57 checks. Its
-  native lane repeats all of it. **No real serial device has been opened by it on any
+  (simavr), held to the simulated board word for word through serialxt, 57 checks; and in a
+  virtual machine (`serialxt/tests/vm/run.py`) a stock Ubuntu kernel's own `cdc_acm`,
+  `ftdi_sio`, `8250` and `rfcomm` drivers with emulated devices behind them, by the C tests
+  (266 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
+  public handlers on that engine (34 checks), which found and closed two faults: what went
+  wrong in an open port's first 25 milliseconds was counted as old, and a Bluetooth port
+  opened again right after closing was lost. Its native lane repeats all of it bar the
+  Windows 11 run. **No real serial device has been opened by it on any
   system**, and no IDE has loaded it: verified statically there; needs an OXT pass with a
   board.
 - Binaries: none committed yet (row 1). Desktop only, by design (`serialxt/CLAUDE.md`).

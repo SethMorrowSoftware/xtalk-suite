@@ -160,7 +160,9 @@ Both DTR and RTS are turned on, as a terminal program does. On most Arduino boar
 
 The port belongs to this program until it is closed with `serialClose`, and another program cannot open it meanwhile. Up to 64 ports may be open at once. On Windows a name may be given as COM3, com3 or COM3 with a colon.
 
-Opening does not wait for the device. Read from a timer with `serialReadLine` or `serialRead`.
+Opening does not wait for the device to say something. Read from a timer with `serialReadLine` or `serialRead`.
+
+A Bluetooth port is a connection. Windows and macOS make it before this returns, which takes seconds. Linux makes it behind the open port, so what is written meanwhile is sent once it is made, and a device that does not answer gives a "lost" event (`serialNextEvent`) some seconds later. A Bluetooth port needs a second between closing and opening it again: on Linux this waits for what is left of it.
 
 ```
 put serialOpen("COM3", 115200) into sPort

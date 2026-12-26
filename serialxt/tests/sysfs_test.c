@@ -173,11 +173,11 @@ static void lay_out(void)
     file("sys/devices/platform/soc/fe201000.serial/fe201000.serial:0/fe201000.serial:0.0/tty/ttyAMA0/type", "32\n");
 
     tty("rfcomm0", "virtual/tty", NULL, 1);
-    file("sys/devices/virtual/tty/rfcomm0/address", "98:D3:31:F5:1A:2B\n");
+    file("sys/devices/virtual/tty/rfcomm0/address", "98:d3:31:f5:1a:2b\n");
     usb(USB_BUS "/1-7", "8087", "0a2b", NULL, NULL, NULL);
     file("sys/devices/" USB_BUS "/1-7/1-7:1.0/bInterfaceNumber", "00\n");
     tty("rfcomm1", USB_BUS "/1-7/1-7:1.0/bluetooth/hci0/hci0:256", "../../hci0:256", 1);
-    file("sys/devices/" USB_BUS "/1-7/1-7:1.0/bluetooth/hci0/hci0:256/rfcomm1/address", "00:06:66:7D:80:0C\n");
+    file("sys/devices/" USB_BUS "/1-7/1-7:1.0/bluetooth/hci0/hci0:256/rfcomm1/address", "00:06:66:7d:80:0c\n");
 
     tty("ttyGS0", "virtual/tty", NULL, 1);
     tty("console", "virtual/tty", NULL, 1);

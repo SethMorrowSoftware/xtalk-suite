@@ -622,7 +622,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     wchar_t path[300];
     char words[64];
     DCB probe;
-    DWORD error;
+    DWORD error, ignored;
     size_t i, length = strlen(canonical);
     uintptr_t thread;
 
@@ -682,8 +682,11 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     memset(&timeouts, 0, sizeof timeouts);
     timeouts.ReadIntervalTimeout = MAXDWORD;
     SetCommTimeouts(n->h, &timeouts);
-    /* what was waiting from before this program had the port is not its */
+    /* what was waiting from before this program had the port is not its, and
+     * what went wrong before it had its settings is not either (the port's
+     * thread, which asks this from here on, has not started) */
     PurgeComm(n->h, PURGE_RXCLEAR | PURGE_TXCLEAR | PURGE_RXABORT | PURGE_TXABORT);
+    ClearCommError(n->h, &ignored, NULL);
     SetCommMask(n->h, EV_RXCHAR | EV_CTS | EV_DSR | EV_RLSD | EV_RING | EV_ERR | EV_BREAK | EV_TXEMPTY);
 
     n->wake = CreateEventW(NULL, FALSE, FALSE, NULL);

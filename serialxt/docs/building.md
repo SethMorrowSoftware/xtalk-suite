@@ -54,6 +54,7 @@ no report. gcc or clang.
 | `tests/backend_test.c` | a compiler | The shim over a made-up system, on every platform: a list with an Arduino on it, a port found by each thing known of it, boards that come and go under one name, a listing that fails, and a device that gives every answer a device can. |
 | `tests/sysfs_test.c` | a compiler, Linux | How the Linux listing reads the kernel, over a `/sys/class/tty` the test lays out itself: an Uno, adapters behind a hub and with two ports, UARTs that are there and are not, Bluetooth ports connected and not. |
 | `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads an instance id, on one of each kind: an Uno, a CH340 with no serial number, FTDI's own ids, and the two ports of a Bluetooth device. |
+| `tests/vm/run.py` | an x86-64 Ubuntu or Debian, QEMU | A Linux kernel's own serial drivers, in a virtual machine of the test's own with devices that are emulated: two Arduino Unos, an FTDI adapter, a 16550, a Bluetooth HC-05 (below). |
 | `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary. |
 | `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes. |
 | `tests/demo-drive-mutants.py` | an engine | That the drive can fail: breaks a copy of the demo one way at a time. |
@@ -85,6 +86,31 @@ them alone). What it does open:
 - **One port alone**: `SERIALXT_TEST_PORT=<name>` opens it, sets it and closes it. With
   `SERIALXT_TEST_UNPLUG=1` beside it, the test opens the port and waits for you to pull
   it out.
+
+### A Linux kernel's own drivers, without a device
+
+A pseudo terminal has no driver behind it, so what serialxt gets on with there says little
+about a board on USB. `tests/vm/run.py` starts a small virtual machine with a stock Ubuntu
+kernel, plugs devices into it that are programs, runs the tests in it and turns it off, in
+about half a minute:
+
+```sh
+sudo apt-get install qemu-system-x86 busybox-static zstd
+python3 tests/vm/run.py build                       # any build made with the tests, sanitized ones too
+python3 tests/vm/run.py build --engine <engine>/server-community --module serialxt.lcm
+```
+
+| In the machine | What it holds |
+|---|---|
+| `tests/vm/drivers_test.c` | USB boards that are the test itself, over USB/IP, behind the kernel's `cdc_acm`: an Uno listed with its maker and numbers, what opening it tells the board, every setting, its lines, a break and damaged bytes as events, a board that takes no more bytes, one that is pulled out. QEMU's FTDI adapter (`ftdi_sio`) and 16550 (`8250`): the speeds each takes and refuses, a break heard. |
+| `tests/vm/bluetooth_test.c` | A radio and an HC-05 that are the test itself, behind the kernel's Bluetooth: a device that is switched off, bytes both ways, its lines, closed and opened again at once, out of range. |
+| `tests/smoke_test.c` | Its two-port part over two such boards, and over the FTDI adapter joined to the 16550; its unplugging part on the adapter. |
+| `tests/vm/engine-ports.lc` | With `--engine`: the public handlers on OXT-Beyond's engine, over the boards and the adapter. |
+
+It needs no root and touches nothing of the machine it runs on: the kernel comes from
+Ubuntu's packages (about 160 MB, kept in the build folder), unpacked and not installed. The
+devices answer as real ones do, and they are not real ones: what this shows is how serialxt
+gets on with the drivers.
 
 ### The Windows code without Windows
 

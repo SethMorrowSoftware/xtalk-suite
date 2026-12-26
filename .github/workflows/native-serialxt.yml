@@ -9,7 +9,9 @@
 #   sanitize      the C tests under ASan/UBSan and under TSan (every open
 #                 port has a thread), then the smoke test again over a pair
 #                 of linked pseudo terminals opened by name as two ports,
-#                 under both;
+#                 under both; then tests/vm, under both: a virtual machine
+#                 with a stock Ubuntu kernel, whose own USB serial, FTDI,
+#                 16550 and Bluetooth drivers run over emulated devices;
 #   wine          the WINDOWS code built with MinGW-w64 and run under Wine,
 #                 whose COM1 and COM2 are that same pair: the only place the
 #                 Win32 backend's reading, writing and events run, because a
@@ -20,12 +22,15 @@
 #                 that the drive can fail), the guide's worked example, and
 #                 the Arduino sketch built for an Uno and run on an emulated
 #                 one beside the simulated board (and that its test can
-#                 fail); then the member's gates;
+#                 fail); tests/vm again, the library as it ships and the
+#                 binding on the engine inside the machine; then the
+#                 member's gates;
 #   build-matrix  every desktop platform the release workflow builds, tested.
 #
-# NO JOB OPENS A PORT OF THE RUNNER'S. The tests open simulated ports and
-# pseudo terminals they made themselves; the machine's own ports are listed
-# and left alone (on a cloud machine the first of them is often its console).
+# NO JOB OPENS A PORT OF THE RUNNER'S. The tests open simulated ports, pseudo
+# terminals they made themselves and the ports of the virtual machine they
+# made; the runner's own ports are listed and left alone (on a cloud machine
+# the first of them is often its console).
 #
 # No web job and no Android job: the member is desktop only (its README says
 # why).
@@ -87,7 +92,8 @@ jobs:
       - name: Acquire toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc cmake ninja-build socat
+          sudo apt-get install -y --no-install-recommends gcc cmake ninja-build socat \
+            qemu-system-x86 busybox-static zstd
       # RelWithDebInfo: the optimised code is what ships, and the sanitizers
       # read it with line numbers.
       - name: Configure + build + test under ASan and UBSan
@@ -151,6 +157,20 @@ jobs:
             echo "- TSan: $(tail -n 1 "$RUNNER_TEMP/pair-thread.log")"
             grep '^NOTE pair' "$RUNNER_TEMP/pair-address.log" | sort -u | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
+      # THE KERNEL'S OWN SERIAL DRIVERS, WITH DEVICES THAT ARE EMULATED. A
+      # pseudo terminal has no driver behind it, so what serialxt gets on
+      # with there says nothing about a board. tests/vm/run.py starts a
+      # stock Ubuntu kernel in QEMU, plugs USB boards, an FTDI adapter, a
+      # 16550 and a Bluetooth radio into it, runs the tests in it and turns
+      # it off. No KVM, no root, and nothing of the runner's own is touched.
+      - name: The tests in a virtual machine with emulated devices, under both
+        run: |
+          set -o pipefail
+          echo "In a virtual machine with emulated serial devices:" >> "$GITHUB_STEP_SUMMARY"
+          for build in address thread; do
+            python3 tests/vm/run.py "build-$build" --work "$RUNNER_TEMP/vm" | tee "$RUNNER_TEMP/vm-$build.log"
+            echo "- $build sanitizer: $(tail -n 1 "$RUNNER_TEMP/vm-$build.log" | sed 's/^serialxt in a virtual machine: //')" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   wine:
     name: the Windows code under Wine (MinGW-w64, a pair of pseudo terminals)
@@ -241,6 +261,10 @@ jobs:
           # that test only; nothing of theirs is in the library.
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             gcc-avr avr-libc arduino-core-avr libsimavr-dev libelf-dev
+          # the virtual machine of tests/vm, and the library the server
+          # engine looks for when a script waits
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            qemu-system-x86 busybox-static zstd libglib2.0-0t64
       - name: Release build + tests
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSERIALXT_BUILD_TESTS=ON
@@ -349,6 +373,17 @@ jobs:
             echo "The Arduino sketch on an emulated Uno ($(avr-gcc --version | head -n 1)): $(tail -n 1 "$RUNNER_TEMP/sketch.log" | awk '{print $4 " checks passed, " $5 " failed"}')."
             echo "- $(tail -n 1 "$RUNNER_TEMP/sketch-mutants.log" | sed 's/^board-sketch mutants: //')"
           } >> "$GITHUB_STEP_SUMMARY"
+      # The `sanitize` job runs tests/vm under the sanitizers. Here it runs
+      # with the library as it ships, and with the engine in the machine:
+      # the public handlers over the kernel's own drivers, two emulated
+      # Arduino Unos and an emulated FTDI adapter.
+      - name: The tests in a virtual machine with emulated devices, the engine's among them
+        run: |
+          set -o pipefail
+          python3 tests/vm/run.py build --work "$RUNNER_TEMP/vm" \
+            --engine "$RUNNER_TEMP/oxt/engine/server-community" --module "$RUNNER_TEMP/lcb/serialxt.lcm" \
+            | tee "$RUNNER_TEMP/vm.log"
+          echo "In a virtual machine with emulated serial devices: $(tail -n 1 "$RUNNER_TEMP/vm.log" | sed 's/^serialxt in a virtual machine: //')" >> "$GITHUB_STEP_SUMMARY"
       - name: The member's gates
         run: bash tools/run-gates.sh
 

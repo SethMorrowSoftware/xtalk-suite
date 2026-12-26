@@ -83,6 +83,9 @@ int srxi_linux_get_speed(int fd);
 /* How long a close goes on sending what was written before it gives up. */
 #define SRX_GOODBYE_US 1000000.0
 
+/* How long after its close a Bluetooth port can be opened again (rest_radio). */
+#define SRX_RADIO_REST_US 1000000.0
+
 #define SRX_IN_CHUNK 16384
 #define SRX_OUT_CHUNK 4096
 
@@ -91,6 +94,7 @@ struct srx_native {
     int wake[2]; /* a pipe: the stack's thread writes a byte, the port's thread wakes */
     pthread_t thread;
     int started;
+    int gone; /* the device went away: the port's thread says so as it ends */
     srx_port *port;
     char name[256];
     srx_settings set;   /* what the device was last given; the stack's thread only */
@@ -159,6 +163,19 @@ static void system_words(int error, char *into, size_t size)
         break;
     case ENOMEM:
         words = "out of memory";
+        break;
+    /* a Bluetooth port is a connection, and fails as one */
+    case EHOSTUNREACH:
+    case EHOSTDOWN:
+    case ENETUNREACH:
+    case ENETDOWN:
+        words = "the device could not be reached";
+        break;
+    case ETIMEDOUT:
+        words = "the device did not answer";
+        break;
+    case ECONNREFUSED:
+        words = "the device refused the connection";
         break;
     default:
         break;
@@ -465,15 +482,16 @@ static int apply_settings(int fd, const srx_settings *want, const srx_settings *
 #endif
     } else {
 #if defined(__linux__)
-        /* A driver may settle on the nearest speed it can make. Two parts
-         * in a hundred is what the two ends of a line can differ by. */
+        /* A driver that cannot do a speed says what it did instead: the
+         * nearest it can make, or the speed the port had before, or one it
+         * falls back on. Two parts in a hundred is what the two ends of a
+         * line can differ by. */
         int took = srxi_linux_get_speed(fd);
         double off = took > 0 ? ((double)took - (double)want->baud) / (double)want->baud : 0.0;
         if (off < 0) off = -off;
         if (took > 0 && off > 0.02) {
             put_back(fd, &old, before);
-            return refuse(why, why_size, "the port cannot do %d baud (the nearest it offers is %d)", want->baud,
-                          took);
+            return refuse(why, why_size, "the port cannot do %d baud (its driver chose %d instead)", want->baud, took);
         }
 #endif
     }
@@ -636,7 +654,10 @@ static void wait_ready(srx_native *n, int want_read, int want_write, int timeout
 }
 
 /* The system's own counts of what went wrong on the way in, since the last
- * time. Linux drivers keep them; macOS has nowhere to ask. */
+ * time. Linux drivers keep them; macOS has nowhere to ask. A driver counts
+ * from the day it was loaded, so opening the port asks once, for where its
+ * own count starts: left to the thread's first look, whatever went wrong in
+ * the moment before that would count as old. */
 static void read_errors(srx_native *n, int *framing, int *parity, int *overrun, int *breaks)
 {
     *framing = *parity = *overrun = *breaks = 0;
@@ -829,6 +850,7 @@ static void *port_thread(void *arg)
             }
         }
         if (gone) {
+            n->gone = 1;
             srxi_lock();
             offer_held(n);
             srxi_report_lost(n->port, lost);
@@ -859,6 +881,28 @@ static int make_wake_pipe(int ends[2])
 #endif
 }
 
+#if defined(__linux__)
+/* THE REST A BLUETOOTH PORT NEEDS (/dev/rfcomm0). The kernel ends its
+ * connection behind close(), in the time the device takes to agree to it,
+ * and a port that is opened on it meanwhile ends with it. So a stack that
+ * closes the port on one card and opens it on the next would have it, and
+ * lose it a moment later. An open that comes within a second of such a close
+ * waits for what is left of the second. A port that was lost needs no rest,
+ * its connection is over: a stack that keeps trying is not held up. */
+static double g_radio_closed_us; /* when this program last closed one; under the lock */
+
+static int is_radio(const char *canonical) { return strncmp(canonical, "/dev/rfcomm", 11) == 0; }
+
+static void rest_radio(void)
+{
+    double left_us = 0.0;
+    srxi_lock();
+    if (g_radio_closed_us > 0.0) left_us = g_radio_closed_us + SRX_RADIO_REST_US - srxi_monotonic_us();
+    srxi_unlock();
+    if (left_us > 0.0) nap((int)(left_us / 1000.0) + 1);
+}
+#endif
+
 static void shut(srx_native *n)
 {
     if (n->fd >= 0) {
@@ -885,7 +929,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     srx_native *n = (srx_native *)calloc(1, sizeof *n);
     sigset_t all, before;
     char words[64];
-    int lines = TIOCM_DTR | TIOCM_RTS, error;
+    int lines = TIOCM_DTR | TIOCM_RTS, error, ignored;
 
     if (n == NULL) {
         refuse(why, why_size, "out of memory");
@@ -896,6 +940,9 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     n->set = *settings;
     snprintf(n->name, sizeof n->name, "%s", canonical);
 
+#if defined(__linux__)
+    if (is_radio(canonical)) rest_radio();
+#endif
     n->fd = open(canonical, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (n->fd < 0) {
         error = errno;
@@ -948,7 +995,9 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
         shut(n);
         return NULL;
     }
-    /* what was waiting from before this program had the port is not its */
+    /* what was waiting from before this program had the port is not its, and
+     * what went wrong before it had its settings is not either */
+    read_errors(n, &ignored, &ignored, &ignored, &ignored);
     tcflush(n->fd, TCIOFLUSH);
     /* DTR and RTS on. A port with no such lines (a pseudo terminal) says
      * no, and that is no matter. */
@@ -983,13 +1032,26 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
 
 void srxi_native_close(srx_native *native)
 {
+#if defined(__linux__)
+    int needs_rest;
+#endif
     if (native == NULL) return;
     srxi_lock();
     native->stop = 1;
     srxi_unlock();
     srxi_native_wake(native);
     if (native->started) pthread_join(native->thread, NULL);
+#if defined(__linux__)
+    needs_rest = is_radio(native->name) && !native->gone;
+#endif
     shut(native);
+#if defined(__linux__)
+    if (needs_rest) {
+        srxi_lock();
+        g_radio_closed_us = srxi_monotonic_us();
+        srxi_unlock();
+    }
+#endif
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1057,7 +1119,9 @@ static const char *last_part(const char *path)
     return slash ? slash + 1 : path;
 }
 
-static void upper_hex4(const char *from, char *into, size_t size)
+/* The kernel writes hex digits small, in a USB number and in a Bluetooth
+ * address; people, and Windows, write them large. */
+static void upper_hex(const char *from, char *into, size_t size)
 {
     size_t i;
     for (i = 0; i + 1 < size && from[i]; i++) into[i] = (char)((from[i] >= 'a' && from[i] <= 'f') ? from[i] - 32 : from[i]);
@@ -1088,7 +1152,7 @@ static void describe_linux(const char *tty, srx_listed_port *p)
         snprintf(p->transport, sizeof p->transport, "bluetooth");
         snprintf(p->description, sizeof p->description, "Bluetooth serial port");
         snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/address", tty);
-        if (file_text(path, text, sizeof text)) snprintf(p->location, sizeof p->location, "%.100s", text);
+        if (file_text(path, text, sizeof text)) upper_hex(text, p->location, sizeof p->location);
         return;
     }
     if (is_gadget_name(tty)) {
@@ -1115,9 +1179,9 @@ static void describe_linux(const char *tty, srx_listed_port *p)
     if (is_usb) {
         snprintf(p->transport, sizeof p->transport, "usb");
         snprintf(path, sizeof path, "%.*s/idVendor", (int)(sizeof path - 32), dir);
-        if (file_text(path, text, sizeof text)) upper_hex4(text, p->vendor_id, sizeof p->vendor_id);
+        if (file_text(path, text, sizeof text)) upper_hex(text, p->vendor_id, sizeof p->vendor_id);
         snprintf(path, sizeof path, "%.*s/idProduct", (int)(sizeof path - 32), dir);
-        if (file_text(path, text, sizeof text)) upper_hex4(text, p->product_id, sizeof p->product_id);
+        if (file_text(path, text, sizeof text)) upper_hex(text, p->product_id, sizeof p->product_id);
         snprintf(path, sizeof path, "%.*s/manufacturer", (int)(sizeof path - 32), dir);
         file_text(path, p->manufacturer, sizeof p->manufacturer);
         snprintf(path, sizeof path, "%.*s/product", (int)(sizeof path - 32), dir);

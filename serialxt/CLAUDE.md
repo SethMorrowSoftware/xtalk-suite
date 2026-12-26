@@ -34,8 +34,10 @@ library is this member's own C11, in three layers.
    `srxi_native_open` and `srxi_native_close` (which start and join the thread) and the
    two listing calls.
 3. **Nothing blocks the stack.** A read returns what has arrived; a write is queued whole
-   or refused whole; `srx_close` waits at most a second for what was written. A new call
-   that could wait on a device is a bug, however short the wait looks on a desk.
+   or refused whole; `srx_close` waits at most a second for what was written; `srx_open`
+   of a Bluetooth port on Linux waits for what is left of the second it needs after this
+   program closed it (`rest_radio`, and why). A new call that could wait on a device is a
+   bug, however short the wait looks on a desk.
 4. **Every argument check is the shim's, before the backend.** A simulated port and a real
    one refuse the same call with the same sentence. A check added in one backend only is a
    stack that works on Linux and fails on Windows.
@@ -44,7 +46,8 @@ library is this member's own C11, in three layers.
 6. **A pseudo terminal is not a UART.** It has no lines, no speed and no error counts. The
    smoke test's pty section checks what the kernel answers for consistency, not for a
    value; a claim about lines, parity, breaks or speeds on real hardware is not proven by
-   it. The simulated ports prove the shim's side of those, not the device's.
+   it. The simulated ports prove the shim's side of those, not the device's; the virtual
+   machine (rule 15) proves the Linux drivers' side.
 7. **One getter per statement.** Text out shares one buffer and bytes out share another; a
    second call replaces what the first returned. The binding copies at once (`textOf`,
    `lastBytes`). Text out is read as a `Pointer`, never as a `ZString`: the engine frees a
@@ -89,6 +92,14 @@ library is this member's own C11, in three layers.
     first, from the kernel's source, Microsoft's documentation or a real device, and the
     test must fail without the change. No serial number, address or name of anybody's own
     device goes into one.
+15. **A Linux driver is asked, not assumed.** `tests/vm/run.py` runs the tests in a virtual
+    machine over a stock kernel's `cdc_acm`, `ftdi_sio`, `8250` and `rfcomm`, with devices
+    that are programs. What a driver does with a speed it lacks, a break, a pulled plug or a
+    close is found out there, and what is found becomes a check there. On its first day it
+    found that what went wrong in the first 25 milliseconds of an open port was counted as
+    old, and that a Bluetooth port opened again right after closing was lost. Its boards and
+    its radio are plugged into the kernel that runs them, so `serialxt_drivers` and
+    `serialxt_bluetooth` are for that machine and never for the one you work on.
 
 ## The demo
 
@@ -114,8 +125,9 @@ drive's environment.
 - `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
   (the smoke, random-input and made-up-system tests, and the system's own listing's).
   A change to a backend also passes the smoke test over a pair of ports
-  (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), and a
-  change to `src/serial_win.c` passes it built with MinGW under Wine as well.
+  (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), a change
+  to `src/serial_posix.c` passes `tests/vm/run.py`, and a change to `src/serial_win.c`
+  passes the smoke test built with MinGW under Wine as well.
 - `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, the demo's drive ends
   `DRIVE n 0` in each of its three modes, and the guide's example ends `GUIDE n 0`.
 - A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.
@@ -128,8 +140,9 @@ drive's environment.
 No real serial device has been opened by this member: no Arduino, no USB adapter, no
 built-in port, on any system. Say so wherever status is stated, until a dated record of a
 run with a device exists; then say exactly what that run exercised (which device, which
-system, which calls) and no more. A pseudo terminal, a pair of them, and Wine over them
-are real runs of this code and are recorded as what they are.
+system, which calls) and no more. A pseudo terminal, a pair of them, Wine over them, and
+emulated devices behind a real kernel's drivers are real runs of this code and are recorded
+as what they are.
 
 ## Not here
 

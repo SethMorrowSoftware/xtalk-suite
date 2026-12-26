@@ -49,6 +49,13 @@ termios (Linux, macOS)   the Win32 communications API (Windows)   the simulated 
   another thread (rule 1). The shim is C and nothing throws (rule 2). A port is a
   generation-tagged integer handle, and a stale one is a harmless no-op (rule 4).
 
+## Install
+
+Download the `serialxt` package, an `.lce` file, from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#serialxt), open **Tools >
+Extension Manager**, click **+** and choose it. The native library is inside it, one per
+platform. [docs/getting-started.md](docs/getting-started.md) goes on from there.
+
 ## Quick taste
 
 Find an Arduino, open it, and show every line it sends:
@@ -161,6 +168,18 @@ Joined the suite on 2026-12-26. What has run, and where:
   checks in each build) and the fuzz test, and the list of a machine paired with a
   Bluetooth device, whose two ports it told apart: the one that reaches the device by the
   device's name and address, the other as the incoming one. No port was opened there.
+- **Behind a Linux kernel's own drivers, with devices that are emulated**, the same day:
+  `tests/vm/run.py` started a virtual machine (QEMU 8.2) with Ubuntu's 6.8.0-163 kernel as
+  it ships and ran the tests in it. USB boards that are the test itself, behind the
+  kernel's `cdc_acm`: an Arduino Uno listed, opened, set, used and pulled out, its lines, a
+  break and damaged bytes heard. QEMU's FTDI adapter behind `ftdi_sio` and its 16550 behind
+  `8250` (266 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
+  connected and out of range (64 checks). Then the smoke test over two such boards joined
+  (1235 checks), over the adapter joined to the 16550 (1226) and with the adapter pulled
+  out, and the public handlers on the engine below, over the boards and the adapter
+  (`tests/vm/engine-ports.lc`, 34 checks). The C tests ran again there under ASan and UBSan
+  and under TSan. The drivers are the real ones. The devices are programs that answer as
+  the devices do.
 - **On an engine**: `tests/engine-selftest.lc` ran on OXT-Beyond's headless Linux server
   engine (9.7.1-OXT, x86_64) over a locally built library: 180 checks, none failed. It
   loaded the module, passed the ABI check, called every public handler, and carried every
@@ -181,11 +200,11 @@ Joined the suite on 2026-12-26. What has run, and where:
   and run against the simulated board by `tests/guide-example.livecodescript` (21 checks on
   the desktop engine), and the same stack script, by hand, found, read and switched the
   sketch on the emulated Uno.
-- **Not yet: no real serial device.** No Arduino, no USB adapter and no built-in port has
-  been opened by this member on any system: a pseudo terminal has no UART, no signal lines
-  and no USB, so speeds, parity, the lines, breaks, error counts and unplugging a real
-  device are tested on the simulated ports and compiled, not observed, for real hardware.
-  The macOS code has not been built anywhere yet; the suite's native lane is the first to
+- **Not yet: no real serial device.** No Arduino, no USB adapter, no Bluetooth device and no
+  built-in port has been opened by this member on any system. On Linux the speeds, the
+  lines, breaks, error counts and a pulled plug have met the kernel's drivers with emulated
+  devices behind them; on Windows and macOS they are tested on the simulated ports and
+  compiled, not observed. The macOS code has not been built anywhere yet; the suite's native lane is the first to
   do it. No library is committed under `src/code/` (the suite's release dispatch builds
   them), and no IDE and no engine on Windows, macOS or ARM has loaded it. Beyond the
   records above it is verified statically; needs an OXT pass with a real device on each
@@ -201,7 +220,7 @@ bash tools/run-gates.sh
 
 A C compiler and CMake 3.22 are all it needs; nothing is fetched and nothing is vendored.
 [docs/building.md](docs/building.md) has the details, the tests that need a pair of ports,
-and how the Windows code is run without Windows.
+the virtual machine, and how the Windows code is run without Windows.
 
 ## Documentation
 

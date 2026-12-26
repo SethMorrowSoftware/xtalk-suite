@@ -130,6 +130,11 @@ endif()
 #           laid out as the kernel lays out USB, Bluetooth and built-in ports
 #   winlist Windows only: the listing's reading of a device's instance id,
 #           on ids of each kind
+# Two more are built on Linux and are NOT ctest's: they plug made-up devices
+# into the kernel that runs them. tests/vm/run.py gives them, and the smoke
+# test, a virtual machine of their own.
+#   drivers   the kernel's own USB serial, FTDI and 16550 drivers
+#   bluetooth the kernel's own Bluetooth serial ports
 # ---------------------------------------------------------------------------
 if(SERIALXT_BUILD_TESTS)
     enable_testing()
@@ -172,4 +177,13 @@ if(SERIALXT_BUILD_TESTS)
         endif()
         add_test(NAME ${_test} COMMAND serialxt_${_test})
     endforeach()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        foreach(_test drivers bluetooth)
+            add_executable(serialxt_${_test} tests/vm/${_test}_test.c)
+            target_include_directories(serialxt_${_test} PRIVATE tests)
+            target_compile_options(serialxt_${_test} PRIVATE -Wall -Wextra)
+            target_link_libraries(serialxt_${_test} PRIVATE serialxt Threads::Threads)
+            set_target_properties(serialxt_${_test} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+        endforeach()
+    endif()
 endif()

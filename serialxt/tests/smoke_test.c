@@ -1263,6 +1263,21 @@ static int wait_event(int port, int kind, int ms)
     }
 }
 
+/* Whether turning `signal` off at one port turns the line `bit` off at the
+ * other, within half a second. A line that is on and stays on is not the
+ * pair's: a plug can be wired back on itself, and an emulated port holds its
+ * lines on. If it stays, the signal is turned on again. */
+static int line_falls(int from, int signal, int to, int bit)
+{
+    double deadline;
+    if ((srx_signals(to) & bit) == 0 || srx_set_signal(from, signal, 0) != 1) return 0;
+    deadline = now_ms() + 500;
+    while ((srx_signals(to) & bit) != 0 && now_ms() < deadline) sleep_ms(5);
+    if ((srx_signals(to) & bit) == 0) return 1;
+    CHECK(srx_set_signal(from, signal, 1) == 1);
+    return 0;
+}
+
 /* Two real ports joined end to end (SERIALXT_TEST_PORT and _PEER): a
  * null-modem cable, a com0com pair, two pseudo terminals joined by socat.
  * What every such pair does is CHECKed. What only a pair with handshake
@@ -1390,11 +1405,8 @@ static void test_pair(const char *name, const char *peer_name)
     }
 
     /* the handshake lines, where the pair has them */
-    if ((srx_signals(b) & LINE_DSR) != 0 && srx_set_signal(a, 1, 0) == 1) {
-        drop_events(b);
-        deadline = now_ms() + 2000;
-        while ((srx_signals(b) & LINE_DSR) != 0 && now_ms() < deadline) sleep_ms(5);
-        CHECK((srx_signals(b) & LINE_DSR) == 0);
+    drop_events(b);
+    if (line_falls(a, 1, b, LINE_DSR)) {
         CHECK(wait_event(b, EVT_DSR, 2000));
         CHECK(srx_set_signal(a, 1, 1) == 1);
         deadline = now_ms() + 2000;
@@ -1405,10 +1417,7 @@ static void test_pair(const char *name, const char *peer_name)
     } else {
         printf("NOTE pair: this pair does not carry DTR to DSR\n");
     }
-    if ((srx_signals(b) & LINE_CTS) != 0 && srx_set_signal(a, 2, 0) == 1) {
-        deadline = now_ms() + 2000;
-        while ((srx_signals(b) & LINE_CTS) != 0 && now_ms() < deadline) sleep_ms(5);
-        CHECK((srx_signals(b) & LINE_CTS) == 0);
+    if (line_falls(a, 2, b, LINE_CTS)) {
         CHECK(srx_set_signal(a, 2, 1) == 1);
         deadline = now_ms() + 2000;
         while ((srx_signals(b) & LINE_CTS) == 0 && now_ms() < deadline) sleep_ms(5);
