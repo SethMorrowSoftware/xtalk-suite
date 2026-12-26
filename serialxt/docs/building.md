@@ -55,9 +55,9 @@ no report. gcc or clang.
 | `tests/sysfs_test.c` | a compiler, Linux | How the Linux listing reads the kernel, over a `/sys/class/tty` the test lays out itself: an Uno, adapters behind a hub and with two ports, UARTs that are there and are not, Bluetooth ports connected and not. |
 | `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads an instance id, on one of each kind: an Uno, a CH340 with no serial number, FTDI's own ids, and the two ports of a Bluetooth device. |
 | `tests/vm/run.py` | an x86-64 Ubuntu or Debian, QEMU | A Linux kernel's own serial drivers, in a virtual machine of the test's own with devices that are emulated: two Arduino Unos, an FTDI adapter, a 16550, a Bluetooth HC-05 (below). |
-| `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary. |
-| `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes. |
-| `tests/demo-drive-mutants.py` | an engine | That the drive can fail: breaks a copy of the demo one way at a time. |
+| `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary; and, given the names of two ports that are joined, those two through the public handlers. |
+| `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes, and in a fourth clicks and types on a display. |
+| `tests/demo-drive-mutants.py` | an engine, `xvfb-run` | That the drive can fail: breaks a copy of the demo one way at a time. |
 | `tests/guide-example.livecodescript` | an engine | The worked example of `getting-started.md`, taken out of the page and run against the simulated board. |
 | `tests/board-sketch/run.sh` | an engine, an AVR compiler, simavr | The Arduino sketch, built for an Uno and run on an emulated one, answers as the simulated board does. |
 | `tests/board-sketch/mutants.py` | the same | That the sketch test can fail. |
@@ -83,9 +83,9 @@ them alone). What it does open:
 
   A null-modem cable between two real ports, or a com0com pair on Windows, is named the
   same way, and then the lines and the speeds are real.
-- **One port alone**: `SERIALXT_TEST_PORT=<name>` opens it, sets it and closes it. With
-  `SERIALXT_TEST_UNPLUG=1` beside it, the test opens the port and waits for you to pull
-  it out.
+- **One port alone**: `SERIALXT_TEST_PORT=<name>` opens it, sets it, listens to it and
+  closes it, twice, and writes nothing to it. With `SERIALXT_TEST_UNPLUG=1` beside it, the
+  test opens the port and waits for you to pull it out.
 
 ### A Linux kernel's own drivers, without a device
 
@@ -104,7 +104,7 @@ python3 tests/vm/run.py build --engine <engine>/server-community --module serial
 |---|---|
 | `tests/vm/drivers_test.c` | USB boards that are the test itself, over USB/IP, behind the kernel's `cdc_acm`: an Uno listed with its maker and numbers, what opening it tells the board, every setting, its lines, a break and damaged bytes as events, a board that takes no more bytes, one that is pulled out. QEMU's FTDI adapter (`ftdi_sio`) and 16550 (`8250`): the speeds each takes and refuses, a break heard. |
 | `tests/vm/bluetooth_test.c` | A radio and an HC-05 that are the test itself, behind the kernel's Bluetooth: a device that is switched off, bytes both ways, its lines, closed and opened again at once, out of range. |
-| `tests/smoke_test.c` | Its two-port part over two such boards, and over the FTDI adapter joined to the 16550; its unplugging part on the adapter. |
+| `tests/smoke_test.c` | Its two-port part over two such boards, and over the FTDI adapter joined to the 16550; its one-port part on the 16550; its unplugging part on the adapter. |
 | `tests/vm/engine-ports.lc` | With `--engine`: the public handlers on OXT-Beyond's engine, over the boards and the adapter. |
 
 It needs no root and touches nothing of the machine it runs on: the kernel comes from
@@ -146,7 +146,24 @@ cloud machine or a container is often the console, and it writes its own links o
 made by hand.
 
 This runs `serial_win.c` for real (overlapped reads and writes, the port's thread, the
-events), over Wine's serial layer and not over Windows' drivers.
+events), over Wine's serial layer and not over Windows' drivers. The one meeting with those
+is in the suite's native lane, which opens, sets and closes the spare port (COM2) that
+GitHub's Windows machines have.
+
+OXT-Beyond's Windows engine runs there too: `oxt-beyond-server.exe`, or
+`livecode-community-server.exe`, of a release's `-win-x86_64-server.zip`. Wine has this
+machine's files on its drive Z, and the binding is the one `lc-compile` makes on any system
+(below):
+
+```sh
+wine <engine>/oxt-beyond-server.exe "Z:$PWD/tests/engine-selftest.lc" \
+   "Z:$PWD/serialxt.lcm" "Z:$PWD/build-win/serialxt" COM1 COM2     # must end "SUMMARY n 0"
+```
+
+The desktop engine of the `-win-x86_64-binaries.zip` drives the demo in the same way (below),
+under `xvfb-run` and with `Z:` paths in its environment. A font that Wine does not have
+draws as nothing: name stand-ins for Segoe UI, Tahoma and Consolas under
+`HKCU\Software\Wine\Fonts\Replacements` before looking at a picture of the window.
 
 ### On an engine
 
@@ -156,14 +173,21 @@ With OXT-Beyond's engines (the `-binaries` archive of a release holds `server-co
 ```sh
 lc-compile -Werror --modulepath <engine>/modules/lci --output serialxt.lcm src/serialxt.lcb
 
-# the binding: must end "SUMMARY n 0"
+# the binding: must end "SUMMARY n 0" (two ports that are joined may follow)
 <engine>/server-community tests/engine-selftest.lc serialxt.lcm build/serialxt
 
-# the demo, in its three modes: each must end "DRIVE n 0"
+# the demo, in its four modes: each must end "DRIVE n 0"
 export SB_DEMO=$PWD/examples/serial-bench.livecodescript
 SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt <engine>/LiveCode-Community -ui tests/demo-drive.livecodescript
 <engine>/LiveCode-Community -ui tests/demo-drive.livecodescript                 # without serialxt
 SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=/nowhere/serialxt SB_MODE=broken <engine>/LiveCode-Community -ui tests/demo-drive.livecodescript
+# the fourth on a display, a virtual one here: the windowed engine opens the
+# Toolset/home.rev beside it, so give it a folder of its own
+mkdir -p build/screen/Toolset
+cp <engine>/LiveCode-Community build/screen/
+cp tests/demo-drive.livecodescript build/screen/Toolset/home.rev
+SB_MODE=screen SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt \
+   xvfb-run -a -s "-screen 0 1280x800x24" build/screen/LiveCode-Community
 
 # that the drive can fail
 OXT_ENGINE=<engine>/LiveCode-Community SB_LCM=$PWD/serialxt.lcm SB_LIBRARY=$PWD/build/serialxt \
@@ -178,8 +202,8 @@ The library is named WITHOUT its extension (`build/serialxt` for `build/serialxt
 `-ui` runs the desktop engine with no display. The demo's words are measured in the font
 the engine picks and again in DejaVu Sans, the widest one a Linux desktop commonly has, so
 install that one too (`fonts-dejavu-core` on Debian and Ubuntu); the drive says when it is
-not there. For pictures of the demo the drive takes them itself on the windowed engine when
-`SB_SHOTS` names a folder; this member's `CLAUDE.md` has the recipe.
+not there. The windowed engine also opens GTK 2 (`libgtk2.0-0t64` on Ubuntu 24.04), and
+takes pictures of the demo when `SB_SHOTS` names a folder.
 
 ### The Arduino sketch
 

@@ -151,7 +151,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   every event in order, a device unplugged, every refusal and stale handles. Then it runs
   the system's own serial code over a pseudo terminal (open, lock, raw mode, the port's
   thread, both directions under load, a hang-up), and over a pair of linked pseudo
-  terminals opened by name as two ports: 1389 checks with the pair, clean under ASan and
+  terminals opened by name as two ports: 1410 checks with the pair, clean under ASan and
   UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
   calls with random arguments under the same sanitizers. Two more give the code a machine
   that is made up: boards that come and go and a device that gives every answer one can
@@ -159,24 +159,34 @@ Joined the suite on 2026-12-26. What has run, and where:
   out by the test, with an Uno, USB adapters and Bluetooth ports on it
   (`tests/sysfs_test.c`, 113 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
-  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1227
+  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1248
   checks, the fuzz test, and how a Windows instance id is read, on one of each kind
   (`tests/winlist_test.c`, 81 checks). That is the Win32 code path running; it is not a
-  Windows driver.
+  Windows driver. OXT-Beyond's Windows engines ran there over the same library: the binding
+  on the server engine (0.2.8's and 0.2.10's), COM1 and COM2 opened by name through the
+  public handlers among it (`tests/engine-selftest.lc`, 201 checks), and the demo on 0.2.10's
+  desktop engine, clicked and typed into (`tests/demo-drive.livecodescript`, all four runs).
 - **On Windows itself** (Windows 11, build 26300, x86_64), the same day, as Visual Studio
   2022 builds it for x64 and for Win32: the smoke test without a pair of ports (1116
   checks in each build) and the fuzz test, and the list of a machine paired with a
   Bluetooth device, whose two ports it told apart: the one that reaches the device by the
   device's name and address, the other as the incoming one. No port was opened there.
+- **On every platform the library ships for**, the same day, in the first run of the suite's
+  native lane on GitHub's machines: Windows Server 2025 (Visual Studio 2026, x64 and Win32,
+  1113 checks each), macOS 15 on Apple silicon and, the same file, its x86_64 half under
+  Rosetta (1278 checks each), and Linux on x86_64, x86 and ARM (1278 checks and more). On
+  macOS and Linux that includes the system's own serial code over a pseudo terminal: opened,
+  locked, set, used both ways under load, and hung up.
 - **Behind a Linux kernel's own drivers, with devices that are emulated**, the same day:
   `tests/vm/run.py` started a virtual machine (QEMU 8.2) with Ubuntu's 6.8.0-163 kernel as
   it ships and ran the tests in it. USB boards that are the test itself, behind the
   kernel's `cdc_acm`: an Arduino Uno listed, opened, set, used and pulled out, its lines, a
   break and damaged bytes heard. QEMU's FTDI adapter behind `ftdi_sio` and its 16550 behind
-  `8250` (266 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
+  `8250` (265 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
   connected and out of range (64 checks). Then the smoke test over two such boards joined
-  (1235 checks), over the adapter joined to the 16550 (1226) and with the adapter pulled
-  out, and the public handlers on the engine below, over the boards and the adapter
+  (1256 checks), over the adapter joined to the 16550 (1247), over the 16550 alone (1183)
+  and with the adapter pulled out, and the public handlers on the engine below, over the
+  boards and the adapter
   (`tests/vm/engine-ports.lc`, 34 checks). The C tests ran again there under ASan and UBSan
   and under TSan. The drivers are the real ones. The devices are programs that answer as
   the devices do.
@@ -185,28 +195,36 @@ Joined the suite on 2026-12-26. What has run, and where:
   loaded the module, passed the ABI check, called every public handler, and carried every
   byte value, a NUL inside a line and characters outside ASCII both ways.
 - **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux
-  desktop engine, headless and windowed on a virtual display: every scene and every
-  button, with serialxt, without it, and with its native library missing.
-  `tests/demo-drive-mutants.py` then broke the demo one way at a time, and the drive
-  failed each time at the check that mutant names.
+  desktop engine: headless, every scene and every button, with serialxt, without it, and
+  with its native library missing; and on a virtual display, clicked and typed into with
+  the engine's own pointer and keys. `tests/demo-drive-mutants.py` then broke the demo one
+  way at a time, and the drive failed each time at the check that mutant names.
+- **In an IDE**, the same day: OXT-Beyond 0.2.10's on Linux (x86_64, a virtual display),
+  worked by a script with the system's mouse and keyboard. A package built here over a
+  local library was installed and loaded, its handlers answered, the Extension Manager
+  opened over it, and it was uninstalled again. The demo was pasted into a new stack,
+  saved, closed and opened, and opened from the suite's `start-here` as well: its scenes,
+  its buttons, typed lines, the port list, Unplug and Pause, and its port closed with its
+  window. That run found typing dead after a click in the port list (the suite's engine
+  note 5.26); the demo now puts the caret back.
 - **The sketch**: `tests/board-sketch/run.sh` compiled it for an Uno (avr-gcc 7.3, the
   Arduino AVR core 1.8.6), ran it on simavr 1.6's emulated ATmega328P with its serial port
   joined to a pseudo terminal, and opened that through serialxt on the server engine beside
   `sim:board`: the two gave the same answer to every command and readings of the same
-  shape, 57 checks. `tests/board-sketch/mutants.py` then broke the sketch 14 ways, and the
+  shape, 64 checks. `tests/board-sketch/mutants.py` then broke the sketch 15 ways, and the
   test failed each time at the check that mutant names. That is the sketch's own machine
   code running on an emulated processor; no board has run it.
 - **The guide**: the worked example of `docs/getting-started.md` is taken out of the page
   and run against the simulated board by `tests/guide-example.livecodescript` (21 checks on
   the desktop engine), and the same stack script, by hand, found, read and switched the
   sketch on the emulated Uno.
-- **Not yet: no real serial device.** No Arduino, no USB adapter, no Bluetooth device and no
-  built-in port has been opened by this member on any system. On Linux the speeds, the
-  lines, breaks, error counts and a pulled plug have met the kernel's drivers with emulated
-  devices behind them; on Windows and macOS they are tested on the simulated ports and
-  compiled, not observed. The macOS code has not been built anywhere yet; the suite's native lane is the first to
-  do it. No library is committed under `src/code/` (the suite's release dispatch builds
-  them), and no IDE and no engine on Windows, macOS or ARM has loaded it. Beyond the
+- **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device has
+  been opened by this member on any system. On Linux the speeds, the lines, breaks, error
+  counts and a pulled plug have met the kernel's drivers with emulated devices behind them;
+  on Windows they have met Wine's serial layer, and on macOS nothing but a pseudo terminal,
+  so there they are tested on the simulated ports and compiled, not observed. No library is
+  committed under `src/code/` (the suite's release dispatch builds them). No engine on
+  Windows itself, on macOS or on ARM has loaded it, and no IDE but the Linux one. Beyond the
   records above it is verified statically; needs an OXT pass with a real device on each
   platform.
 

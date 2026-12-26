@@ -147,6 +147,19 @@ function wellFormed pReading
    return tLed is "0" or tLed is "1"
 end wellFormed
 
+-- Whether each of these readings is well formed, counts one more than the
+-- one before it and shows the lamp as pLed
+function inOrder pReadings, pLed
+   local tLine, tWant
+   repeat for each line tLine in pReadings
+      if not wellFormed(tLine) then return false
+      if tWant is not empty and valueOf(tLine, "n") is not tWant then return false
+      if valueOf(tLine, "led") is not pLed then return false
+      put valueOf(tLine, "n") + 1 into tWant
+   end repeat
+   return pReadings is not empty
+end inOrder
+
 -- ---------------------------------------------------------------------
 command testStart
    local tSim, tBoard, tOpened, tWaited
@@ -202,11 +215,11 @@ command testCommands
    both "the longest command, 80 characters", "ECHO " & tLong & numToChar(10)
    both "a command of 81 is refused, and what follows it is a line of its own", "ECHO " & tLong & "yPING" & numToChar(10)
    both "RATE 250", "RATE 250" & numToChar(10)
-   -- The least and the most in one write, so that the board is not left
-   -- at RATE 10: a reading every 10 ms is three times what 9600 baud
-   -- carries, and there the two part ways (the simulated board drops the
-   -- readings it has no room for, a real one falls behind instead).
-   both "RATE 10, the least, then RATE 60000, the most", "RATE 10" & numToChar(10) & "RATE 60000" & numToChar(10)
+   -- a reading every 10 ms is three times what 9600 baud carries: the
+   -- answers come between them all the same
+   both "RATE 10, the least", "RATE 10" & numToChar(10)
+   both "PING, while readings fill the line", "PING" & numToChar(10)
+   both "RATE 60000, the most", "RATE 60000" & numToChar(10)
    both "RATE 9 is refused", "RATE 9" & numToChar(10)
    both "RATE 60001 is refused", "RATE 60001" & numToChar(10)
    both "RATE 99999999999 is refused", "RATE 99999999999" & numToChar(10)
@@ -218,7 +231,7 @@ command testCommands
 end testCommands
 
 command testReadings
-   local tSim, tBoard, tStart, tSpan, tLine, tWant, tOk, tLed
+   local tSim, tBoard, tStart, tSpan
    -- RATE 0 was the last command: neither sends readings now
    put simSays(3000, true) into tSim
    put boardSays(1, 0, 1500, true) into tBoard
@@ -235,24 +248,17 @@ command testReadings
    -- ten readings 100 ms apart are a second's worth; an emulated
    -- processor on a busy machine may take longer, never much less
    check "and takes about a second over them", tSpan >= 600 and tSpan <= 6000, tSpan && "ms"
-   put true into tOk
-   put empty into tWant
-   repeat for each line tLine in tBoard
-      if not wellFormed(tLine) then put false into tOk
-      if tWant is not empty and valueOf(tLine, "n") is not tWant then put false into tOk
-      put valueOf(tLine, "n") + 1 into tWant
-      if valueOf(tLine, "led") is not 0 then put false into tOk
-   end repeat
-   check "the sketch's readings are well formed, count up by one and show the lamp out", tOk, oneLine(tBoard)
-   put true into tOk
-   put empty into tWant
-   repeat for each line tLine in tSim
-      if not wellFormed(tLine) then put false into tOk
-      if tWant is not empty and valueOf(tLine, "n") is not tWant then put false into tOk
-      put valueOf(tLine, "n") + 1 into tWant
-      if valueOf(tLine, "led") is not 0 then put false into tOk
-   end repeat
-   check "and so are the simulated board's", tOk, oneLine(tSim)
+   check "the sketch's readings are well formed, count up by one and show the lamp out", inOrder(tBoard, 0), oneLine(tBoard)
+   check "and so are the simulated board's", inOrder(tSim, 0), oneLine(tSim)
+   -- faster than the line: one reading behind the other, none left out
+   both "RATE 10 again", "RATE 10" & numToChar(10)
+   put simSays(3000, true) into tSim
+   put boardSays(90, 0, 12000, true) into tBoard
+   check "at RATE 10 the simulated board sends what 9600 baud carries in three seconds", the number of lines in tSim >= 80 and the number of lines in tSim <= 96, \
+         the number of lines in tSim
+   check "and leaves no reading out", inOrder(tSim, 0), oneLine(tSim)
+   check "nor does the sketch", the number of lines in tBoard >= 90 and inOrder(tBoard, 0), the number of lines in tBoard && oneLine(tBoard)
+   both "RATE 100 again", "RATE 100" & numToChar(10)
    both "LED ON, while readings come", "LED ON" & numToChar(10)
    put line -1 of simSays(300, true) into tSim
    get boardSays(1, 0, 300, true)

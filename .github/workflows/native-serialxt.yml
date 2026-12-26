@@ -14,23 +14,29 @@
 #                 16550 and Bluetooth drivers run over emulated devices;
 #   wine          the WINDOWS code built with MinGW-w64 and run under Wine,
 #                 whose COM1 and COM2 are that same pair: the only place the
-#                 Win32 backend's reading, writing and events run, because a
-#                 Windows runner has no serial port to open;
+#                 Win32 backend's reading, writing and events run, because
+#                 nothing answers at the one port a Windows runner has; then
+#                 the binding on OXT-Beyond's WINDOWS server engine over that
+#                 DLL, its self-test with the same COM1 and COM2;
 #   engine        the binding compiled with OXT-Beyond's lc-compile -Werror
 #                 and RUN on its engines over the library this job built:
-#                 the self-test, the demo driven in its three modes (and
+#                 the self-test, the demo driven in its four modes (and
 #                 that the drive can fail), the guide's worked example, and
 #                 the Arduino sketch built for an Uno and run on an emulated
 #                 one beside the simulated board (and that its test can
 #                 fail); tests/vm again, the library as it ships and the
 #                 binding on the engine inside the machine; then the
 #                 member's gates;
-#   build-matrix  every desktop platform the release workflow builds, tested.
+#   build-matrix  every desktop platform the release workflow builds, tested;
+#                 on Windows its one port (COM2) opened, set and closed too.
 #
-# NO JOB OPENS A PORT OF THE RUNNER'S. The tests open simulated ports, pseudo
-# terminals they made themselves and the ports of the virtual machine they
-# made; the runner's own ports are listed and left alone (on a cloud machine
-# the first of them is often its console).
+# NO JOB OPENS A PORT OF THE RUNNER'S, WITH ONE EXCEPTION. The tests open
+# simulated ports, pseudo terminals they made themselves and the ports of the
+# virtual machine they made; the runner's own ports are listed and left alone
+# (on a cloud machine the first of them is often its console). The exception
+# is COM2 of a Windows runner, the spare port of a machine that is thrown
+# away: it is opened, set and closed, and nothing is written to it. It is the
+# only place here where the Win32 code meets Windows' own serial driver.
 #
 # No web job and no Android job: the member is desktop only (its README says
 # why).
@@ -78,6 +84,11 @@ env:
   OXT_BEYOND_TAG: v0.2.7-rc.6
   OXT_BEYOND_BINARIES: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
   OXT_BEYOND_BINARIES_SHA256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
+  # The Windows server engine the `wine` job runs the binding on:
+  # published-selftests.yml's pin for win-x86_64. Bump the two together.
+  OXT_BEYOND_SERVER_TAG: v0.2.8
+  OXT_BEYOND_WINDOWS_SERVER: OXT-Beyond-0.2.8-win-x86_64-server.zip
+  OXT_BEYOND_WINDOWS_SERVER_SHA256: 11bee80caf3bab6c3b86cc89bdf637e04621733317237c20ed13208afa00d94a
 
 defaults:
   run:
@@ -173,7 +184,7 @@ jobs:
           done
 
   wine:
-    name: the Windows code under Wine (MinGW-w64, a pair of pseudo terminals)
+    name: the Windows code, and the binding on the Windows engine, under Wine (a pair of pseudo terminals)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -241,6 +252,51 @@ jobs:
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-winlist.log")"
             grep '^NOTE pair' "$RUNNER_TEMP/wine-smoke.log" | sort -u | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
+      # lc-compile and modules/lci are Linux programs that compile the
+      # binding for every system; the engine that runs it is the Windows one.
+      - name: Fetch OXT-Beyond's compiler and its Windows server engine
+        run: |
+          oxt="$RUNNER_TEMP/oxt"
+          mkdir -p "$oxt/windows"
+          base="https://github.com/$OXT_BEYOND_REPO/releases/download"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/bin.tar.xz" "$base/$OXT_BEYOND_TAG/$OXT_BEYOND_BINARIES"
+          echo "$OXT_BEYOND_BINARIES_SHA256  $RUNNER_TEMP/bin.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/bin.tar.xz" -C "$oxt" --wildcards \
+            'linux-x86_64-bin/lc-compile' 'linux-x86_64-bin/modules/lci/*'
+          mv "$oxt/linux-x86_64-bin" "$oxt/engine"
+          rm "$RUNNER_TEMP/bin.tar.xz"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/windows.zip" "$base/$OXT_BEYOND_SERVER_TAG/$OXT_BEYOND_WINDOWS_SERVER"
+          echo "$OXT_BEYOND_WINDOWS_SERVER_SHA256  $RUNNER_TEMP/windows.zip" | sha256sum -c -
+          python3 -I -m zipfile -e "$RUNNER_TEMP/windows.zip" "$oxt/windows"
+          rm "$RUNNER_TEMP/windows.zip"
+      # The same COM1 and COM2 as above (the pair of the step before is still
+      # up), and the same refusal to go on if they are anything else. Wine
+      # has this machine's files on its drive Z.
+      - name: The binding on the Windows engine, over the same COM1 and COM2
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          export WINEPREFIX="$RUNNER_TEMP/wine" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
+          for n in 0 1; do
+            test "$(readlink "$WINEPREFIX/dosdevices/com$((n + 1))")" = "$RUNNER_TEMP/vcom$n"
+            test -c "$RUNNER_TEMP/vcom$n"
+          done
+          out="$RUNNER_TEMP/binding"
+          mkdir -p "$out"
+          "$RUNNER_TEMP/oxt/engine/lc-compile" -Werror \
+            --modulepath "$RUNNER_TEMP/oxt/engine/modules/lci" --modulepath "$out" \
+            --output "$out/serialxt.lcm" src/serialxt.lcb
+          cp build-win/serialxt.dll "$out/"
+          timeout 300 wine "$RUNNER_TEMP/oxt/windows/livecode-community-server.exe" \
+            "Z:$PWD/tests/engine-selftest.lc" "Z:$out/serialxt.lcm" "Z:$out/serialxt" COM1 COM2 \
+            < /dev/null | tr -d '\r' | tee "$RUNNER_TEMP/wine-engine.log"
+          grep -Eq '^INFO engine .* Win32 ' "$RUNNER_TEMP/wine-engine.log"
+          grep -q '^PASS pair: both close' "$RUNNER_TEMP/wine-engine.log"
+          tail -n 1 "$RUNNER_TEMP/wine-engine.log" | grep -Eq '^SUMMARY [1-9][0-9]* 0$'
+          {
+            echo "The binding on OXT-Beyond's Windows server engine ($OXT_BEYOND_SERVER_TAG) under Wine, over the same DLL, COM1 and COM2 the same pair:"
+            echo "- $(tail -n 1 "$RUNNER_TEMP/wine-engine.log" | sed 's/^SUMMARY \([0-9]*\) \([0-9]*\)$/\1 checks passed, \2 failed/')"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   engine:
     name: the binding, the demo, the guide and the sketch on OXT-Beyond's engines (linux x86_64)
@@ -251,11 +307,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc cmake ninja-build
-          # what the desktop engine opens even with -ui (no display), and the
+          # what the desktop engine opens even with -ui (no display), the
           # wide font the demo's drive measures the window's words in beside
-          # the engine's own
+          # the engine's own, and a virtual display with what the windowed
+          # engine opens on it
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            libfreetype6 libfontconfig1 fonts-dejavu-core
+            libfreetype6 libfontconfig1 fonts-dejavu-core xvfb libgtk2.0-0t64
           # the Arduino sketch's test: the compiler the Arduino IDE uses for
           # an Uno, the Arduino core, and an emulated ATmega328P. Tools of
           # that test only; nothing of theirs is in the library.
@@ -316,8 +373,11 @@ jobs:
       # button, a typed line and a port chosen from its list, and close its
       # port when it closes. Then with no serialxt, where it plays a
       # recording, and with the binding loaded and its native library
-      # missing, where it says which of the two is not there. Green needs an
-      # exit of 0 AND a last line "DRIVE <n> 0" from each run.
+      # missing, where it says which of the two is not there. Then the
+      # windowed engine on a virtual display (its startup stack is the
+      # Toolset/home.rev beside it), where the engine's own pointer and keys
+      # work the window. Green needs an exit of 0 AND a last line
+      # "DRIVE <n> 0" from each run.
       - name: Drive examples/serial-bench.livecodescript on the engine
         run: |
           set -o pipefail
@@ -333,7 +393,14 @@ jobs:
             timeout 300 "$RUNNER_TEMP/oxt/engine/LiveCode-Community" -ui tests/demo-drive.livecodescript \
             | tee "$RUNNER_TEMP/demo-broken.log"
           tail -n 1 "$RUNNER_TEMP/demo-broken.log" | grep -E '^DRIVE [1-9][0-9]* 0$'
-          echo "Serial Bench: $(tail -n 1 "$RUNNER_TEMP/demo.log" | awk '{print $2}') drive checks passed with the library, $(tail -n 1 "$RUNNER_TEMP/demo-recording.log" | awk '{print $2}') without it, $(tail -n 1 "$RUNNER_TEMP/demo-broken.log" | awk '{print $2}') with its native library missing." >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/oxt/windowed/Toolset"
+          cp "$RUNNER_TEMP/oxt/engine/LiveCode-Community" "$RUNNER_TEMP/oxt/windowed/"
+          cp tests/demo-drive.livecodescript "$RUNNER_TEMP/oxt/windowed/Toolset/home.rev"
+          SB_MODE=screen SB_LCM="$RUNNER_TEMP/lcb/serialxt.lcm" SB_LIBRARY="$PWD/build/serialxt" \
+            timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" "$RUNNER_TEMP/oxt/windowed/LiveCode-Community" \
+            | tee "$RUNNER_TEMP/demo-screen.log"
+          tail -n 1 "$RUNNER_TEMP/demo-screen.log" | grep -E '^DRIVE [1-9][0-9]* 0$'
+          echo "Serial Bench: $(tail -n 1 "$RUNNER_TEMP/demo.log" | awk '{print $2}') drive checks passed with the library, $(tail -n 1 "$RUNNER_TEMP/demo-recording.log" | awk '{print $2}') without it, $(tail -n 1 "$RUNNER_TEMP/demo-broken.log" | awk '{print $2}') with its native library missing, $(tail -n 1 "$RUNNER_TEMP/demo-screen.log" | awk '{print $2}') on a virtual display with the engine's own pointer and keys." >> "$GITHUB_STEP_SUMMARY"
       # CAN THE DRIVE FAIL? Each mutant breaks a copy of the demo one way and
       # names the check of the drive that must then fail.
       - name: The drive's mutants
@@ -489,6 +556,29 @@ jobs:
               echo "${{ matrix.name }}: $(tail -n 1 smoke.txt)" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
+
+      # COM2 is what a Windows runner lists (seen 2026-12-26 on both rows: an
+      # emulated 16550 behind Windows' own driver, with nothing known at its
+      # far end). A runner without one says so and passes: the port is
+      # GitHub's to give.
+      - name: COM2 opened, set and closed, on Windows' own driver
+        if: startsWith(matrix.os, 'windows')
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! grep -q '^NOTE listing: COM2 ' smoke.txt; then
+            echo "::notice::this machine lists no COM2, so Windows' own serial driver was not met"
+            echo "${{ matrix.name }}: no COM2 on this machine" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          SERIALXT_TEST_PORT=COM2 timeout 300 build/Release/serialxt_smoke.exe | tr -d '\r' > port.txt || { cat port.txt; exit 1; }
+          grep '^NOTE port' port.txt
+          grep -q '^NOTE port: opened COM2,' port.txt
+          tail -n 1 port.txt | grep '^serialxt smoke test: OK'
+          {
+            echo "${{ matrix.name }}, COM2 opened, set and closed twice: $(tail -n 1 port.txt)"
+            grep '^NOTE port' port.txt | sort -u | sed 's/^NOTE /- /'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # ctest ran the arm64 slice. The x86_64 slice is EXECUTED too, under
       # Rosetta, each test binary launched through `arch` itself (a fat test

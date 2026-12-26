@@ -69,9 +69,12 @@ library is this member's own C11, in three layers.
 11. **Tests open no port they did not make.** The engine self-test, the fuzz test, the
     guide's example and the demo's drive open simulated ports only; the sketch test opens
     the pseudo terminal of its own emulated board; the smoke test opens a named port only
-    when `SERIALXT_TEST_PORT` names it. The machine's own ports are listed and left alone:
+    when `SERIALXT_TEST_PORT` names it, and the engine self-test when it is given a PORT
+    and a PEER. The machine's own ports are listed and left alone:
     a test has no business with whatever is plugged into the machine it runs on. (On a CI
-    runner or a container, `/dev/ttyS0` is often the machine's console.) The guide's
+    runner or a container, `/dev/ttyS0` is often the machine's console.) The lane names one
+    port that nobody made, COM2 of a GitHub Windows machine, which is thrown away
+    afterwards: opened, set and closed, and nothing written to it. The guide's
     example looks for an Arduino before it settles for the simulated board, so its test
     takes that search out; a new example that opens what it finds needs the same.
 12. **A worked example in the docs is run.** `tests/guide-example.livecodescript` takes the
@@ -105,16 +108,19 @@ library is this member's own C11, in three layers.
 
 `examples/serial-bench.livecodescript` wears OXT-Beyond's dark look, not the suite's UI
 kit (it is in the suite's `tools/check-ui-kit-drift.py` EXEMPT list), and is held by
-`tests/demo-drive.livecodescript` on the desktop engine in three modes: with serialxt,
-without it, and with the binding loaded and its native library missing.
+`tests/demo-drive.livecodescript` on the desktop engine in four modes: with serialxt,
+without it, with the binding loaded and its native library missing, and (`SB_MODE=screen`)
+on a display, where the engine's own pointer and keys work the window. In the first three a
+click is a message, which reaches its control whatever lies over it and moves no focus: that
+is how typing that died after a click in the port list (engine note 5.26) got past them.
 `tests/demo-drive-mutants.py` breaks a copy of the demo one way at a time and wants the
 drive to fail at the check each entry names: a check added to the drive for something the
 window must do earns a mutant, and an edit to the demo that moves a line a mutant breaks
 brings that entry up to date. The demo opens a real port only on a person's click; the
 drive clicks rows of simulated ports only, which it finds by name.
 
-For pictures, the drive takes them itself when `SB_SHOTS` names a folder, on the WINDOWED
-engine (not `-ui`): copy the drive to `Toolset/home.rev` beside the engine, and from the
+`screen` needs the WINDOWED engine (not `-ui`), and so does the drive when `SB_SHOTS` names
+a folder for pictures: copy the drive to `Toolset/home.rev` beside the engine, and from the
 engine's folder run `xvfb-run -a -s "-screen 0 1280x800x24" ./LiveCode-Community` with the
 drive's environment.
 
@@ -127,9 +133,10 @@ drive's environment.
   A change to a backend also passes the smoke test over a pair of ports
   (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), a change
   to `src/serial_posix.c` passes `tests/vm/run.py`, and a change to `src/serial_win.c`
-  passes the smoke test built with MinGW under Wine as well.
+  passes the smoke test built with MinGW under Wine as well, and the engine self-test on
+  the Windows server engine there, over the same two ports.
 - `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, the demo's drive ends
-  `DRIVE n 0` in each of its three modes, and the guide's example ends `GUIDE n 0`.
+  `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`.
 - A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.
 - A shim export change bumps `SRX_ABI_VERSION` in the shim and in `checkABI()` (number and
   sentence), and the suite's release dispatch rebuilds the committed libraries.

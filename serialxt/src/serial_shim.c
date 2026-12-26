@@ -170,6 +170,13 @@ static const srx_settings g_board_settings = {9600, 8, SRX_PARITY_NONE, 1, SRX_F
 
 #define SRX_BOARD_BOOT_US 1000000.0
 #define SRX_BOARD_LINE 80
+/* An Arduino's Serial keeps 64 bytes that wait to be sent, and a sketch
+ * that prints more stands still until they have gone. A reading, its CR and
+ * LF with it, is 40 bytes at most: ten digits of count, two numbers and the
+ * lamp. So a reading that is due waits while the board has more to send
+ * than leaves room for one. */
+#define SRX_BOARD_WAITING 64
+#define SRX_BOARD_READING 40
 
 /* What a simulated port is plugged into: itself, a board, or a cable with
  * another port at its far end. */
@@ -977,7 +984,9 @@ static void board_start_sending(srx_sim *s)
 }
 
 /* The board prints a line (as Serial.println does: CR and LF after it). A
- * line there is no room for is dropped whole. */
+ * line there is no room for is dropped whole; that takes a flood of
+ * commands, whose answers do not wait as the readings do (a real board's
+ * would, and it would lose the commands instead). */
 static void board_print(srx_sim *s, const char *text)
 {
     size_t n = strlen(text), i;
@@ -1148,7 +1157,11 @@ static void sim_advance(srx_sim *s, double target)
                 when = s->boot_at;
                 who = 5;
             }
-            if (s->reading_at >= 0 && s->reading_at <= when) {
+            /* due, and there is room for it: at a RATE faster than 9600
+             * baud carries, one reading goes out behind the other and none
+             * is left out, as from a real board (whose sketch counts the
+             * next wait from when this one was due, as here below) */
+            if (s->reading_at >= 0 && s->reading_at <= when && s->out_len + SRX_BOARD_READING <= SRX_BOARD_WAITING) {
                 when = s->reading_at;
                 who = 6;
             }
@@ -1193,7 +1206,7 @@ static void sim_advance(srx_sim *s, double target)
             s->reading_at = s->rate_ms > 0 ? s->clock_us + s->rate_ms * 1000.0 : -1;
         } else {
             board_reading(s);
-            s->reading_at = s->rate_ms > 0 ? s->clock_us + s->rate_ms * 1000.0 : -1;
+            s->reading_at = s->rate_ms > 0 ? s->reading_at + s->rate_ms * 1000.0 : -1;
         }
         /* a line that changed (a full buffer drops RTS) changed now, not at
          * the end of the step */

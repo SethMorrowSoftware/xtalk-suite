@@ -67,6 +67,9 @@ pull_boards
 # An FTDI adapter and a built-in port, joined outside the machine by run.py.
 run adapter serialxt_smoke SERIALXT_TEST_NO_PTY=1 SERIALXT_TEST_PORT=/dev/ttyUSB0 SERIALXT_TEST_PEER=/dev/ttyS1
 
+# The smoke test's part for one port whose far end nobody told it about.
+run uart serialxt_smoke SERIALXT_TEST_NO_PTY=1 SERIALXT_TEST_PORT=/dev/ttyS1
+
 # The binding, on an engine, when run.py was given one. The test makes /pull
 # when it wants the boards gone. Its input is a pipe nobody writes to: at the
 # end of one the server engine's waits do not wait.

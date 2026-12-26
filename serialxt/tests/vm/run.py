@@ -14,6 +14,9 @@ machine that has several, runs in it what needs them, and turns it off:
              end
   adapter    tests/smoke_test.c over the FTDI adapter and the UART, joined
              here
+  uart       tests/smoke_test.c with the UART alone, which it opens, sets and
+             closes and writes nothing to: what the member's native lane does
+             to the one port a Windows machine of GitHub's has
   unplug     tests/smoke_test.c with the FTDI adapter open while it is pulled
              out
   engine     tests/vm/engine-ports.lc: the public handlers on OXT-Beyond's
@@ -64,7 +67,7 @@ MODULES = ("ftdi_sio", "cdc-acm", "vhci-hcd", "rfcomm", "hci_vhci", "usb_f_acm",
 
 PROGRAMS = ("serialxt_drivers", "serialxt_bluetooth", "serialxt_smoke")
 
-TESTS = ("drivers", "bluetooth", "boards", "adapter", "unplug")
+TESTS = ("drivers", "bluetooth", "boards", "adapter", "uart", "unplug")
 
 # What a test must have SAID. The smoke test notes what a pair of ports does
 # not carry and passes, because most pairs are poor. These two boards carry a
@@ -75,6 +78,7 @@ NEEDED = {
         "a 30 millisecond break was sent, and heard at the other end",
         "DTR at one end moved DSR at the other",
     ),
+    "uart": ("NOTE port: opened /dev/ttyS1,",),
     "unplug": ("NOTE unplug: the port said: the device was disconnected",),
 }
 

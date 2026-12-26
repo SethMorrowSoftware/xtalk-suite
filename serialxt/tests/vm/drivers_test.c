@@ -665,17 +665,22 @@ static void test_settings(board *b, const char *name)
 /* What the board says of its own lines and of damaged bytes. */
 static void test_reports(board *b, const char *name)
 {
-    int port = srx_open(name, 9600), i;
+    int port = srx_open(name, 9600), i, breaks = 0, framings = 0;
 
     CHECK(port > 0);
     if (port <= 0) return;
     /* the driver has counted since long before this port was opened, and
-     * what happens in the very first moment is told all the same */
+     * what happens in the very first moment is told all the same. The port
+     * may find the two in one look at the driver's counts, and then tells
+     * the framing error first: so neither is waited for before the other. */
     report(b, STATE_BREAK);
     report(b, STATE_FRAMING);
-    CHECK(event_of(port, EVT_BREAK, 2000) >= 0);
-    CHECK(event_of(port, EVT_FRAMING, 2000) == 1);
-    CHECK(srx_status(port, 6) == 1.0 && srx_status(port, 3) == 1.0);
+    SOON(srx_status(port, 6) == 1.0 && srx_status(port, 3) == 1.0, 2000);
+    while (srx_event_next(port) == 1) {
+        if (srx_event_kind(port) == EVT_BREAK) breaks++;
+        if (srx_event_kind(port) == EVT_FRAMING) framings++;
+    }
+    CHECK(breaks == 1 && framings == 1);
     srx_close(port);
 
     /* and what happened before it was opened is not this port's */

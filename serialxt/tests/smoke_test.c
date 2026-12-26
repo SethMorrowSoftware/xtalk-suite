@@ -33,6 +33,10 @@
  *     lines are followed where the pair carries them. This is how the
  *     Windows code is run without Windows hardware: built with MinGW and
  *     run under Wine, whose COM1 and COM2 are two pseudo terminals.
+ *   - SERIALXT_TEST_PORT alone: that port is opened, set, listened to and
+ *     closed, and nothing is written to it. The member's native lane does
+ *     this to the one port GitHub's Windows machines have, which is how the
+ *     Windows code meets Windows' own serial driver.
  *   - SERIALXT_TEST_UNPLUG beside SERIALXT_TEST_PORT: the port is opened
  *     and the test waits for it to be taken away.
  * Without those the section says what it skipped. The listing calls run
@@ -826,6 +830,46 @@ static void test_board(void)
     CHECK(strncmp(srx_text(), "n=", 2) == 0);
     CHECK(strstr(srx_text(), " led=1") != NULL);
     CHECK(srx_discard(port, 1) == 1);
+
+    /* readings asked for faster than 9600 baud carries them: one behind the
+     * other with nothing between them and none left out, however long it
+     * goes on, as a board's do that waits for its line (3 seconds are 2880
+     * bytes; this one used to run 2048 ahead and leave out what came then) */
+    CHECK(put(port, "RATE 10\n") == 1);
+    step(port, 200);
+    CHECK(srx_discard(port, 1) == 1);
+    step(port, 3000);
+    CHECK(srx_available(port) == 2880);
+    lines = srx_line_count(port);
+    CHECK(lines >= 80 && lines <= 96);
+    CHECK(srx_read_line(port, 0) == 1); /* the end of the one it was in */
+    {
+        int before = 0, now = 0, in_order = 1;
+        for (i = 1; i < lines; i++) {
+            if (srx_read_line(port, 0) != 1 || sscanf(srx_text(), "n=%d temp=", &now) != 1) in_order = 0;
+            if (i > 1 && now != before + 1) in_order = 0;
+            before = now;
+        }
+        CHECK(in_order);
+    }
+    /* and it still listens: an answer waits for 64 bytes at most */
+    CHECK(srx_discard(port, 1) == 1);
+    CHECK(put(port, "PING\n") == 1);
+    step(port, 79); /* 5 bytes in, 64 that wait, 6 out */
+    {
+        int answers = 0;
+        while (srx_read_line(port, 0) == 1) {
+            if (text_is(srx_text(), "PONG")) answers++;
+        }
+        CHECK(answers == 1);
+    }
+    CHECK(put(port, "RATE 0\n") == 1);
+    step(port, 86); /* 7 in, 64 that wait, 11 out */
+    CHECK(srx_line_count(port) >= 1);
+    for (i = srx_line_count(port); i > 1; i--) CHECK(srx_read_line(port, 0) == 1);
+    LINE(port, "OK RATE 0");
+    step(port, 1000);
+    CHECK(srx_available(port) == 0);
 
     /* DTR off and on starts the board again, as it does an Arduino */
     CHECK(srx_set_signal(port, 1, 0) == 1);
@@ -1875,6 +1919,65 @@ static void test_pty(void)
 
 #endif /* !_WIN32 */
 
+/* One real port and nothing known of its far end (SERIALXT_TEST_PORT with
+ * no peer): opened, set, listened to and closed, twice over. NOTHING IS
+ * WRITTEN to it and no break is sent, and its lines are as opening a port
+ * leaves them: whatever is plugged in there is not this test's to talk to.
+ * A device may refuse a speed or a shape; a refusal says why and leaves the
+ * port as it was. */
+static void test_one(const char *name)
+{
+    static const int SPEED[] = { 9600, 57600, 31250, 250000, 115200 };
+    int round, i, port, was;
+    for (round = 0; round < 2; round++) {
+        port = srx_open(name, 115200);
+        CHECK(port > 0);
+        if (port <= 0) {
+            printf("NOTE port: %s was not opened: %s\n", name, srx_last_error());
+            return;
+        }
+        CHECK(srx_setting(port, 5) == 0);
+        CHECK(srx_setting(port, 0) == 115200);
+        CHECK(srx_status(port, 0) == 1.0);
+        REFUSED(srx_open(name, 9600), 0);
+        CHECK(error_has("already open here"));
+        for (i = 0; i < (int)(sizeof SPEED / sizeof SPEED[0]); i++) {
+            was = srx_setting(port, 0);
+            if (srx_set_baud(port, SPEED[i]) == 1) {
+                CHECK(srx_setting(port, 0) == SPEED[i]);
+                if (round == 0) printf("NOTE port: took %d baud\n", SPEED[i]);
+            } else {
+                CHECK(srx_text_length(srx_last_error()) > 0);
+                if (round == 0) printf("NOTE port: %d baud was refused: %s\n", SPEED[i], srx_last_error());
+                CHECK(srx_setting(port, 0) == was);
+            }
+        }
+        if (srx_set_format(port, 7, SXP_EVEN, 2) == 1) {
+            CHECK(srx_setting(port, 1) == 7 && srx_setting(port, 2) == SXP_EVEN && srx_setting(port, 3) == 2);
+            if (round == 0) printf("NOTE port: took 7 data bits, even parity, 2 stop bits\n");
+        } else {
+            CHECK(srx_text_length(srx_last_error()) > 0);
+            if (round == 0) printf("NOTE port: 7E2 was refused: %s\n", srx_last_error());
+            CHECK(srx_setting(port, 1) == 8 && srx_setting(port, 2) == SXP_NONE && srx_setting(port, 3) == 1);
+        }
+        CHECK(srx_set_format(port, 8, SXP_NONE, 1) == 1);
+        CHECK(srx_set_buffers(port, 4096, 4096) == 1);
+        /* its thread has been waiting for a byte all this while: it goes on
+         * waiting, and the port stays open */
+        sleep_ms(120);
+        was = srx_signals(port);
+        CHECK(was >= 0);
+        CHECK((was & (LINE_DTR | LINE_RTS)) == (LINE_DTR | LINE_RTS));
+        CHECK(srx_status(port, 0) == 1.0);
+        CHECK(srx_status(port, 2) == 0.0); /* it wrote nothing */
+        printf("NOTE port: opened %s, lines %d, %d bytes waiting, closed again\n", srx_name(port), was, srx_available(port));
+        CHECK(srx_discard(port, 1) == 1);
+        srx_close(port);
+        CHECK(srx_is_valid(port) == 0);
+        CHECK(srx_open_count() == 0);
+    }
+}
+
 static void test_system(void)
 {
     const char *name = getenv("SERIALXT_TEST_PORT");
@@ -1893,19 +1996,7 @@ static void test_system(void)
     } else if (getenv("SERIALXT_TEST_UNPLUG") != NULL) {
         test_unplug(name);
     } else if (peer == NULL || peer[0] == 0) {
-        /* one port and nothing known of its far end: open, set, close */
-        int port = srx_open(name, 115200);
-        CHECK(port > 0);
-        if (port > 0) {
-            CHECK(srx_setting(port, 5) == 0);
-            CHECK(srx_signals(port) >= 0);
-            CHECK(srx_set_baud(port, 9600) == 1);
-            CHECK(srx_set_baud(port, 115200) == 1);
-            sleep_ms(120);
-            printf("NOTE system: opened %s, lines %d, %d bytes waiting\n", srx_name(port), srx_signals(port),
-                   srx_available(port));
-            srx_close(port);
-        }
+        test_one(name);
     } else {
         test_pair(name, peer);
     }

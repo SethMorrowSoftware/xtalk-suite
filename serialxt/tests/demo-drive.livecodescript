@@ -26,7 +26,13 @@ script "SerialBenchDrive"
 -- is not there: the window says which of the two is missing, and plays the
 -- recording.
 --
--- The native lane runs all three (the suite's .github/workflows/
+-- With SB_MODE=screen (and SB_LCM) the window is on a screen, a virtual one
+-- will do, and the engine's own pointer and keys work it (click at, drag
+-- from, type): every control lies under the pointer where it is drawn, and
+-- what is typed after a click in the list of ports is sent. It needs the
+-- windowed engine, not -ui (below).
+--
+-- The native lane runs all four (the suite's .github/workflows/
 -- native-serialxt.yml, job `engine`) and wants an exit of 0 AND a last line
 -- "DRIVE <passed> 0" from each: an engine that printed nothing must not
 -- read as a pass.
@@ -35,21 +41,28 @@ script "SerialBenchDrive"
 -- (reading the list opens none), and the drive clicks only the rows of
 -- simulated ports, which it finds by name.
 --
--- A click is the message the engine sends (mouseUp, returnInField). No
--- pointer moves here.
+-- A click is the message the engine sends (mouseUp, returnInField), and no
+-- pointer moves, in every mode but `screen`. That one was added on
+-- 2026-12-26, when the window was first worked by hand in an IDE: after a
+-- click in the list of ports what was typed went nowhere, and no message
+-- could have said so.
 --
 -- SB_SHOTS (optional) names a folder for pictures of the window at a moment
--- of each scene. It needs a display and the windowed engine, not -ui: run
--- the engine with no arguments under xvfb-run, with this file copied to
--- Toolset/home.rev beside it (the windowed engine's startup stack).
+-- of each scene.
+--
+-- A SCREEN, for SB_MODE=screen and for SB_SHOTS, takes the windowed engine:
+-- copy this file to Toolset/home.rev beside the engine (its startup stack)
+-- and run the engine with no arguments, on a display or under
+-- `xvfb-run -a -s "-screen 0 1280x800x24"`.
 --
 -- CAN IT FAIL? tests/demo-drive-mutants.py breaks a copy of the window one
 -- way at a time and wants this drive to fail at the check it names. A check
 -- added here for something the window must do earns a mutant there.
 --
 -- WHAT THIS IS EVIDENCE OF: the window's logic and its timing on
--- OXT-Beyond's Linux engine without a display, over simulated ports. It is
--- not a person at a screen, a real serial device or another platform.
+-- OXT-Beyond's Linux engine, over simulated ports, and in `screen` its
+-- pointer and keys as the engine plays them. It is not a person at a
+-- screen, a real serial device or another platform.
 
 constant kStack = "SerialBenchRun"
 constant kBoard = "sim:board:bench"
@@ -74,7 +87,7 @@ constant kPlotB = 318
 constant kWideFont = "DejaVu Sans"
 
 local sPassed, sFailed, sShots, sOpenedAt
-local sMode               -- "library", "recording" or "broken"
+local sMode               -- "library", "recording", "broken" or "screen"
 local sMine               -- the drive's own port, which the window must leave alone
 -- The boxes seen showing less than all their words, and how many times
 -- the drive looked
@@ -92,8 +105,8 @@ on startup
    put "recording" into sMode
    if $SB_LCM is not empty then
       put "library" into sMode
-      if $SB_MODE is "broken" then
-         put "broken" into sMode
+      if $SB_MODE is among the items of "broken,screen" then
+         put $SB_MODE into sMode
       end if
    end if
    try
@@ -103,6 +116,9 @@ on startup
             break
          case "broken"
             drBrokenRun
+            break
+         case "screen"
+            drScreenRun
             break
          default
             drRecordingRun
@@ -751,6 +767,20 @@ command drHandsOn
    drCheck drLast() is ">  ECHO typed by hand" and drText("sbEntry") is empty, "Return in the line under the monitor sends it and empties it", drLast() && drText("sbEntry")
    drStep 0.3
    drCheck drAfter(">  ECHO typed by hand", "<  typed by hand"), "and the board's answer comes back", drLast()
+   -- readings every 10 milliseconds would be 200 in two seconds, and 9600
+   -- baud carries 58 of them: the board, simulated or recorded, sends those
+   drType "RATE 10"
+   drStep 0.3
+   put drState() into tS
+   put tS["readings"] into tWas
+   drStep 2
+   put drState() into tS
+   drCheck tS["rate"] is 10 and tS["readings"] - tWas > 50 and tS["readings"] - tWas < 66, \
+         "asked for readings faster than its line carries them, the board sends as many as it can", tS["rate"] && tS["readings"] - tWas
+   drType "RATE 100"
+   drStep 0.3
+   put drState() into tS
+   drCheck tS["rate"] is 100 and drAfter(">  RATE 100", "<  OK RATE 100"), "and hears at once that it may slow down", tS["rate"] && drLast()
    set the text of field "sbEntry" of card 1 of stack kStack to "PING"
    drClick "sbSendBtn"
    drCheck drLast() is ">  PING" and drText("sbEntry") is empty, "the Send button sends it too", drLast()
@@ -805,6 +835,19 @@ command drHandsOn
    drCheck tS["rate"] is 50 and tS["readings"] > tWas, "Faster starts a stopped board reading again", tS["rate"] && tS["readings"] - tWas
    drClick "sbSlow"
    drStep 0.3
+   -- two quick clicks: the second comes as mouseDoubleUp
+   drClick "sbSlow"
+   drStep 0.2
+   dispatch "mouseDoubleUp" to button "sbSlow" of card 1 of stack kStack with 1
+   drStep 0.3
+   put drState() into tS
+   drCheck tS["rate"] is 400, "the second of two quick clicks on Slower slows it again", tS["rate"]
+   drClick "sbFast"
+   drStep 0.2
+   dispatch "mouseDoubleUp" to button "sbFast" of card 1 of stack kStack with 1
+   drStep 0.3
+   put drState() into tS
+   drCheck tS["rate"] is 100, "and of two on Faster speeds it again", tS["rate"]
    drCheck tS["trouble"] is empty, "and no frame has thrown", tS["trouble"]
    drFits "hands on"
    drShot "7-hands-on"
@@ -1360,3 +1403,132 @@ command drBrokenRun
    drCheck sUnfit is empty, "every box showed all its words, in" && drFonts(), sUnfit
    close stack kStack
 end drBrokenRun
+
+----------------------------------------------------------------
+-- On a screen: the engine's own pointer and keys
+
+-- A click that is a message (drClick) reaches its control whatever lies
+-- over it and moves no focus. Here the pointer presses and lets go where a
+-- control is drawn, and keys go where the engine sends a person's.
+command drScreenRun
+   local tS, tI, tName, tWrong, tWas, tOut
+   drCheck item 3 of the screenRect > 0 and "command line" is not in the environment, "there is a screen", the screenRect && the environment
+   set the revLibraryMapping["serialxt"] to $SB_LIBRARY
+   load extension from file $SB_LCM
+   drCheck the result is empty and serialABIVersion() is 1, "serialxt loads", the result
+   drOpen
+   drCall "sbTestBegin"
+   drStep 2
+   put drState() into tS
+   drCheck tS["portName"] is kBoard and tS["rate"] is 100, "(the simulated board is open and reading)", tS["portName"] && tS["rate"]
+
+   -- nothing lies over a control: each is what the pointer finds at its middle
+   put empty into tWrong
+   drEyes true
+   repeat with tI = 1 to the number of buttons of card 1 of stack kStack
+      put the short name of button tI of card 1 of stack kStack into tName
+      if drFound(the loc of button tI of card 1 of stack kStack) is not tName then
+         put tName & ": it finds" && drFound(the loc of button tI of card 1 of stack kStack) & "; " after tWrong
+      end if
+   end repeat
+   put the number of lines of drText("sbPorts") into tI
+   if drFound(drRowLoc(tI)) is not "sbPorts" then
+      put "the list of ports: it finds" && drFound(drRowLoc(tI)) & "; " after tWrong
+   end if
+   drEyes false
+   drCheck tWrong is empty and tI > 1, "each button, and the list of ports, is under the pointer where it is drawn", tWrong
+   put drState() into tS
+   drCheck tS["portName"] is kBoard and tS["scene"] is 1 and tS["tour"] is true, "(and none of those clicks reached the window)", tS["portName"] && tS["scene"] && tS["tour"]
+
+   -- a typed line, as a person types it
+   drPointAt the loc of field "sbEntry" of card 1 of stack kStack
+   type "PING" & return
+   drStep 0.4
+   put drState() into tS
+   drCheck drAfter(">  PING", "<  PONG") and drText("sbEntry") is empty and tS["scene"] is 0, \
+         "a line typed into the line under the monitor is sent with Return, and answered", drText("sbEntry") && drLast()
+   put tS["linesOut"] into tOut
+   drPointAt the loc of button "sbId" of card 1 of stack kStack
+   drStep 0.4
+   type space
+   drStep 0.4
+   put drState() into tS
+   drCheck tS["linesOut"] is tOut + 1 and drText("sbEntry") is space, \
+         "a clicked button does not keep the keyboard: the space bar presses it no second time", tS["linesOut"] - tOut && quote & drText("sbEntry") & quote
+   type "PING"
+   drPointAt the loc of button "sbSendBtn" of card 1 of stack kStack
+   drStep 0.4
+   put drState() into tS
+   drCheck tS["linesOut"] is tOut + 2 and drText("sbEntry") is empty, "Send sends it too, and the line is empty again", tS["linesOut"] - tOut && drText("sbEntry")
+
+   -- and the same after the list of ports was clicked, with the line empty
+   put lineOffset(kLoop, tS["portList"]) into tI
+   drPointAt drRowLoc(tI)
+   put drState() into tS
+   drCheck tS["portName"] is kLoop and tS["open"] is true, "a click on the loopback plug's row opens it", tS["portName"] && tS["open"]
+   type "temp=21.5 light=300" & return
+   drStep 0.4
+   drCheck drAfter(">  temp=21.5 light=300", "<  temp=21.5 light=300"), "what is typed after a click in the list of ports is sent", quote & drText("sbEntry") & quote && drLast()
+   drPointAt drRowLoc(tI)
+   drPointAt the loc of field "sbEntry" of card 1 of stack kStack
+   type "temp=22.5 light=301" & return
+   drStep 0.4
+   drCheck drAfter(">  temp=22.5 light=301", "<  temp=22.5 light=301"), "and with a click on the empty line first", quote & drText("sbEntry") & quote && drLast()
+
+   -- pressed on the board's row and let go of over the window's title
+   put drState() into tS
+   put tS["port"] into tWas
+   drDrag drRowLoc(1), the loc of field "sbTitle" of card 1 of stack kStack
+   put drState() into tS
+   drCheck tS["portName"] is kLoop and tS["port"] is tWas, "a press in the list let go of outside it opens nothing", tS["portName"]
+   drCheck the hilitedLine of field "sbPorts" of card 1 of stack kStack is tI, "and the open port's row is the chosen one again", the hilitedLine of field "sbPorts" of card 1 of stack kStack
+   type "temp=23.5 light=302" & return
+   drStep 0.4
+   drCheck drAfter(">  temp=23.5 light=302", "<  temp=23.5 light=302"), "and what is typed after it is sent", quote & drText("sbEntry") & quote && drLast()
+   put drState() into tS
+   drCheck tS["trouble"] is empty, "with no frame thrown", tS["trouble"]
+   drShot "9-screen"
+   close stack kStack
+   drCheck serialOpenCount() is 0, "closing the window closes its port", serialOpenPorts()
+end drScreenRun
+
+-- The pointer pressed and let go of at pLoc of the window's card
+command drPointAt pLoc
+   set the defaultStack to kStack
+   click at pLoc
+end drPointAt
+
+command drDrag pFrom, pTo
+   set the defaultStack to kStack
+   drag from pFrom to pTo
+end drDrag
+
+-- The middle of a row of the list of ports, a little in from its left
+function drRowLoc pRow
+   get the formattedRect of line pRow of field "sbPorts" of card 1 of stack kStack
+   return (item 1 of it + 20) & comma & (item 2 of it + item 4 of it) div 2
+end drRowLoc
+
+-- While its eyes are open the drive takes every mouseUp before the window
+-- does and keeps the name of what it was sent to
+command drEyes pOpen
+   if there is not a button "drEyes" of me then
+      set the defaultStack to the short name of me
+      create invisible button "drEyes"
+      set the script of button "drEyes" of me to "on mouseUp" & return & "global gDrFound" & return \
+            & "put the short name of the target into gDrFound" & return & "end mouseUp" & return
+   end if
+   if pOpen is true then
+      insert the script of button "drEyes" of me into front
+   else
+      remove the script of button "drEyes" of me from front
+   end if
+end drEyes
+
+-- What the pointer finds at pLoc: the control a click there is sent to
+function drFound pLoc
+   global gDrFound
+   put empty into gDrFound
+   drPointAt pLoc
+   return gDrFound
+end drFound

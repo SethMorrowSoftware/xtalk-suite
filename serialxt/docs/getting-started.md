@@ -155,7 +155,7 @@ keep the port to itself. The board now speaks a small language at 9600 baud:
 | `PING` | `PONG` |
 | `LED ON`, `LED OFF` | `OK LED ON`, `OK LED OFF`, and the lamp on the board follows |
 | `LED?` | `LED ON` or `LED OFF` |
-| `RATE 250` | `OK RATE 250`: a reading every 250 milliseconds (10 to 60000; `RATE 0` stops them) |
+| `RATE 250` | `OK RATE 250`: a reading every 250 milliseconds (10 to 60000; `RATE 0` stops them). Below about 35 they come as fast as 9600 baud carries them, one behind the other |
 | `ID`, `ECHO text`, `HELP` | its name, the text, the list of commands |
 | anything else | `ERR unknown command:` and what you sent |
 

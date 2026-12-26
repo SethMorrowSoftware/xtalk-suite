@@ -343,6 +343,7 @@ keeping the scaffold for its report.
 | 31 | **The script members and the apps on Android.** onionxt needs a Tor it can reach (an app cannot start a daemon the way a desktop does): decide whether a Tor app's SOCKS port (Orbot) is the supported path, and what becomes of the control-port calls there; nostrxt should need nothing (pure script over coinxt, sodiumxt and sockets): its two library files were read on 2026-11-18 and call nothing a desktop alone has ([ANDROID.md](ANDROID.md)), and it has not run on an Android engine; riptide, nocloud and holde-em build 1200 x 640 desktop windows and have no phone layout | The pivot of 2026-11-18 asked for as much of the suite on Android as possible; the native members came first | L | owner (onionxt's path) |
 | 32 | **The dangling `else if`.** Check 20 refuses a bare `else` after a single-line `if`, but not an `else if ... then` there, which the engine binds to the single-line `if` just the same (engine note 3.6: `190` "if: missing 'end if'" at the handler's end; gamepadxt's demo had it twice, found only by compiling). The form is legal when that else is meant for the single-line `if`, so the rule is the indentation: refuse an `else` or `else if` written to the LEFT of the single-line `if` before it. Every carrier's copy, with `tools/test-checker.py` fixtures both ways | The checker passed a script the engine refused | S | none |
 | 34 | **Check the suite's script servers against engine note 6.20.** On Windows an accepted socket's id is its handle, which the next connection gets as soon as the engine closes the old one, so a `close socket` by id that can run after the client has closed (in a write's message, a timer, `socketClosed` or `socketError`) closes the NEXT connection. curlxt Live lost one request in four to it on 2026-11-21 and now lets the client close, forgets on `socketClosed` without closing, and closes a straggler only by a serial (`cdSrvTakeId`, `cdSrvReap`). Read each other server for the same shape: holde-em (`holde-em/src/holdem.livecodescript`), torrentxt's `torrent-dht-channels` and `torrent-quickshare`, coinxt's `coin-wallet`, onionxt (`onionxt/src/onionxt.livecodescript`, its demo, its tests and the `onion-httpd` spike), the suite closing pass, nocloud and riptide-social; fix each site that has it, with a headless check where the family interpreter can drive one | Found on the maintainer's Windows PC through curlxt Live's server (engine note 6.20); the other servers were not looked at, and most of them run on Windows | M | none |
+| 36 | **Typing dies after a click in the kit's table.** The UI kit's `uiTable` is a list with `traversalOn` false, so after a click on a row an EMPTY `uiInput` that has the focus takes no typing, clicked again or not (engine note 5.26; reproduced with the kit's own two on 2026-12-26). Five demos have both: `torrent-client`, `torrent-quickshare`, `torrent-dht-channels`, `coin-wallet` and `xlsxt-demo`. Put the caret back after a click on a row in each (`select after text of field ...`, in `mouseUp` and `mouseRelease`), or teach the kit one handler they call; look at the lists that are not the kit's too (`pdfxt-demo`, the chat demos). Serial Bench did it first, with a drive that clicks and types on a virtual display (`serialxt/tests/demo-drive.livecodescript`, `SB_MODE=screen`), whose recipe carries over. An engine that made the clicked line active again would mend every stack at once: OXT-Beyond's to decide | A person clicks a row, then the empty line, and nothing they type appears | S | none |
 
 ### 1.3 Engine work (suite-level)
 
@@ -1944,26 +1945,36 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
   plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
 - Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
-  with two linked pseudo terminals opened by name as ports, 1389 checks) and its random-input
+  with two linked pseudo terminals opened by name as ports, 1410 checks) and its random-input
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
-  under Wine 9.0, COM1 and COM2 the same linked pair (1227 checks), and built with Visual
-  Studio 2022 for x64 and Win32 and run on Windows 11 with no port opened (1116 checks
-  each, and the two ports of a paired Bluetooth device told apart);
+  under Wine 9.0, COM1 and COM2 the same linked pair (1248 checks), with OXT-Beyond's Windows
+  engines over it there (the binding on the server engine, the pair opened through the public
+  handlers, 201 checks; the demo on the desktop one), and built with Visual Studio 2022 for
+  x64 and Win32 and run on Windows 11 with no port opened (1116 checks
+  each, and the two ports of a paired Bluetooth device told apart); every desktop platform
+  built and tested by the native lane on GitHub's machines, macOS among them (arm64, and
+  x86_64 under Rosetta, 1278 checks each);
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
   x86_64) over a locally built library, 180 checks, none failed; the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
-  library missing), and 60 broken copies of it each caught; the guide's worked example taken
+  library missing) and on a virtual one with the engine's own pointer and keys, and 67
+  broken copies of it each caught; the guide's worked example taken
   out of the page and run; the sketch compiled for an Uno and run on an emulated one
-  (simavr), held to the simulated board word for word through serialxt, 57 checks; and in a
+  (simavr), held to the simulated board word for word through serialxt, 64 checks; and in a
   virtual machine (`serialxt/tests/vm/run.py`) a stock Ubuntu kernel's own `cdc_acm`,
   `ftdi_sio`, `8250` and `rfcomm` drivers with emulated devices behind them, by the C tests
-  (266 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
+  (265 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
   public handlers on that engine (34 checks), which found and closed two faults: what went
   wrong in an open port's first 25 milliseconds was counted as old, and a Bluetooth port
   opened again right after closing was lost. Its native lane repeats all of it bar the
-  Windows 11 run. **No real serial device has been opened by it on any
-  system**, and no IDE has loaded it: verified statically there; needs an OXT pass with a
-  board.
+  Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
+  Linux, on a virtual display, by a
+  script with the system's mouse and keyboard: a package of a locally built library
+  installed, loaded, called and uninstalled, and the demo pasted and opened from
+  `start-here`, played, clicked and typed into, which found and mended typing dead after a
+  click in its port list (engine note 5.26). **No real serial device has been opened by it
+  on any system**, and no IDE on Windows or macOS has loaded it: verified statically there;
+  needs an OXT pass with a board.
 - Binaries: none committed yet (row 1). Desktop only, by design (`serialxt/CLAUDE.md`).
 - Publishing: `SethMorrowSoftware/serialxt` does not exist yet; the owner creates it empty
   and a publish-members dispatch adopts it (row 4).
@@ -1977,8 +1988,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 6 | The web: the browser's Web Serial (Chromium only) behind the same handlers, in the web archive | coding + OXT-Beyond | - | Serial Bench opens a board from a web page |
 | 7 | An in-engine harness folded into the suite paste (the simulated ports need no device), replacing its NO_HARNESS entry | coding | - | the board's serialxt row has a pill and a Run |
-| 8 | Windows' own serial code on a real Windows in CI: a runner has no port to open, so the lane reaches it under Wine alone; a virtual pair of COM ports there, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
-| 9 | The simulated board drops a whole line when its 2048 bytes of output are full (a `RATE` below about 35 ms at 9600 baud); a real board waits instead, so the two part there | coding | - | the sketch's test runs at `RATE 10` on both |
+| 8 | Bytes, lines and events through Windows' own serial driver in CI. The lane opens, sets and closes the one spare port a runner has (COM2, nothing written to it); a pair it can talk through is under Wine alone. A virtual pair of COM ports on the runner, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
+| 9 | DONE 2026-12-26: the simulated board dropped whole readings when its 2048 bytes of output were full (a `RATE` below about 35 ms at 9600 baud) where a real board waits for its line. It waits now, and so does the demo's recording | - | - | the sketch's test runs at `RATE 10` on both |
 
 ## 3. The apps
 

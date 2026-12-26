@@ -489,9 +489,11 @@ small board at 9600 baud. A second after it is opened it says
 "READY serialxt simulated board", and then once a second it sends a
 reading such as "n=1 temp=18.5 light=341 led=0". It answers the commands
 PING, ID, LED ON, LED OFF, LED?, RATE followed by milliseconds, ECHO
-followed by text, and HELP, each ended by a line feed. "sim:link-a" and
-"sim:link-b" are the two ends of one cable, so a stack can talk to
-itself or to another stack in the same program.
+followed by text, and HELP, each ended by a line feed. Asked for readings
+faster than 9600 baud carries them, it sends them one behind the other and
+leaves none out, as a real board does. "sim:link-a" and "sim:link-b" are
+the two ends of one cable, so a stack can talk to itself or to another
+stack in the same program.
 
 Bytes arrive at the speed the port is set to, and a port set to the
 wrong speed or shape reads rubbish and reports errors, as a real one

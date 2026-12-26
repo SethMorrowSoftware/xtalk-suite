@@ -5,10 +5,13 @@
 -- archive of a release), which is the same engine core, the same LCB virtual
 -- machine and the same foreign-function interface as the IDE's:
 --
---   server-community tests/engine-selftest.lc MODULE LIBRARY
+--   server-community tests/engine-selftest.lc MODULE LIBRARY [PORT PEER]
 --      MODULE   serialxt.lcm, compiled from src/serialxt.lcb by lc-compile
 --      LIBRARY  the built native library WITHOUT its extension
 --               (.../serialxt for .../serialxt.so)
+--      PORT     two ports of the machine that are joined end to end (a
+--      PEER     cable, a com0com pair, the two ends of a socat link), when
+--               there are two that a test may open
 --
 -- tests/smoke_test.c proves the C shim. This proves the layer above it, the
 -- one a compile cannot: that every binding resolves by name in the built
@@ -21,13 +24,15 @@
 -- stepped by hand, so every byte arrives at a moment this file names. The
 -- machine's own ports are listed and printed as INFO, and none is opened:
 -- a test has no business with whatever is plugged into the machine it
--- runs on.
+-- runs on. The two exceptions are PORT and PEER, when the run names them.
 --
 -- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
 -- exit status is the number of failures (1 when the run did not finish).
--- What this is NOT: a pass in the IDE, on Windows or macOS, or with a real
--- device. It runs the Linux x86-64 library on the Linux x86-64 server
--- engine.
+-- What this is NOT: a pass in the IDE, or with a real device. It says
+-- which engine it ran on (its first INFO line): the member's native lane
+-- runs it on the Linux x86-64 one and, under Wine, on the Windows one with
+-- a PORT and a PEER; the suite's published self-tests run it on every
+-- 64-bit desktop system over the package people install.
 
 local sPassed, sFailed
 
@@ -121,7 +126,7 @@ end tellsWhose
 
 -- The machine's own ports: listed, described, and left alone.
 command testListing
-   local tPorts, tName, tInfo, tLine
+   local tPorts, tName, tInfo, tLine, tTold
    set the caseSensitive to true
    put serialPorts() into tPorts
    check "the machine's ports are listed without a refusal", serialLastError() is empty, serialLastError()
@@ -129,13 +134,13 @@ command testListing
    repeat for each line tName in tPorts
       put serialPortInfo(tName) into tInfo
       check "a listed port is known by its name: " & tName, tInfo["name"] is tName, tInfo["name"]
-      put "INFO port" && tName
+      put "INFO port" && tName into tTold
       repeat for each item tLine in "description,manufacturer,product,serialNumber,vendorID,productID,transport,location"
          if tInfo[tLine] is empty then next repeat
-         if tellsWhose(tLine, tInfo["transport"]) then put ";" && tLine && "(" & the number of chars of tInfo[tLine] && "characters)" after it
-         else put ";" && tLine && tInfo[tLine] after it
+         if tellsWhose(tLine, tInfo["transport"]) then put ";" && tLine && "(" & the number of chars of tInfo[tLine] && "characters)" after tTold
+         else put ";" && tLine && tInfo[tLine] after tTold
       end repeat
-      put it & return
+      put tTold & return
    end repeat
    check "nothing came or went since that listing", serialPortsChanged() is false
    check "looking for nothing finds every port", serialFindPorts(empty) is tPorts, oneLine(serialFindPorts(empty))
@@ -505,6 +510,90 @@ command testRealTime
    serialClose tPort
 end testRealTime
 
+-- The next line of a port that keeps time by itself, waited for as a stack
+-- would
+function lineInTime pPort
+   local tUntil
+   put the milliseconds + 5000 into tUntil
+   repeat until serialLineCount(pPort) > 0 or the milliseconds > tUntil
+      wait 5 milliseconds
+   end repeat
+   if serialLineCount(pPort) is 0 then return "(no line came)"
+   return serialReadLine(pPort)
+end lineInTime
+
+-- Whether a port has an event of this kind within five seconds; others are
+-- passed over
+function eventInTime pPort, pKind
+   local tUntil
+   put the milliseconds + 5000 into tUntil
+   repeat until the milliseconds > tUntil
+      repeat while serialEventCount(pPort) > 0
+         if elementOf(serialNextEvent(pPort), "kind") is pKind then return true
+      end repeat
+      wait 5 milliseconds
+   end repeat
+   return false
+end eventInTime
+
+-- Two ports of the machine joined end to end, opened by their names: the
+-- system's own serial code through the public handlers. What every such
+-- pair does is checked. Its signal lines are not: two pseudo terminals
+-- have none (tests/smoke_test.c and tests/vm ask about those).
+command testPair pOne, pTwo
+   local tA, tB, tAll, tBack, tUntil, tSet, tStatus, tText
+   set the caseSensitive to true
+   put serialOpen(pOne, 115200) into tA
+   check "pair: the first port opens by its name", tA > 0, serialLastError()
+   put serialOpen(pTwo, 115200) into tB
+   check "pair: and the second", tB > 0, serialLastError()
+   if tA is 0 or tB is 0 then
+      get serialCloseAll()
+      exit testPair
+   end if
+   check "pair: one that is open here is not opened twice", serialOpen(pOne, 9600) is 0 and serialLastError() contains "already open here", serialLastError()
+   put serialSettings(tA) into tSet
+   check "pair: it is a port of the machine, set as it was asked for", tSet["simulated"] is false and tSet["baud"] is 115200 and tSet["dataBits"] is 8 \
+         and tSet["parity"] is "none" and tSet["stopBits"] is 1 and tSet["flowControl"] is "none", tSet["simulated"] && tSet["baud"] && tSet["dataBits"] && tSet["parity"] && tSet["stopBits"] && tSet["flowControl"]
+   -- an adapter may say a byte or two as it wakes: not this test's
+   wait 60 milliseconds
+   get serialDiscard(tA, "input")
+   get serialDiscard(tB, "input")
+   dropEvents tA
+   dropEvents tB
+   check "pair: a line is written", serialWriteText(tA, "over the cable" & return), serialLastError()
+   check "pair: ...and read at the other end", lineInTime(tB) is "over the cable", serialAvailable(tB)
+   check "pair: ...and the writer is told when it has gone", eventInTime(tA, "sent") and serialWritePending(tA) is 0, serialWritePending(tA)
+   put "caf" & numToCodepoint(233) && numToCodepoint(960) & numToCodepoint(8364) && numToCodepoint(128512) into tText
+   check "pair: a line in other alphabets is written back", serialWriteText(tB, tText & return), serialLastError()
+   check "pair: ...and comes whole", lineInTime(tA) is tText, serialAvailable(tA)
+   -- eight kilobytes, every value of a byte in them
+   repeat 32 times
+      put allBytes() after tAll
+   end repeat
+   check "pair: eight kilobytes are written", serialWrite(tA, tAll), serialLastError()
+   put the milliseconds + 10000 into tUntil
+   repeat until the number of bytes of tBack >= the number of bytes of tAll or the milliseconds > tUntil
+      wait 5 milliseconds
+      put serialRead(tB, 0) after tBack
+   end repeat
+   check "pair: ...and every one arrives, in its place", tBack is tAll, the number of bytes of tBack
+   -- another speed, at both ends
+   check "pair: both ends take another speed", serialSetBaud(tA, 57600) and serialSetBaud(tB, 57600) and elementOf(serialSettings(tA), "baud") is 57600, serialLastError()
+   check "pair: ...and words still cross", serialWriteText(tB, "at another speed" & return) and lineInTime(tA) is "at another speed", serialLastError()
+   check "pair: a speed out of range is refused, and nothing changes", serialSetBaud(tA, 7) is false and elementOf(serialSettings(tA), "baud") is 57600, serialLastError()
+   put serialStatus(tB) into tStatus
+   check "pair: a port counts what came and what it lost", tStatus["connected"] is true and tStatus["bytesRead"] >= 8192 and tStatus["bytesLost"] is 0 \
+         and tStatus["lostReason"] is empty, tStatus["connected"] && tStatus["bytesRead"] && tStatus["bytesLost"] && tStatus["lostReason"]
+   -- closed, and its name opened again at once
+   serialClose tA
+   check "pair: one end is closed, the other is still open", serialIsOpen(tA) is false and serialIsOpen(tB) and serialOpenCount() is 1, serialOpenCount()
+   put serialOpen(pOne, 115200) into tA
+   check "pair: its name opens again at once", tA > 0 and serialSetBaud(tB, 115200), serialLastError()
+   check "pair: ...and works", serialWriteText(tA, "again" & return) and lineInTime(tB) is "again", serialLastError()
+   check "pair: both close", serialCloseAll() is 2 and serialOpenCount() is 0, serialOpenCount()
+end testPair
+
 -- Values of the wrong shape at the typed boundary: a refusal or an LCB
 -- error the script can catch, never a crash.
 command testTypedBoundary
@@ -649,6 +738,8 @@ try
       testBoard
       testLink
       testRealTime
+      if $3 is not empty then testPair $2, $3
+      else put "INFO no PORT and PEER, so no port of the machine was opened" & return
       testTypedBoundary
       sweepEveryHandler
       check "nothing is left open", serialOpenCount() is 0, serialOpenCount()

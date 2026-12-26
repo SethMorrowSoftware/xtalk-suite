@@ -72,15 +72,19 @@ script "Serial Bench"
 -- names: an edit here that moves a line it breaks brings that list up to
 -- date.
 --
--- HONESTY (the suite convention): the drive test built it, played every
--- scene and pressed every button, with serialxt, without it, and with
--- serialxt's native library missing, on OXT-Beyond's Linux desktop engine
--- (9.7.1-OXT, x86_64) on 2026-12-26: headless (-ui), and windowed on a
--- virtual display (xvfb), where pictures of its scenes were taken and
--- looked at. No person has sat at its window, and it has opened on no
--- other system: its feel under a hand, its look on Windows and macOS, and
--- a click on a real port's row are verified statically; needs an OXT pass.
--- No real serial device has been opened by it.
+-- HONESTY (the suite convention), all on 2026-12-26 and on Linux: the drive
+-- test built it, played every scene and pressed every button, with
+-- serialxt, without it, and with serialxt's native library missing, on
+-- OXT-Beyond's desktop engine (9.7.1-OXT, x86_64), headless and on a
+-- virtual display. Then it ran in the OXT-Beyond 0.2.10 IDE on a virtual
+-- display, worked with the system's mouse and keyboard by a script
+-- (xdotool): pasted as said above and opened from start-here, played,
+-- clicked and typed into, its pictures looked at. That run found typing
+-- dead after a click in the list of ports, mended here. No person has sat
+-- at its window, and it has opened on no other system: its feel under a
+-- hand, its look on Windows and macOS, and a click on a real port's row
+-- are verified statically; needs an OXT pass. No real serial device has
+-- been opened by it.
 
 constant kSbUiVersion = "serial-bench-1"
 constant kSbW = 1100
@@ -262,9 +266,36 @@ on mouseUp
          break
       case "sbPorts"
          sbUserPort
+         sbCaret
          break
    end switch
 end mouseUp
+
+-- The second of two quick clicks comes as this message, not as another
+-- mouseUp: for the two buttons that step the board's speed it is a step too
+on mouseDoubleUp
+   switch the short name of the target
+      case "sbSlow"
+         sbUserRate 2
+         break
+      case "sbFast"
+         sbUserRate 0.5
+         break
+      default
+         pass mouseDoubleUp
+   end switch
+end mouseDoubleUp
+
+-- Pressed in the list of ports and let go of somewhere else: no port is
+-- opened, and the open one's row is the chosen one again
+on mouseRelease
+   if the short name of the target is "sbPorts" then
+      sbShowPorts
+      sbCaret
+   else
+      pass mouseRelease
+   end if
+end mouseRelease
 
 -- Return in the line under the monitor sends it
 on returnInField
@@ -630,6 +661,14 @@ command sbUserSend pLine
    sbUserTakes
    sbSend pLine
 end sbUserSend
+
+-- The caret back in the line under the monitor. A press in the list of
+-- ports takes it out of there, and while the line is empty a click on it
+-- does not bring it back: what is typed then goes nowhere (engine note
+-- 5.26).
+command sbCaret
+   select after text of field "sbEntry"
+end sbCaret
 
 command sbUserTyped
    local tLine
@@ -1328,7 +1367,7 @@ end sbGhostOpen
 -- The recording's board lives pDt seconds: it starts a second after its
 -- port opened or its DTR came on, and then reads as often as it was told
 command sbGhostStep pDt
-   local tTarget, tWhen, tWhat
+   local tTarget, tWhen, tWhat, tLine, tWait
    if sG["lost"] is true then
       exit sbGhostStep
    end if
@@ -1354,10 +1393,17 @@ command sbGhostStep pDt
          sbGhostPrint "READY serialxt simulated board"
       else
          add 1 to sG["n"]
-         sbGhostPrint sbGhostLine(sG["clock"], sG["n"], sG["led"])
+         put sbGhostLine(sG["clock"], sG["n"], sG["led"]) into tLine
+         sbGhostPrint tLine
       end if
       if sG["rate"] > 0 then
-         put sG["clock"] + sG["rate"] / 1000 into sG["readingAt"]
+         -- a board asked for readings faster than its line carries them
+         -- sends each as the one before it has gone: 960 letters a second
+         put sG["rate"] / 1000 into tWait
+         if tWhat is "reading" then
+            put max(tWait, (the number of chars of tLine + 2) / 960) into tWait
+         end if
+         put sG["clock"] + tWait into sG["readingAt"]
       else
          put -1 into sG["readingAt"]
       end if

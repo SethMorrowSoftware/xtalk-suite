@@ -14,13 +14,14 @@ a FAIL. Other checks may fail beside it; the named one must.
     SB_LCM=<serialxt.lcm> SB_LIBRARY=<the library, no extension> \\
        python3 tests/demo-drive-mutants.py [words of a mutant's name ...]
 
-It first runs the drive over the demo as it is, in each of its three modes,
+It first runs the drive over the demo as it is, in each of its four modes,
 and wants each green: a mutant "caught" by a drive that fails anyway proves
-nothing.
+nothing. The `screen` mode runs the windowed engine on a virtual display of
+its own (xvfb-run), one at a time.
 
-It needs an engine, so it is the native lane's (the suite's
+It needs an engine and xvfb-run, so it is the native lane's (the suite's
 .github/workflows/native-serialxt.yml, job `engine`) and not
-tools/run-gates.sh's. With no OXT_ENGINE it says so and exits 2: a fixture
+tools/run-gates.sh's. With either missing it says so and exits 2: a fixture
 that did not run is not a pass.
 
 A mutant whose text is no longer in the demo exactly once is a failure of
@@ -33,18 +34,27 @@ those that were not.
 
 import concurrent.futures
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEMBER = os.path.dirname(HERE)
 DEMO = os.path.join(MEMBER, "examples", "serial-bench.livecodescript")
 DRIVE = os.path.join(HERE, "demo-drive.livecodescript")
 
-# The drive's three modes: with serialxt, with none (the recording), and
-# with the binding loaded and its native library missing.
-MODES = ("library", "recording", "broken")
+# The drive's four modes: with serialxt, with none (the recording), with the
+# binding loaded and its native library missing, and on a screen.
+MODES = ("library", "recording", "broken", "screen")
+
+# Two xvfb-runs that start together can choose the same display.
+ONE_SCREEN = threading.Lock()
+
+# The engine sleeps through most of a drive, so more of them than there are
+# processors cost little; each has its own copy of the demo and its own ports.
+WORKERS = min(8, 2 * (os.cpu_count() or 1))
 
 # (name, mode, the demo's text, what replaces it, the check that must FAIL)
 MUTANTS = [
@@ -158,6 +168,9 @@ MUTANTS = [
     ("the recording rounds its light down", "library",
      "trunc(600 * sbGhostWave(pSeconds, 17) + 0.5)", "trunc(600 * sbGhostWave(pSeconds, 17))",
      "the recording's readings are the simulated board's"),
+    ("the recording outruns its line", "recording",
+     "put max(tWait, (the number of chars of tLine + 2) / 960) into tWait", "put tWait into tWait",
+     "asked for readings faster than its line carries them, the board sends as many as it can"),
     ("the recording's lamp is lit by the asking", "recording",
      "      add 1 to sLinesOut\n", "      add 1 to sLinesOut\n      if pLine is \"LED ON\" then\n         put 1 into sLed\n      end if\n",
      "LED on asked at the wrong speed is sent and not heard"),
@@ -237,7 +250,39 @@ MUTANTS = [
     ("opening it again builds everything twice", "library",
      "   lock messages\n   sbClear\n", "   lock messages\n",
      "opening it again builds nothing twice"),
+    ("a quick second click on Slower does nothing", "library",
+     'on mouseDoubleUp\n   switch the short name of the target\n      case "sbSlow"\n',
+     'on mouseDoubleUp\n   switch the short name of the target\n      case "sbNone"\n',
+     "the second of two quick clicks on Slower slows it again"),
+    # ---- the pointer and the keys ----------------------------------------
+    ("a click in the list of ports takes the caret and keeps it", "screen",
+     "         sbUserPort\n         sbCaret\n", "         sbUserPort\n",
+     "what is typed after a click in the list of ports is sent"),
+    ("a press let go of outside the list takes the caret and keeps it", "screen",
+     "      sbShowPorts\n      sbCaret\n", "      sbShowPorts\n",
+     "and what is typed after it is sent"),
+    ("a press let go of outside the list leaves its row chosen", "screen",
+     "      sbShowPorts\n      sbCaret\n", "      sbCaret\n",
+     "and the open port's row is the chosen one again"),
+    ("a clicked button keeps the keyboard", "screen",
+     "   set the traversalOn of button pName to false\n", "   set the traversalOn of button pName to true\n",
+     "a clicked button does not keep the keyboard: the space bar presses it no second time"),
+    ("what a scene shows lies over the tour's button and Pause", "screen",
+     'sbText "sbAbout", empty, 12, kSbInk, kSbSideL, 314, kSbSideR, 416', 'sbText "sbAbout", empty, 12, kSbInk, kSbSideL, 250, kSbSideR, 416',
+     "each button, and the list of ports, is under the pointer where it is drawn"),
 ]
+
+
+def windowed(engine, folder):
+    """A windowed engine whose startup stack is the drive: (its command, its
+    folder). It opens Toolset/home.rev beside itself, so it is a copy."""
+    os.makedirs(os.path.join(folder, "Toolset"))
+    copy = os.path.join(folder, os.path.basename(engine))
+    shutil.copy2(engine, copy)
+    shutil.copy(DRIVE, os.path.join(folder, "Toolset", "home.rev"))
+    # `timeout` ends the display and the engine with it, which killing
+    # xvfb-run alone does not
+    return ["timeout", "290", "xvfb-run", "-a", "-s", "-screen 0 1280x800x24", copy]
 
 
 def run_drive(engine, mode, demo, lcm, library):
@@ -246,15 +291,20 @@ def run_drive(engine, mode, demo, lcm, library):
     for key in ("SB_LCM", "SB_LIBRARY", "SB_MODE", "SB_SHOTS"):
         env.pop(key, None)
     env["SB_DEMO"] = demo
-    if mode in ("library", "broken"):
+    if mode != "recording":
         env["SB_LCM"] = lcm
-    if mode == "library":
+    if mode in ("library", "screen"):
         env["SB_LIBRARY"] = library
-    if mode == "broken":
-        env["SB_MODE"] = "broken"
+    if mode in ("broken", "screen"):
+        env["SB_MODE"] = mode
     try:
-        done = subprocess.run([engine, "-ui", DRIVE], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              timeout=300)
+        if mode == "screen":
+            with ONE_SCREEN, tempfile.TemporaryDirectory(prefix="serialxt-screen-") as folder:
+                done = subprocess.run(windowed(engine, folder), env=env, cwd=folder, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, timeout=300)
+        else:
+            done = subprocess.run([engine, "-ui", DRIVE], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  timeout=300)
     except subprocess.TimeoutExpired:
         return 124, [], "(the drive did not end in five minutes)"
     lines = done.stdout.decode("utf-8", "replace").splitlines()
@@ -274,6 +324,9 @@ def main(argv):
         if not os.path.isfile(path):
             print("demo-drive-mutants: NOT RUN - there is no file %s" % path)
             return 2
+    if not shutil.which("xvfb-run"):
+        print("demo-drive-mutants: NOT RUN - the drive's screen mode needs a virtual display (xvfb-run)")
+        return 2
     with open(DEMO, encoding="utf-8") as handle:
         source = handle.read()
 
@@ -296,8 +349,9 @@ def main(argv):
 
     # the drive over the demo as it is: green in each mode, or nothing
     # below means anything
-    for mode in MODES:
-        code, fails, last = run_drive(engine, mode, DEMO, lcm, library)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        greens = list(pool.map(lambda mode: run_drive(engine, mode, DEMO, lcm, library), MODES))
+    for mode, (code, fails, last) in zip(MODES, greens):
         words = last.split()
         if code != 0 or fails or len(words) != 3 or words[0] != "DRIVE" or words[2] != "0" or words[1] == "0":
             print("demo-drive-mutants: FAIL - the drive is not green over the demo as it is (%s: exit %d, %s)"
@@ -322,10 +376,7 @@ def main(argv):
                 handle.write(source.replace(old, new))
             return run_drive(engine, mode, path, lcm, library)
 
-        # the engine sleeps through most of a drive, so a few at once cost
-        # little; each has its own copy of the demo and its own ports
-        workers = max(1, min(4, os.cpu_count() or 1))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
             results = list(pool.map(one, range(len(wanted))))
 
     for (name, mode, old, new, label), (code, fails, last) in zip(wanted, results):

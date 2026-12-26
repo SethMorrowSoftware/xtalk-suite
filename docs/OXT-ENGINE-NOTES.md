@@ -1915,6 +1915,38 @@ does all three and hands the Kit what is left (`b3kInputInject`).
 pressed; or that a Windows `rawKeyUp` means a key went up: a held key's repeats
 send one each.
 
+### 5.26 After a click in a list that takes no focus, what is typed into an empty field goes nowhere
+
+**Symptom:** nothing is said. In serialxt's Serial Bench, in the OXT-Beyond
+0.2.10 IDE: type a line and send it, click a port in the list, click the line
+again (it is empty now) and type: no letter appears, and Return sends nothing.
+It goes on until the caret is put back by script or the focus has been
+elsewhere.
+**Evidence:** OBSERVED 2026-12-26, Linux x86_64 on a virtual display: in that
+IDE with the system's mouse and keyboard (xdotool), and in a stack of two
+fields, with `click at` and `type`, on the desktop engines of OXT-Beyond
+0.2.7-rc.6 (9.7.1-OXT) and 0.2.10. The field is still sent `keyDown` and is
+still `the focusedObject`; `the selectedField` is empty. Clicking the field
+again does not help, nor does `focus on` it. The UI kit's `uiInput` beside its
+`uiTable` did the same.
+**Why:** DOCUMENTED, engine source. Keys are typed only into the active field
+(`MCField::kdown`, `engine/src/field.cpp`). A press in a list makes the field
+that was typed into inactive, and a list whose `traversalOn` is false does not
+become the active one in its place (`MCField::startselection`,
+`engine/src/fieldf.cpp`; the comment there is dated 2014-12-08, so later
+LiveCode engines should do it too: not tried). A press on a field that still
+has the focus makes it active again by starting a selection in it, and an empty
+field is passed over there (`MCField::mdown`).
+**Rule:** where such a list stands beside a line to type in, put the caret back
+when the list was clicked: `select after text of field "..."` in `mouseUp`, and
+in `mouseRelease` for a press let go of elsewhere.
+**Gate:** none suite-wide (work plan, suite-wide #36); Serial Bench's
+`serialxt/tests/demo-drive.livecodescript` clicks and types on a display.
+**Does NOT mean:** a list whose `traversalOn` is true (it takes the focus, and a
+click on the line takes it back), a line with words in it (a click on it brings
+the caret back), or a click on a button whose `traversalOn` is false (the caret
+stays where it was).
+
 ## 6. Sockets and processes
 
 ### 6.1 `socketTimeout` REPEATS while a read or write is pending

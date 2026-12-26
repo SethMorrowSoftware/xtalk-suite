@@ -133,7 +133,7 @@ Returns: The names, one to a line.
 
 A simulated port needs no device and behaves the same on every system, so a stack can be written, tried and shown with nothing plugged in.
 
-"sim:loopback" sends back everything written to it. "sim:board" is a small board at 9600 baud. A second after it is opened it says "READY serialxt simulated board", and then once a second it sends a reading such as "n=1 temp=18.5 light=341 led=0". It answers the commands PING, ID, LED ON, LED OFF, LED?, RATE followed by milliseconds, ECHO followed by text, and HELP, each ended by a line feed. "sim:link-a" and "sim:link-b" are the two ends of one cable, so a stack can talk to itself or to another stack in the same program.
+"sim:loopback" sends back everything written to it. "sim:board" is a small board at 9600 baud. A second after it is opened it says "READY serialxt simulated board", and then once a second it sends a reading such as "n=1 temp=18.5 light=341 led=0". It answers the commands PING, ID, LED ON, LED OFF, LED?, RATE followed by milliseconds, ECHO followed by text, and HELP, each ended by a line feed. Asked for readings faster than 9600 baud carries them, it sends them one behind the other and leaves none out, as a real board does. "sim:link-a" and "sim:link-b" are the two ends of one cable, so a stack can talk to itself or to another stack in the same program.
 
 Bytes arrive at the speed the port is set to, and a port set to the wrong speed or shape reads rubbish and reports errors, as a real one does. What such a port sends, the board does not hear: it answers nothing, and the next line sent at its own speed is heard whole. Add a colon and a name of your own, as in "sim:board:two", to have more than one of a kind.
 
