@@ -189,7 +189,8 @@ drive's environment.
   `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`. All of
   it bar the drive's fourth mode is one command, `tests/run-on-engines.py`, which the
   native lane runs on OXT-Beyond's engines for Windows, macOS (both halves) and ARM Linux
-  as well: a script or a demo that is right on Linux only fails there.
+  as well, and over the 32-bit libraries on the engine of a 32-bit app: a script or a demo
+  that is right on 64-bit Linux only fails there.
 - A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.
 - A shim export change bumps `SRX_ABI_VERSION` in the shim and in `checkABI()` (number and
   sentence), and the suite's release dispatch rebuilds the committed libraries.

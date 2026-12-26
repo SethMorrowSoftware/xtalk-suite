@@ -56,6 +56,9 @@ SELF = "server-community engine-selftest.lc"
 IDE = "LiveCode-Community selftest-in-a-stack.livecodescript"
 APP = "standalone-community selftest-in-a-stack.livecodescript"
 GUIDE = "LiveCode-Community guide-example.livecodescript"
+# An app's engine by itself, for 32-bit Windows and Linux (--app)
+LONE = "Standalone selftest-in-a-stack.livecodescript"
+LONE_GUIDE = "Standalone guide-example.livecodescript"
 WELL = {
     "compile": ("", 0, 0),
     SELF: ("INFO engine\nPASS one\nPASS two\nSUMMARY 2 0\n", 0, 0),
@@ -67,7 +70,10 @@ WELL = {
     "demo broken": ("PASS it says so\nDRIVE 1 0\n", 0, 0),
     GUIDE: ("PASS a caf\u00e9 is read\n\nGUIDE 1 0\n", 0, 0),
 }
-RUNS = [SELF, IDE, APP, "demo with", "demo without", "demo broken", GUIDE]
+WELL[LONE], WELL[LONE_GUIDE] = WELL[IDE], WELL[GUIDE]
+DEMO = ["demo with", "demo without", "demo broken"]
+RUNS = [SELF, IDE, APP] + DEMO + [GUIDE]
+LONE_RUNS = [LONE] + DEMO + [LONE_GUIDE]
 
 # What goes wrong in one run, and what the runner must say about it
 CASES = [
@@ -107,8 +113,8 @@ def main():
         os.mkdir(engines)
         with open(os.path.join(folder, "engine.py"), "w") as f:
             f.write(ENGINE)
-        for name in NAMES:
-            path = os.path.join(engines, name)
+        lone = os.path.join(folder, "Standalone")
+        for path in [os.path.join(engines, name) for name in NAMES] + [lone]:
             with open(path, "w") as f:
                 f.write('#!/bin/sh\nexec "%s" "%s" "$0" "$@"\n' % (sys.executable, os.path.join(folder, "engine.py")))
             os.chmod(path, 0o755)
@@ -198,6 +204,31 @@ def main():
             halves = f.read().splitlines()
         expect(status == 0 and halves == ["half -x86_64"] * 8, "--with: status %d and %s" % (status, halves))
 
+        # `--app`: everything on that one engine, and nothing on the others,
+        # which need not be there
+        for name in NAMES[1:]:
+            os.rename(os.path.join(engines, name), os.path.join(folder, name))
+        status, words, calls = runner({}, "--app", lone)
+        expect(status == 0 and words.rstrip().endswith("run-on-engines: OK, 5 runs"), "--app: it says\n" + words)
+        expect([call[0] for call in calls] == ["compile"] + LONE_RUNS, "--app: the runs were %s" % [c[0] for c in calls])
+        expect({call[1] for call in calls[1:]} == {"Standalone"} and all(call[2][0] == "-ui" for call in calls[1:]),
+               "--app: the engines were %s" % [call[1:3] for call in calls])
+        expect("the guide's worked example, on the engine of an app: 1 checks passed" in words
+               and "IDE's" not in words and "server" not in words, "--app: it names\n" + words)
+        status, words, calls = runner({"demo broken": ("", 0, 0), LONE: ("FAIL two\nSUMMARY 1 1\n", 1, 0)}, "--app", lone)
+        expect(status == 1 and "native library missing, on the engine of an app: it wrote nothing (status 0)" in words
+               and "the self-test, on the engine of an app: 1 of 2 checks failed" in words
+               and [call[0] for call in calls] == ["compile"] + LONE_RUNS, "--app, and two runs that fail: it says\n" + words)
+        os.rename(lone, lone + ".gone")
+        status, words, calls = runner({}, "--app", lone)
+        expect(status == 1 and "there is no engine " + lone in words and calls == [], "--app and no engine: it says\n" + words)
+        os.rename(lone + ".gone", lone)
+        os.rename(os.path.join(engines, "lc-compile"), os.path.join(folder, "lc-compile"))
+        status, words, calls = runner({}, "--app", lone)
+        expect(status == 1 and "has no lc-compile\n" in words and calls == [], "--app and no compiler: it says\n" + words)
+        for name in NAMES:
+            os.rename(os.path.join(folder, name), os.path.join(engines, name))
+
         # What is not there is named, and nothing is started
         os.rename(library, library + ".gone")
         status, words, calls = runner({})
@@ -211,7 +242,7 @@ def main():
         print("test-run-on-engines: FAIL - " + problem)
     if problems:
         return 1
-    print("test-run-on-engines: OK - %d checks over %d ways to fail" % (done, len(CASES) + 3))
+    print("test-run-on-engines: OK - %d checks over %d ways to fail" % (done, len(CASES) + 6))
     return 0
 
 

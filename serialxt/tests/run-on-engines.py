@@ -12,6 +12,9 @@ OXT-Beyond release, on whatever platform it is run on.
       --with COMMAND      what each program of ENGINES is started with:
                           "arch -x86_64" for the Intel half on an Apple Mac,
                           "wine" for the Windows ones on Linux
+      --app ENGINE        every test on this one engine, an app's, and on
+                          none of ENGINES, which then only has to have the
+                          compiler: for a LIBRARY of 32 bits
       --timeout SECONDS   for each run (default 300)
 
 WHY. An OXT-Beyond release has three engines, and they are three programs: the
@@ -19,6 +22,9 @@ server's, the IDE's own, and the one that apps are built with. serialxt's users
 have the last two, on Windows and on Macs more than on Linux, and the native
 lane's `engine` job has a Linux machine. A script can be right there and wrong
 elsewhere: how a path is written, how a line ends, how wide a word is drawn.
+For 32-bit Windows and 32-bit Linux OXT-Beyond has the apps' engine and no
+other: it is in the runtime that the IDE fetches to build such an app
+(-runtime-windows-x86-32, -runtime-linux-x86-32), and --app takes it.
 
 WHAT RUNS. The binding is compiled by the lc-compile of ENGINES with -Werror.
 Then come tests/engine-selftest.lc on the server engine, the same test out of
@@ -30,13 +36,15 @@ display, and NONE OF IT OPENS A PORT OF THE MACHINE: every port is simulated.
 
 WHAT GREEN MEANS. Every run ended by itself with an exit status of 0, and the
 last thing it wrote is its count, with at least one check and no failure. The
-self-test made as many checks out of a stack as on the server engine. An
-engine that says nothing, stops half way or never ends is a failure, and the
-runs after it still run: one look at the log tells everything that is wrong.
+self-test made as many checks out of a stack as on the server engine, where
+there is one to compare with. An engine that says nothing, stops half way or
+never ends is a failure, and the runs after it still run: one look at the log
+tells everything that is wrong.
 
 tools/test-run-on-engines.py holds this file to that paragraph, with small
 programs in the engines' place. Not a gate itself: it needs the engines. The
-native lane runs it on Windows, on a Mac (both halves) and on ARM Linux.
+native lane runs it on Windows, on a Mac (both halves) and on ARM Linux, and
+with the 32-bit libraries for Windows and Linux on the apps' engines of those.
 """
 
 import argparse
@@ -62,6 +70,7 @@ PROGRAMS = {
     "app": ("standalone-community", "standalone-community.exe",
             "Standalone-Community.app/Contents/MacOS/Standalone-Community"),
 }
+WHOSE = {"server": "the server engine", "IDE": "the IDE's engine", "app": "the engine of an app"}
 
 
 def find_programs(folder):
@@ -200,6 +209,7 @@ def main(argv):
     parser.add_argument("engines")
     parser.add_argument("library")
     parser.add_argument("--with", dest="start", default="", metavar="COMMAND")
+    parser.add_argument("--app", metavar="ENGINE")
     parser.add_argument("--timeout", type=int, default=300)
     args = parser.parse_args(argv)
     # what an engine says may hold a letter the runner's console has not
@@ -207,6 +217,13 @@ def main(argv):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
     programs, missing = find_programs(os.path.abspath(args.engines))
+    if args.app:
+        programs = {name: path for name, path in programs.items() if name == "lc-compile"}
+        missing = [name for name in missing if name == "lc-compile"]
+        if not os.path.isfile(args.app):
+            print("run-on-engines: FAIL - there is no engine %s" % args.app)
+            return 1
+        programs["app"] = os.path.abspath(args.app)
     library = re.sub(r"\.(?:so|dll|dylib)$", "", args.library)
     if missing:
         print("run-on-engines: FAIL - %s has no %s" % (args.engines, " and no ".join(missing)))
@@ -226,18 +243,21 @@ def main(argv):
             broken = {"SB_MODE": "broken", "SB_LCM": do.module, "SB_LIBRARY": do.path(os.path.join(folder, "nowhere", "serialxt"))}
             guide = {"SB_GUIDE": do.path(os.path.join(MEMBER, "docs", "getting-started.md"))}
 
-            most = do.run("the self-test, on the server engine", "server", "SUMMARY", "engine-selftest.lc",
-                          arguments=[do.module, do.library])
-            for engine, whose in (("IDE", "the IDE's engine"), ("app", "the engine of an app")):
-                what = "the self-test, on %s" % whose
+            most = 0
+            if "server" in programs:
+                most = do.run("the self-test, on %s" % WHOSE["server"], "server", "SUMMARY", "engine-selftest.lc",
+                              arguments=[do.module, do.library])
+            for engine in [name for name in ("IDE", "app") if name in programs]:
+                what = "the self-test, on %s" % WHOSE[engine]
                 made = do.run(what, engine, "SUMMARY", "selftest-in-a-stack.livecodescript", settings=files, written=True)
                 if made and most and made != most:
-                    do.failures.append("%s: %d checks, and %d on the server engine" % (what, made, most))
+                    do.failures.append("%s: %d checks, and %d on %s" % (what, made, most, WHOSE["server"]))
+            engine = "IDE" if "IDE" in programs else "app"
             for what, settings in (("the demo", with_it), ("the demo without serialxt", {}),
                                    ("the demo with serialxt's native library missing", broken)):
-                do.run(what + ", on the IDE's engine", "IDE", "DRIVE", "demo-drive.livecodescript",
+                do.run("%s, on %s" % (what, WHOSE[engine]), engine, "DRIVE", "demo-drive.livecodescript",
                        settings=dict(demo, **settings))
-            do.run("the guide's worked example, on the IDE's engine", "IDE", "GUIDE", "guide-example.livecodescript",
+            do.run("the guide's worked example, on %s" % WHOSE[engine], engine, "GUIDE", "guide-example.livecodescript",
                    settings=dict(guide, **with_it))
     finally:
         # Windows keeps a file that something still holds: litter, no failure

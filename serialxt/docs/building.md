@@ -194,7 +194,19 @@ python3 tests/run-on-engines.py <engine> build/serialxt.so     # must end "run-o
 Windows, on a Mac (both halves) and on ARM Linux. On Linux the engines want FreeType,
 fontconfig, GLib and Pango even with no display (`libfreetype6`, `libfontconfig1`,
 `libglib2.0-0t64` and `libpangocairo-1.0-0` on Ubuntu 24.04): with no Pango the demo's drive
-stops at `the fontNames`. By hand, and one at a time:
+stops at `the fontNames`.
+
+A 32-bit library goes with the one engine that OXT-Beyond has for it, on Windows and on
+Linux: what it builds 32-bit apps with. A release since 0.2.10 has it as
+`-runtime-windows-x86-32.zip` and `-runtime-linux-x86-32.zip`, in the file `Standalone`
+(name it `.exe` on Windows). The compiler is the 64-bit one, since what it makes is the
+same for both:
+
+```sh
+python3 tests/run-on-engines.py <engine> build32/serialxt.so --app <engine32>/Standalone     # "OK, 5 runs"
+```
+
+By hand, and one at a time:
 
 ```sh
 <engine>/lc-compile -Werror --modulepath <engine>/modules/lci --output serialxt.lcm src/serialxt.lcb

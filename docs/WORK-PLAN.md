@@ -2001,9 +2001,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
   x86_64) over a locally built library, 184 checks, none failed; that file, carried by a
   stack (`tests/selftest-in-a-stack.livecodescript`), the guide's example and the demo on
-  LiveCode Community 9.6.3's own 64-bit engine for Windows and on OpenXTalk Lite 9.7.1's,
-  on Windows 11 (181 checks each, no port opened) and under Wine, which found that those
-  engines give a refused value's error to the next extension call too (engine note 6.26);
+  LiveCode Community 9.6.3's own engines for Windows, of 64 and of 32 bits, and on
+  OpenXTalk Lite 9.7.1's, on Windows 11 (185 checks each, no port opened; the 64-bit two
+  under Wine as well), which found that those engines give a refused value's error to the
+  next extension call too (engine note 6.26);
   the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
   library missing) and on a virtual one with the engine's own pointer and keys, and 67
@@ -2036,9 +2037,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   asked for ever. On GitHub's Windows, Mac (as ARM and as Intel programs) and ARM Linux
   machines all three engines of OXT-Beyond 0.2.7-rc.6 for that system, the server's, the
   IDE's and an app's, ran the self-test over the library built there, and the IDE's the demo
-  and the guide's example (`serialxt/tests/run-on-engines.py`); 0.2.10's engine for 32-bit
-  Linux apps ran the same over an i686 build. Its native lane repeats all of it bar that,
-  what ran on Windows 11 and what ran on the engines of other IDEs. And in the OXT-Beyond 0.2.10 IDE on
+  and the guide's example (`serialxt/tests/run-on-engines.py`), and 0.2.10's engines for
+  32-bit Linux and 32-bit Windows apps (that one under Wine, and an OXT-Beyond's on Windows
+  11) ran the same over 32-bit builds. Its native lane repeats all of it bar what ran on
+  Windows 11 and what ran on the engines of other IDEs. And in the OXT-Beyond 0.2.10 IDE on
   Linux, on a virtual display, by a
   script with the system's mouse and keyboard: a package of a locally built library
   installed, loaded, called and uninstalled, and the demo pasted and opened from

@@ -47,6 +47,9 @@ env:
   OXT_BEYOND_SERVER_TAG: v0.2.8
   OXT_BEYOND_WINDOWS_SERVER: OXT-Beyond-0.2.8-win-x86_64-server.zip
   OXT_BEYOND_WINDOWS_SERVER_SHA256: 11bee80caf3bab6c3b86cc89bdf637e04621733317237c20ed13208afa00d94a
+  # The release with the engines of 32-bit apps, which the two 32-bit rows of
+  # build-matrix use.
+  OXT_BEYOND_APP_TAG: v0.2.10
 
 jobs:
   sanitize:
@@ -492,6 +495,14 @@ jobs:
             platform_id: x86-linux
             acquire: linux32
             cmake_args: "-DCMAKE_C_FLAGS=-m32"
+            # The compiler comes from the 64-bit archive (what it writes has
+            # no word size); the engine is the one that a 32-bit app is built
+            # with, out of the runtime that the IDE fetches to build it.
+            oxt: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
+            oxt_sha256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
+            oxt_app: OXT-Beyond-0.2.10-runtime-linux-x86-32.zip
+            oxt_app_sha256: e7e70f240dbe23a33dbf9be06100a5208b775ad0da8b490708cf18b721ea0a99
+            oxt_app_engine: Linux/x86-32/Standalone
           - name: linux-arm64
             os: ubuntu-24.04-arm
             platform_id: arm64-linux
@@ -521,6 +532,11 @@ jobs:
             platform_id: x86-win32
             acquire: none
             cmake_args: "-A Win32"
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
+            oxt_app: OXT-Beyond-0.2.10-runtime-windows-x86-32.zip
+            oxt_app_sha256: 550bac50997cfd17dc9163423037c682a2fb10a008f98683f4232bac86cde4f3
+            oxt_app_engine: Windows/x86-32/Standalone
     runs-on: ${{ matrix.os }}
     # Empty for every row that does not set one, which Actions treats as "no
     # container".
@@ -649,35 +665,61 @@ jobs:
       # What the `engine` job does on Linux, on this system's own engines and
       # over the library just built. serialxt's users have Windows and Macs
       # more often than Linux, and a script can be right on one and wrong on
-      # another. OXT-Beyond's own archives have no engine of 32 bits, so the
-      # windows-x86 row stops at the C tests.
+      # another. The two 32-bit rows take the compiler from the archive of the
+      # 64-bit tools and the one engine that OXT-Beyond has for them, an
+      # app's, from the runtime of a later release: v0.2.10 is the first with
+      # the runtimes as files of their own.
       - name: Fetch OXT-Beyond's tools for this system
         if: matrix.oxt
         shell: bash
         run: |
           set -euo pipefail
-          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt-archive" \
-            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/${{ matrix.oxt }}"
-          have=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$RUNNER_TEMP/oxt-archive")
-          if [ "$have" != "${{ matrix.oxt_sha256 }}" ]; then
-            echo "::error::${{ matrix.oxt }} has SHA-256 $have, pinned ${{ matrix.oxt_sha256 }}"
-            exit 1
-          fi
+          fetch() { # RELEASE FILE SHA256 AS
+            curl -sSfL --retry 4 -o "$4" "https://github.com/$OXT_BEYOND_REPO/releases/download/$1/$2"
+            have=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$4")
+            if [ "$have" != "$3" ]; then
+              echo "::error::$2 has SHA-256 $have, pinned $3"
+              exit 1
+            fi
+          }
+          fetch "$OXT_BEYOND_TAG" "${{ matrix.oxt }}" "${{ matrix.oxt_sha256 }}" "$RUNNER_TEMP/oxt-archive"
           mkdir -p "$RUNNER_TEMP/oxt/unpacked"
           case "${{ matrix.oxt }}" in
             *.zip) python3 -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$RUNNER_TEMP/oxt/unpacked" ;;
             *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$RUNNER_TEMP/oxt/unpacked" ;;
           esac
           rm "$RUNNER_TEMP/oxt-archive"
+          if [ -n "${{ matrix.oxt_app }}" ]; then
+            fetch "$OXT_BEYOND_APP_TAG" "${{ matrix.oxt_app }}" "${{ matrix.oxt_app_sha256 }}" "$RUNNER_TEMP/runtime.zip"
+            python3 -c 'import shutil, sys, zipfile; shutil.copyfileobj(zipfile.ZipFile(sys.argv[1]).open(sys.argv[2]), open(sys.argv[3], "wb"))' \
+              "$RUNNER_TEMP/runtime.zip" "${{ matrix.oxt_app_engine }}" "$RUNNER_TEMP/oxt/app.exe"
+            chmod +x "$RUNNER_TEMP/oxt/app.exe"
+            rm "$RUNNER_TEMP/runtime.zip"
+          fi
           # one folder in the archive holds everything: Release on the Mac,
           # win-x86_64-bin on Windows
           cd "$RUNNER_TEMP/oxt/unpacked"
           mv ./*/ ../engine
+      # what `engine-arm64` installs, in 32 bits: the engine's own needs, and
+      # Pango, which the demo's list of the fonts comes from
+      - name: What the engine needs (Linux x86)
+        if: matrix.acquire == 'linux32'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglib2.0-0t64:i386 libfreetype6:i386 \
+            libfontconfig1:i386 libpangocairo-1.0-0:i386 libpangoft2-1.0-0:i386 fonts-dejavu-core
       - name: The binding, the demo and the guide on this system's three engines
-        if: matrix.oxt
+        if: matrix.oxt && !matrix.oxt_app
         shell: bash
         run: |
           python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt"
+      - name: The same on the engine of a 32-bit app
+        if: matrix.oxt_app
+        shell: bash
+        run: |
+          python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt" \
+            --app "$RUNNER_TEMP/oxt/app.exe"
       - name: The same on the Intel half of those engines, under Rosetta (mac)
         if: matrix.oxt && startsWith(matrix.os, 'macos')
         shell: bash

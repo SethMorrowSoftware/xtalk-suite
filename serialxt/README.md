@@ -230,22 +230,26 @@ Joined the suite on 2026-12-26. What has run, and where:
   built with. On the IDE's the demo played with serialxt, without it and with its library
   missing, and the guide's example ran, with no display (`tests/run-on-engines.py`). The
   native lane does this on every change.
-- **On an engine of 32 bits**, the same day: the one that OXT-Beyond 0.2.10 builds 32-bit
-  Linux apps with, over a library built here for i686: the self-test (184 checks), the demo
-  in its three states and the guide's example.
-- **On LiveCode Community 9's engine**, the same day: 9.6.3's own for 64-bit Windows
-  (build 15543, as an older OpenXTalk Lite carries it) and OpenXTalk Lite 9.7.1's, over a
-  library built with MinGW-w64, on the Windows 11 machine above (no port opened) and under
-  Wine. The self-test, which `tests/selftest-in-a-stack.livecodescript` carries to an
-  engine that has no server one beside it: 181 checks on Windows on each; under Wine, with
-  the breaks' checks added since, 186, and 205 on 9.6.3 with COM1 and COM2. The guide's
-  example. The demo with serialxt, without it and with its library missing, and once in a
-  window under Wine, clicked and typed into. The self-test's first run stopped at a call
-  that was right: those engines give a refused value's error to the next extension call
-  too (the suite's engine note 6.26), and the test and the guide now say so. One of the
-  ten runs of the demo on 9.6.3 measured five paragraphs taller than their box; why is not
-  known, and neither the nine runs after it nor 2400 more measurements of the same
-  paragraphs on each engine showed it again.
+- **On engines of 32 bits**, the same day: the two that OXT-Beyond 0.2.10 builds 32-bit
+  Linux apps and 32-bit Windows apps with (the second under Wine), over libraries built
+  here: the self-test, 184 checks on each, and over two joined ports 203 and 205. And on
+  the Windows 11 machine above, over a library that Visual Studio built there, the one of
+  the OXT-Beyond installed on it and LiveCode Community 9.6.3's: 185 checks on each, no
+  port opened. On all four of them the demo in its three states and the guide's example.
+  The native lane does it on the first two on every change.
+- **On LiveCode Community 9's engine**, the same day: 9.6.3's own for 64-bit Windows (build
+  15543, as an older OpenXTalk Lite carries it) and OpenXTalk Lite 9.7.1's, over libraries
+  built with Visual Studio and with MinGW-w64, on the Windows 11 machine above (no port
+  opened) and under Wine. The self-test, which `tests/selftest-in-a-stack.livecodescript`
+  carries to an engine that has no server one beside it: 185 checks on Windows on each;
+  under Wine 186, and 205 on 9.6.3 with COM1 and COM2. The guide's example. The demo with
+  serialxt, without it and with its library missing, and once in a window under Wine,
+  clicked and typed into. The self-test's first run stopped at a call that was right: those
+  engines give a refused value's error to the next extension call too (the suite's engine
+  note 6.26), and the test and the guide now say so. One of the ten runs of the demo on
+  9.6.3 measured five paragraphs taller than their box; why is not known, and neither the
+  nine runs after it nor 2400 more measurements of the same paragraphs on each engine
+  showed it again.
 - **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux
   desktop engine: headless, every scene and every button, with serialxt, without it, and
   with its native library missing; and on a virtual display, clicked and typed into with
@@ -281,9 +285,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth
   devices). What no driver has met is tested on the simulated ports and compiled, not
   observed. No library is committed under `src/code/` (the suite's release dispatch builds
-  them). HyperXTalk's engine has not loaded it anywhere, nor has a 32-bit engine on Windows,
-  and no IDE has but the Linux one. Beyond the records above it is verified statically;
-  needs an OXT pass with a real device on each platform.
+  them). HyperXTalk's engine has not loaded it anywhere, and no IDE has but the Linux one.
+  Beyond the records above it is verified statically; needs an OXT pass with a real device
+  on each platform.
 
 ## Building and testing
 
