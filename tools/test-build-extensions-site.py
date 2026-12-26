@@ -338,6 +338,12 @@ def test_finding(page, a, h, b):
     expect('no author line (a community effort)', '<dt>Author</dt>' not in page)
     expect('the way back to the top', '<a class="totop" id="totop" href="#top"' in page and '<body id="top">' in page)
     expect('one script, inline, after the page', page.count('<script>') == 2 and page.rindex('<script>') > page.index('</footer>'))
+    # OXT-Beyond names the members it has built in (tools/oxt/xtalk-extensions.json
+    # in its repository), and that has never been all of them: a new member is on
+    # this page months before a release there can carry it.
+    foot = page[page.index('<footer>'):page.index('</footer>')]
+    expect('the foot: what OXT-Beyond has not built in installs there from this page', 'has many of these built in already' in foot
+           and 'installs there from this page in the same way' in foot and 'includes all' not in foot, foot)
     chips, oses = site.platform_chips(['x86_64-win32', 'x86-win32', 'x86_64-linux', 'arm64-linux', 'universal-mac', 'zz-os'])
     expect('a system covered whole is one chip, one covered in part a chip per platform, an unknown id kept',
            [c[1] for c in chips] == ['Windows', 'macOS', 'Linux 64', 'Linux ARM', 'zz-os']

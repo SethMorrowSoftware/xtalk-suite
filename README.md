@@ -200,8 +200,8 @@ absent, rather than failing.
 ## Start here (no experience needed)
 
 1. Install [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond/releases), which
-   has every extension built in, or another IDE built on LiveCode Community 9 such as
-   [OpenXTalk](https://openxtalk.org) with the packages from [Install](#install).
+   has many of the extensions built in, or another IDE built on LiveCode Community 9 such as
+   [OpenXTalk](https://openxtalk.org). An extension it has not comes from [Install](#install).
 2. Download this repository (the green **Code** button, then **Download ZIP**) and unzip it
    anywhere, or `git clone` it.
 3. In OpenXTalk: `File > New Mainstack`, then `Object > Stack Script`. Paste **all** of
