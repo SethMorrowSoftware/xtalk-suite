@@ -706,6 +706,29 @@ MEMBERS = [
         # dynamic symbols, every one cmx_*).
         "closure": {"elf": [], "pe": [], "macho": []},
     },
+    # spellxt joined 2026-12-26 with its web archive alone (built with
+    # Emscripten 6.0.12 and placed by hand that day; three builds, from two
+    # generators and a fresh fetch of Hunspell, gave the same bytes): the
+    # desktop and Android libraries are its first release-binaries
+    # dispatch's.
+    {
+        "name": "spellxt",
+        "lib": "spellxt",
+        "lcb": ["spellxt/src/spellxt.lcb"],
+        "ships": ["wasm32-emscripten"],
+        "shim": "spellxt/src/spell_shim.cpp",
+        "prefix": "spx_",
+        "abi_header": "spellxt/src/spell_shim.cpp",
+        "abi_define": "SPX_ABI_VERSION",
+        "abi_symbol": "spx_abi_version",
+        # src/spellxt.map and the ld64 pattern export spx_* and nothing
+        # else: Hunspell declares its classes with default visibility and
+        # the C++ runtime is linked in, and the script is what keeps both
+        # inside (measured on x86_64-linux, 2026-12-26: 37 dynamic symbols
+        # defined, every one spx_*).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": WASM_CLOSURE_REASON},
+    },
     {
         "name": "aixt",
         "lib": "aixt",

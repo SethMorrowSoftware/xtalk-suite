@@ -154,6 +154,8 @@ CORPUS = [
     "gpioxt/src/gpioxt.lcb",
     # camxt (2026-12-06), not shipped by Beyond yet either.
     "camxt/src/camxt.lcb",
+    # spellxt (2026-12-26), not shipped by Beyond yet either.
+    "spellxt/src/spellxt.lcb",
 ]
 
 # Script handlers that are public only because the engine or a `send`

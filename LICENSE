@@ -98,6 +98,15 @@ licenses, reproduced with their sources:
   gpioxt          joan2937/lg 0.2.2             Public domain (Unlicense)
   camxt           openpnp-capture 0.0.30        MIT
                   libjpeg-turbo 3.1.4.1         IJG License + BSD-3-Clause (Linux library)
+  spellxt         Hunspell 1.7.6, its files     MPL-1.1 (chosen from the
+                  compiled unchanged (they      three it is offered under:
+                  carry MySpell's BSD-style     MPL-1.1, GPL-2.0-or-later,
+                  notice too)                   LGPL-2.1-or-later)
+                  letter and encoding tables    Unicode License v3
+                  made from the Unicode
+                  Character Database 15.1.0
+                  (a DICTIONARY is not bundled:
+                  each carries its own license)
   aixt            llama.cpp b12868 (with ggml)  MIT
                   whisper.cpp 1.9.6             MIT
                   miniaudio (the copy llama.cpp MIT No Attribution
@@ -163,7 +172,7 @@ coinxt/THIRD-PARTY-LICENSES.md.
 
 The full license text for each is reproduced inside the member that bundles it:
 in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext, jsxt, lanxt, gpioxt), in a THIRD-PARTY-LICENSES.md next to
-the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, camxt), or
+the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, camxt, spellxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
 each member that links it (torrentxt, datachannelxt, curlxt, mssqlxt).
@@ -173,3 +182,9 @@ mssqlxt's own (MIT) library: it ships as a separate file, freetds.<ext>,
 which that library loads from its own folder at run time, so anyone may
 replace it with a build of their own. mssqlxt/THIRD-PARTY-LICENSES.md names
 the exact FreeTDS source commit it was built from and holds the LGPL's text.
+
+Hunspell, inside spellxt, is under the Mozilla Public License 1.1, whose
+terms follow each of its FILES: they are compiled unchanged and linked into
+spellxt's library beside spellxt's own (MIT) files, as that license allows
+for a larger work, and their source is the public Hunspell repository at the
+commit spellxt/THIRD-PARTY-LICENSES.md names, with the license's text.

@@ -170,10 +170,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # desktop-only (an Android app has no GPIO device to open).
 # CAMXT JOINED 2026-12-06 too: six desktop rows, no library committed,
 # desktop-only (openpnp-capture has no Android camera code).
+#
+# SPELLXT JOINED 2026-12-26 (Hunspell, compiled in): six desktop rows in
+# release-binaries.yml and the four Android ABIs in tools/build-android.sh.
+# Its web archive is committed by hand, as every web archive is; no
+# dictionary is ever installed with it (a stack downloads the ones it uses).
 MEMBERS = ("sodiumxt", "torrentxt", "enetxt", "datachannelxt", "coinxt", "box2dxt",
            "curlxt", "box3dxt", "audioxt", "render3dxt", "pdfxt", "xlsxt", "gamepadxt",
            "barcodext", "webpxt", "oscxt", "midixt", "duckdbxt", "mssqlxt", "ocrxt", "aixt",
-           "jsxt", "lanxt", "gpioxt", "camxt")
+           "jsxt", "lanxt", "gpioxt", "camxt", "spellxt")
 EXT_FOR = {"linux": "so", "win32": "dll", "mac": "dylib", "android": "so"}
 
 # COMPANIONS (2026-11-20): a member whose library LOADS a second library from

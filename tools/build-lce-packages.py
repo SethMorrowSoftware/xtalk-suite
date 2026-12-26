@@ -250,6 +250,7 @@ VERSION_FROM = {
     'lanxt': ('src/lanxt.lcb', LCB_VERSION),
     'gpioxt': ('src/gpioxt.lcb', LCB_VERSION),
     'camxt': ('src/camxt.lcb', LCB_VERSION),
+    'spellxt': ('src/spellxt.lcb', LCB_VERSION),
     'duckdbxt': ('src/duckdbxt.lcb', LCB_VERSION),
     'mssqlxt': ('src/mssqlxt.lcb', LCB_VERSION),
     'ocrxt': ('src/ocrxt.lcb', LCB_VERSION),
@@ -316,6 +317,9 @@ LICENCES = {
     'gpioxt': [('LICENSE', None, None)],
     # openpnp-capture (MIT) and, in the Linux libraries, libjpeg-turbo
     'camxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
+    # Hunspell's MPL 1.1 text in full, with where its source is, and the
+    # Unicode license of the letter tables
+    'spellxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
     'artnetxt': [('LICENSE', None, None)],
     # DuckDB's MIT text and every library it compiles in, each in full
     'duckdbxt': [('LICENSE', None, None), ('THIRD-PARTY-LICENSES.md', None, None)],
@@ -550,6 +554,14 @@ PACKAGES = [
     # opens no camera.
     P('lcb', 'camxt', 'org.openxtalk.library.camxt', 'src/camxt.lcb', 'camxt',
       'camLibraryVersion()', '^camxt ABI [0-9]+; openpnp-capture [0-9]+\\.[0-9]+'),
+    # spellxt (2026-12-26): spelling checked and words suggested through
+    # Hunspell, compiled in. No dictionary is in a package: a stack
+    # downloads the ones it uses, each with its authors' own license. It
+    # joined with no desktop or Android library committed, so this row
+    # WAITS until its first release-binaries dispatch lands them.
+    # spellLibraryVersion() checks the ABI first and opens no dictionary.
+    P('lcb', 'spellxt', 'org.openxtalk.library.spellxt', 'src/spellxt.lcb', 'spellxt',
+      'spellLibraryVersion()', '^spellxt ABI [0-9]+; Hunspell [0-9]+\\.[0-9]+'),
     # aixt (2026-11-30): local language models and speech recognition
     # through llama.cpp and whisper.cpp, compiled in. 64-bit only by design
     # (a model of useful size does not fit a 32-bit process: aixt/CLAUDE.md,

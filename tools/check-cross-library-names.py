@@ -173,6 +173,9 @@ LCB_LIBS = {
     # camxt joined 2026-12-06. No other prefix begins with "cam" or begins
     # it (curlxt's is "curl", coinxt's "cx").
     "camxt/src/camxt.lcb": ("cam",),
+    # spellxt joined 2026-12-26. No other prefix begins with "spell" or
+    # begins it (sodiumxt's is "sodium", and "sp" is no library's).
+    "spellxt/src/spellxt.lcb": ("spell",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

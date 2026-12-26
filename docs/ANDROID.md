@@ -105,6 +105,14 @@ on the emulator for the two x86 ones on every change (no language data is pushed
 says IN PART); no library of it is committed yet, none has met an Android engine, and no picture
 has been read on Android: verified statically; needs an OXT pass. The Android build has not run
 anywhere yet: the cloud session that wrote it could not reach the NDK's download.
+**spellxt joined on 2026-12-26**, named in `tools/build-android.sh` for the four ABIs: Hunspell is
+eleven C++ files compiled by the member's CMake at a pinned commit, with the NDK's libc++ linked
+in and nothing needed of the device beyond bionic. Its own lane (`native-spellxt.yml`) builds the
+four and runs its two tests on the emulator for the two x86 ones on every change, with the small
+dictionaries the tests write for themselves (no real dictionary is pushed to the device); no
+library of it is committed yet and none has met an Android engine: verified statically; needs an
+OXT pass. The Android build has not run anywhere yet: the cloud session that wrote it could not
+reach the NDK's download.
 **torrentxt alone is built for API 24 (Android 7.0) since 2026-11-21.** Its API 21 libraries did
 not work inside an app on Android 11 or later (found that day; the record is below, "The torrent
 stall"): built for API 21, libtorrent reads the network over a socket those Androids refuse an
@@ -423,6 +431,7 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | nostrxt (script) | Pure script over coinxt and sodiumxt (both built for Android) and the engine's sockets. Its relay layer opens secure sockets, so an app needs the engine's SSL library in the package (the builder's `android,include revsecurity` setting) and the Internet permission ticked. Neither library file calls anything a desktop alone has (read 2026-11-18: no `shell`, no `open process`, no fixed path). | read, not run: verified statically; needs an OXT pass on Android |
 | oscxt, midixt | No Android library (above), so an Android app cannot use either yet. | not built for Android |
 | jsxt | None. QuickJS-ng is plain C, four files compiled into the library, needing bionic's libm and pthreads only. | named in `tools/build-android.sh` 2026-12-06; built for the four ABIs and tested on the emulator for the two x86 ones by its own lane (`native-jsxt.yml`); none committed until its first release dispatch; no engine has loaded one |
+| spellxt | None in the library: Hunspell is C++ with no dependency, and the NDK's libc++ is linked in. A dictionary is NOT in the app unless the app puts it there: download it into a folder of the app's own (the engine's documents folder) and open it from there; the download needs the Internet permission, which the binding does not declare (an app that ships its dictionaries needs none). | named in `tools/build-android.sh` 2026-12-26; its lane (`native-spellxt.yml`) builds the four ABIs and tests the two x86 ones on the emulator; none committed until its first release dispatch; no engine has loaded one |
 | lanxt | No Android library. mDNS is multicast, and an Android app hears multicast only while it holds a Wi-Fi `MulticastLock` (with the `CHANGE_WIFI_MULTICAST_STATE` permission), which only Java can take: a library alone would open and find nothing. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | gpioxt | No Android library. An Android app cannot open a GPIO character device, an I2C bus or an SPI device (they belong to the system there), so only the simulator could run, and that is a desktop tool. `tools/build-android.sh` names it desktop-only. | not built for Android |
 | camxt | No Android library. openpnp-capture has camera code for Video4Linux2, DirectShow and AVFoundation only; an Android camera is the Camera2 API, which is Java's, and needs the CAMERA permission asked at run time. `tools/build-android.sh` names it desktop-only. | not built for Android |

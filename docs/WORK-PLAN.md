@@ -1816,7 +1816,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third; spellxt's, 2026-12-26, the twenty-sixth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -1923,6 +1923,58 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
 | 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
 | 10 | Cameras plugged in and unplugged noticed without `camRefresh`, and an open camera that is unplugged reported | coding | - | an event or an answer a stack can poll, on the three systems |
+
+### 2.33 spellxt
+
+- Joined 2026-12-26: spelling checked and suggested through Hunspell 1.7.6 (used under the
+  MPL 1.1, one of its three licenses; eleven C++ files at the commit of its tag, compiled
+  unchanged into the library) behind the `spx_*` C++ shim (ABI 1, every export behind
+  `guard()`) and the `spell*` binding. A dictionary is two files a stack opens by path;
+  none is in the library or the repository (the rule ocrxt's language data follows). The
+  shim carries a catalog instead: 90 dictionaries of `wooorm/dictionaries` at pinned
+  commits, each with its address, size, SHA-256 and license, so a stack downloads one,
+  holds it to the catalog before a byte is written, and keeps its license beside it. Every
+  one of them is read by Hunspell without a mistake, which was not so of the collection
+  (row 12). Words, suggestions, stems; a person's own words; and a whole text checked
+  into the places of its misspelled words as chars of the FIELD, the form the engine's
+  `flaggedRanges` takes, whatever the text holds (the shim sums the lines it is sure of
+  and asks the engine to count the others). Dictionaries in 8-bit encodings are asked in
+  their own bytes through generated tables. Records, all 2026-12-26: the shim's smoke
+  test over every export, 12,702 checks with the real English dictionary, and its
+  random-input test (200 seeds), both clean under ASan/UBSan with the leak check;
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
+  x86_64) over a locally built library, 225 checks, none failed, every range set as a real
+  field's `flaggedRanges` and read back; the demo stack opened and driven on that engine by
+  `tests/engine-demo.lc`, 69 checks, none failed, and its own download of English from the
+  internet; the demo drawn, typed into and clicked with real keys and a pointer on that
+  release's desktop engine on a virtual screen; the web archive built with Emscripten
+  6.0.12, its tests run by node (the same 12,702). Its native lane repeats all of it bar
+  the virtual screen on every change, on six desktop platforms and four Android ABIs. No
+  IDE, no person at a real screen, and no engine on Windows, macOS, Android or the web has
+  loaded it: verified statically; needs an OXT pass.
+- Binaries: the web archive, placed by hand 2026-12-26 (three builds gave the same bytes).
+  No desktop or Android library yet (row 1).
+- Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 3).
+- Found on the way, in the engine: a `flaggedRanges` range that runs backwards ends it
+  (engine note 5.23), `specialFolderPath("support")` is empty on Linux (5.24), and a
+  script's `select` takes only where `traversalOn` is true (5.25).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: spellxt`, then the `ships` row beside the web archive's | dispatch | - | `spellxt/src/code/` holds every platform and the freshness gate demands them |
+| 2 | The first IDE pass: install the package from the site, `spellLibraryVersion()`, the demo pasted and opened, English downloaded by its button, a paragraph typed with the underlines following the keys, a suggestion taken, a word added and still known after a restart, a second language, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `spellxt/docs/getting-started.md` says, and the labels in `spellxt/README.md` narrowed to what ran |
+| 3 | The repository `SethMorrowSoftware/spellxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (a dictionary is a file: the harness writes a small one of its own, as the native tests do) | coding | - | the board's spellxt row has a pill and a Run |
+| 6 | The web archive (`wasm32-emscripten/spellxt.a`) linked into OXT-Beyond's web engine, and a way for a web stack to put a dictionary's two files into the engine's own file system | OXT-Beyond | - | `spellLibraryVersion()` answers in the web IDE and a field is checked there |
+| 7 | Android: the first build of the four ABIs, which no machine has run yet | the native lane's `android` job | - | all four built, the x86 two tested on the emulator |
+| 8 | Dictionary FILES as input nobody chose: Hunspell trusts a dictionary, and the shim reads only a file's first lines before Hunspell does. The catalog's SHA-256 stops a damaged download, and nothing stops a file a person was handed. A random-input run over damaged `.aff` and `.dic` files under the sanitizers would say what one can do | coding | - | a recorded run, and the limit in `spellxt/docs/getting-started.md` narrowed or kept with its reason |
+| 9 | The engine ends on a `flaggedRanges` range that runs backwards (engine note 5.23): its field could drop or refuse one | OXT-Beyond | - | a release whose engine takes `5,2` without ending, or the note kept |
+| 10 | A field with thousands of underlines: the check of 96,000 words took 17 to 22 ms, and the engine took about two seconds to take 12,000 ranges as `flaggedRanges` (`spellxt/docs/getting-started.md` section 3; the server engine, Linux, 2026-12-26). The demo flags the whole field | coding, or OXT-Beyond | - | the demo flags what is in view, or the engine takes many ranges in a time that grows with their number |
+| 11 | Its first Windows and macOS runs of the tests that open a dictionary in a folder with a name outside ASCII (the path is UTF-8, converted by the shim on Windows) | the native lane | - | the lane's Windows and macOS rows green on it |
+| 12 | Armenian (`hy`) is not in the catalog and South African English is an older version, because the collection's `.aff` files have a mistake at which Hunspell stops, and it then refuses most words with an ending (measured on the Universal Declaration of Human Rights: 517 of 1,560 Armenian words marked as published, 52 with the one number corrected). `tools/build-dictionary-catalog.py` refuses such a file, so a new version is seen when `COMMIT` moves | upstream (the collection, or where it takes the two from) | - | a commit where both are read whole, and `OLDER` empty and `hy` out of `LEFT_OUT` (Kinyarwanda, `rw`, is out for another reason: it is a beginning of 62 verbs) |
+
 
 ## 3. The apps
 

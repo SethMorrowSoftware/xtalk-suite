@@ -85,6 +85,8 @@ ADOPTERS = {
                  "render3d-physics-demo.livecodescript"): "rd",
     # the suite paste's hand-written half, since D-23 (2026-09-24)
     os.path.join("tests", "suite-selftest.core.livecodescript"): "su",
+    # spellxt's demo (2026-12-26)
+    os.path.join("spellxt", "examples", "spellxt-demo.livecodescript"): "sp",
 }
 
 # GENERATED CARRIERS, skipped BY EXACT PATH and never by content. The suite

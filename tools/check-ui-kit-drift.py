@@ -72,6 +72,8 @@ ADOPTERS = [
     # the suite paste's hand-written half: it wears the demos' look since D-23
     # (2026-09-24) and keeps the harness scaffold for its report plumbing
     os.path.join("tests", "suite-selftest.core.livecodescript"),
+    # spellxt's demo (2026-12-26): a field checked as it is typed in
+    os.path.join("spellxt", "examples", "spellxt-demo.livecodescript"),
 ]
 
 # GENERATED CARRIERS, skipped BY EXACT PATH and never by content. The suite

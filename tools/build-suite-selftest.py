@@ -262,6 +262,12 @@ NO_HARNESS = {
              "its native smoke and fuzz tests (ASan/UBSan, on its simulated "
              "camera) and its own engine self-test on the headless server "
              "engine run in its native lane (camxt/tests/engine-selftest.lc)",
+    "spellxt": "joined 2026-12-26 with no in-engine harness in the paste yet: "
+               "a dictionary is a file the paste could not carry; its native "
+               "smoke and fuzz tests (ASan/UBSan) and its own engine "
+               "self-test and demo test on the headless server engine run in "
+               "its native lane (spellxt/tests/engine-selftest.lc, "
+               "engine-demo.lc)",
     "aixt": "joined 2026-11-30 with no in-engine harness in the paste yet: "
             "a model is a file of hundreds of megabytes the paste could not "
             "carry; its native smoke and random-call tests (ASan/UBSan) and "

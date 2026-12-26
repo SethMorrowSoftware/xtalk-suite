@@ -94,6 +94,9 @@ BINDINGS = [
     # camera.
     ("camxt", "camxt/src/camxt.lcb", ["camxt/src/cam_shim.cpp"],
      "camxt", "cmx_", "CMX_API"),
+    # spellxt (2026-12-26): a C++ shim over Hunspell.
+    ("spellxt", "spellxt/src/spellxt.lcb", ["spellxt/src/spell_shim.cpp"],
+     "spellxt", "spx_", "SPX_API"),
 ]
 
 # Every LCB type these five bindings use, and the C spelling(s) each may take.

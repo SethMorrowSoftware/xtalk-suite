@@ -18,7 +18,7 @@ capabilities app authors reach for: cryptography, BitTorrent, reliable-UDP realt
 Bitcoin and Ethereum primitives, 2-D physics with a game kit, Nostr, show control (OSC, MIDI
 and Art-Net lighting), and local AI (language models and speech recognition that run on the
 computer itself).** Each is a small, friendly set of xTalk handlers, and each native member
-bundles its library inside the extension, so there is nothing else to install. Twenty-six
+bundles its library inside the extension, so there is nothing else to install. Thirty-one
 extensions, plus three apps built on them.
 
 Every member is a thin binding over a proven C/C++ library (or pure LiveCodeScript for OnionXT,
@@ -61,6 +61,7 @@ into its own repository ([docs/MEMBER-REPO-SPLIT.md](docs/MEMBER-REPO-SPLIT.md))
 | [lanxt](lanxt/) | `lan*` | mjansson/mdns 1.4.3 (public domain, one header) | Local network discovery with mDNS and DNS-SD (Bonjour, zeroconf): a stack announces a service with a name, a type, a port and TXT entries, and finds the services other machines announce (other copies of itself, printers, speakers, anything) as found, updated and lost events with each one's host, port and addresses; service types listed, `.local` names resolved; a loopback mode that needs no network. Desktop only |
 | [gpioxt](gpioxt/) | `gpio*` | joan2937/lg 0.2.2 (public domain; its library half, on Linux) | The pins of a Raspberry Pi, or of any Linux board with a GPIO character device: outputs and inputs with pull resistors, every change of a watched pin as a queued event with its time, debounce and a watchdog, software PWM, servo pulses and pulse trains, I2C and SPI devices. A simulator of all three on every desktop platform, with the same calls and refusals, so a stack is written on a laptop and carried to the board. Desktop only; real pins on Linux only |
 | [camxt](camxt/) | `cam*` | openpnp-capture 0.0.30 (MIT); libjpeg-turbo 3.1.4.1 inside the Linux library | Webcams: the computer's cameras listed with their picture sizes and frame rates, one opened, each new frame read as an image's imageData (or RGB, RGBA or grey bytes), mirrored, flipped or shrunk on the way; exposure, focus, brightness and the other settings with their ranges and automatics; the macOS permission question asked first. A simulated camera on every desktop platform, with the same calls and refusals, that shows a test picture or one the stack feeds it. Desktop only |
+| [spellxt](spellxt/) | `spell*` | Hunspell 1.7.6 (used under the MPL 1.1, one of its three licenses) | Spell checking in any language that has a Hunspell dictionary: a word checked, suggestions for it, and a whole text checked into the places of its misspelled words as a field counts its chars, the form a field's `flaggedRanges` takes, so the engine draws the underlines itself; a person's own words; stems. No dictionary is bundled: the library knows 90 by name, each with its address, size, SHA-256 and license, and a stack downloads the one it wants and holds it to that before a byte is written |
 
 Design facts that decide how you use them (each member's own docs have the rest):
 
@@ -166,6 +167,15 @@ Design facts that decide how you use them (each member's own docs have the rest)
   that reads an imageData (barcodext, ocrxt). On a Mac it asks the system's permission
   question before it so much as lists the cameras, and finds none rather than let macOS
   close an application that never said why it wants one (`camxt/docs/getting-started.md`).
+- **spellxt** has no thread and no callback: every call runs to its end, and a check of a
+  long text is quick enough to repeat after each pause in typing. It never touches a field:
+  the stack hands it a text and gets back ranges counted as the FIELD counts its chars, the
+  shim summing the lines it is sure of and asking the engine, through the binding, to count
+  the others, so an emoji or an accent typed on its own moves no underline. A dictionary is
+  a file the stack points at, trusted as its authors wrote it, and each has a license of
+  its own, which the catalog names and a stack keeps beside the words. Never hand a field a
+  range that runs backwards: the engine does not survive it (engine note 5.23;
+  `spellxt/docs/getting-started.md`).
 - **coinxt** signs only a digest the app hands it: the app owns custody. Secrets are wiped before
   free. `coinxt/examples/coin-wallet.livecodescript` is a full wallet over Esplora, Electrum or
   Bitcoin Core, clearnet or Tor.
@@ -244,6 +254,7 @@ holds every dated record); open work is in [docs/WORK-PLAN.md](docs/WORK-PLAN.md
 | lanxt | none yet (ABI 1; the first release dispatch is owed) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 57 checks, none failed (the module loaded, services announced and found between loopback contexts with names beyond ASCII and TXT entries as text and bytes, a late joiner, a change, goodbyes, events as arrays, every public handler called; `lanxt/tests/engine-selftest.lc`); the same day its smoke and random-packet tests clean under ASan/UBSan, and a service announced and found over real multicast between two sockets on one machine | two machines finding each other; another mDNS program (Avahi, Bonjour, a printer) on the record; committed libraries on any engine; any desktop IDE; Windows and macOS outside CI; a row in the suite paste |
 | gpioxt | none yet (ABI 1; the first release dispatch is owed) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 90 checks, none failed, all on the simulator (the module loaded, pins claimed, driven and read, events as arrays with their times, debounce and the watchdog, PWM, servo and pulse trains on the simulator's clock, I2C and SPI bytes both ways whole, every public handler called; `gpioxt/tests/engine-selftest.lc`); the same day its smoke test (438 checks) and random-call test clean under ASan/UBSan, on the simulator and with lg compiled in | **any real pin**: no Raspberry Pi and no GPIO, I2C or SPI device has met it, and the machine it was built on has no `/dev/gpiochip0`; an arm64 Linux library (none is built yet); committed libraries on any engine; any desktop IDE; Windows and macOS outside CI; a row in the suite paste |
 | camxt | 2026-12-06 (ABI 1; the six desktop platforms) | 2026-12-06 in OXT-Beyond's IDE on Windows (engine 9.7.1-BeyondEngine, x86_64), the committed `x86_64-win32` library installed from its `.lce`, with a Logitech C920: listed with its 35 formats, opened at three sizes, a live picture in an image (20 frames a second on screen), mirror, flip, shrink, brightness read and changed, a snapshot exported; and its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 69 checks, none failed, all on the simulated camera (the module loaded, frames read as binary data and compared byte for byte with the test picture in each layout, mirror, flip and shrink, settings and camera information as arrays, a picture fed in and read back, every public handler called; `camxt/tests/engine-selftest.lc`); the same day its smoke test (491 checks) and random-call test clean under ASan/UBSan, with openpnp-capture compiled in and without | **a real camera on macOS or Linux**, and the macOS permission question; on Windows two cameras at once, a camera another program holds, and any setting but brightness; the 32-bit Windows library on any engine; a row in the suite paste |
+| spellxt | a web archive, ABI 1 (the desktop and Android libraries are its first release dispatch's) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-26, over a locally built library: 225 checks, none failed (the module loaded, every range `spellCheckText` gave set as a real field's `flaggedRanges` and read back with the misspelled word in it, with emoji, flags, accents typed on their own, jamo, Devanagari and Thai in the text, dictionaries opened from a folder named in three alphabets, every public handler called; `spellxt/tests/engine-selftest.lc`); the same day its demo opened and driven on that engine (`spellxt/tests/engine-demo.lc`: 69 checks, none failed, and its own download of the English dictionary), and drawn, typed into and clicked with real keys and a pointer on that release's desktop engine on a virtual screen; its smoke test (12,702 checks with the real English dictionary) and random-input test clean under ASan/UBSan; the web archive's tests run by node | committed desktop and Android libraries on any engine; any desktop IDE, and a person at a real screen; Windows, macOS, Android and a browser outside CI; a row in the suite paste |
 | mailxt | pure script | the library in OXT-Beyond's standalone engine (`-ui`), 0.2.8-dp.3 and 0.2.7-rc.6, Linux x86-64, 2026-11-30, against local SMTP, IMAP, OAuth2 and HTTPS servers: every SMTP mode and mechanism, every IMAP call, the sign-in end to end and the refusals, with Python's email package re-reading every message sent (`mailxt/tools/run-engine-tests.py`; its native lane runs it on Linux, Windows and macOS on every change) | Gmail, Microsoft 365 or any real server; an IDE; HyperXTalk and LiveCode Community; mobile; a row in the suite paste |
 | onionxt | pure script | live-Tor core and `oxh*` hosting at bring-up (pre-suite, undated); offline self-test 74/0/1 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26; Esplora and Electrum over Tor from the coin wallet, 2026-09-02 and 09-03 | launching tor from the library (Mode B); four inline probes; an OnionXT-to-OnionXT round trip; live negative paths |
 | nostrxt | pure script | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (the NIP-44 cipher round trip included); relay connect, publish and ok-confirm live against wss://nos.lol, 2026-08-24 | the relay receive leg; NIP-42; `ws://`; bad-certificate TLS (engine note 6.8) |
@@ -325,6 +336,8 @@ gpioxt joined the same day with no Android build either (an app there cannot ope
 character device; `tools/build-android.sh` names it desktop-only too).
 camxt joined the same day with no Android build either (openpnp-capture has no camera code
 for it; `tools/build-android.sh` names it desktop-only as well).
+spellxt joined on 2026-12-26, named in `tools/build-android.sh` for the four ABIs; none is
+committed until its first release dispatch.
 [docs/ANDROID.md](docs/ANDROID.md) has the method and what differs per member (curlxt reads
 Android's system certificate store; onionxt, nostrxt and the three apps are not examined there).
 
@@ -423,6 +436,7 @@ put jsLibraryVersion()   -- jsxt
 put lanLibraryVersion()  -- lanxt
 put gpioLibraryVersion() -- gpioxt
 put camLibraryVersion()  -- camxt
+put spellLibraryVersion()   -- spellxt
 ```
 
 ## The suite self-test
