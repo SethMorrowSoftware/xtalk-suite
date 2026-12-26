@@ -1816,7 +1816,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third; mqttxt's, 2026-12-26, the twenty-fourth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -1923,6 +1923,44 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
 | 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
 | 10 | Cameras plugged in and unplugged noticed without `camRefresh`, and an open camera that is unplugged reported | coding | - | an event or an answer a stack can poll, on the three systems |
+
+### 2.31 mqttxt
+
+- Joined 2026-12-26: an MQTT 3.1.1 client in one pure-LiveCodeScript library (public
+  `mqtt*`), for Home Assistant, ESP32 and Arduino boards and any broker: plain TCP, TLS,
+  WebSockets and WebSockets over TLS on the engine's own sockets, and the browser's
+  WebSocket in a web page; quality of service 0 to 2, retained messages, a last will, kept
+  sessions, keep-alive and reconnecting, every event a message. A demo (`examples/mqtt-desk`,
+  in the launcher) and a device Home Assistant's discovery finds
+  (`examples/home-assistant-device`). Records, all 2026-12-26, Linux x86-64:
+  `tools/run-engine-tests.py` in OXT-Beyond's standalone engine with `-ui`, 0.2.9 and
+  0.2.7-rc.6, each also with `explicitVariables`, against brokers the run starts on
+  127.0.0.1 (a Python broker that also goes wrong on purpose, and Mosquitto 2.0.18),
+  Python checking what the brokers received; and the same tests in the web Stack Player of
+  0.2.9 in headless Chromium. Its native lane repeats the engine run on Linux, Windows and
+  a Mac on both releases, and the page run. The engine behaviours its transport is built
+  around are in `mqttxt/docs/engine-findings.md`. No broker that is not the tests' own, no
+  board and no IDE: verified against local brokers; needs a live pass, and the demo's
+  window an OXT pass.
+- Binaries: none; an lce package carries the script library alone.
+- Publishing: `SethMorrowSoftware/mqttxt` is to be created empty by the owner; a
+  publish-members dispatch then adopts it (row 9).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | A live pass with Home Assistant on the tester's own network (its Mosquitto add-on, a user of its own): `examples/home-assistant-device` found by discovery, its reading shown, its switch thrown from Home Assistant and from the stack, the device shown unavailable when the stack quits | S1 + a Home Assistant of the tester's own | - | each on the record; the labels in `mqttxt/README.md` narrowed to what ran |
+| 2 | A live pass with a board: an ESP32 or Arduino sketch (PubSubClient) publishing to a stack and switched from it, through the tester's own broker | S1 + a board + a broker | - | messages both ways on the record |
+| 3 | A broker that is not on the same computer, over `mqtts://` and `wss://` with a certificate from a public authority and no `caFile` (the tests' certificates are an authority of their own, so the computer's own list of authorities has never decided a connection), and a line that really drops: the reconnect and what was queued | S1 + an account of the tester's own at a broker | - | connected with no option but the address; a pulled network cable survived |
+| 4 | The first IDE pass on Windows, Linux and a Mac, and in HyperXTalk and LiveCode Community 9: `examples/mqtt-desk` from the launcher (its window has been looked at only in pictures the engine drew of it with no display, 2026-12-26), its thermometer and switch against a local broker, and its protocol log | S1 + Mosquitto on the tester's own machine | - | the window on the record on each, and the demo's honesty paragraph narrowed |
+| 5 | Android and iOS: a client on a phone, the app sent to the background and brought back (the keep-alive, the reconnect) | S1 + a device | - | on the record, or the limits written into the guide |
+| 6 | Engines up to OXT-Beyond 0.2.9 accept a trusted certificate that has no common name and names only other hosts (`mqttxt/docs/engine-findings.md`, finding 12); OXT-Beyond's main refuses it since its pull request 817. When a release carries that, the lane gains a row on it and the test's "refused or taken" check becomes "refused" there | an OXT-Beyond release with the fix | - | the lane shows the refusal on that release, and the finding names the last engine that took it |
+| 7 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 8 | An in-engine harness folded into the suite paste (the tests that need no broker: topics, the packet codec, addresses, the refusals), replacing its NO_HARNESS entry | coding | - | the board's mqttxt row has a pill and a Run |
+| 9 | The repository `SethMorrowSoftware/mqttxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 10 | OXT-Beyond carries it built in: a row in its `tools/oxt/xtalk-extensions.json` pinned to the suite commit that holds the member, as mailxt's is | OXT-Beyond, after the merge | - | `mqttVersion()` answers in a released IDE with nothing installed |
+| 11 | MQTT 5 (properties, reason codes, topic aliases, session and message expiry), beside 3.1.1 and chosen by an option, when an app needs something only it has | coding | - | a broker's MQTT 5 features reached from a stack, 3.1.1 clients unchanged |
+| 12 | Client certificates (mutual TLS, which AWS IoT Core asks for): the engine's `secure socket` has no way to present one, so this starts in the engine | OXT-Beyond | - | a broker that demands a client certificate accepts a stack |
+| 13 | A queue that outlives the app: messages of quality of service 1 and 2 that were not acknowledged kept in a file and sent on the next start | coding | - | a message published just before a quit arrives after the next launch |
 
 ## 3. The apps
 

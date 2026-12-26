@@ -34,6 +34,11 @@ WHAT IT CHECKS
          which onionxt's oxDispatch, nostr-relay's nxrDispatch and onion-httpd's
          oxhHandle deliver with `dispatch <variable>` from inside a socket
          callback - so the name appears at NO call site the closure can follow.
+         mqttxt's (2026-12-26) are of this class twice over: the handler
+         named in mqttSubscribe, and the seven messages the library delivers
+         BY NAME from its own timer (mqttConnected, mqttMessage, ...), which
+         an app registers nowhere at all, it only defines them. A file whose
+         one delayed handler is such a message is scanned too.
 
     The rule was always about DELIVERY, not about `send`: a handler called back
     later has no defaultStack guarantee whatever put it in the queue. Knowing
@@ -141,7 +146,21 @@ REGISTRAR = re.compile(r'\b(?:oxSetStreamCallback|oxSetStatusCallback'
                        r'|cuRequestAsync|cuWatch|cuWsOpen|cuWsWatch'
                        r'|tsNetGet|tsNetPost|tsNetHead|tsNetCustom'
                        r'|tsNetGetFile|tsNetUpload|tsNetUploadFile|tsNetSmtp'
-                       r'|tsNetSetStatusCallback)\b[^\n]*')
+                       r'|tsNetSetStatusCallback|mqttSubscribe)\b[^\n]*')
+# 3. A LIBRARY'S OWN MESSAGES, DELIVERED BY NAME (added 2026-12-26 with
+#    mqttxt). mqttxt tells an app what happened with messages it names
+#    itself, queued when a socket message arrives and delivered later from
+#    its timer (mqttOnDeliver), so the app's handler meets whatever stack is
+#    in front then. The app registers nothing: defining `on mqttMessage` is
+#    the whole of it, so these are entries wherever a file defines one, as
+#    the engine's socket messages are - and, unlike those, a file may hold
+#    no other delayed handler at all (an app that only connects and
+#    listens), so such a file must not be skipped as having none.
+#    mqttSubscribe's fourth parameter, a handler of the app's for one
+#    subscription, is a registrar's name like any other, above.
+LIBRARY_MSGS = {"mqttConnected", "mqttDisconnected", "mqttError", "mqttMessage",
+                "mqttSubscribed", "mqttUnsubscribed", "mqttPublished"}
+LIBRARY_MSG_DEF = re.compile(r'^[ \t]*on[ \t]+(?:' + "|".join(sorted(LIBRARY_MSGS)) + r')\b', re.M)
 QUOTED = re.compile(r'"(\w+)"')
 CTRL = re.compile(r'\b(field|button|graphic|image|scrollbar|player)\s+'
                   r'("[^"]*"|\w+)(?!\s+of\b)')
@@ -216,15 +235,22 @@ def main(argv):
             for n in QUOTED.findall(line):
                 entries.setdefault(n, "is registered as a library callback and "
                                       "is delivered by `dispatch`")
-        if not entries:
+        if not entries and not LIBRARY_MSG_DEF.search(raw):
             continue
-        nfiles += 1
         bodies = handler_bodies(strip_noise(raw))
         # The engine's own socket messages, only where this file defines one.
         for n in SOCKET_MSGS:
             if n in bodies:
                 entries.setdefault(n, "is an engine socket message delivered "
                                       "by the ENGINE")
+        # A library's own messages, the same way.
+        for n in LIBRARY_MSGS:
+            if n in bodies:
+                entries.setdefault(n, "is an mqttxt message delivered later "
+                                      "by the LIBRARY")
+        if not entries:
+            continue    # the word stood in a comment or a string
+        nfiles += 1
         # one tokenise per body, intersected with the file's own handler names:
         # a name-by-name regex sweep is quadratic and this file walks a 36k-line
         # generated harness.

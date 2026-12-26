@@ -26,6 +26,9 @@ Cases:
  12. a library block line led by "closeStack:",
      which ends the parser's library entry           -> check 7
  13. a second Description: line in one block         -> check 7
+ 13b. a second It: line in a command's block (the
+     element is known since mqttxt, and still not
+     repeatable)                                     -> check 7
  14. a plain /* */ comment's line led by `on`, which
      the parser takes for a handler                  -> check 8
  15. one led by `Library`, in a script library: case
@@ -46,6 +49,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE = os.path.join(ROOT, "tools", "check-dictionary-docs.py")
 LCB = os.path.join(ROOT, "enetxt", "src", "enet.lcb")
 LCS = os.path.join(ROOT, "enetxt", "examples", "enet-helpers.livecodescript")
+# A script library whose commands answer in the result and in it.
+LCS_COMMANDS = os.path.join(ROOT, "mqttxt", "src", "mqttxt.livecodescript")
 
 
 def load_gate():
@@ -167,6 +172,13 @@ def main():
         "a second Description: line in one block fails", LCB,
         once(r"^(Description:\n)", "\\1Description:\n", re.M),
         "has a second Description: line"))
+    # "The result" and "It" are elements since mqttxt (2026-12-26): the
+    # clean tree above is the case that they pass, this one that a known
+    # element is still held to one line a block
+    results.append(mutate_case(
+        "a second It: line in a command's block fails", LCS_COMMANDS,
+        once(r"^(It: .*\n)", "\\1\nIt: a second answer\n", re.M),
+        "has a second It: line"))
 
     # check 8, found 2026-11-21 by running the extensions site's docs step
     # (Beyond's real parser) over ShowControl's three bindings: a plain
