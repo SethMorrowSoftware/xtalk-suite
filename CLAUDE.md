@@ -498,7 +498,11 @@ worse than no gate, because it answers the question nobody asks twice.
   OXT-Beyond 0.2.8-dp.1 on the Windows machine (hashed there: five the 2026-11-07 builds, coinxt's
   the 2026-10-16 one): the preflight LOADED all six at their ABIs and the suite paste ran
   2983/0/8 twice in one launch, both loopbacks completing (runbook section 8); no engine has
-  loaded either dispatch's Linux, 32-bit or mac files yet. The older records below are of the 2026-09-12 dispatch's
+  loaded either dispatch's Linux, 32-bit or mac files yet. Since the 2026-12-25 dispatch (run
+  51847472751 from 64dc15e, commit bd6d885) enetxt's and box2dxt's Windows DLLs link the C runtime
+  statically and import only Windows' own, and torrentxt's mac dylib takes `net/route.h` from the
+  SDK (its rebuilt torrentxt DLLs were put back, as nothing in them had changed); verified
+  statically; needs an OXT pass. The older records below are of the 2026-09-12 dispatch's
   (run 34657390798 from 0f17ab5, commit 421bab3). Its `x86_64-win32` builds first met an engine
   on 2026-09-24: the D-23 suite paste loaded all six and ran every member's sections (runbook section 8), on a 64-bit OXT by the maintainer's
   account (given 2026-09-26), and again on 2026-09-25 on that machine (the builds INFERRED the
