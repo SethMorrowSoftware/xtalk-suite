@@ -49,8 +49,8 @@ files hold the reasons behind the shared shape.
    not "simplify" this by teaching the shim grapheme rules. The smoke test plays four
    engines with different rules; `tests/engine-selftest.lc` is the proof on a real one.
 7. **Never a backwards range.** `set the flaggedRanges of field ... to "5,2"` stopped the
-   engine outright (OXT-Beyond 0.2.7-rc.6, Linux, 2026-12-26). Every range the shim returns
-   has start <= end; the smoke and fuzz tests assert it.
+   engine outright (OXT-Beyond 0.2.7-rc.6 and 0.2.10, Linux, 2026-12-26). Every range the
+   shim returns has start <= end; the smoke and fuzz tests assert it.
 8. **Names are mechanical.** `spx_check_text` is bound as `_spx_check_text` and wrapped by
    `spellCheckText`; `tools/check-shim-coverage.py` (fixture `tools/test-shim-coverage.py`)
    holds the shim, the smoke test, the binding and the engine self-test's sweep to one list.
@@ -139,9 +139,9 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
    in one translation unit with the shim, so `struct spx_encoding` beside the function
    `spx_encoding` was an ambiguous name there and nowhere else (2026-12-26). Give tables'
    types a name no export has (`spx_encoding_row`).
-2. **`specialFolderPath("support")` is empty on Linux** (seen on OXT-Beyond 0.2.7-rc.6's
-   server and desktop engines), as are "cache" and "preferences". The demo and the docs keep
-   dictionaries under "documents".
+2. **`specialFolderPath("support")` is empty on Linux** (seen on the server and desktop
+   engines of OXT-Beyond 0.2.7-rc.6 and 0.2.10), as are "cache" and "preferences". The demo
+   and the docs keep dictionaries under "documents".
 3. **The engine cannot create a file with a name outside ASCII under the C locale.** The
    engine self-test's path check needs `LC_ALL=C.UTF-8` and says so when it is missing.
 4. **`textChanged` and `selectionChanged` are not sent for what a script does.** The engine
@@ -166,6 +166,11 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
     runs that shared a temp folder removed each other's dictionaries (two build folders
     tested at once, 2026-12-26), and under ASan the leak checker ended a failed run before
     stdio was flushed, so the failure's own line never arrived. A new test keeps both.
+12. **On x86_64 Android 5.0 and 5.1 `memchr` finds no char past ASCII** (it does not make
+    its int an unsigned char, and a char is signed there), so `std::string::find` of a
+    typographic apostrophe said there was none, in the shim and in Hunspell. On Android every
+    `memchr` of the library goes through the shim's `__wrap_memchr` (CMakeLists.txt says how
+    to see it at work on Linux). Found by the lane's first run on the emulator, 2026-12-26.
 
 ## Status
 
@@ -174,7 +179,8 @@ and the fuzz test, both clean under ASan/UBSan; the same counts built as 32-bit 
 as the wasm32 archive under node (the same 12702/0), and on OXT-Beyond 0.2.7-rc.6's headless
 Linux server engine (`tests/engine-selftest.lc` 225/0 and `tests/engine-demo.lc` 69/0,
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
-release's desktop engine on a virtual screen that day. The web archive is committed (placed
-by hand that day); no desktop or Android library is yet, and no web engine has linked the
-archive. On every other platform and in any IDE, it is verified statically; needs an OXT
-pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
+same results. The web archive is committed (placed by hand that day); no desktop or Android
+library is yet, and no web engine has linked the archive. On every other platform and in any
+IDE, it is verified statically; needs an OXT pass. Open work is in the suite's
+`docs/WORK-PLAN.md`.

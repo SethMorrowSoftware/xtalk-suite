@@ -1943,7 +1943,10 @@ chars, and each value was set in a process of its own:
 | `5,2` then `1,3`, and `3,1` then `7,9` | the engine ended on signal 11 |
 
 The desktop engine was asked five of them (`1,5`, `5,2`, `8,7`, `2,-1`,
-`15,40`) and answered each as the server engine did.
+`15,40`) and answered each as the server engine did. OXT-Beyond 0.2.10
+(9.7.1-BeyondEngine, Linux x86-64), released the same day, was asked the same
+of both engines and gave the same answers, `5,2` ending it as before. Its
+pull request 829, open that day, makes such a range flag nothing.
 **Why:** not read in the engine's source. A range whose end is its start
 less one is an empty range and is dropped; one whose end is further back
 than that is the one that kills.
@@ -1981,8 +1984,9 @@ client (`tcPrefFile`).
 **Gate:** none. ocrxt's README and getting-started page built their folder
 on `support`, with no second name, when this was written.
 **Does NOT mean:** Windows or macOS, where the reference lists `support`
-(DOCUMENTED; not tried here); or `downloads` on a later engine: the
-reference says it is empty only up to OXT-Beyond 0.2.9.
+(DOCUMENTED; not tried here); or `downloads` from OXT-Beyond 0.2.10 on: its
+server engine gave `Downloads` in the user's home, a folder that did not
+exist there, so a stack still looks before it writes.
 
 ### 5.25 A script's `select` takes only in a field whose `traversalOn` is true, and a script's changes send no `textChanged` or `selectionChanged`
 

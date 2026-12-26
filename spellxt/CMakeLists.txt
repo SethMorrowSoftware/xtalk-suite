@@ -295,6 +295,19 @@ if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT SPELLXT_SANITIZE)
     target_link_options(spellxt PRIVATE -static-libstdc++ -static-libgcc)
 endif()
 
+# Android 5.0's memchr finds no char past ASCII on x86_64 (src/spell_shim.cpp,
+# at __wrap_memchr, has the whole story), and the shim, Hunspell and the C++
+# library all search text with it. The linker sends their calls to the shim's
+# own function, which hands the device's memchr what it can find. To see that
+# without a device (2026-12-26): build on Linux with -DANDROID=1 and
+# -DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ (Android's C++ library is
+# linked in too), and run the smoke test with bionic's old function put before
+# the machine's by LD_PRELOAD. Without the two lines below 294 checks fail.
+if(ANDROID)
+    target_compile_definitions(spellxt PRIVATE SPX_WRAP_MEMCHR)
+    target_link_options(spellxt PRIVATE "-Wl,--wrap=memchr")
+endif()
+
 # Export spx_* and nothing else (src/spellxt.map says why). The map is the
 # one source for GNU ld and, by the pattern below, for ld64 (which takes
 # wildcards in an exported-symbols list). On Windows only SPX_API functions
@@ -320,8 +333,8 @@ endif()
 #   smoke   every export: a dictionary of the test's own, words, suggestions,
 #           a text's ranges with the engine's part played both ways, 8-bit
 #           dictionaries, personal words, the catalog, refusals, handles
-#   fuzz    random and damaged words, texts and calls; must end without a
-#           crash or a leak
+#   fuzz    random and damaged words, texts, calls and dictionaries; must end
+#           without a crash or a leak
 #   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSPELLXT_BUILD_TESTS=ON
 #   cmake --build build --config Release
 #   ctest --test-dir build --output-on-failure

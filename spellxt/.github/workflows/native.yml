@@ -82,12 +82,12 @@ jobs:
       # ctest's fuzz run is three seeds. More seeds here, from the same
       # build: words and texts glued from fragments, random bytes and wrong
       # lengths, random calls on live and dead spellers, a text's jobs
-      # answered rightly, wrongly, half or not at all. A seed takes about a
-      # second, so two hundred cost a few minutes. (Dictionary FILES are not
-      # fuzzed: tests/fuzz_test.c says why.)
+      # answered rightly, wrongly, half or not at all, and 230 damaged
+      # dictionaries. A seed takes two or three seconds, so a hundred cost a
+      # few minutes.
       - name: A longer random-input run
         run: |
-          for seed in $(seq 4 200); do
+          for seed in $(seq 4 100); do
             ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
             timeout 600 ./build-asan/spellxt_fuzz "$seed" > "$RUNNER_TEMP/fuzz.last" ||
               { echo "::error::the random-input test failed on seed $seed"; cat "$RUNNER_TEMP/fuzz.last"; exit 1; }

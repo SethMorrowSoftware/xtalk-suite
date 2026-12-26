@@ -109,10 +109,11 @@ anywhere yet: the cloud session that wrote it could not reach the NDK's download
 eleven C++ files compiled by the member's CMake at a pinned commit, with the NDK's libc++ linked
 in and nothing needed of the device beyond bionic. Its own lane (`native-spellxt.yml`) builds the
 four and runs its two tests on the emulator for the two x86 ones on every change, with the small
-dictionaries the tests write for themselves (no real dictionary is pushed to the device); no
-library of it is committed yet and none has met an Android engine: verified statically; needs an
-OXT pass. The Android build has not run anywhere yet: the cloud session that wrote it could not
-reach the NDK's download.
+dictionaries the tests write for themselves (no real dictionary is pushed to the device). Its first
+run (51918250728, that day) built all four; the 32-bit x86 one passed on the Android 5.0 emulator
+and the x86_64 one failed there on a fault of that Android's own (the table below), which the
+library has worked around since. No library of it is committed yet and none has met an Android
+engine: verified statically; needs an OXT pass.
 **torrentxt alone is built for API 24 (Android 7.0) since 2026-11-21.** Its API 21 libraries did
 not work inside an app on Android 11 or later (found that day; the record is below, "The torrent
 stall"): built for API 21, libtorrent reads the network over a socket those Androids refuse an
@@ -443,6 +444,7 @@ torrentxt session on Android with a peer, a tracker or the DHT.
 | artnetxt (pure LCB) | No library. Art-Net rides the engine's own UDP sockets, broadcast included, so an app ticks Internet in the IDE's standalone settings, as for the script members below. | not examined on Android |
 | riptide, holde-em | Their windows are laid out for a 1200 x 640 desktop card. | no phone layout |
 | nocloud | Its window lays itself out for a phone since 2026-12-24 (made for its web version, and looked at there). Its folders, its web server and Tor are a desktop's; links need sodiumxt and datachannelxt in the app. | a phone layout; not examined on Android |
+| spellxt | `memchr` of Android 5.0 and 5.1 on x86_64 does not find a char past ASCII. C makes the `int` it is given an unsigned char first; bionic's `libc/bionic/memchr.c` of those releases compares each byte, 0 to 255, with the whole `int`, and a char is signed on x86_64, so it arrives below 0 (read in bionic's source; Android 6.0 has another function, 32-bit x86 and arm64 had others already, and on 32-bit ARM, which had this one, a char is unsigned). `std::string::find` is built on it: 294 of the smoke test's 12,585 checks failed on the emulator, every one about a typographic apostrophe, hyphen or joiner, and the same 294 fail on Linux with that function preloaded. The library sends every `memchr` in it, Hunspell's and libc++'s too, through a function of the shim that hands the device's own one the byte (`-Wl,--wrap=memchr`, `spellxt/CMakeLists.txt`). Any other C or C++ member that looks for such a char meets the same fault on that Android. | built for the four ABIs by its lane 2026-12-26 (run 51918250728): `x86-android` tested on the Android 5.0 emulator and passed, `x86_64-android` failed as above, and passes on Linux with that function preloaded since the fix. ARM: built, not run |
 
 Every native extension that opens a socket needs the app to hold Android's INTERNET permission.
 The four that do (enetxt, curlxt, datachannelxt, torrentxt) declare it in their binding,

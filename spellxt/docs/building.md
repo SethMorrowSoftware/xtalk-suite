@@ -43,10 +43,10 @@ That makes `build/spellxt.so` (`.dylib`, `.dll`) and runs two tests:
   and the ranges must be right under each.
 - `fuzz` (`tests/fuzz_test.c`) makes random calls on live and dead spellers: words and
   texts glued from fragments, random bytes, wrong lengths, and a text's questions answered
-  rightly, wrongly, half or not at all. `spellxt_fuzz <seed>` runs one seed. It does not
-  fuzz dictionary FILES: a dictionary is something a person chose to load, and Hunspell's
-  own security policy covers words checked against a dictionary installed the normal way,
-  not a dictionary file crafted to break it.
+  rightly, wrongly, half or not at all. Then it opens copies of small dictionaries, each
+  with a few random wounds (a byte changed, a line lost, a rule put in), and asks them
+  things: every one must be refused or answer. `spellxt_fuzz <seed>` runs one seed, and
+  `spellxt_fuzz <seed> <aff> <dic>` 200 damaged copies of a dictionary you name.
 
 With `SPELLXT_TEST_DICTIONARIES` naming a folder that holds `en/`, the smoke test also asks
 the real English dictionary; without it that part says it was skipped.

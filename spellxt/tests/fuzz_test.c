@@ -1,6 +1,6 @@
 /*
- * fuzz_test.c - random words, random texts and random calls against the
- * spellxt shim.
+ * fuzz_test.c - random words, random texts, random calls and damaged
+ * dictionaries against the spellxt shim.
  *
  * Not a search for bugs in Hunspell (its own project fuzzes it): a search
  * for bugs in what this member adds around it. Each round makes a random
@@ -21,14 +21,18 @@
  * Under ASan/UBSan (CI) the run must end with no bad read, no overflow and
  * no leak; anywhere, it must end.
  *
- * Dictionary FILES are not fuzzed: a dictionary is something a person
- * chose to load, and Hunspell's own security policy (its SECURITY.md)
- * covers words checked "against a dictionary installed the normal way",
- * not a file crafted to break it. This test writes two small ones of its
- * own.
+ * Then dictionary FILES: copies of small ones, each with a few wounds (a
+ * bit, a byte, bytes lost or doubled, a line gone, a number that became
+ * another, a rule where none was), opened and asked things. Every one must
+ * be refused or answer, and end. That is what a download cut short, a
+ * changed file or its author's mistake can be. It is not a promise about a
+ * file someone crafted to break a program: Hunspell's own security policy
+ * (its SECURITY.md) covers words checked "against a dictionary installed
+ * the normal way", not that.
  *
- *   spellxt_fuzz            three fixed seeds (what ctest runs)
- *   spellxt_fuzz SEED       one seed, for a longer run or to repeat a failure
+ *   spellxt_fuzz                three fixed seeds (what ctest runs)
+ *   spellxt_fuzz SEED           one seed, for a longer run or to repeat a failure
+ *   spellxt_fuzz SEED AFF DIC   200 damaged copies of that dictionary instead
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -132,7 +136,8 @@ static const char k_latin1_dic[] =
     "5\n"
     "Stra\xDF" "e/N\n" "M\xE4" "dchen\n" "\xFC" "ber\n" "gr\xFC" "n\n" "und\n";
 
-static char s_paths[4][1200];
+/* The four above, then the two files a damaged copy is written to. */
+static char s_paths[6][1200];
 
 static FILE *open_utf8(const char *path, const char *mode)
 {
@@ -160,25 +165,26 @@ static unsigned long process_number(void)
 #endif
 }
 
+static int write_file(const char *path, const char *body, size_t n)
+{
+    FILE *f = open_utf8(path, "wb");
+    size_t done;
+    if (!f) return 0;
+    done = fwrite(body, 1, n, f);
+    return fclose(f) == 0 && done == n;
+}
+
 static int write_dictionaries(void)
 {
-    static const char *const names[4] = { "plain.aff", "plain.dic", "latin1.aff", "latin1.dic" };
+    static const char *const names[6] = { "plain.aff", "plain.dic", "latin1.aff", "latin1.dic", "damaged.aff", "damaged.dic" };
     static const char *const bodies[4] = { k_plain_aff, k_plain_dic, k_latin1_aff, k_latin1_dic };
     const char *tmp = getenv("TMPDIR");
     int i;
     if (!tmp || !tmp[0]) tmp = getenv("TEMP");
     if (!tmp || !tmp[0]) tmp = ".";
-    for (i = 0; i < 4; i++) {
-        FILE *f;
-        size_t n = strlen(bodies[i]);
+    for (i = 0; i < 6; i++) {
         snprintf(s_paths[i], sizeof s_paths[i], "%s/spellxt-fuzz-%lu-%s", tmp, process_number(), names[i]);
-        f = open_utf8(s_paths[i], "wb");
-        if (!f) return 0;
-        if (fwrite(bodies[i], 1, n, f) != n) {
-            fclose(f);
-            return 0;
-        }
-        fclose(f);
+        if (i < 4 && !write_file(s_paths[i], bodies[i], strlen(bodies[i]))) return 0;
     }
     return 1;
 }
@@ -186,7 +192,7 @@ static int write_dictionaries(void)
 static void remove_dictionaries(void)
 {
     int i;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 6; i++) {
 #if defined(_WIN32)
         wchar_t wpath[1200];
         if (MultiByteToWideChar(CP_UTF8, 0, s_paths[i], -1, wpath, 1200)) _wremove(wpath);
@@ -468,6 +474,187 @@ static unsigned abuse_jobs(void)
     return sum;
 }
 
+/* ---------------------------------------------------------------------
+ * Damaged dictionaries
+ * ------------------------------------------------------------------- */
+
+/* A dictionary that uses most kinds of rule, so that a wound meets them:
+ * words made of words, tables that replace letters on the way in and out,
+ * words by their sound, flags of two letters. */
+static const char k_rules_aff[] =
+    "SET UTF-8\nLANG hu_HU\nFLAG long\nTRY abcdefghijklmnopqrstuvwxyz\nKEY qwert|asdf\nWORDCHARS -\n"
+    "ICONV 2\nICONV \xE2\x80\x99 '\nICONV ij \xC4\xB3\nOCONV 1\nOCONV \xC4\xB3 ij\n"
+    "REP 2\nREP f ph\nREP ^alot$ a_lot\nMAP 2\nMAP a\xC3\xA1(aa)\nMAP o\xC3\xB3\nBREAK 2\nBREAK -\nBREAK ^-\n"
+    "PHONE 4\nPHONE AH(AEIOUY)- *H\nPHONE CH *\nPHONE O< O\nPHONE E^ A\n"
+    "NOSUGGEST Nn\nFORBIDDENWORD Ff\nKEEPCASE Kk\nNEEDAFFIX Hh\nCIRCUMFIX Xx\nIGNORE \xCC\x81\n"
+    "COMPOUNDMIN 2\nCOMPOUNDFLAG Cc\nCOMPOUNDBEGIN Bb\nCOMPOUNDMIDDLE Mm\nCOMPOUNDEND Dd\nCOMPOUNDPERMITFLAG Pp\n"
+    "ONLYINCOMPOUND Oo\nCOMPOUNDROOT Rr\nCOMPOUNDWORDMAX 4\nCOMPOUNDSYLLABLE 6 aeiou\nSYLLABLENUM Ll\n"
+    "CHECKCOMPOUNDDUP\nCHECKCOMPOUNDCASE\nCHECKCOMPOUNDTRIPLE\nCHECKCOMPOUNDREP\n"
+    "CHECKCOMPOUNDPATTERN 2\nCHECKCOMPOUNDPATTERN oo b\nCHECKCOMPOUNDPATTERN e/Cc f/Dd x\n"
+    "COMPOUNDRULE 2\nCOMPOUNDRULE (Tt)*(Cc)\nCOMPOUNDRULE (Bb)(Mm)?(Dd)\n"
+    "PFX Un Y 2\nPFX Un 0 un .\nPFX Un 0 re [^r]\n"
+    "SFX Ss Y 3\nSFX Ss 0 s/Un .\nSFX Ss e ing [^aeiou]e\nSFX Ss y ies [^aeiou]y is:plural\n";
+static const char k_rules_dic[] =
+    "9\nfoo/UnSs\tst:foo\nbar/SsCc\nword/CcDd\nbake/Ss\nparty/SsCc\nphone/Kk\nf\xC3\xA1k/Ff\nfoo bar\nz\xC4\xB3n/Bb\tph:zijn\n";
+
+/* What a wound can put in: whole rules, and the pieces a reader of rules
+ * trips on. */
+static const char *const k_shards[] = {
+    "SFX A Y 1\nSFX A 0 s .\n", "PFX B Y 1\nPFX B 0 re .\n", "FLAG long\n", "FLAG num\n", "FLAG UTF-8\n", "SET UTF-8\n",
+    "SET ISO8859-1\n", "COMPOUNDFLAG A\n", "COMPOUNDMIN 1\n", "COMPOUNDRULE 1\nCOMPOUNDRULE A*B?C\n", "COMPOUNDBEGIN A\n",
+    "COMPOUNDEND A\n", "COMPOUNDPERMITFLAG A\n", "CHECKCOMPOUNDPATTERN 1\nCHECKCOMPOUNDPATTERN a b c\n", "CIRCUMFIX A\n",
+    "FORBIDDENWORD A\n", "NEEDAFFIX A\n", "MAP 1\nMAP a(ss)b\n", "REP 1\nREP a bb\n", "PHONE 1\nPHONE AH(AEIOUY)- *H\n",
+    "ICONV 1\nICONV a b\n", "OCONV 1\nOCONV a b\n", "BREAK 1\nBREAK -\n", "AF 1\nAF AB\n", "AM 1\nAM st:x\n",
+    "COMPLEXPREFIXES\n", "FULLSTRIP\n", "IGNORE aeiou\n", "MAXNGRAMSUGS 9\n", "MAXDIFF 10\n", "LANG tr\n", "CHECKSHARPS\n",
+    "0", "-1", "65535", "65536", "2147483647", "99999999999", "/", "\\/", "/999", "\t", " ", "\n", "[", "]", "[^", ".", "\r",
+    "\xFF", "\xC3", "\xE2\x82", "\xF0\x9F\x98\x80",
+};
+#define N_SHARDS ((int)(sizeof k_shards / sizeof k_shards[0]))
+#define WOUND_ROOM 4096   /* more than eight wounds can add */
+
+/* One wound to `b`, whose length it may change. */
+static size_t wound(char *b, size_t n)
+{
+    size_t at = n ? rnd() % n : 0, k = 1 + (size_t)pick(40), line = at;
+    if (k > n - at) k = n - at;
+    while (line > 0 && b[line - 1] != '\n') line--;
+    switch (pick(8)) {
+    case 0:
+        if (n) b[at] = (char)(b[at] ^ (1 << pick(8)));
+        break;
+    case 1:
+        if (n) b[at] = (char)(rnd() & 0xFF);
+        break;
+    case 2:   /* bytes lost */
+        memmove(b + at, b + at + k, n - at - k);
+        n -= k;
+        break;
+    case 3:   /* bytes twice */
+        memmove(b + at + k, b + at, n - at);
+        n += k;
+        break;
+    case 4:   /* a line lost */
+        for (k = line; k < n && b[k] != '\n'; k++) { }
+        if (k < n) k++;
+        memmove(b + line, b + k, n - k);
+        n -= k - line;
+        break;
+    case 5:   /* another number */
+        while (at < n && !(b[at] >= '0' && b[at] <= '9')) at++;
+        if (at < n) b[at] = (char)('0' + pick(10));
+        break;
+    default: {
+        const char *shard = k_shards[pick(N_SHARDS)];
+        k = strlen(shard);
+        if (pick(2)) at = line;
+        memmove(b + at + k, b + at, n - at);
+        memcpy(b + at, shard, k);
+        n += k;
+        break;
+    }
+    }
+    return n;
+}
+
+/* A word as the damaged list has it, sometimes doubled or with a letter
+ * changed. Its bytes may be of no encoding at all. */
+static const char *listed_word(const char *dic, size_t n)
+{
+    static char buf[200];
+    size_t at = n ? rnd() % n : 0, m = 0;
+    while (at > 0 && dic[at - 1] != '\n') at--;
+    while (at + m < n && m < 90 && dic[at + m] != '\n' && dic[at + m] != '/' && dic[at + m] != '\t' && dic[at + m] != 0) m++;
+    memcpy(buf, dic + at, m);
+    if (pick(3) == 0) {
+        memcpy(buf + m, buf, m);
+        m += m;
+    }
+    if (m && pick(3) == 0) buf[rnd() % m] = (char)('a' + pick(26));
+    buf[m] = 0;
+    return buf;
+}
+
+/* The rules above are read to their end while nothing is damaged: a
+ * mistake of this test's own near the top would hide every rule after it
+ * from the wounds, and the run would still end. */
+static void hold_rules(void)
+{
+    static const char *const right[] = { "foo", "unfoos", "baking", "parties", "barword", "foo-bar", "zijn" };
+    static const char *const wrong[] = { "foobar", "f\xC3\xA1k", "PHONE", "bakes-xx", "fone" };
+    int h, i;
+    if (!write_file(s_paths[4], k_rules_aff, sizeof k_rules_aff - 1) || !write_file(s_paths[5], k_rules_dic, sizeof k_rules_dic - 1))
+        fail("the dictionary of rules could not be written", s_paths[4]);
+    h = spx_open(s_paths[4], s_paths[5]);
+    if (h <= 0) fail("the dictionary of rules did not open", "");
+    for (i = 0; i < (int)(sizeof right / sizeof right[0]); i++)
+        if (spx_check(h, right[i]) != 1) fail("a word the rules make was not known", right[i]);
+    for (i = 0; i < (int)(sizeof wrong / sizeof wrong[0]); i++)
+        if (spx_check(h, wrong[i]) != 0) fail("a word the rules do not make was known", wrong[i]);
+    if (!has_line(spx_suggest(h, "fone"), "phone", 5)) fail("a rule of replacement gave no suggestion", spx_suggest(h, "fone"));
+    spx_close(h);
+}
+
+static unsigned damaged_copies(const char *aff, size_t aff_n, const char *dic, size_t dic_n, int copies)
+{
+    char *a = (char *)malloc(aff_n + WOUND_ROOM), *d = (char *)malloc(dic_n + WOUND_ROOM);
+    unsigned sum = 0;
+    int i, k;
+    if (!a || !d) fail("no memory for a copy", "");
+    for (i = 0; i < copies; i++) {
+        size_t an = aff_n, dn = dic_n;
+        int which = pick(4), h;   /* 0: the rules, 1: the words, else both */
+        memcpy(a, aff, an);
+        memcpy(d, dic, dn);
+        if (which != 1) for (k = 1 + pick(8); k > 0; k--) an = wound(a, an);
+        if (which != 0) for (k = 1 + pick(6); k > 0; k--) dn = wound(d, dn);
+        if (!write_file(s_paths[4], a, an) || !write_file(s_paths[5], d, dn)) fail("a damaged copy could not be written", s_paths[4]);
+        h = spx_open(s_paths[4], s_paths[5]);
+        if (h < 0) fail("open answered something else", "");
+        if (h == 0) {
+            if (!spx_last_error()[0]) fail("a dictionary was refused with no reason", "");
+            continue;
+        }
+        sum++;
+        for (k = 0; k < 8; k++) {
+            const char *w = listed_word(d, dn);
+            int r = spx_check(h, w);
+            if (r < -1 || r > 1) fail("check answered something else", w);
+            if (k < 3) sum += (unsigned)strlen(spx_suggest(h, w));
+            sum += (unsigned)strlen(spx_stem(h, w)) + (unsigned)strlen(spx_analyze(h, w));
+        }
+        sum += (unsigned)spx_add_word_like(h, "newword", listed_word(d, dn));
+        sum += (unsigned)strlen(spx_suggest(h, "newwrod"));
+        do make_text(); while (!s_text_valid);
+        to_units();
+        k = spx_check_text(h, s_text, s_text_n, s_units);
+        if (k < 0) fail("a text of valid fragments was refused", s_text);
+        answer_jobs(0);
+        if (k > 0 && !spx_check_ranges()[0]) fail("no ranges though every job was answered", "");
+        if (spx_close(h) != 1) fail("a damaged dictionary's speller did not close", "");
+    }
+    free(a);
+    free(d);
+    return sum;
+}
+
+/* A whole file, for the dictionary a person names. */
+static char *read_file(const char *path, size_t *n)
+{
+    FILE *f = open_utf8(path, "rb");
+    char *b = NULL;
+    long size;
+    if (f && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0) {
+        b = (char *)malloc((size_t)size + 1);
+        if (b) *n = fread(b, 1, (size_t)size, f);
+    }
+    if (f) fclose(f);
+    if (!b) {
+        printf("spellxt fuzz: cannot read %s\n", path);
+        exit(1);
+    }
+    return b;
+}
+
 static unsigned run_seed(uint32_t seed)
 {
     static const char k_digest[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -584,6 +771,11 @@ static unsigned run_seed(uint32_t seed)
     }
     sum += (unsigned)spx_close_all();
     if (spx_open_count() != 0) fail("spellers were left open", "");
+    hold_rules();
+    sum += damaged_copies(k_rules_aff, sizeof k_rules_aff - 1, k_rules_dic, sizeof k_rules_dic - 1, 150);
+    sum += damaged_copies(k_plain_aff, sizeof k_plain_aff - 1, k_plain_dic, sizeof k_plain_dic - 1, 40);
+    sum += damaged_copies(k_latin1_aff, sizeof k_latin1_aff - 1, k_latin1_dic, sizeof k_latin1_dic - 1, 40);
+    if (spx_open_count() != 0) fail("damaged dictionaries were left open", "");
     return sum;
 }
 
@@ -598,6 +790,18 @@ int main(int argc, char **argv)
     if (!write_dictionaries()) {
         printf("spellxt fuzz: cannot write its dictionaries\n");
         return 1;
+    }
+    if (argc == 4) {
+        size_t aff_n = 0, dic_n = 0;
+        char *aff = read_file(argv[2], &aff_n), *dic = read_file(argv[3], &dic_n);
+        s_seed = (uint32_t)strtoul(argv[1], NULL, 10);
+        s_rng = s_seed ? s_seed : 1;
+        sum = damaged_copies(aff, aff_n, dic, dic_n, 200);
+        free(aff);
+        free(dic);
+        remove_dictionaries();
+        printf("spellxt fuzz: 200 damaged copies ended, seed %s (checksum %u)\n", argv[1], sum);
+        return 0;
     }
     if (argc > 1) {
         sum = run_seed((uint32_t)strtoul(argv[1], NULL, 10));

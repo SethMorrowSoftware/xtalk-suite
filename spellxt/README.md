@@ -117,22 +117,25 @@ Joined the suite on 2026-12-26. What has run, and where:
   chars, the catalog, refusals of every kind, stale handles. With the real English dictionary
   it passes 12702/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
   calls on live and dead spellers, with words and texts glued from fragments, random bytes
-  and wrong lengths) is clean under ASan/UBSan too. It does not fuzz dictionary FILES: see
-  the limits in [docs/getting-started.md](docs/getting-started.md). Built as 32-bit x86 on
-  the same machine (`-m32`), both tests passed with the same counts.
+  and wrong lengths, and dictionaries opened after a few random wounds) is clean under
+  ASan/UBSan too. Built as 32-bit x86 on the same machine (`-m32`), both tests passed with
+  the same counts.
 - **On an engine**, the same day: `tests/engine-selftest.lc` ran on OXT-Beyond 0.2.7-rc.6's
   headless Linux server engine (9.7.1-OXT, x86_64) over a locally built library and passed
   225/0: the module loaded, every range `spellCheckText` gave was set as a real field's
   flaggedRanges, read back the same and held the misspelled word (with emoji, flags, typed
   accents, jamo, Devanagari and Thai in the text), dictionaries opened from a folder named in
-  three alphabets, and every public handler was called.
+  three alphabets, and every public handler was called. 0.2.10's server engine
+  (9.7.1-BeyondEngine), released that day, gave the same 225/0.
 - **The demo**, the same day: `tests/engine-demo.lc` opened
   `examples/spellxt-demo.livecodescript` on that server engine and passed 69/0, and 75/0 with
   the stack's own download of the English dictionary from the internet. On the same
   release's DESKTOP engine, on a virtual screen (Xvfb, no window manager), the window was
   drawn and looked at in a snapshot, and it was typed into and clicked with real key and
   mouse events sent through X: the underlines came after the keys rested, a click in a word
-  listed its suggestions, a click on one replaced the word, and Add kept a word.
+  listed its suggestions, a click on one replaced the word, and Add kept a word. On 0.2.10's
+  two engines the demo did the same: 69/0 and 75/0, and the same keys and clicks on the
+  virtual screen, where the word added in the earlier run was still known.
 - **For the web**, the same day: the archive OXT-Beyond's web engine would link
   (`src/code/wasm32-emscripten/spellxt.a`, built with Emscripten 6.0.12) passed the same two
   tests under node, the smoke test 12702/0 with the real English dictionary. Three builds of

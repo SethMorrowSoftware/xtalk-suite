@@ -77,6 +77,27 @@
 #define SPX_MAX_RUN_TOKENS 16             /* words joined by single dots, tried as one */
 #define SPX_CACHE_WORDS 200000u           /* answers remembered for one speller */
 
+#if defined(SPX_WRAP_MEMCHR)
+/* Android only (CMakeLists.txt, --wrap=memchr). C makes the int memchr is
+ * given an unsigned char before it looks for it; the memchr of Android 5.0
+ * and 5.1 on x86_64 does not (bionic's libc/bionic/memchr.c; Android 6.0 has
+ * another), and compares each byte, 0 to 255, with the whole int. A char is
+ * signed there, so one past ASCII arrives below 0 and is never found:
+ * std::string::find of a typographic apostrophe said there was none, in this
+ * file and in Hunspell alike, and "don't" typed with one was marked (CI's
+ * Android 5.0 emulator, 2026-12-26). Every call this library makes comes
+ * here, and the device's own function is handed the byte. (32-bit ARM had
+ * the same function, but a char is unsigned there.) */
+extern "C" {
+void *__real_memchr(const void *s, int c, size_t n);
+void *__wrap_memchr(const void *s, int c, size_t n);
+void *__wrap_memchr(const void *s, int c, size_t n)
+{
+    return __real_memchr(s, (unsigned char)c, n);
+}
+}
+#endif
+
 namespace {
 
 /* ---------------------------------------------------------------------

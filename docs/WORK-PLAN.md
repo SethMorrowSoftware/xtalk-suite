@@ -1941,14 +1941,17 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   and asks the engine to count the others). Dictionaries in 8-bit encodings are asked in
   their own bytes through generated tables. Records, all 2026-12-26: the shim's smoke
   test over every export, 12,702 checks with the real English dictionary, and its
-  random-input test (200 seeds), both clean under ASan/UBSan with the leak check;
+  random-input test (200 seeds, damaged dictionaries among them), both clean under
+  ASan/UBSan with the leak check, and so were 81,020 damaged copies of 268 dictionaries
+  opened and asked things in a run of their own;
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
   x86_64) over a locally built library, 225 checks, none failed, every range set as a real
   field's `flaggedRanges` and read back; the demo stack opened and driven on that engine by
   `tests/engine-demo.lc`, 69 checks, none failed, and its own download of English from the
   internet; the demo drawn, typed into and clicked with real keys and a pointer on that
-  release's desktop engine on a virtual screen; the web archive built with Emscripten
-  6.0.12, its tests run by node (the same 12,702). Its native lane repeats all of it bar
+  release's desktop engine on a virtual screen; all of that again on 0.2.10's two engines,
+  with the same results; the web archive built with Emscripten 6.0.12, its tests run by
+  node (the same 12,702). Its native lane repeats all of it bar
   the virtual screen on every change, on six desktop platforms and four Android ABIs. No
   IDE, no person at a real screen, and no engine on Windows, macOS, Android or the web has
   loaded it: verified statically; needs an OXT pass.
@@ -1958,7 +1961,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   and a publish-members dispatch adopts it (row 3).
 - Found on the way, in the engine: a `flaggedRanges` range that runs backwards ends it
   (engine note 5.23), `specialFolderPath("support")` is empty on Linux (5.24), and a
-  script's `select` takes only where `traversalOn` is true (5.25).
+  script's `select` takes only where `traversalOn` is true (5.25). And in Android 5.0 on
+  x86_64, a `memchr` that finds no char past ASCII, which the library works around
+  (`docs/ANDROID.md`, the table of what differs per member).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
@@ -1969,7 +1974,6 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (a dictionary is a file: the harness writes a small one of its own, as the native tests do) | coding | - | the board's spellxt row has a pill and a Run |
 | 6 | The web archive (`wasm32-emscripten/spellxt.a`) linked into OXT-Beyond's web engine, and a way for a web stack to put a dictionary's two files into the engine's own file system | OXT-Beyond | - | `spellLibraryVersion()` answers in the web IDE and a field is checked there |
 | 7 | Android: the first build of the four ABIs, which no machine has run yet | the native lane's `android` job | - | all four built, the x86 two tested on the emulator |
-| 8 | Dictionary FILES as input nobody chose: Hunspell trusts a dictionary, and the shim reads only a file's first lines before Hunspell does. The catalog's SHA-256 stops a damaged download, and nothing stops a file a person was handed. A random-input run over damaged `.aff` and `.dic` files under the sanitizers would say what one can do | coding | - | a recorded run, and the limit in `spellxt/docs/getting-started.md` narrowed or kept with its reason |
 | 9 | The engine ends on a `flaggedRanges` range that runs backwards (engine note 5.23): its field could drop or refuse one | OXT-Beyond | - | a release whose engine takes `5,2` without ending, or the note kept |
 | 10 | A field with thousands of underlines: the check of 96,000 words took 17 to 22 ms, and the engine took about two seconds to take 12,000 ranges as `flaggedRanges` (`spellxt/docs/getting-started.md` section 3; the server engine, Linux, 2026-12-26). The demo flags the whole field | coding, or OXT-Beyond | - | the demo flags what is in view, or the engine takes many ranges in a time that grows with their number |
 | 11 | Its first Windows and macOS runs of the tests that open a dictionary in a folder with a name outside ASCII (the path is UTF-8, converted by the shim on Windows) | the native lane | - | the lane's Windows and macOS rows green on it |

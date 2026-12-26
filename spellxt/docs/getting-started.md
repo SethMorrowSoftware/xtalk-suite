@@ -75,7 +75,7 @@ What matters in those lines:
   inside itself gives it to other people, so that dictionary's license applies to it: several
   are GPL, LGPL or AGPL. Read it first, and ship its text with the files.
 - **`specialFolderPath("documents")`**, because `specialFolderPath("support")` is empty on
-  Linux (seen on OXT-Beyond 0.2.7-rc.6's engine, 2026-12-26), and a path built from it would
+  Linux (seen on OXT-Beyond 0.2.7-rc.6 and 0.2.10, 2026-12-26), and a path built from it would
   begin at the root of the disk.
 - **`spellDictionaryBytes`** tells how big a file is before you download it. English is
   about half a megabyte, nine dictionaries in ten are under six, and the largest (Greek and
@@ -172,8 +172,9 @@ end checkBody
 - **Pin the stack in a handler a timer calls.** `checkBody` arrives by `send ... in`, when
   another stack may be in front, so it sets `the defaultStack` before it names a field.
 - **Never give `flaggedRanges` a range that runs backwards.** `set the flaggedRanges of
-  field "Body" to "5,2"` stopped the engine outright (OXT-Beyond 0.2.7-rc.6, Linux,
-  2026-12-26). `spellCheckText` never returns one; take care if you build ranges yourself.
+  field "Body" to "5,2"` stopped the engine outright (OXT-Beyond 0.2.7-rc.6 and 0.2.10,
+  Linux, 2026-12-26). `spellCheckText` never returns one; take care if you build ranges
+  yourself.
 
 `spellMisspelledWords()` gives the misspelled words the last check found, each once, in the
 order they appear: for a count, or a list beside the text.
@@ -354,7 +355,10 @@ Each is a refusal with a reason in `spellLastError()`, never a crash.
 There is no thread in spellxt: every call runs to its end before it returns.
 
 **A dictionary is trusted.** spellxt refuses a file that is plainly not a dictionary (one
-that is not text, or is too big), but Hunspell reads a dictionary's rules as its authors
-wrote them, and its security policy covers words checked against a dictionary installed the
-normal way, not a file crafted to break it. Open dictionaries you chose, and check a
-downloaded one with `spellDictionaryVerify` (or `spellDataMatches`) before you open it.
+that is not text, or is too big). What a damaged one does was tried: 81,020 copies of 268
+dictionaries, each with a few random wounds, were opened and asked things under memory
+checkers (2026-12-26, on Linux), and every one was refused or answered, with no crash. That
+is no promise about a file someone made to break a program: Hunspell's security policy covers
+words checked against a dictionary installed the normal way, not that. Open dictionaries you
+chose, and check a downloaded one with `spellDictionaryVerify` (or `spellDataMatches`) before
+you open it.
