@@ -143,6 +143,14 @@ def test_good(tmp):
         expect('%s: its own download link' % name, 'href="%s%s" download' % (BASE, name) in card(page, name))
     expect('the SHA256SUMS link', 'href="%sSHA256SUMS"' % BASE in page)
     expect('the .nojekyll marker', os.path.isfile(os.path.join(tmp, 'out', '.nojekyll')))
+    # An .lce opened in the Extension Builder is not recognised, and its
+    # reader took the downloads for broken (Box2Dxt's issue 79), so the
+    # steps name the right window and say why it is not the other one.
+    steps = page[page.index('<ol class="steps">'):]
+    steps = steps[:steps.index('</ol>')]
+    expect('the steps: download, the Extension Manager and not the Extension Builder, +',
+           steps.count('<li>') == 3 and '<b>Tools &gt; Extension Manager</b> (not the Extension Builder:' in steps
+           and steps.index('Download its <code>.lce</code>') < steps.index('Extension Manager') < steps.index('<b>+</b>'), steps)
     home = 'https://sethmorrowsoftware.github.io/xtalk-suite/'
     head = page[:page.index('</head>')]
     expect('one canonical address, the Pages site', head.count('rel="canonical"') == 1

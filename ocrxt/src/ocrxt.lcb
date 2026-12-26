@@ -254,7 +254,7 @@ pKind: 0 for the "fast" data (smaller and quicker; what most stacks want) or
 Returns: An https address, or empty for a code that cannot be one.
 
 Example:
-put specialFolderPath("support") & "/MyApp/tessdata" into tFolder
+put specialFolderPath("documents") & "/MyApp/tessdata" into tFolder
 put URL ocrLanguageURL("eng", 0) into tData
 put tData into URL ("binfile:" & tFolder & "/eng.traineddata")
 

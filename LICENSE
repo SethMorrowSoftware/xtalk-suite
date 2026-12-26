@@ -107,6 +107,9 @@ licenses, reproduced with their sources:
                   sockets)
   riptide,        (no bundled code — pure script over sibling extensions)
   nocloud
+  mqttxt          (no bundled code — pure script over the engine's own
+                  sockets, or a web page's WebSocket; it talks to an
+                  MQTT broker you run or choose)
   jsxt            QuickJS-ng 0.18.0             MIT
                   (its character tables,        Unicode-3.0
                   from Unicode's data files)

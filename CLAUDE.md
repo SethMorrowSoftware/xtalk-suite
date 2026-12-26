@@ -9,7 +9,7 @@ lives in `docs/OXT-ENGINE-NOTES.md`, numbered and cited by number ("engine note 
 
 Extensions and apps for OpenXTalk (OXT) and the xTalk family, each a thin binding over a proven
 native library (or pure LiveCodeScript), developed together so they release and interoperate as a
-suite. Thirty-three members, all in `tools/member-registry.py` (the one table the split tooling
+suite. Thirty-four members, all in `tools/member-registry.py` (the one table the split tooling
 reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` section 8):
 
 - **Native extensions:** sodiumxt (libsodium), torrentxt (libtorrent), enetxt (ENet),
@@ -53,9 +53,13 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   joined 2026-12-06, desktop only, its libraries committed that day, and one real camera opened by it, on Windows, that evening).
 - **Pure-LiveCodeScript extensions:** onionxt (over a local tor daemon), nostrxt (over coinxt
   and sodiumxt), docxt (Word templates filled from script, one document or a mail merge;
-  joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine) and
+  joined 2026-11-30, with a native lane like artnetxt's: its self-test runs on an engine),
   mailxt (email: SMTP, IMAP, MIME and OAuth2 over the engine's own sockets; joined 2026-11-30,
-  with a native lane like artnetxt's: its tests run on an engine).
+  with a native lane like artnetxt's: its tests run on an engine) and mqttxt (an MQTT 3.1.1
+  client for Home Assistant, ESP32 and Arduino boards and any broker, over the engine's own
+  sockets with TLS and WebSockets, and over the browser's WebSocket in a web page; joined
+  2026-12-26, with a native lane like mailxt's: its tests run on an engine and in the web
+  Stack Player, against brokers the run starts on 127.0.0.1).
 - **Apps**, member-shaped so the same gates walk them: riptide (Riptide Social, implementing
   `docs/RIPTIDE-SOCIAL-SPEC.md`), nocloud (No Cloud Quick Share) and holde-em (serverless Hold'em,
   whose game and harness are ONE file).
@@ -190,11 +194,15 @@ The gates whose reason is not in their name:
 - `check-lcb-call-types.py`: the script-to-`.lcb` boundary is TYPED and no public `.lcb` handler
   has an optional parameter, so an empty value into `in pX as Integer` is a hard runtime error
   (engine note 6.4). Check 4: event names and handler names share one namespace (6.7).
-- `check-timer-stack-pin.py`: an unqualified control in a delayed handler resolves against THE
-  DEFAULTSTACK (engine note 5.3). Entries are every delivery class: `send ... in`, engine socket and
-  URL callbacks, and library-dispatched callbacks (`oxSetStreamCallback`, `nxrSetCallback`,
-  `oxhRoute`, ...); reachability is a same-file closure plus the kit, stopping at a pin. Pin at the
-  timer entry point; the kit half lives in the ui-kit master.
+- `check-timer-stack-pin.py`: an unqualified control resolves against THE DEFAULTSTACK (engine note
+  5.3), and `this stack` is the defaultStack. After a `go` to another stack a script comes back by
+  name (`set the defaultStack to the short name of me`) before it takes a control of its own; the
+  gate follows the calls. Its older half wants a pin in every delayed handler, though the engine
+  delivers a message on its target's own stack (observed 2026-12-26). Entries are every delivery
+  class: `send ... in`, engine socket and URL callbacks, and library-dispatched callbacks
+  (`oxSetStreamCallback`, `nxrSetCallback`, `oxhRoute`, ...); reachability is a same-file closure
+  plus the kit, stopping at a pin. Pin at the timer entry point; the kit half lives in the ui-kit
+  master.
 - `check-lcb-signatures.py`: every foreign bind against its C definition (arity, return and
   parameter types); box2dxt runs its own, which adds the name bijection.
 - `check-binary-freshness.py`: rule 5's automated half (a shim export change without a rebuilt
@@ -260,7 +268,7 @@ because a harness once ran against a stale in-memory library and reported failur
   engine that day; mssqlxt's, the sixteenth, and ocrxt's, the seventeenth, followed, and jsxt's
   and lanxt's on 2026-12-06 were the twentieth and the twenty-first, which filled it; the same day the band went to four
   columns 117 apart, a name longer than fourteen characters taking two cells (`suNoteSpan`),
-  room for twenty-seven, and gpioxt's was the twenty-second and camxt's the twenty-third: the four columns are verified
+  room for twenty-seven, and gpioxt's was the twenty-second and camxt's the twenty-third (mqttxt's, on 2026-12-26, the twenty-fourth): the four columns are verified
   statically; needs an OXT pass), and the boot self-check (`suRowsFit`) and `check-suite-ui-boot.py` fail a
   name that ends below the caption. A row's Run is a subsequence of Run
   all, never a reordering, and every block tallies into its row. The kit builds the scaffold's four report controls under their own

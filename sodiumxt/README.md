@@ -49,10 +49,12 @@ MAC, never a way to encrypt bytes - the argued exception in `docs/security.md`.)
 
 ## Install
 
-1. Get SodiumXT (download a release, or clone the xtalk-suite repository; SodiumXT lives
-   in its `sodiumxt/` directory).
-2. In the OpenXTalk / LiveCode IDE, install it through the **Extension Manager**, the same way
-   you install any LCB extension. The per-platform native library under `src/code/` is
+1. Download the `sodiumxt` package, an `.lce` file, from the
+   [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#sodiumxt). (To work on
+   its source instead, clone the xtalk-suite repository; SodiumXT lives in its `sodiumxt/`
+   directory.)
+2. In the OpenXTalk / LiveCode IDE, open **Tools > Extension Manager**, click **+** and choose
+   the `.lce`. The per-platform native library under `src/code/` is
    resolved automatically by the engine.
 3. Verify it loaded from the message box:
 

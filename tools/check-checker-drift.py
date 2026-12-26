@@ -39,7 +39,7 @@ COPY_SETS = {
                                 "barcodext", "webpxt", "oscxt", "midixt",
                                 "artnetxt", "duckdbxt",
                                 "docxt", "mailxt", "mssqlxt", "ocrxt", "aixt", "jsxt", "lanxt",
-                                "gpioxt", "camxt"],
+                                "gpioxt", "camxt", "mqttxt"],
     # The shim-coverage gate and its fixture (2026-11-20): written once for
     # barcodext and webpxt, which find their own files by name, so the
     # copies are one file and stay one (aixt's since 2026-11-30).

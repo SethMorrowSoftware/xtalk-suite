@@ -6,9 +6,10 @@ From install to two machines chatting over reliable UDP.
 
 enetxt is a standard OXT extension package: the LCB module (`enet.lcb`, library
 `org.openxtalk.library.enet`) with the native library bundled per platform under
-`code/<arch>-<platform>/enetxt.{so,dll,dylib}`. Install it through the OXT Extension
-Manager; the engine resolves the `c:enetxt>` binding automatically via
-`the revLibraryMapping` - no loose files, no `sudo`, no `LD_LIBRARY_PATH`.
+`code/<arch>-<platform>/enetxt.{so,dll,dylib}`. Download its `.lce` from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#enetxt) and choose it in
+**Tools > Extension Manager** with **+**; the engine resolves the `c:enetxt>` binding
+automatically via `the revLibraryMapping` - no loose files, no `sudo`, no `LD_LIBRARY_PATH`.
 
 Also put `examples/enet-helpers.livecodescript` where your app can `start using` it: it is
 the pump every app needs.

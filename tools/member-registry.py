@@ -259,6 +259,14 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-11-30); its repository was "
                        "created empty for the suite to publish into"),
+    # mqttxt (2026-12-26) is one pure-LiveCodeScript library, an MQTT client,
+    # with a native-<name>.yml lane as mailxt has: its tests run on an
+    # engine and in a web page, against brokers the run starts on
+    # 127.0.0.1. Its gates read its own files only.
+    Member("mqttxt", "mqttxt", "extension", OWNER + "/mqttxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-26); its repository is "
+                       "created empty for the suite to publish into"),
     Member("onionxt", "OnionXT", "extension", OWNER + "/OnionXT",
            native=False, siblings=[],
            mirror_note="the pre-suite home"),
