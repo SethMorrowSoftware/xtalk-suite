@@ -191,7 +191,10 @@ python3 tests/run-on-engines.py <engine> build/serialxt.so     # must end "run-o
 ```
 
 `--with "arch -x86_64"` runs the Intel half on an Apple Mac. The native lane does this on
-Windows, on a Mac (both halves) and on ARM Linux. By hand, and one at a time:
+Windows, on a Mac (both halves) and on ARM Linux. On Linux the engines want FreeType,
+fontconfig, GLib and Pango even with no display (`libfreetype6`, `libfontconfig1`,
+`libglib2.0-0t64` and `libpangocairo-1.0-0` on Ubuntu 24.04): with no Pango the demo's drive
+stops at `the fontNames`. By hand, and one at a time:
 
 ```sh
 <engine>/lc-compile -Werror --modulepath <engine>/modules/lci --output serialxt.lcm src/serialxt.lcb

@@ -230,6 +230,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   built with. On the IDE's the demo played with serialxt, without it and with its library
   missing, and the guide's example ran, with no display (`tests/run-on-engines.py`). The
   native lane does this on every change.
+- **On an engine of 32 bits**, the same day: the one that OXT-Beyond 0.2.10 builds 32-bit
+  Linux apps with, over a library built here for i686: the self-test (184 checks), the demo
+  in its three states and the guide's example.
 - **On LiveCode Community 9's engine**, the same day: 9.6.3's own for 64-bit Windows
   (build 15543, as an older OpenXTalk Lite carries it) and OpenXTalk Lite 9.7.1's, over a
   library built with MinGW-w64, on the Windows 11 machine above (no port opened) and under
@@ -278,9 +281,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth
   devices). What no driver has met is tested on the simulated ports and compiled, not
   observed. No library is committed under `src/code/` (the suite's release dispatch builds
-  them). HyperXTalk's engine has not loaded it anywhere, nor has an engine of 32 bits, and
-  no IDE has but the Linux one. Beyond the records above it is verified statically; needs
-  an OXT pass with a real device on each platform.
+  them). HyperXTalk's engine has not loaded it anywhere, nor has a 32-bit engine on Windows,
+  and no IDE has but the Linux one. Beyond the records above it is verified statically;
+  needs an OXT pass with a real device on each platform.
 
 ## Building and testing
 

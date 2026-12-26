@@ -504,11 +504,12 @@ jobs:
       - name: Acquire toolchain
         run: |
           sudo apt-get update
-          # beside the compiler: what the engines open even with no display,
-          # the font the demo's drive measures in beside the engine's own,
-          # and the library the server engine looks for when a script waits
+          # beside the compiler: what the engines open even with no display
+          # (Pango for the fonts of a stack, GLib when a script waits), and
+          # the font the demo's drive measures in beside the engine's own
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            gcc cmake ninja-build libfreetype6 libfontconfig1 fonts-dejavu-core libglib2.0-0t64
+            gcc cmake ninja-build libfreetype6 libfontconfig1 libglib2.0-0t64 \
+            libpangocairo-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
       - name: Release build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

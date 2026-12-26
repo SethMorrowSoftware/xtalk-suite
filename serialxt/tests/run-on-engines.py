@@ -43,6 +43,7 @@ import argparse
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -214,10 +215,10 @@ def main(argv):
         print("run-on-engines: FAIL - there is no library %s" % args.library)
         return 1
 
-    # A folder of a long name is of no use to an engine: what Windows calls
-    # RUNNER~1 is one.
-    with tempfile.TemporaryDirectory(prefix="serialxt-") as folder:
-        do = Runner(programs, library, shlex.split(args.start), args.timeout, os.path.realpath(folder))
+    # The folder's whole name: what Windows hands out has a RUNNER~1 in it
+    folder = os.path.realpath(tempfile.mkdtemp(prefix="serialxt-"))
+    try:
+        do = Runner(programs, library, shlex.split(args.start), args.timeout, folder)
         if do.compile():
             files = {"SX_MODULE": do.module, "SX_LIBRARY": do.library}
             demo = {"SB_DEMO": do.path(os.path.join(MEMBER, "examples", "serial-bench.livecodescript"))}
@@ -238,6 +239,9 @@ def main(argv):
                        settings=dict(demo, **settings))
             do.run("the guide's worked example, on the IDE's engine", "IDE", "GUIDE", "guide-example.livecodescript",
                    settings=dict(guide, **with_it))
+    finally:
+        # Windows keeps a file that something still holds: litter, no failure
+        shutil.rmtree(folder, ignore_errors=True)
 
     table = ["%s: %s, %.0f s" % (what, problem or "%d checks passed" % passed, took)
              for what, passed, took, problem in do.rows]

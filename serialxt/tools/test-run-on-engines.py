@@ -141,6 +141,7 @@ def main():
             module = arguments[arguments.index("--output") + 1]
             expect("-Werror" in arguments and arguments[-1] == os.path.join(MEMBER, "src", "serialxt.lcb"),
                    "the binding is compiled with %s" % arguments)
+            expect(not os.path.exists(os.path.dirname(module)), "it leaves %s behind" % os.path.dirname(module))
             expect(started[SELF][2] == [os.path.join(tests, "engine-selftest.lc"), module, library[:-3]],
                    "the server engine is given %s" % started[SELF][2])
             for run in RUNS[1:]:
