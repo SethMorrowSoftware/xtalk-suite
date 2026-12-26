@@ -507,7 +507,10 @@ rule was earned by a measured regression:
   up to three times (the probe's frames are not the game's, and a slow
   runner drops a press). It stands with `prStands()`, not `b2kPlayerOnGround()`, which can
   read true for a frame in mid-air over a coin sensor (a Kit quirk, not
-  fixed here).
+  fixed here). A crate's step starts from the ground and, where the hero
+  could hold its switch down himself, asks the crate where it is: on level
+  10 he once came down on the crate from the block beside it and walked
+  over it, and the step passed (2026-12-26).
 - `audit-platformer.py` skips the vertical L7 and the storeyed L8 to L10, and ignores `pfMakeSnake`/
   `pfMakeSerpent` (harmless); it reported 0 findings on 2026-09-10.
 - **Parked by D-19 (2026-08-27, "triggers stand"; nothing scheduled):** Wave 8
