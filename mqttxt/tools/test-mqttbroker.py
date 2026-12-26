@@ -121,6 +121,14 @@ class BrokerCase(unittest.TestCase):
         self.clients.append(c)
         return c
 
+    def until(self, what, limit=10):
+        """Waits until what() is true: a slow computer lets the broker's
+        threads take their time."""
+        end = time.time() + limit
+        while not what() and time.time() < end:
+            time.sleep(0.01)
+        self.assertTrue(what())
+
     def no_faults(self):
         time.sleep(0.1)
         self.assertEqual(self.broker.faults, [])
@@ -200,6 +208,7 @@ class Behaviour(BrokerCase):
         a.subscribe("d/#", 1)
         # from here on the client's acknowledgements never reach the broker
         a.stream.write(mb.encode({"type": "publish", "topic": "$test/mute", "data": b""}))
+        self.until(lambda: self.broker.events("muted"))
         b = self.client("b")
         b.publish("d/x", "once", qos=1)
         time.sleep(0.3)
@@ -244,10 +253,10 @@ class Behaviour(BrokerCase):
             broker.close()
 
     def test_keepalive(self):
-        a = self.client("ka", keepalive=1, will=("ka/will", b"timed out", 0, False))
         b = self.client("b")
         b.subscribe("ka/#", 0)
         t0 = time.time()
+        a = self.client("ka", keepalive=1, will=("ka/will", b"timed out", 0, False))
         self.assertTrue(a.wait_closed(5))
         self.assertGreater(time.time() - t0, 1.2)
         self.assertEqual(b.wait_message(5)["data"], b"timed out")

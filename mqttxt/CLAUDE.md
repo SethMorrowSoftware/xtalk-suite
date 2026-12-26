@@ -110,7 +110,9 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
   waits in the engine until the broker speaks (finding 6). A test that publishes on one and
   waits uses `arrivesAfterQuiet`, which makes the broker speak there, and says so.
 - In a test, a new client's socket is not in `the openSockets` yet when `mqttConnect` has
-  returned (finding 5): ask `openedOne()`, which waits for it.
+  returned (finding 5): ask `openedOne()`, which has it opened. A test that has to be
+  faster than the engine fails on a slow computer: run a new one on a core that it shares
+  with a few busy loops.
 - macOS answers a connection to a port that is bound and not listened on with silence, not
   with a refusal: `dead_port` in the runner picks a port nobody has.
 - `this stack` is the defaultStack, not the stack whose script is running. To name that
