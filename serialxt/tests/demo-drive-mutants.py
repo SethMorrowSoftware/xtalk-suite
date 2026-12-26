@@ -136,7 +136,10 @@ MUTANTS = [
     # ---- its ports and its clock ----------------------------------------
     ("the clock draws four pictures a second", "library",
      "constant kSbFrameMs = 50 ", "constant kSbFrameMs = 250 ",
-     "a timer draws it, ten pictures a second or more"),
+     "a timer draws it, twenty times a second where a wait ends in time"),
+    ("a picture takes longer to draw than it is shown for", "library",
+     "command sbRender\n   add 1 to sFrames\n", "command sbRender\n   add 1 to sFrames\n   wait 60 milliseconds\n",
+     "the show is drawn in less time than it plays for"),
     ("closing the window leaves its port open", "library",
      "   add 1 to sGen\n   sbClosePort\nend sbStop", "   add 1 to sGen\nend sbStop",
      "closing the window closes its port at once, and no other"),

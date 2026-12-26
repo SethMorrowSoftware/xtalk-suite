@@ -2007,7 +2007,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   next extension call too (engine note 6.26);
   the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
-  library missing) and on a virtual one with the engine's own pointer and keys, and 67
+  library missing) and on a virtual one with the engine's own pointer and keys, and 68
   broken copies of it each caught; the guide's worked example taken
   out of the page and run; the sketch compiled for an Uno and run on an emulated one
   (simavr), held to the simulated board word for word through serialxt, 64 checks; and in a

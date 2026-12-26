@@ -163,7 +163,10 @@ is how typing that died after a click in the port list (engine note 5.26) got pa
 drive to fail at the check each entry names: a check added to the drive for something the
 window must do earns a mutant, and an edit to the demo that moves a line a mutant breaks
 brings that entry up to date. The demo opens a real port only on a person's click; the
-drive clicks rows of simulated ports only, which it finds by name.
+drive clicks rows of simulated ports only, which it finds by name. How many pictures the
+demo's clock draws is counted against waits the drive makes beside it, never against a
+number of seconds: a Mac with nobody at it ends every timer up to a tenth of a second late
+(engine note 5.27). How long the drawing takes is a check of its own.
 
 `screen` needs the WINDOWED engine (not `-ui`), and so does the drive when `SB_SHOTS` names
 a folder for pictures: copy the drive to `Toolset/home.rev` beside the engine, and from the
