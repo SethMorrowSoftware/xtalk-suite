@@ -35,6 +35,12 @@ script "Serial Bench"
 -- restarts most Arduino boards: that is how their ports work, and nothing
 -- this window adds.
 --
+-- A REAL BOARD THAT SPEAKS THIS LANGUAGE: the sketch beside this file,
+-- serialxt-board/serialxt-board.ino, makes an Arduino say what the
+-- simulated board says and answer what it answers. Upload it, click the
+-- board's port in the list, and its readings are drawn and the buttons
+-- switch its lamp.
+--
 -- HOW TO OPEN: start-here.livecodescript's Open button (it does the next
 -- three steps for you), or paste THIS whole file into a new stack's STACK
 -- script, Apply, then close the stack and open it again. Opening the file

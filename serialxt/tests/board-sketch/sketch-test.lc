@@ -1,0 +1,321 @@
+<?lc
+-- sketch-test.lc - the Arduino sketch beside the simulated board it copies.
+--
+-- examples/serialxt-board/serialxt-board.ino makes a real board speak the
+-- language of serialxt's "sim:board", so that a stack written with no
+-- hardware talks to a board unchanged. That is a promise in two places (the
+-- shim's simulated board and the sketch), and this holds them together: it
+-- opens both through serialxt, says the same things to both, and wants the
+-- same answers, line for line.
+--
+--   server-community tests/board-sketch/sketch-test.lc MODULE LIBRARY PORT
+--      MODULE   serialxt.lcm, compiled from src/serialxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--      PORT     the name tests/board-sketch/avr-uno-pty linked its pseudo
+--               terminal at: the sketch, built for an Uno, running on an
+--               emulated one
+--
+-- tests/board-sketch/run.sh builds the sketch and the emulated board and
+-- runs this.
+--
+-- The simulated board's clock is stepped by hand; the sketch's is the real
+-- one, so what is asked of its timing is loose: a reading a second, give or
+-- take what a busy machine does to an emulated processor.
+--
+-- The two may differ in two lines only: the simulated board's greeting and
+-- its ID say "simulated".
+--
+-- What this is NOT: a run on a board. It is the sketch as compiled for an
+-- ATmega328P, on simavr's emulation of one, its UART behind a pseudo
+-- terminal that serialxt opens as it opens a serial port. No USB, no wire,
+-- no real speed. (CLAUDE.md, rule 6: a pseudo terminal is not a UART.)
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+
+local sPassed, sFailed
+local sSim     -- the simulated board
+local sBoard   -- the sketch
+local sName    -- the sketch's port
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=serialxt sketch test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " | " in pText
+   return pText
+end oneLine
+
+-- A line the simulated board says, as a board that is not simulated says it
+function asBoard pLines
+   replace "serialxt simulated board" with "serialxt board" in pLines
+   return pLines
+end asBoard
+
+function isReading pLine
+   return pLine begins with "n="
+end isReading
+
+-- What the simulated board says while pMs of its own clock pass: its
+-- answers, or with pReadings its readings
+function simSays pMs, pReadings
+   local tOut, tLine
+   get serialSimStep(sSim, pMs)
+   repeat while serialLineCount(sSim) > 0
+      put serialReadLine(sSim) into tLine
+      if isReading(tLine) is pReadings then put tLine & return after tOut
+   end repeat
+   if tOut is not empty then delete char -1 of tOut
+   return tOut
+end simSays
+
+-- What the sketch says, from now until it has said pWant lines of the kind
+-- asked for and then kept quiet for pQuiet milliseconds, or until pMost
+-- milliseconds have passed
+function boardSays pWant, pQuiet, pMost, pReadings
+   local tOut, tLine, tStart, tLast, tCount
+   put the milliseconds into tStart
+   put tStart into tLast
+   put 0 into tCount
+   repeat
+      repeat while serialLineCount(sBoard) > 0
+         put serialReadLine(sBoard) into tLine
+         if isReading(tLine) is pReadings then
+            put tLine & return after tOut
+            add 1 to tCount
+            put the milliseconds into tLast
+         end if
+      end repeat
+      if the milliseconds - tStart >= pMost then exit repeat
+      if tCount >= pWant and the milliseconds - tLast >= pQuiet then exit repeat
+      wait 10 milliseconds
+   end repeat
+   if tOut is not empty then delete char -1 of tOut
+   return tOut
+end boardSays
+
+-- The same bytes to both, and the same answers wanted from both
+command both pName, pBytes
+   local tSim, tBoard, tWant
+   get serialWriteText(sSim, pBytes)
+   put asBoard(simSays(600, false)) into tSim
+   get serialWriteText(sBoard, pBytes)
+   put the number of lines in tSim into tWant
+   put boardSays(tWant, 250, 3000, false) into tBoard
+   check pName, tBoard is tSim, "the sketch said [" & oneLine(tBoard) & "], the simulated board [" & oneLine(tSim) & "]"
+end both
+
+-- The names of a reading's numbers, in order: "n temp light led"
+function namesOf pReading
+   local tOut, tWord
+   set the itemDelimiter to "="
+   repeat for each word tWord in pReading
+      put item 1 of tWord & space after tOut
+   end repeat
+   return word 1 to -1 of tOut
+end namesOf
+
+function valueOf pReading, pName
+   local tWord
+   set the itemDelimiter to "="
+   repeat for each word tWord in pReading
+      if item 1 of tWord is pName then return item 2 of tWord
+   end repeat
+   return empty
+end valueOf
+
+-- A reading as the board promises one: a count, a temperature with one
+-- digit after the point, a whole number of light from 0 to 1023, a lamp
+function wellFormed pReading
+   local tN, tTemp, tLight, tLed
+   if the number of words in pReading is not 4 then return false
+   put valueOf(pReading, "n") into tN
+   put valueOf(pReading, "temp") into tTemp
+   put valueOf(pReading, "light") into tLight
+   put valueOf(pReading, "led") into tLed
+   if tN is not an integer or tN < 1 then return false
+   if not matchText(tTemp, "^-?[0-9]+\.[0-9]$") then return false
+   if tLight is not an integer or tLight < 0 or tLight > 1023 then return false
+   return tLed is "0" or tLed is "1"
+end wellFormed
+
+-- ---------------------------------------------------------------------
+command testStart
+   local tSim, tBoard, tOpened, tWaited
+   put serialOpen("sim:board:sketch", 9600) into sSim
+   check "the simulated board opens", sSim > 0, serialLastError()
+   put asBoard(simSays(1100, false)) into tSim
+   put the milliseconds into tOpened
+   put serialOpen(sName, 9600) into sBoard
+   check "the sketch's port opens", sBoard > 0, serialLastError()
+   if sBoard is 0 then exit testStart
+   put boardSays(1, 50, 5000, false) into tBoard
+   put the milliseconds - tOpened into tWaited
+   check "both greet when they start", tBoard is tSim and tSim is "READY serialxt board", \
+         "the sketch said [" & oneLine(tBoard) & "], the simulated board [" & oneLine(tSim) & "]"
+   -- an Uno's loader waits about a second before the sketch runs, and the
+   -- simulated board keeps the same second
+   check "the sketch greets about a second after its port opens", tWaited >= 500 and tWaited <= 4000, tWaited && "ms"
+   put simSays(1000, true) into tSim
+   put boardSays(1, 0, 3000, true) into tBoard
+   check "a first reading follows, numbered 1", valueOf(tBoard, "n") is 1 and valueOf(tSim, "n") is 1, \
+         "[" & oneLine(tBoard) & "] and [" & oneLine(tSim) & "]"
+   check "a reading names the same numbers in the same order", namesOf(tBoard) is namesOf(tSim) and namesOf(tSim) is "n temp light led", \
+         "[" & namesOf(tBoard) & "] and [" & namesOf(tSim) & "]"
+   check "the sketch's reading is well formed", wellFormed(tBoard), tBoard
+   check "the simulated board's reading is well formed", wellFormed(tSim), tSim
+end testStart
+
+command testCommands
+   local tLong
+   both "PING", "PING" & numToChar(10)
+   both "ping, in small letters", "ping" & numToChar(10)
+   both "PiNg, ended by a carriage return and a line feed", "PiNg" & numToChar(13) & numToChar(10)
+   both "PING, ended by a carriage return alone", "PING" & numToChar(13)
+   both "two commands in one write", "PING" & numToChar(10) & "ID" & numToChar(10)
+   both "ID", "ID" & numToChar(10)
+   both "LED ON", "LED ON" & numToChar(10)
+   both "LED? when it is on", "LED?" & numToChar(10)
+   both "LED OFF", "LED OFF" & numToChar(10)
+   both "LED? when it is off", "LED?" & numToChar(10)
+   both "LED alone is no command", "LED" & numToChar(10)
+   both "LED ONN is no command", "LED ONN" & numToChar(10)
+   both "ECHO", "ECHO hi there" & numToChar(10)
+   both "ECHO keeps its spaces", "ECHO   two  words " & numToChar(10)
+   both "ECHO with nothing after it is no command", "ECHO" & numToChar(10)
+   both "HELP", "HELP" & numToChar(10)
+   both "an unknown command is named back", "what is this" & numToChar(10)
+   both "an empty line is nothing", numToChar(10) & numToChar(13) & numToChar(10)
+   both "a bell inside a command is left out", "PI" & numToChar(7) & "NG" & numToChar(10)
+   both "a letter outside ASCII is left out", "PIN" & numToCodepoint(233) & "G" & numToChar(10)
+   repeat 75 times
+      put "x" after tLong
+   end repeat
+   both "the longest command, 80 characters", "ECHO " & tLong & numToChar(10)
+   both "a command of 81 is refused, and what follows it is a line of its own", "ECHO " & tLong & "yPING" & numToChar(10)
+   both "RATE 250", "RATE 250" & numToChar(10)
+   -- The least and the most in one write, so that the board is not left
+   -- at RATE 10: a reading every 10 ms is three times what 9600 baud
+   -- carries, and there the two part ways (the simulated board drops the
+   -- readings it has no room for, a real one falls behind instead).
+   both "RATE 10, the least, then RATE 60000, the most", "RATE 10" & numToChar(10) & "RATE 60000" & numToChar(10)
+   both "RATE 9 is refused", "RATE 9" & numToChar(10)
+   both "RATE 60001 is refused", "RATE 60001" & numToChar(10)
+   both "RATE 99999999999 is refused", "RATE 99999999999" & numToChar(10)
+   both "RATE with letters is refused", "RATE fast" & numToChar(10)
+   both "RATE -5 is refused", "RATE -5" & numToChar(10)
+   both "RATE and a space and nothing is refused", "RATE " & numToChar(10)
+   both "RATE alone is no command", "RATE" & numToChar(10)
+   both "rate 0, in small letters", "rate 0" & numToChar(10)
+end testCommands
+
+command testReadings
+   local tSim, tBoard, tStart, tSpan, tLine, tWant, tOk, tLed
+   -- RATE 0 was the last command: neither sends readings now
+   put simSays(3000, true) into tSim
+   put boardSays(1, 0, 1500, true) into tBoard
+   check "after RATE 0 neither sends a reading", tSim is empty and tBoard is empty, \
+         "the sketch said [" & oneLine(tBoard) & "], the simulated board [" & oneLine(tSim) & "]"
+   both "RATE 100", "RATE 100" & numToChar(10)
+   -- any whole second holds ten of them, wherever in a wait it begins
+   put simSays(1000, true) into tSim
+   check "the simulated board sends ten readings in a second at RATE 100", the number of lines in tSim is 10, the number of lines in tSim
+   put the milliseconds into tStart
+   put boardSays(10, 0, 8000, true) into tBoard
+   put the milliseconds - tStart into tSpan
+   check "the sketch sends ten readings at RATE 100", the number of lines in tBoard >= 10, the number of lines in tBoard && "in" && tSpan && "ms"
+   -- ten readings 100 ms apart are a second's worth; an emulated
+   -- processor on a busy machine may take longer, never much less
+   check "and takes about a second over them", tSpan >= 600 and tSpan <= 6000, tSpan && "ms"
+   put true into tOk
+   put empty into tWant
+   repeat for each line tLine in tBoard
+      if not wellFormed(tLine) then put false into tOk
+      if tWant is not empty and valueOf(tLine, "n") is not tWant then put false into tOk
+      put valueOf(tLine, "n") + 1 into tWant
+      if valueOf(tLine, "led") is not 0 then put false into tOk
+   end repeat
+   check "the sketch's readings are well formed, count up by one and show the lamp out", tOk, oneLine(tBoard)
+   put true into tOk
+   put empty into tWant
+   repeat for each line tLine in tSim
+      if not wellFormed(tLine) then put false into tOk
+      if tWant is not empty and valueOf(tLine, "n") is not tWant then put false into tOk
+      put valueOf(tLine, "n") + 1 into tWant
+      if valueOf(tLine, "led") is not 0 then put false into tOk
+   end repeat
+   check "and so are the simulated board's", tOk, oneLine(tSim)
+   both "LED ON, while readings come", "LED ON" & numToChar(10)
+   put line -1 of simSays(300, true) into tSim
+   get boardSays(1, 0, 300, true)
+   put line -1 of boardSays(2, 0, 3000, true) into tBoard
+   check "a reading then shows the lamp lit, on both", valueOf(tBoard, "led") is 1 and valueOf(tSim, "led") is 1, \
+         "[" & tBoard & "] and [" & tSim & "]"
+end testReadings
+
+-- An Uno restarts when its port is opened; the simulated board when DTR
+-- rises, which opening does. After it, both are as new: the lamp out, a
+-- reading a second, counting from 1.
+command testRestart
+   local tSim, tBoard
+   get serialSetDTR(sSim, false)
+   get serialSimStep(sSim, 100)
+   get serialSetDTR(sSim, true)
+   put asBoard(simSays(1100, false)) into tSim
+   serialClose sBoard
+   wait 300 milliseconds
+   put serialOpen(sName, 9600) into sBoard
+   check "the sketch's port opens again", sBoard > 0, serialLastError()
+   if sBoard is 0 then exit testRestart
+   put boardSays(1, 50, 5000, false) into tBoard
+   check "both greet again after a restart", tBoard is tSim and tSim is "READY serialxt board", \
+         "the sketch said [" & oneLine(tBoard) & "], the simulated board [" & oneLine(tSim) & "]"
+   both "the lamp is out again", "LED?" & numToChar(10)
+   put line 1 of simSays(1000, true) into tSim
+   put line 1 of boardSays(1, 0, 3000, true) into tBoard
+   check "and the readings count from 1 again", valueOf(tBoard, "n") is 1 and valueOf(tSim, "n") is 1, \
+         "[" & tBoard & "] and [" & tSim & "]"
+   check "with the lamp out", valueOf(tBoard, "led") is 0 and valueOf(tSim, "led") is 0, "[" & tBoard & "] and [" & tSim & "]"
+end testRestart
+
+-- ---------------------------------------------------------------------
+put 0 into sPassed
+put 0 into sFailed
+put 0 into sSim
+put 0 into sBoard
+put $2 into sName
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["serialxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.serialxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   check "a port is named", sName is not empty, "give the sketch's port as the third argument"
+   if sFailed is 0 then
+      put "INFO " & serialLibraryVersion() & return
+      put "INFO the sketch's port is " & sName & return
+      testStart
+      if sBoard is not 0 then
+         testCommands
+         testReadings
+         testRestart
+      end if
+      serialClose sBoard
+      serialClose sSim
+      check "nothing is left open", serialOpenCount() is 0, serialOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+put "SUMMARY " & sPassed && sFailed & return
+if sFailed is 0 and sPassed is 0 then put 1 into sFailed
+quit sFailed
+?>
