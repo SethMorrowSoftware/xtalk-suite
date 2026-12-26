@@ -841,9 +841,10 @@ static const unsigned char *find_bytes(const unsigned char *in, size_t n, const 
 /* Counts the whole lines that have arrived since the last count. */
 static void scan_lines(srx_port *p)
 {
-    const unsigned char *d = p->rx.data + p->rx.start;
+    const unsigned char *d;
     size_t n = p->rx.len, m = p->ending_len, i = p->scan;
-    if (p->rx.data == NULL) return;
+    if (p->rx.data == NULL) return; /* (to a null pointer C lets nothing be added, not even 0) */
+    d = p->rx.data + p->rx.start;
     while (i + m <= n) {
         const unsigned char *hit = find_bytes(d + i, n - i, p->ending, m);
         if (hit == NULL) {

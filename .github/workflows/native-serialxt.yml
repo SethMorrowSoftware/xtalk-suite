@@ -6,10 +6,10 @@
 # release-binaries.yml dispatch (suite rule 5).
 #
 # FOUR JOBS, each the proof of one sentence in the member's README:
-#   sanitize      the C tests under ASan/UBSan and under TSan (every open
-#                 port has a thread), then the smoke test again over a pair
-#                 of linked pseudo terminals opened by name as two ports,
-#                 under both; then tests/vm, under both: a virtual machine
+#   sanitize      the C tests under ASan/UBSan, gcc's and clang's, and under
+#                 TSan (every open port has a thread), then the smoke test
+#                 again over a pair of linked pseudo terminals opened by name
+#                 as two ports, and tests/vm, under both: a virtual machine
 #                 with a stock Ubuntu kernel, whose own USB serial, FTDI,
 #                 16550 and Bluetooth drivers run over emulated devices;
 #   wine          the WINDOWS code built with MinGW-w64 and run under Wine,
@@ -120,6 +120,20 @@ jobs:
           cmake --build build-address --parallel 4
           ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
           ctest --test-dir build-address --output-on-failure --no-tests=error
+      # Once more with clang, which is Apple's compiler too: its UBSan looks at
+      # more than gcc's (0 added to a null pointer stopped the macOS tests and
+      # no Linux one), and here it does so without a Mac.
+      - name: Configure + build + test under clang's ASan and UBSan
+        env:
+          CC: clang
+        run: |
+          cmake -S . -B build-clang \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DSERIALXT_BUILD_TESTS=ON \
+            -DSERIALXT_SANITIZE=address
+          cmake --build build-clang --parallel 4
+          ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+          ctest --test-dir build-clang --output-on-failure --no-tests=error
       # ctest's fuzz run is seeds 1 to 40. More here, from the same build:
       # random calls with random arguments on live and stale handles.
       - name: A longer random-input run
