@@ -344,6 +344,7 @@ keeping the scaffold for its report.
 | 32 | **The dangling `else if`.** Check 20 refuses a bare `else` after a single-line `if`, but not an `else if ... then` there, which the engine binds to the single-line `if` just the same (engine note 3.6: `190` "if: missing 'end if'" at the handler's end; gamepadxt's demo had it twice, found only by compiling). The form is legal when that else is meant for the single-line `if`, so the rule is the indentation: refuse an `else` or `else if` written to the LEFT of the single-line `if` before it. Every carrier's copy, with `tools/test-checker.py` fixtures both ways | The checker passed a script the engine refused | S | none |
 | 34 | **Check the suite's script servers against engine note 6.20.** On Windows an accepted socket's id is its handle, which the next connection gets as soon as the engine closes the old one, so a `close socket` by id that can run after the client has closed (in a write's message, a timer, `socketClosed` or `socketError`) closes the NEXT connection. curlxt Live lost one request in four to it on 2026-11-21 and now lets the client close, forgets on `socketClosed` without closing, and closes a straggler only by a serial (`cdSrvTakeId`, `cdSrvReap`). Read each other server for the same shape: holde-em (`holde-em/src/holdem.livecodescript`), torrentxt's `torrent-dht-channels` and `torrent-quickshare`, coinxt's `coin-wallet`, onionxt (`onionxt/src/onionxt.livecodescript`, its demo, its tests and the `onion-httpd` spike), the suite closing pass, nocloud and riptide-social; fix each site that has it, with a headless check where the family interpreter can drive one | Found on the maintainer's Windows PC through curlxt Live's server (engine note 6.20); the other servers were not looked at, and most of them run on Windows | M | none |
 | 36 | **Typing dies after a click in the kit's table.** The UI kit's `uiTable` is a list with `traversalOn` false, so after a click on a row an EMPTY `uiInput` that has the focus takes no typing, clicked again or not (engine note 5.26; reproduced with the kit's own two on 2026-12-26). Five demos have both: `torrent-client`, `torrent-quickshare`, `torrent-dht-channels`, `coin-wallet` and `xlsxt-demo`. Put the caret back after a click on a row in each (`select after text of field ...`, in `mouseUp` and `mouseRelease`), or teach the kit one handler they call; look at the lists that are not the kit's too (`pdfxt-demo`, the chat demos). Serial Bench did it first, with a drive that clicks and types on a virtual display (`serialxt/tests/demo-drive.livecodescript`, `SB_MODE=screen`), whose recipe carries over. An engine that made the clicked line active again would mend every stack at once: OXT-Beyond's to decide | A person clicks a row, then the empty line, and nothing they type appears | S | none |
+| 37 | **The members' engine tests on LiveCode Community 9's and OpenXTalk's engines.** Every package is published for them too, and a member's `tests/engine-selftest.lc` has run on OXT-Beyond's engines only, bar mqttxt's tests and spellxt's, which ran on both on a Windows 11 PC on 2026-12-26. Fourteen end early there for one reason that is no fault of the member's (engine note 6.26): they pass a wrong value on purpose, catch the error, and the engine gives it again at the next call. Seen the same day with the packages as built from main, on OXT-Beyond 0.2.4-rc.6's Linux server engine, which has it too (`tools/run-published-selftests.py`): aixt, audioxt, barcodext, box3dxt, duckdbxt, gamepadxt, gpioxt, jsxt, lanxt, mssqlxt, ocrxt, pdfxt, webpxt and xlsxt stopped at that call, and camxt, curlxt, render3dxt and spellxt passed whole; serialxt, with no package yet, has such a test as well. Give each one more call after the error, in a `try` of its own, as `testTypedBoundary` of `spellxt/tests/engine-selftest.lc` has, and run the packages on that engine again: what else differs there is hidden behind the stop. Then run them on the two IDEs' own engines: `spellxt/tools/run-app-engine-tests.py` turns such a file into a stack for the engine an IDE installs (its `Standalone`), and would serve every member from `tools/` | The packages are for these engines too, and nothing tests them there | M | none; a Windows PC with both IDEs for the last step |
 
 ### 1.3 Engine work (suite-level)
 
@@ -2092,17 +2093,20 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   after a restart, showed its pages in the Dictionary, and uninstalled it; in between, the
   demo, pasted into a stack, saved and opened there, downloaded English by its button,
   underlined, suggested and put in the word chosen, and still knew an added word when it
-  was opened again. No person at a real screen, no desktop engine on a real Windows or on
-  macOS, and no engine on Android or the web has loaded it: verified statically; needs an
-  OXT pass.
+  was opened again. No person at a real screen, no IDE on Windows or macOS, and no engine on
+  Android or the web has loaded it: verified statically; needs an OXT pass.
 - Binaries: all six desktop platforms and the four Android ABIs, from release run
   51964033903 (2026-12-26, built from 74a8d34), and the web archive, placed by hand that day
   (three builds gave the same bytes). Over the committed ones both engine tests passed again
   that day, 227 and 159: on 0.2.7-rc.6's and 0.2.10's Linux engines, on 0.2.10's 32-bit
-  Linux app engine, and on 0.2.7-rc.6's Windows engines under Wine.
+  Linux app engine, on 0.2.7-rc.6's Windows engines under Wine, and on a Windows 11 PC on the
+  app engines of OXT-Beyond 0.2.9 and LiveCode Community 9.6.3 (64-bit and 32-bit) and of
+  OpenXTalk Lite 1.15 (9.7.1-OXT, 64-bit).
 - The two engine tests run in the engine that apps and IDEs run on as well as in the
   server's (`spellxt/tools/run-app-engine-tests.py`, the native lane on Linux, Windows and
-  macOS).
+  macOS). LiveCode Community's and OpenXTalk's throw a caught conversion error once more at
+  the next call (engine note 6.26), which ended the self-test there at 151 checks until it
+  took the second one; the other members' tests have the same end (section 1.2, row 37).
 - Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty
   and a publish-members dispatch adopts it (row 3).
 - Found on the way, in the engine: a `flaggedRanges` range that runs backwards ends it

@@ -162,7 +162,13 @@ Joined the suite on 2026-12-26. What has run, and where:
 - **In the engine of an app**, the same day: both tests ran in the engine that apps and IDEs
   run on (`tools/run-app-engine-tests.py`), OXT-Beyond 0.2.7-rc.6's and 0.2.10's on Linux,
   without a window and with one on a virtual screen: 227/0, 159/0 and, without the extension,
-  8/0 each time.
+  8/0 each time. The native lane does the same on 0.2.7-rc.6's for Linux, Windows and macOS.
+- **On a Windows 11 PC**, the same day, in the app engines of three IDEs, over the libraries in
+  `src/code/`: OXT-Beyond 0.2.9's and LiveCode Community 9.6.3's, 64-bit and 32-bit, and
+  OpenXTalk Lite 1.15's (9.7.1-OXT, 64-bit) gave the same 227/0, 159/0 and 8/0. The first run
+  of the self-test had ended early in the last two: they throw a caught conversion error a
+  second time ([docs/getting-started.md](docs/getting-started.md), the conventions), and the
+  test now expects it.
 - **In the IDE**, the same day: OXT-Beyond 0.2.10's Linux IDE, on a virtual screen with a
   window manager, installed the package (made as the suite makes it, over locally built
   libraries), loaded it, and loaded it again by itself after a restart. Its Dictionary showed
@@ -181,9 +187,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   server's and the app's; on 0.2.10's 32-bit Linux app engine; and on 0.2.7-rc.6's two 64-bit
   Windows engines under Wine, the folder named in three alphabets included. Their package, made
   as the suite makes it, was installed, loaded and asked by the suite's own check.
-- **Not yet:** no desktop engine on a real Windows or on macOS has loaded it, no engine on
-  32-bit Windows, ARM Linux, Android or the web has, and no person has used it at a real
-  screen: there, it is verified statically; needs an OXT pass.
+- **Not yet:** no IDE on Windows or macOS has loaded it, no engine on ARM Linux, Android or the
+  web has, HyperXTalk was not tried, and no person has used it at a real screen: there, it is
+  verified statically; needs an OXT pass.
 
 ## Building and testing
 

@@ -192,6 +192,11 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
     takes such a list, and everything here writes with `binfile:`. The server engine ends what
     it prints the same way there, so the native lane makes a CR a line's end; it used to drop
     CRs, and read 225 passing checks as one line.
+15. **A test that passes a wrong value on purpose makes one more call after it, in a `try` of
+    its own.** The engines of LiveCode Community 9 and OpenXTalk throw a caught conversion
+    error once more at the next call into an extension (the suite's engine note 6.26). The
+    self-test ended there at 151 of its 227 checks, on a check with nothing wrong in it, until
+    `testTypedBoundary` took the second error (2026-12-26).
 
 ## Status
 
@@ -208,7 +213,9 @@ Apple silicon (227/0 and 76/0 on each; the self-test there as an Intel program t
 the native tests on all six desktop platforms and, for the two x86 ABIs, on an Android 5.0
 emulator. The desktop and Android libraries are the suite's release run 51964033903's, of
 that day, and both tests passed again over them on both releases' Linux engines, the
-server's and the app's, on 0.2.10's 32-bit Linux app engine and on 0.2.7-rc.6's Windows
-ones under Wine; the web archive was placed by hand, and no web engine has linked it. On
-every other platform, it is verified statically; needs an OXT pass. Open work is in the
+server's and the app's, on 0.2.10's 32-bit Linux app engine, and on a Windows 11 PC on the
+app engines of OXT-Beyond 0.2.9 and LiveCode Community 9.6.3 (64-bit and 32-bit) and of
+OpenXTalk Lite 1.15; the lane runs both tests in an app's engine on Linux, Windows and macOS.
+The web archive was placed by hand, and no web engine has linked it. On every other
+platform, it is verified statically; needs an OXT pass. Open work is in the
 suite's `docs/WORK-PLAN.md`.

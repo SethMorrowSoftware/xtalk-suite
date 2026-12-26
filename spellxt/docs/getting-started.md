@@ -19,7 +19,9 @@ everything on this page in one window.
   release than the binding: the first call throws and names the ABI it needs.
 - **Every parameter is typed.** A speller must be a number: empty is an engine error at the
   call, before spellxt sees it. So keep `0` in a variable that holds no speller, not empty; 0
-  and a closed speller are harmless everywhere.
+  and a closed speller are harmless everywhere. Do not count on `try` instead: LiveCode
+  Community 9 and OpenXTalk throw such an error a second time, at your next call to any
+  extension (OXT-Beyond does not).
 - **Words and texts are ordinary text.** Whatever a dictionary's files are written in, you
   give and get the engine's own text.
 
