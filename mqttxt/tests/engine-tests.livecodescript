@@ -1462,8 +1462,9 @@ on testTls
    -- the timeout. The first two tries give their sockets up, for the
    -- engines that hold the first write back (finding 6); the third stays
    -- with its first. An engine that really holds it back needs luck then,
-   -- so there is time for many tries. (A Windows engine with a window keeps
-   -- its timers waiting while TLS starts, finding 15: it is said how long.)
+   -- so there is time for many tries. (Under Wine a Windows engine with a
+   -- window keeps its timers waiting while TLS starts, finding 15: it is said
+   -- how long.)
    put opts("mx-tls-slow") into tOpts
    put sConf["ca"] into tOpts["caFile"]
    put 2400 into tOpts["timeout"]
@@ -2102,6 +2103,7 @@ on testInject
    bye tA
    settle 300
    testHasty
+   testQosOne
 end testInject
 
 -- What a hasty app does: it asks for something else before it has an
@@ -2204,6 +2206,34 @@ on testHasty
    bye tA
    settle 300
 end testHasty
+
+-- Some brokers do not do QoS 2, and RabbitMQ is one: it grants 1 for it,
+-- and answers a message sent at 2 as one sent at 1. That answer says the
+-- message has arrived, so nothing more may be waited for.
+on testQosOne
+   local tOpts, tA, tI, tOnce
+   put opts("mx-qos1") into tOpts
+   put 2 into tOpts["maxInflight"]
+   put connectTo(addressOf("mqtt", "f.qos1"), tOpts) into tA
+   check isUp(tA), "a client connects to a broker that does not do QoS 2"
+   mqttSubscribe tA, "t/qos1/#", 2
+   check awaitEv("subscribed" && tA && "1 t/qos1/#"), "... and asks for it: mqttSubscribed says that 1 was granted", line -1 of sEv
+   repeat with tI = 1 to 5
+      mqttPublish tA, "t/qos1/" & tI, "number" && tI, 2
+   end repeat
+   check awaitEv("published" && tA && "1"), "a message sent at QoS 2 and acknowledged as one at QoS 1 is delivered"
+   check delivered(tA), "... and so are the four after it, no more than two on their way at a time"
+   check (awaitMsg(tA, "t/qos1/5") > 0), "... the last of them comes back"
+   settle 100
+   put 0 into tOnce
+   repeat with tI = 1 to 5
+      if msgCount(tA, "t/qos1/" & tI) is 1 and evCount("published" && tA && tI) is 1 then add 1 to tOnce
+   end repeat
+   same tOnce, 5, "... each of the five arrived once, and mqttPublished came once for it"
+   same infoOf(tA, "inFlight") && infoOf(tA, "connections"), "0 1", "... nothing is left on its way, and the connection is still the first"
+   bye tA
+   settle 300
+end testQosOne
 
 --------------------------------------------------------------------------
 -- A broker that goes quiet: what was not acknowledged is sent again
@@ -2526,7 +2556,10 @@ on testObjects
       put 30 into tP["keepAlive"]
       put "127.0.0.1:" & sConf["f.closing"] & "|the-apps-own" into tSock
       open socket to tSock
-      write mqttEncode(tP) to socket tSock
+      -- With a message: a write that names none waits, and when the other
+      -- side hangs up in that time the engine says so in the result and
+      -- sends no socketClosed at all (docs/engine-findings.md, finding 13).
+      write mqttEncode(tP) to socket tSock with message "mqttxtTestOpened"
       put the milliseconds + 15000 into tUntil
       wait until the uGot of button "behind" is not empty or the milliseconds > tUntil with messages
       settle 500
@@ -2561,7 +2594,30 @@ on testObjects
       remove the script of button "front" from front
       set the socketTimeoutInterval to tInterval
    end if
+
+   -- An older MQTT library in the same app. libMQTTxt has handlers of the
+   -- same names, some of them functions where mqttxt has commands, and all
+   -- with parameters of its own. An app that uses it has to get ITS answers
+   -- when mqttxt is there too: the engine asks a library that is in use
+   -- before an installed extension, and the one that was used last before
+   -- the others.
+   create invisible stack "mqttxtTestOlder"
+   put "function mqttIsConnected pHost, pPort" & return & "return " & quote & "older" & quote & " && pHost && pPort" & return & "end mqttIsConnected" & return & \
+         "function mqttPublish pHost, pPort, pTopic, pMessage" & return & "return " & quote & "older" & quote & " && pHost && pPort && pTopic && pMessage" & return & "end mqttPublish" & return & \
+         "command mqttDisconnect pHost, pPort" & return & "set the uGot of me to " & quote & "older" & quote & " && pHost && pPort" & return & "end mqttDisconnect" into tScript
+   set the script of stack "mqttxtTestOlder" to tScript
+   put connectTo(addressOf("mqtt", "py.tcp"), opts("mx-older")) into tA
+   check isUp(tA), "a client connects before an older library of the same names is used"
+   start using stack "mqttxtTestOlder"
+   same mqttIsConnected("a.host", 99), "older a.host 99", "the older library's function answers its app"
+   same mqttPublish("a.host", 99, "a/b", "text"), "older a.host 99 a/b text", "... also one that mqttxt has as a command"
+   mqttDisconnect "a.host", 99
+   same the uGot of stack "mqttxtTestOlder", "older a.host 99", "... and so does its command"
+   stop using stack "mqttxtTestOlder"
+   same mqttIsConnected(tA), true, "with the older library gone mqttxt answers, and its client was not touched"
+   bye tA
    set the defaultStack to tWasDefault
+   delete stack "mqttxtTestOlder"
    delete stack "mqttxtTestHolder"
 end testObjects
 

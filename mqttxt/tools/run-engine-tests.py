@@ -19,8 +19,8 @@ WHAT RUNS. tools/mqttbroker.py starts, on 127.0.0.1 only: an MQTT 3.1.1
 broker over plain TCP, TLS, WebSockets and WebSockets over TLS, and beside
 it listeners that go wrong on purpose (one that never answers, one that
 hangs up, each CONNACK refusal, bytes that are not MQTT, one byte a
-segment, no answer to a ping, answers that come late, TLS that starts
-late, certificates for another name, from another authority, for an
+segment, no answer to a ping, answers that come late, no QoS 2, TLS that
+starts late, certificates for another name, from another authority, for an
 address and with no common name, six kinds of wrong WebSocket answer, and
 one that takes orders from the test: cut the line, go quiet, stop reading,
 send these bytes). Where Mosquitto is installed it is started too, on
@@ -107,14 +107,14 @@ HA = os.path.join(EXAMPLES_DIR, "home-assistant-device.livecodescript")
 # same two parts. The floors sit at the counts: raise them with the
 # counts, never lower them to pass. They are there because a run that
 # checks less than it did is not the run that was green before.
-FLOOR = 848
+FLOOR = 860
 FLOOR_MOSQUITTO = 219
-PY_FLOOR = 87
+PY_FLOOR = 89
 PY_FLOOR_MOSQUITTO = 24
 # The same four for a run in a web page (--web), counted the same day.
-WEB_FLOOR = 487
+WEB_FLOOR = 499
 WEB_FLOOR_MOSQUITTO = 149
-WEB_PY_FLOOR = 50
+WEB_PY_FLOOR = 52
 WEB_PY_FLOOR_MOSQUITTO = 14
 # The samples the docs show (README, guide, doc-block examples), each of
 # which must compile: a floor, so that a reader of the docs that finds
@@ -427,6 +427,8 @@ def python_checks(broker, conf, peers, groups, res, web=False):
     expected = {port("f.misc")} if "f.misc" in conf else set()
     stray = [f for f in broker.faults if not any("port %d)" % p in f for p in expected)]
     res.check(not stray, "nothing mqttxt sent broke MQTT 3.1.1 or RFC 6455", "; ".join(stray[:4]))
+    large = [(e["client"], e["size"]) for e in broker.events("ws-large")]
+    res.check(not large, "no WebSocket frame was larger than %d bytes, the most that some brokers take" % mb.MAX_FRAME, large[:4])
     connects = broker.packets(kind="connect")
     res.check(all(p["protocol"] == "MQTT" and p["level"] == 4 for p in connects) and (len(connects) > 0 or not ran("py")),
               "every CONNECT says MQTT, level 4 (%d of them)" % len(connects))
@@ -543,6 +545,11 @@ def python_checks(broker, conf, peers, groups, res, web=False):
                  for p in broker.packets(client="mx-hasty") if p["type"] in ("subscribe", "unsubscribe")]
         res.check([t for t, f in hasty if f == "t/toggle"] == ["subscribe", "unsubscribe", "subscribe", "unsubscribe"],
                   "a filter taken and dropped twice in a row: the broker is told each time, in that order", hasty)
+        once = broker.packets(client="mx-qos1", kind="publish")
+        res.check([(p["topic"], p["qos"], p["dup"]) for p in once] == [("t/qos1/%d" % i, 2, False) for i in range(1, 6)]
+                  and not broker.packets(client="mx-qos1", kind="pubrel"),
+                  "a broker that takes QoS 2 as QoS 1 got each message once, at QoS 2, and no PUBREL",
+                  [(p["topic"], p["qos"], p["dup"]) for p in once])
         if not web:
             for cid, topic in (("mx-slow-wait", "t/slow/waited"), ("mx-slow-bye", "t/slow/left")):
                 sizes = [len(p["data"]) for p in broker.packets(client=cid, kind="publish") if p["topic"] == topic]
@@ -747,7 +754,7 @@ def desktop_listeners(broker, certs, work):
     conf["py.tls"] = broker.listen(transport="tls", ctx=certs["good"])
     conf["py.ws"] = broker.listen(transport="ws")
     conf["py.wss"] = broker.listen(transport="wss", ctx=certs["good"])
-    for mode in ("silent", "closing", "garbage", "fragment", "noping", "late", "inject"):
+    for mode in ("silent", "closing", "garbage", "fragment", "noping", "late", "qos1", "inject"):
         conf["f." + mode] = broker.listen(mode)
     for code in range(1, 6):
         conf["f.refuse%d" % code] = broker.listen("refuse:%d" % code)
@@ -774,7 +781,7 @@ def page_listeners(broker, certs):
     conf["py.ws"] = broker.listen(transport="ws")
     conf["py.tcp"] = conf["py.ws"]
     conf["py.wss"] = broker.listen(transport="wss", ctx=certs["good"])
-    for mode in ("silent", "closing", "noping", "late", "inject"):
+    for mode in ("silent", "closing", "noping", "late", "qos1", "inject"):
         conf["f." + mode] = broker.listen(mode, "ws")
     for code in range(1, 6):
         conf["f.refuse%d" % code] = broker.listen("refuse:%d" % code, "ws")

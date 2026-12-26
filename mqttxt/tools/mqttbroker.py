@@ -18,9 +18,12 @@ is one way a broker or a network goes wrong.
     garbage     answers CONNECT with bytes that are not MQTT
     fragment    behaves, but sends every byte in a segment of its own
     noping      behaves, but never answers a PINGREQ
-    late        behaves, but takes its time over a CONNACK and a PINGRESP
+    late        behaves, but takes its time over a CONNACK and a PINGRESP, and
+                over hanging up on a client it hears nothing from
     late-tls:N  behaves, but waits N seconds before it starts TLS
-    inject      behaves, and takes orders on three topics (below)
+    qos1        behaves, but does not do QoS 2: it grants 1 for it, and takes
+                a message sent at 2 as one sent at 1, as RabbitMQ does
+    inject      behaves, and takes orders on some topics (below)
     ws-404      (WebSocket listeners) answers the upgrade with 404
     ws-badaccept    answers with the wrong Sec-WebSocket-Accept
     ws-noprotocol   answers without Sec-WebSocket-Protocol
@@ -67,8 +70,14 @@ import threading
 import time
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-# How long, in seconds, a listener in mode "late" takes over an answer.
+# How long, in seconds, a listener in mode "late" takes over an answer, and
+# how much longer than a client's keep-alive allows it waits for a client.
 LATE = 0.6
+LATE_PATIENCE = 30
+# The most this broker takes in one WebSocket frame. RFC 6455 has no such
+# limit, but brokers do: ActiveMQ Artemis hangs up on a frame of more than
+# 65536 bytes, which is what Netty, the library under it, allows by default.
+MAX_FRAME = 65536
 
 TYPES = {1: "connect", 2: "connack", 3: "publish", 4: "puback", 5: "pubrec",
          6: "pubrel", 7: "pubcomp", 8: "subscribe", 9: "suback",
@@ -397,13 +406,14 @@ class WsStream(object):
     server=True reads masked frames and writes unmasked ones; a client does
     the reverse. What a peer must never send is noted in self.faults."""
 
-    def __init__(self, stream, server, pieces=False, on_fault=None):
+    def __init__(self, stream, server, pieces=False, on_fault=None, on_large=None):
         self.stream = stream
         self.server = server
         self.pieces = pieces
         self.buf = bytearray()
         self.faults = []
         self.on_fault = on_fault
+        self.on_large = on_large
         self.open_message = False
         self.closing = False    # our own close frame has gone out
         self.frames = 0
@@ -430,6 +440,10 @@ class WsStream(object):
             self.fault("a client frame that is not masked")
         if not self.server and masked:
             self.fault("a server frame that is masked")
+        if self.server and n > MAX_FRAME:
+            if self.on_large is not None:
+                self.on_large(n)
+            raise EOFError
         mask = self.stream.read(4) if masked else None
         payload = self.stream.read(n)
         if mask:
@@ -483,8 +497,15 @@ class WsStream(object):
             self.stream.write(ws_frame(9, b"are you there", mask=self.mask()))
             self.stream.write(ws_frame(0, data[a:b], fin=False, mask=self.mask()))
             self.stream.write(ws_frame(0, data[b:], fin=True, mask=self.mask()))
+        elif self.server:
+            # one packet, one frame, however large: this is where a client
+            # meets the 8-byte length
+            self.stream.write(ws_frame(2, data))
         else:
-            self.stream.write(ws_frame(2, data, mask=self.mask()))
+            # what a broker takes in one frame at most, and the rest in the
+            # next: MQTT lets a packet lie in more than one
+            for at in range(0, max(len(data), 1), MAX_FRAME):
+                self.stream.write(ws_frame(2, data[at:at + MAX_FRAME], mask=self.mask()))
 
     def write_text(self, text):
         self.stream.write(ws_frame(1, text.encode("utf-8"), mask=self.mask()))
@@ -707,7 +728,8 @@ class Conn(object):
         elif mode != "ws-noprotocol":
             answer += "Sec-WebSocket-Protocol: mqtt\r\n"
         base.write((answer + "\r\n").encode())
-        self.stream = WsStream(base, server=True, pieces=(mode == "ws-pieces"), on_fault=self.fault)
+        self.stream = WsStream(base, server=True, pieces=(mode == "ws-pieces"), on_fault=self.fault,
+                               on_large=lambda size: self.note("ws-large", size=size))
         return True
 
     def read_packet(self):
@@ -773,7 +795,11 @@ class Conn(object):
         present = b.attach(self)
         self.send({"type": "connack", "code": 0, "sessionPresent": present})
         if self.keepalive:
-            self.sock.settimeout(self.keepalive * 1.5)
+            # The tests of a busy app use mode "late", and how long the app
+            # is then silent is up to the computer: that a client gives a
+            # good connection up is what they look for, not that a broker
+            # gives a silent client up.
+            self.sock.settimeout(self.keepalive * 1.5 + (LATE_PATIENCE if mode == "late" else 0))
         b.resume(self)
         if mode == "ws-text":
             self.stream.write_text("this is not MQTT")
@@ -1003,7 +1029,10 @@ class Broker(object):
 
     def publish_in(self, conn, p):
         sess = conn.session
-        if p["qos"] == 2:
+        qos = p["qos"]
+        if conn.listener.mode == "qos1":
+            qos = min(qos, 1)
+        if qos == 2:
             with self.lock:
                 again = p["id"] in sess.incoming2
                 sess.incoming2.add(p["id"])
@@ -1011,8 +1040,8 @@ class Broker(object):
                 self.route(p["topic"], p["data"], 2, p["retain"])
             conn.send({"type": "pubrec", "id": p["id"]})
             return
-        self.route(p["topic"], p["data"], p["qos"], p["retain"])
-        if p["qos"] == 1:
+        self.route(p["topic"], p["data"], qos, p["retain"])
+        if qos == 1:
             conn.send({"type": "puback", "id": p["id"]})
 
     def route(self, topic, data, qos, retain):
@@ -1068,6 +1097,8 @@ class Broker(object):
                     # a filter this broker's "access list" does not allow
                     codes.append(128)
                     continue
+                if conn.listener.mode == "qos1":
+                    q = min(q, 1)
                 conn.session.subs[f] = q
                 codes.append(q)
                 for topic, (data, rq) in sorted(self.retained.items()):
