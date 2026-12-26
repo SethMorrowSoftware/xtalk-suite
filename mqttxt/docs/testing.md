@@ -43,11 +43,13 @@ Its listeners:
 | garbage | answers with bytes that are not MQTT |
 | fragment | sends its answers one byte a segment |
 | no ping | never answers a ping: the client must notice and come back |
-| inject | takes orders from the test on a topic of its own: cut the line, go quiet, send these bytes |
+| late | takes 0.6 seconds over CONNACK and over the answer to a ping, as a broker far away does |
+| inject | takes orders from the test on a topic of its own: cut the line, go quiet, stop reading for a while, cut a large message off in the middle, send these bytes |
 | TLS, wrong name | a certificate for another host, from the tests' authority |
 | TLS, stray | a certificate for the right host, from an authority nobody trusts |
 | TLS, address | a certificate made for the address 127.0.0.1 |
 | TLS, no common name | a certificate for another host, with no common name (docs/engine-findings.md, finding 12) |
+| TLS, slow to start | waits before it starts TLS: one with a good certificate, and a stray one |
 | six wrong WebSocket answers | 404, a wrong accept key, no subprotocol, a wrong one, a text frame, frames in pieces with a ping in the middle |
 
 **Mosquitto**, where it is installed, is started as well, as a separate program with a
@@ -65,8 +67,10 @@ that shares no code with it.
 codec against bytes written out by hand from the specification), `refusals` (bad addresses
 and options), `py` and `mosq` (the exchanges, against each broker), `tls`, `ws`, `faults`
 (ports where nothing listens, lines that are cut, a new client in the handler that closed
-another connection), `inject`, `quiet`, `alive` (keep-alive), `objects` (who is sent the
-messages), `log`, `demo` (the MQTT Desk, built and driven by script), `ha` (the Home
+another connection), `inject`, `quiet`, `alive` (keep-alive), `busy` (an app that is busy
+for longer than each of the time limits, and one that cancels every pending message),
+`objects` (who is sent the messages), `log`, `demo` (the MQTT Desk, built and driven by
+script), `ha` (the Home
 Assistant example, with the test playing Home Assistant's part) and `all`
 (`mqttDisconnectAll`).
 
@@ -79,6 +83,12 @@ An unacknowledged message was sent again with DUP and its old number where the b
 the session, and as a new message where it did not. The Home Assistant example's discovery
 messages parse as JSON with the keys Home Assistant needs. A fault that mqttxt's decoder
 shares with its encoder cannot hide from the second reading.
+
+**No test may have to be faster than the computer.** A check waits for the event it is about,
+or for the line in the protocol log, with a limit that is only there to end a run that
+hangs; where a time limit is the subject itself, the test tries again with a longer one and
+says so. A new test is run on one processor core that it shares with ten programs that only
+burn time (`taskset`), because the suite's lanes run on machines that can be that slow.
 
 **Green** means the engine exited 0, printed a SUMMARY line with no failure and at least
 the floor of checks (`FLOOR` in the runner, and more with Mosquitto), and every Python
@@ -146,7 +156,9 @@ Green on 2026-12-26:
   changed, and those groups passed when they ran again. The suite's lane then lost one
   connection on Windows with a window, the way finding 5 describes. mqttxt has opened its
   sockets a moment later since, and the test that stages it passes on the Windows engines
-  0.2.7-rc.6 and 0.2.10 under Wine, where it failed before;
+  0.2.7-rc.6 and 0.2.10 under Wine, where it failed before. What came last, the `busy` group
+  and a broker that is slow to start TLS, has run on those two under Wine, with a window and
+  without, and on a Windows computer only in the suite's lane;
 - the web Stack Player of OXT-Beyond 0.2.10 in Playwright's headless Chromium.
 
 `.github/workflows/native-mqttxt.yml` in the suite runs the desktop tests on Linux, Windows

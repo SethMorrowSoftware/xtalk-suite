@@ -172,6 +172,18 @@ take, a certificate that is not trusted on the first connection. The client then
 (`mqttState` says "closed") and `mqttError` says why. Put it right and call `mqttReconnect`, or end the
 client with `mqttDisconnect`.
 
+**While your app is busy** (a long loop, a large file) nothing is read from the connection.
+That is no silence of the broker's, so a time limit that runs out meanwhile is given once
+more. The broker has a limit too: it hangs up on a client it has not heard from for one and
+a half times `keepAlive`. An app that works for longer than that without a
+`wait ... with messages` loses its connection, and gets it back afterwards.
+
+**Cancel only timers of your own.** mqttxt looks after its connections with a timer. A
+script that goes through `the pendingMessages` and cancels every one of them stops that
+timer too. It starts again when something arrives or when you publish; in a web page
+nothing arrives without it, so there it is only when you publish. Keep the ids of your own
+messages (`the result` after `send ... in`), and cancel those.
+
 **The last will** is a message the broker publishes for you if you vanish without saying
 goodbye (the laptop went to sleep, the network dropped). It is how others learn that you
 are gone:
