@@ -179,18 +179,26 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
     it: a real pointer does, or `click at`, on a desktop engine (seen on 0.2.7-rc.6 and
     0.2.10, 2026-12-26). And `textEncode` knows "ISO-8859-1" on Linux alone: a test that needs
     such bytes makes them itself.
+14. **`url "file:"` on a Mac ends a line with a CR alone** (the suite's engine note 6.25), and
+    Hunspell ends one at a line feed: a `.dic` written so was ONE line to it, opened without a
+    word and knew nothing. `look_at_file` refuses such a file with the reason, `spx_add_words`
+    takes such a list, and everything here writes with `binfile:`. The server engine ends what
+    it prints the same way there, so the native lane makes a CR a line's end; it used to drop
+    CRs, and read 225 passing checks as one line.
 
 ## Status
 
-Verified natively on x86_64 Linux (the smoke test 12702/0 with the real English dictionary,
+Verified natively on x86_64 Linux (the smoke test 12711/0 with the real English dictionary,
 and the fuzz test, both clean under ASan/UBSan; the same counts built as 32-bit x86 there),
-as the wasm32 archive under node (the same 12702/0), and on OXT-Beyond 0.2.7-rc.6's headless
-Linux server engine (`tests/engine-selftest.lc` 225/0 and `tests/engine-demo.lc` 76/0,
+as the wasm32 archive under node (the same 12711/0), and on OXT-Beyond 0.2.7-rc.6's headless
+Linux server engine (`tests/engine-selftest.lc` 227/0 and `tests/engine-demo.lc` 76/0,
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
 release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
 same results; 0.2.10's Linux IDE installed a package of local builds there, ran the demo and
-uninstalled it. The native lane ran the self-test and the demo on 0.2.7-rc.6's Windows server
-engine, on a real Windows, over Visual C++'s build (225/0 and 75/0), and the native tests on
-all six desktop platforms and, for the two x86 ABIs, on an Android 5.0 emulator. The web archive is committed (placed by hand that day); no desktop or Android
-library is yet, and no web engine has linked the archive. On every other platform, it is
-verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+uninstalled it. The native lane ran the self-test and the demo on 0.2.7-rc.6's Windows
+server engine, on a real Windows, over Visual C++'s build (225/0 and 75/0), the self-test on
+its macOS one (Apple silicon, 225/0), and the native tests on all six desktop platforms and,
+for the two x86 ABIs, on an Android 5.0 emulator. The web archive is committed (placed by
+hand that day); no desktop or Android library is yet, and no web engine has linked the
+archive. On every other platform, it is verified statically; needs an OXT pass. Open work is
+in the suite's `docs/WORK-PLAN.md`.

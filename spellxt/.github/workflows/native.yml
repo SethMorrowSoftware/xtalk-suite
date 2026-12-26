@@ -430,10 +430,12 @@ jobs:
           "$engine/lc-compile" -Werror --modulepath "$engine/modules/lci" --modulepath "$temp/lcb" \
             --output "$module" src/spellxt.lcb
           # WHAT, then the command. Green needs an exit of 0 and a SUMMARY
-          # line with no failure, as in the `engine` job.
+          # line with no failure, as in the `engine` job. An engine ends a
+          # line its own platform's way: CR LF on Windows, and a CR alone on
+          # macOS, so a CR becomes a line's end and an empty line goes.
           run() {
             what="$1"; shift
-            "$@" | tr -d '\r' | tee "$temp/engine.log"
+            "$@" | tr '\r' '\n' | sed '/^$/d' | tee "$temp/engine.log"
             grep -E '^SUMMARY [1-9][0-9]* 0$' "$temp/engine.log"
             echo "$what: $(grep '^SUMMARY ' "$temp/engine.log" | awk '{print $2 " passed, " $3 " failed"}') on OXT-Beyond $OXT_BEYOND_TAG (${{ matrix.name }})." >> "$GITHUB_STEP_SUMMARY"
           }

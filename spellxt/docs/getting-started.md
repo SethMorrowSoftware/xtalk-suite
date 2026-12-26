@@ -90,6 +90,19 @@ as its first mistake and says nothing about it, so a dictionary that accepts "me
 marks "members" probably has one. The 90 have none ([dictionaries.md](dictionaries.md) tells
 of two that did).
 
+A stack can make a `.dic` of its own, the names of a club or the terms of a trade, and add it
+to an open speller. The first line is the number of words, then one word a line:
+
+```livecodescript
+put (the number of lines of tNames) & return & tNames & return into tDic
+put textEncode(tDic, "UTF-8") into url ("binfile:" & tFolder & "/names.dic")
+get spellAddDictionary(sSpeller, tFolder & "/names.dic")
+```
+
+Write it with `binfile:`, never `file:`. `url "file:"` writes in the system's own encoding,
+where accents go wrong, and on a Mac it ends a line in a way Hunspell cannot read: spellxt
+refuses such a file and `spellLastError` says why.
+
 ## 2. Open it and ask about a word
 
 ```livecodescript
@@ -258,8 +271,8 @@ end if
 `spellAddWords` takes one word a line, in the form of a Hunspell personal dictionary, so a
 list kept by another program can be read as it is: a line `blog/log` adds "blog" with the
 endings the dictionary gives "log" (as `spellAddWordLike` does), and a line `*alot` makes
-"alot" wrong (as `spellRemoveWord` does). Lines may end the Windows way, and a byte order
-mark at the start of the list is passed over.
+"alot" wrong (as `spellRemoveWord` does). Lines may end the Windows way or the old Mac way,
+and a byte order mark at the start of the list is passed over.
 
 ## 6. What a check passes over
 

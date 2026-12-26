@@ -2621,6 +2621,33 @@ name when the machine it runs on has no GLib to give.
 serialxt test with GLib and no display. The desktop engine was not tried
 without it.
 
+### 6.25 On macOS the server engine ends a printed line with a CR alone, and `url "file:"` ends one so too
+**Symptom:** a tool that reads the engine's output finds one very long line, or
+nothing: `grep '^SUMMARY'` answers no while the text is there. And a text file
+a stack wrote on a Mac is one line to a C library that reads it.
+**OBSERVED 2026-12-26** (macOS on Apple silicon, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT; spellxt's native lane, run 51925070005): 225
+lines written with `put ... & return` came out with no line feed among them.
+The lane dropped every CR, as it does for Windows' CR LF, and so failed a run
+in which every check had passed. The same script's lines end LF on Linux and
+CR LF on the Windows engine under Wine.
+**Why:** DOCUMENTED, engine source: a Mac's native line end is still the CR of
+the systems before Mac OS X (`__CR__` in `libfoundation/include/foundation.h`).
+What the server engine prints ends so (`MCServerOutputLineEnding`,
+`engine/src/srvoutput.cpp`), and so does text put into a `url "file:"` or
+written to a file opened for text (`MCFilesTextLineEndingStyle`,
+`engine/src/exec-files.cpp`). The file half was seen on Linux (LF) and on the
+Windows engine (CR LF) that day, not yet on a Mac.
+**Rule:** in what reads an engine's output make a CR a line's end
+(`tr '\r' '\n'`, Python's `splitlines()`), never drop it. Write a file that
+anything but an engine will read with `url "binfile:"`; OXT-Beyond 0.2.10 also
+has `set the textLineEndings to "lf"`.
+**Gate:** none suite-wide. `spellxt/tests/engine-selftest.lc` writes a word list
+with `url "file:"` and prints which line end it found.
+**Does NOT mean:** a fault in reading: `url "file:"` takes all three line ends
+on every platform, so a stack that writes and reads its own file never sees
+this.
+
 ## 7. How to add to this file
 
 Add an entry with the next free number in its section (never reuse or

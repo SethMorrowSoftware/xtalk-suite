@@ -67,6 +67,7 @@
  * The limits, by name. Each is a refusal with a reason, never a crash.
  * ------------------------------------------------------------------- */
 #define SPX_MAX_SPELLERS 64               /* open at once */
+#define SPX_MAX_SLOTS 0xFFFFu             /* ever: a slot whose generations are used up is not used again */
 #define SPX_MAX_PATH_BYTES 4096           /* one file path */
 #define SPX_MAX_AFF_BYTES (256u << 20)    /* an .aff file */
 #define SPX_MAX_DIC_BYTES (1024u << 20)   /* a .dic file */
@@ -874,6 +875,16 @@ bool look_at_file(const std::string &path, const char *what, uint64_t max_bytes,
                   "unpacked first): " + path);
         return false;
     }
+    /* Lines that end with a CR alone, the old Mac way: `url "file:"` still
+     * writes them on a Mac. Hunspell ends a line at a line feed, so it would
+     * read the file as one line, know no words and not say so. (A CR that is
+     * the last byte looked at may have its line feed after it.) */
+    const char *cr = (const char *)std::memchr(buf, '\r', got);
+    if (cr && cr + 1 < buf + got && !std::memchr(buf, '\n', got)) {
+        set_error(std::string("the lines of the ") + what + " file end with a CR alone, which Hunspell cannot "
+                  "read (url \"file:\" writes them so on a Mac: write the file with url \"binfile:\"): " + path);
+        return false;
+    }
     head.assign(buf, got);
     return true;
 }
@@ -1008,8 +1019,8 @@ int add_handle(Speller *obj)
             return make_handle((int)i, g_slots[i].gen);
         }
     }
-    if (g_slots.size() >= SPX_MAX_SPELLERS) {
-        set_error("too many open spellers");
+    if (g_slots.size() >= SPX_MAX_SLOTS) {
+        set_error("too many spellers opened since the start");
         return 0;
     }
     Slot s;
@@ -2285,7 +2296,7 @@ SPX_API int spx_remove_word(int speller, const char *word)
 
 /* A list of words, one a line, in the form of a Hunspell personal
  * dictionary: `word` adds it, `word/model` adds it with the endings of
- * `model`, `*word` makes it wrong. Lines may end LF or CR LF, and a byte
+ * `model`, `*word` makes it wrong. Lines may end LF, CR LF or CR, and a byte
  * order mark before the first is passed over. The number of lines taken, or
  * -1 when the list itself is refused; a line that is refused is skipped, and
  * the first such line is the last error. */
@@ -2318,12 +2329,12 @@ SPX_API int spx_add_words(int speller, const char *words)
         if (text.compare(0, 3, "\xEF\xBB\xBF") == 0)
             at = 3;
         while (at <= text.size()) {
-            size_t end = text.find('\n', at);
+            size_t end = text.find_first_of("\r\n", at);   /* CR LF: an empty line between them */
             if (end == std::string::npos)
                 end = text.size();
             std::string line = text.substr(at, end - at);
             at = end + 1;
-            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+            while (!line.empty() && (line.back() == ' ' || line.back() == '\t'))
                 line.pop_back();
             size_t lead = 0;
             while (lead < line.size() && (line[lead] == ' ' || line[lead] == '\t'))

@@ -2033,50 +2033,53 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 
 ### 2.33 spellxt
 
-- Joined 2026-12-26: spelling checked and suggested through Hunspell 1.7.6 (used under the
-  MPL 1.1, one of its three licenses; eleven C++ files at the commit of its tag, compiled
+- Joined 2026-12-26: spelling checked and suggested through Hunspell 1.7.6 (used under the MPL
+  1.1, one of its three licenses; eleven C++ files at the commit of its tag, compiled
   unchanged into the library) behind the `spx_*` C++ shim (ABI 1, every export behind
-  `guard()`) and the `spell*` binding. A dictionary is two files a stack opens by path;
-  none is in the library or the repository (the rule ocrxt's language data follows). The
-  shim carries a catalog instead: 90 dictionaries of `wooorm/dictionaries` at pinned
-  commits, each with its address, size, SHA-256 and license, so a stack downloads one,
-  holds it to the catalog before a byte is written, and keeps its license beside it. Every
-  one of them is read by Hunspell without a mistake, which was not so of the collection
-  (row 12). Words, suggestions, stems; a person's own words; and a whole text checked
-  into the places of its misspelled words as chars of the FIELD, the form the engine's
-  `flaggedRanges` takes, whatever the text holds (the shim sums the lines it is sure of
-  and asks the engine to count the others). Dictionaries in 8-bit encodings are asked in
-  their own bytes through generated tables. Records, all 2026-12-26: the shim's smoke
-  test over every export, 12,702 checks with the real English dictionary, and its
-  random-input test (200 seeds, damaged dictionaries among them), both clean under
-  ASan/UBSan with the leak check, and so were 81,020 damaged copies of 268 dictionaries
-  opened and asked things in a run of their own;
-  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
-  x86_64) over a locally built library, 225 checks, none failed, every range set as a real
-  field's `flaggedRanges` and read back; the demo stack opened and driven on that engine by
+  `guard()`) and the `spell*` binding. A dictionary is two files a stack opens by path; none
+  is in the library or the repository (the rule ocrxt's language data follows). The shim
+  carries a catalog instead: 90 dictionaries of `wooorm/dictionaries` at pinned commits, each
+  with its address, size, SHA-256 and license, so a stack downloads one, holds it to the
+  catalog before a byte is written, and keeps its license beside it. Every one of them is read
+  by Hunspell without a mistake, which was not so of the collection (row 12). Words,
+  suggestions, stems; a person's own words; and a whole text checked into the places of its
+  misspelled words as chars of the FIELD, the form the engine's `flaggedRanges` takes,
+  whatever the text holds (the shim sums the lines it is sure of and asks the engine to count
+  the others). Dictionaries in 8-bit encodings are asked in their own bytes through generated
+  tables. Records, all 2026-12-26: the shim's smoke test over every export, 12,711 checks with
+  the real English dictionary, and its random-input test (200 seeds, damaged dictionaries
+  among them), both clean under ASan/UBSan with the leak check, and so were 81,020 damaged
+  copies of 268 dictionaries opened and asked things in a run of their own;
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64)
+  over a locally built library, 227 checks, none failed, every range set as a real field's
+  `flaggedRanges` and read back; the demo stack opened and driven on that engine by
   `tests/engine-demo.lc`, 76 checks, none failed, and its own download of English from the
   internet; the demo drawn, typed into and clicked with real keys and a pointer on that
   release's desktop engine on a virtual screen; all of that again on 0.2.10's two engines,
   with the same results; both releases' Windows server engines run under Wine over a MinGW
-  build, the demo 76 of 76 with its own download, the self-test 224 of 225 (a folder named
-  in three alphabets, which Hunspell opens only where MSVC built it, as the released
-  libraries are), which found a fault of the self-test's own: `textEncode` knows
-  "ISO-8859-1" on Linux alone; the demo typed into and clicked on 0.2.7-rc.6's Windows
-  desktop engine there, with the results it had on Linux; the web archive built with Emscripten 6.0.12, its tests run
-  by node (the same 12,702). Its native lane builds and tests six desktop platforms and four
-  Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows
-  and macOS server engines; its first run (51918250728) passed the tests on all six desktop
+  build, the demo 76 of 76 with its own download, the self-test 226 of 227 (a folder named in
+  three alphabets, which Hunspell opens only where MSVC built it, as the released libraries
+  are), which found a fault of the self-test's own: `textEncode` knows "ISO-8859-1" on Linux
+  alone; the demo typed into and clicked on 0.2.7-rc.6's Windows desktop engine there, with
+  the results it had on Linux; the web archive built with Emscripten 6.0.12, its tests run by
+  node (the same 12,711). Its native lane builds and tests six desktop platforms and four
+  Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows and
+  macOS server engines; its first run (51918250728) passed the tests on all six desktop
   platforms, on both halves of the Mac library, 12,702 checks each, and failed on Android 5.0
   for x86_64 on a fault of that Android's own `memchr`; the second (51925070005) passed on the
   emulator for both x86 ABIs (12,585 checks each: no real dictionary is put there), and its
   Windows machine ran the self-test (225) and the demo (75) on 0.2.7-rc.6's server engine over
-  Visual C++'s build, none failed. 0.2.10's Linux IDE, on a virtual screen, installed a package of locally built
-  libraries, loaded it again by itself after a restart, showed its pages in the Dictionary,
-  and uninstalled it; in between, the demo, pasted into a stack, saved and opened there,
-  downloaded English by its button, underlined, suggested and put in the word chosen, and
-  still knew an added word when it was opened again. No person at a real screen, no desktop
-  engine on a real Windows, and no engine on macOS, Android or the web has loaded it: verified
-  statically; needs an OXT pass.
+  Visual C++'s build, none failed, and its Mac the self-test (225, none failed) on that
+  release's macOS server engine, Apple silicon, before the lane stopped over its own reading
+  of that engine's line ends, a CR alone (engine note 6.25). That led to a check: a `.dic` or
+  an `.aff` whose lines end so, as `url "file:"` writes them on a Mac, is refused with the
+  reason, where Hunspell read it as one line and said nothing. 0.2.10's Linux IDE, on a
+  virtual screen, installed a package of locally built libraries, loaded it again by itself
+  after a restart, showed its pages in the Dictionary, and uninstalled it; in between, the
+  demo, pasted into a stack, saved and opened there, downloaded English by its button,
+  underlined, suggested and put in the word chosen, and still knew an added word when it was
+  opened again. No person at a real screen, no desktop engine on a real Windows or on macOS,
+  and no engine on Android or the web has loaded it: verified statically; needs an OXT pass.
 - Binaries: the web archive, placed by hand 2026-12-26 (three builds gave the same bytes).
   No desktop or Android library yet (row 1).
 - Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty

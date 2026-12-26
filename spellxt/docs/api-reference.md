@@ -129,7 +129,7 @@ Adds the words of one more .dic file to a speller.
 
 Returns: True if the file was read; false if it could not be (`spellLastError` says why).
 
-The file is read with the rules of the speller's own .aff, so it must be written for the same language and in the same encoding. Like every .dic file, it begins with a line that holds its number of words.
+The file is read with the rules of the speller's own .aff, so it must be written for the same language and in the same encoding. Like every .dic file, it begins with a line that holds its number of words. A stack that makes one encodes it with textEncode and puts it into url "binfile:", as the guide shows. What url "file:" writes is in the system's own encoding, and on a Mac its lines end in a way Hunspell cannot read; such a file is refused.
 
 ```
 get spellAddDictionary(sSpeller, tFolder & "/medical.dic")
@@ -289,7 +289,7 @@ This is the form of a Hunspell personal dictionary, so a list kept by another pr
 
 ```
 put spellOpen(tAff, tDic) into sSpeller
-get spellAddWords(sSpeller, url ("file:" & tFolder & "/my-words.txt"))
+get spellAddWords(sSpeller, textDecode(url ("binfile:" & tFolder & "/my-words.txt"), "UTF-8"))
 ```
 
 ## What a text's check passes over

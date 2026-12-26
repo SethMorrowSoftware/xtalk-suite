@@ -115,7 +115,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   the shim: dictionaries in UTF-8 and in 8-bit encodings, words, suggestions, a person's
   words, the options, texts of every kind with a test playing the engine's part in counting
   chars, the catalog, refusals of every kind, stale handles. With the real English dictionary
-  it passes 12702/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
+  it passes 12711/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
   calls on live and dead spellers, with words and texts glued from fragments, random bytes
   and wrong lengths, and dictionaries opened after a few random wounds) is clean under
   ASan/UBSan too. Built as 32-bit x86 on the same machine (`-m32`), both tests passed with
@@ -126,11 +126,11 @@ Joined the suite on 2026-12-26. What has run, and where:
   are built and not run.
 - **On an engine**, the same day: `tests/engine-selftest.lc` ran on OXT-Beyond 0.2.7-rc.6's
   headless Linux server engine (9.7.1-OXT, x86_64) over a locally built library and passed
-  225/0: the module loaded, every range `spellCheckText` gave was set as a real field's
+  227/0: the module loaded, every range `spellCheckText` gave was set as a real field's
   flaggedRanges, read back the same and held the misspelled word (with emoji, flags, typed
   accents, jamo, Devanagari and Thai in the text), dictionaries opened from a folder named in
   three alphabets, and every public handler was called. 0.2.10's server engine
-  (9.7.1-BeyondEngine), released that day, gave the same 225/0.
+  (9.7.1-BeyondEngine), released that day, gave the same 227/0.
 - **The demo**, the same day: `tests/engine-demo.lc` opened
   `examples/spellxt-demo.livecodescript` on that server engine and passed 76/0, and 82/0 with
   the stack's own download of the English dictionary from the internet. On the same
@@ -147,11 +147,15 @@ Joined the suite on 2026-12-26. What has run, and where:
   0.2.7-rc.6's 64-bit Windows server engine, on GitHub's Windows machine and over the library
   as Visual C++ builds it, passed the self-test 225/0, the folder named in three alphabets
   included, and the demo 75/0. A server engine draws no window, so nobody has seen one there.
+- **The Mac's engine**, the same day, in the same run: 0.2.7-rc.6's server engine on GitHub's
+  Apple silicon Mac passed the self-test 225/0 over the library that lane built. The demo and
+  the Intel half had not had their turn there: the lane had misread the engine's line ends (a
+  CR alone, the old Mac way) and stopped.
 - **The Windows engine, under Wine**, the same day: the 64-bit Windows server engines of both
   releases ran on Linux over a MinGW build of the library. The demo passed 76/0, and pressed
-  its own download. The self-test passed 224 of 225: Hunspell opens a path as UTF-8 only
+  its own download. The self-test passed 226 of 227: Hunspell opens a path as UTF-8 only
   where MSVC built it (as the released libraries are), so the folder named in three alphabets
-  failed, and with a file opening that reads UTF-8 put into that build it was 225/0. On
+  failed, and with a file opening that reads UTF-8 put into that build it was 227/0. On
   0.2.7-rc.6's Windows DESKTOP engine the demo's window was drawn, typed into and clicked with
   the same real keys and pointer as on Linux, with the same results. This is not a real
   Windows.
@@ -165,12 +169,13 @@ Joined the suite on 2026-12-26. What has run, and where:
   opened once more.
 - **For the web**, the same day: the archive OXT-Beyond's web engine would link
   (`src/code/wasm32-emscripten/spellxt.a`, built with Emscripten 6.0.12) passed the same two
-  tests under node, the smoke test 12702/0 with the real English dictionary. Three builds of
+  tests under node, the smoke test 12711/0 with the real English dictionary. Three builds of
   it, in different folders and from a fresh download of Hunspell, gave the same bytes.
 - **Not yet:** no desktop or Android library is committed (`src/code/` holds the web archive
   alone until the suite's release dispatch builds them). No desktop engine on a real Windows
-  has loaded it, no engine on macOS, 32-bit Windows or Linux, ARM, Android or the web has, and
-  no person has used it at a real screen: there, it is verified statically; needs an OXT pass.
+  or on macOS has loaded it, no engine on 32-bit Windows or Linux, ARM Linux, Android or the
+  web has, and no person has used it at a real screen: there, it is verified statically; needs
+  an OXT pass.
 
 ## Building and testing
 

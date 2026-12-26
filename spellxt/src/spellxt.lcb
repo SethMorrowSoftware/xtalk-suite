@@ -406,6 +406,10 @@ get spellAddDictionary(sSpeller, tFolder & "/medical.dic")
 Description: The file is read with the rules of the speller's own .aff, so
 it must be written for the same language and in the same encoding. Like
 every .dic file, it begins with a line that holds its number of words.
+A stack that makes one encodes it with textEncode and puts it into url
+"binfile:", as the guide shows. What url "file:" writes is in the system's
+own encoding, and on a Mac its lines end in a way Hunspell cannot read; such
+a file is refused.
 */
 public handler spellAddDictionary(in pSpeller as Integer, in pDicFile as String) returns Boolean
    variable tR as Integer
@@ -652,7 +656,7 @@ Returns: The number of lines taken; -1 if the list itself was refused.
 
 Example:
 put spellOpen(tAff, tDic) into sSpeller
-get spellAddWords(sSpeller, url ("file:" & tFolder & "/my-words.txt"))
+get spellAddWords(sSpeller, textDecode(url ("binfile:" & tFolder & "/my-words.txt"), "UTF-8"))
 
 Description: This is the form of a Hunspell personal dictionary, so a list
 kept by another program can be read as it is. Empty lines are skipped. A

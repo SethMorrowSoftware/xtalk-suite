@@ -283,7 +283,7 @@ command testSpellers
 end testSpellers
 
 command testWords pSpeller
-   local tWords
+   local tWords, tData, tTaken, tReason, tEnd
    set the caseSensitive to true
    set the formSensitive to true
    check "a word in its three cases", spellCheck(pSpeller, "hello") and spellCheck(pSpeller, "Hello") and spellCheck(pSpeller, "HELLO") \
@@ -322,6 +322,25 @@ command testWords pSpeller
    check "a second word list", not spellCheck(pSpeller, "foobar") and spellAddDictionary(pSpeller, sFolder & "/extra.dic") and spellCheck(pSpeller, "foobar") \
          and spellCheck(pSpeller, "bazquxs"), spellLastError()
    check "a word list that is not there", not spellAddDictionary(pSpeller, sFolder & "/none.dic") and spellLastError() contains "could not open", spellLastError()
+
+   -- Lines that end with a CR alone, the old Mac way. A list is taken with them.
+   -- A FILE is refused with the reason, for Hunspell would read it as one line;
+   -- and url "file:" is what writes one, on a Mac alone.
+   check "a list whose lines end with a CR alone", spellAddWords(pSpeller, "oldmacone" & numToChar(13) & "oldmactwo") is 2 \
+         and spellCheck(pSpeller, "oldmacone") and spellCheck(pSpeller, "oldmactwo"), spellLastError()
+   put "2" & return & "quxbar" & return & "quxbaz" & return into url ("file:" & sFolder & "/lines.dic")
+   put url ("binfile:" & sFolder & "/lines.dic") into tData
+   put spellAddDictionary(pSpeller, sFolder & "/lines.dic") into tTaken
+   put spellLastError() into tReason
+   if tData contains numToChar(10) then
+      put "LF" into tEnd
+      if tData contains numToChar(13) then put "CR LF" into tEnd
+      check "a word list that url file: wrote", tTaken and spellCheck(pSpeller, "quxbar") and spellCheck(pSpeller, "quxbaz"), tReason
+   else
+      put "CR" into tEnd
+      check "a word list that url file: wrote", not tTaken and tReason contains "CR alone" and tReason contains "binfile:", tReason
+   end if
+   put "INFO url file: ends a line with " & tEnd & " on this platform" & return
 end testWords
 
 command testOptions pSpeller

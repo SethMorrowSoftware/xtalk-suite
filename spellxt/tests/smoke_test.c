@@ -685,7 +685,8 @@ static void test_library(void)
 static void test_open_refusals(void)
 {
     static char long_path[5000];
-    const char *empty, *binary, *nocount, *bom, *noset, *iscii, *unknown;
+    static char edge[4096 + 64];
+    const char *empty, *binary, *nocount, *oldmac, *bom, *noset, *iscii, *unknown;
     int h;
 
     CHECK(spx_open(NULL, NULL) == 0 && error_has("no .aff file"), "no paths at all");
@@ -707,7 +708,20 @@ static void test_open_refusals(void)
     CHECK(nocount && spx_open(s_plain_aff, nocount) == 0 && error_has("number of words"), "a .dic with no count");
     /* the two files the wrong way round: an .aff does not begin with a count */
     CHECK(spx_open(s_plain_dic, s_plain_aff) == 0 && error_has("number of words"), "the two files swapped");
+    /* lines that end with a CR alone, as `url "file:"` writes them on a Mac: Hunspell would read
+     * such a file as ONE line, know no words, and not say so */
+    oldmac = write_text("oldmac.dic", "2\rhello\rworld\r");
+    CHECK(oldmac && spx_open(s_plain_aff, oldmac) == 0 && error_has("the .dic file end with a CR alone"), "a .dic whose lines end with a CR alone");
+    oldmac = write_text("oldmac.aff", "SET UTF-8\rTRY abc\r");
+    CHECK(oldmac && spx_open(oldmac, s_plain_dic) == 0 && error_has("the .aff file end with a CR alone"), "an .aff whose lines do");
     CHECK(spx_open_count() == 0, "a refused open leaves nothing open");
+    /* and not a CR LF that the first 4096 bytes, the ones looked at, end in the middle of */
+    memset(edge, '#', 4095);
+    memcpy(edge + 4095, "\r\nSET UTF-8\r\n", 14);
+    oldmac = write_text("edge.aff", edge);
+    h = oldmac ? spx_open(oldmac, s_plain_dic) : 0;
+    CHECK(h != 0 && text_is(spx_encoding(h), "UTF-8") && spx_check(h, "hello") == 1, "a first line as long as what is looked at, that ends CR LF (%s)", spx_last_error());
+    spx_close(h);
 
     bom = write_text("bom.dic", "\xEF\xBB\xBF" "1\nhello\n");
     h = bom ? spx_open(s_plain_aff, bom) : 0;
@@ -785,6 +799,22 @@ static void test_handles(void)
     CHECK(made == 63 && spx_open_count() == 64 && error_has("too many open spellers"), "the 65th speller is refused (%d more opened)", made);
     CHECK(spx_close_all() == 64 && spx_open_count() == 0 && spx_is_open(h2) == 0, "close_all closes them all");
     CHECK(spx_close_all() == 0, "and has nothing to do the second time");
+
+    /* a slot has 4,095 generations. When they are used up it is left alone, so no old handle can
+     * come back, and another takes its place: with 63 kept open, the 64th goes on being there */
+    for (i = 0; i < 63; i++)
+        many[i] = spx_open(s_bare_aff, s_bare_dic);
+    CHECK(spx_open_count() == 63, "63 spellers are open");
+    h = 0;
+    for (i = 0; i < 4200; i++) {
+        int again = spx_open(s_bare_aff, s_bare_dic);
+        if (!again || again == h || spx_close(again) != 1) break;
+        if (!h) h = again;
+    }
+    CHECK(i == 4200 && spx_is_open(h) == 0, "a 64th opened and closed 4200 times (stopped at %d: %s)", i, spx_last_error());
+    CHECK(spx_open(s_bare_aff, s_bare_dic) != 0 && spx_open(s_bare_aff, s_bare_dic) == 0 && error_has("too many open spellers"),
+          "and the limit is 64 still");
+    CHECK(spx_close_all() == 64, "all closed");
 }
 
 static void test_words(void)
@@ -877,12 +907,17 @@ static void test_words(void)
           spx_check(h, "bomword") == 1 && spx_check(h, "crlfword") == 1,
           "a byte order mark is not part of a list's first word (%s)", spx_last_error());
     CHECK(spx_add_words(h, "\xEF\xBB\xBF") == 0 && !spx_last_error()[0], "a list that is only a byte order mark is empty");
+    CHECK(spx_add_words(h, "oldmacone\roldmactwo\r\roldmacthree") == 3 && !spx_last_error()[0] &&
+          spx_check(h, "oldmacone") == 1 && spx_check(h, "oldmactwo") == 1 && spx_check(h, "oldmacthree") == 1,
+          "a list whose lines end with a CR alone (%s)", spx_last_error());
 
     CHECK(spx_check(h, "foobar") == 0, "foobar is not a word yet");
     CHECK(spx_add_dictionary(h, s_extra_dic) == 1 && spx_check(h, "foobar") == 1 && spx_check(h, "bazquxs") == 1,
           "a second word list, read with the first's rules");
     CHECK(spx_add_dictionary(h, "no-such.dic") == 0 && error_has("could not open"), "a word list that is not there");
     CHECK(spx_add_dictionary(h, s_plain_aff) == 0 && error_has("number of words"), "a word list with no count");
+    CHECK(spx_add_dictionary(h, write_text("oldmac2.dic", "1\rquxbar\r")) == 0 && error_has("CR alone") && spx_check(h, "quxbar") == 0,
+          "a word list whose lines end with a CR alone");
     CHECK(spx_add_dictionary(h, NULL) == 0, "no word list");
 
     CHECK(spx_close(h) == 1, "closed");
