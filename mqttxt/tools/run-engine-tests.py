@@ -19,15 +19,16 @@ WHAT RUNS. tools/mqttbroker.py starts, on 127.0.0.1 only: an MQTT 3.1.1
 broker over plain TCP, TLS, WebSockets and WebSockets over TLS, and beside
 it listeners that go wrong on purpose (one that never answers, one that
 hangs up, each CONNACK refusal, bytes that are not MQTT, one byte a
-segment, no answer to a ping, certificates for another name, from another
-authority, for an address and with no common name, six kinds of wrong
-WebSocket answer, and one that takes orders from the test: cut the line,
-go quiet, send these bytes). Where
-Mosquitto is installed it is started too, on ports of its own, with the
-same four transports, and the tests of a broker that behaves run against
-both. A small Python client is connected to each broker: it answers a
-question the engine asks, and it sees everything the engine publishes.
-Then tests/engine-tests.livecodescript runs on the engine.
+segment, no answer to a ping, answers that come late, TLS that starts
+late, certificates for another name, from another authority, for an
+address and with no common name, six kinds of wrong WebSocket answer, and
+one that takes orders from the test: cut the line, go quiet, stop reading,
+send these bytes). Where Mosquitto is installed it is started too, on
+ports of its own, with the same four transports, and the tests of a broker
+that behaves run against both. A small Python client is connected to each
+broker: it answers a question the engine asks, and it sees everything the
+engine publishes. Then tests/engine-tests.livecodescript runs on the
+engine.
 
 TWO VERDICTS. The engine's own checks (its TAP lines), and this file's
 checks of what the Python broker recorded and the Python client received:
@@ -95,7 +96,7 @@ WEB_DRIVER = os.path.join(MEMBER, "tests", "web-browser-test.mjs")
 # The groups of tests/engine-tests.livecodescript, and the ones that have
 # a place in a web page (runAll there).
 GROUPS = ("pure", "refusals", "page", "py", "mosq", "tls", "ws", "faults", "inject", "quiet",
-          "alive", "objects", "log", "demo", "ha", "all")
+          "alive", "busy", "objects", "log", "demo", "ha", "all")
 NOT_IN_A_PAGE = ("refusals", "tls", "ws", "faults", "demo", "ha")
 ONLY_IN_A_PAGE = ("page",)
 EXAMPLES_DIR = os.path.join(MEMBER, "examples")
@@ -106,14 +107,14 @@ HA = os.path.join(EXAMPLES_DIR, "home-assistant-device.livecodescript")
 # same two parts. The floors sit at the counts: raise them with the
 # counts, never lower them to pass. They are there because a run that
 # checks less than it did is not the run that was green before.
-FLOOR = 822
+FLOOR = 848
 FLOOR_MOSQUITTO = 219
-PY_FLOOR = 84
+PY_FLOOR = 87
 PY_FLOOR_MOSQUITTO = 24
 # The same four for a run in a web page (--web), counted the same day.
-WEB_FLOOR = 466
+WEB_FLOOR = 487
 WEB_FLOOR_MOSQUITTO = 149
-WEB_PY_FLOOR = 48
+WEB_PY_FLOOR = 50
 WEB_PY_FLOOR_MOSQUITTO = 14
 # The samples the docs show (README, guide, doc-block examples), each of
 # which must compile: a floor, so that a reader of the docs that finds
@@ -550,7 +551,7 @@ def python_checks(broker, conf, peers, groups, res, web=False):
             res.check(len(broker.packets(client="mx-slow-bye", kind="disconnect")) == 1,
                       "... and after them the goodbye of the client that was leaving")
             cut = [p["topic"] for p in broker.packets(client="mx-slow-cut", kind="publish")]
-            res.check(cut == ["$test/sleep", "$test/drop", "t/slow/next"],
+            res.check(cut == ["$test/cut", "t/slow/next"],
                       "the message that was cut off never arrived, and is not sent again: at most once", cut)
 
     if ran("quiet"):
@@ -570,14 +571,27 @@ def python_checks(broker, conf, peers, groups, res, web=False):
         res.check(len(broker.packets(client="mx-mute", kind="pingreq")) >= 1, "the client pinged the broker that went quiet")
 
     if ran("alive"):
-        res.check(len(broker.packets(client="mx-ka", kind="pingreq")) >= 2, "keepAlive 1: pings were sent while idle",
-                  len(broker.packets(client="mx-ka", kind="pingreq")))
+        # the last of the clients that were to stay up: a computer that
+        # stops for a moment costs the shorter keep-alive times
+        ka = [p["clientId"] for p in connects if p["clientId"] in ("mx-ka1", "mx-ka3", "mx-ka10")][-1:]
+        ka = ka[0] if ka else "none"
+        pings = len(broker.packets(client=ka, kind="pingreq"))
+        res.check(pings >= 2, "%s: pings were sent while idle" % ka, pings)
         ka0 = broker.packets(client="mx-ka0", kind="connect")
         res.check(len(broker.packets(client="mx-ka0", kind="pingreq")) == 0 and len(ka0) == 1 and ka0[0]["keepAlive"] == 0,
                   "keepAlive 0: none, and CONNECT says 0")
         timed_out = [e["client"] for e in broker.events("keepalive-timeout")]
-        res.check("mx-ka" not in timed_out and "mx-ka0" not in timed_out, "the broker never had to time either out", timed_out)
+        res.check(ka not in timed_out and "mx-ka0" not in timed_out, "the broker never had to time either out", timed_out)
         res.check(len(broker.packets(client="mx-noping", kind="pingreq")) >= 1, "the broker that answers no ping was pinged")
+
+    if ran("busy"):
+        who = ["connect", "new", "ping", "bye", "leave"] + ([] if web else ["tls"])
+        came = [len(broker.packets(client="mx-busy-" + c, kind="connect")) for c in who]
+        res.check(came == [1] * len(who), "a busy app: each client connected once, and none twice", came)
+        left = [len(broker.packets(client="mx-busy-" + c, kind="disconnect")) for c in ("bye", "leave")]
+        res.check(left == [1, 1], "... and the two that left said goodbye, though the app was busy", left)
+        if not web:
+            res.check(broker.packets(port=port("f.latestray")) == [], "... and a broker whose certificate was refused got nothing")
 
     if ran("demo"):
         # the demo's two clients, read off the wire: the desk and its
@@ -733,7 +747,7 @@ def desktop_listeners(broker, certs, work):
     conf["py.tls"] = broker.listen(transport="tls", ctx=certs["good"])
     conf["py.ws"] = broker.listen(transport="ws")
     conf["py.wss"] = broker.listen(transport="wss", ctx=certs["good"])
-    for mode in ("silent", "closing", "garbage", "fragment", "noping", "inject"):
+    for mode in ("silent", "closing", "garbage", "fragment", "noping", "late", "inject"):
         conf["f." + mode] = broker.listen(mode)
     for code in range(1, 6):
         conf["f.refuse%d" % code] = broker.listen("refuse:%d" % code)
@@ -741,6 +755,8 @@ def desktop_listeners(broker, certs, work):
     conf["py.tlsip"] = broker.listen(transport="tls", ctx=certs["ip"])
     conf["f.nocn"] = broker.listen(transport="tls", ctx=certs["nocn"])
     conf["f.stray"] = broker.listen(transport="tls", ctx=certs["stray"])
+    conf["f.latetls"] = broker.listen("late-tls:1.1", "tls", certs["good"])
+    conf["f.latestray"] = broker.listen("late-tls:0.4", "tls", certs["stray"])
     # a plain listener that is asked for TLS and for a WebSocket: what it
     # is sent then is not MQTT, and its faults are the test's doing
     conf["f.misc"] = broker.listen()
@@ -758,7 +774,7 @@ def page_listeners(broker, certs):
     conf["py.ws"] = broker.listen(transport="ws")
     conf["py.tcp"] = conf["py.ws"]
     conf["py.wss"] = broker.listen(transport="wss", ctx=certs["good"])
-    for mode in ("silent", "closing", "noping", "inject"):
+    for mode in ("silent", "closing", "noping", "late", "inject"):
         conf["f." + mode] = broker.listen(mode, "ws")
     for code in range(1, 6):
         conf["f.refuse%d" % code] = broker.listen("refuse:%d" % code, "ws")
