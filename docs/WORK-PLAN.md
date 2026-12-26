@@ -344,6 +344,7 @@ keeping the scaffold for its report.
 | 32 | **The dangling `else if`.** Check 20 refuses a bare `else` after a single-line `if`, but not an `else if ... then` there, which the engine binds to the single-line `if` just the same (engine note 3.6: `190` "if: missing 'end if'" at the handler's end; gamepadxt's demo had it twice, found only by compiling). The form is legal when that else is meant for the single-line `if`, so the rule is the indentation: refuse an `else` or `else if` written to the LEFT of the single-line `if` before it. Every carrier's copy, with `tools/test-checker.py` fixtures both ways | The checker passed a script the engine refused | S | none |
 | 34 | **Check the suite's script servers against engine note 6.20.** On Windows an accepted socket's id is its handle, which the next connection gets as soon as the engine closes the old one, so a `close socket` by id that can run after the client has closed (in a write's message, a timer, `socketClosed` or `socketError`) closes the NEXT connection. curlxt Live lost one request in four to it on 2026-11-21 and now lets the client close, forgets on `socketClosed` without closing, and closes a straggler only by a serial (`cdSrvTakeId`, `cdSrvReap`). Read each other server for the same shape: holde-em (`holde-em/src/holdem.livecodescript`), torrentxt's `torrent-dht-channels` and `torrent-quickshare`, coinxt's `coin-wallet`, onionxt (`onionxt/src/onionxt.livecodescript`, its demo, its tests and the `onion-httpd` spike), the suite closing pass, nocloud and riptide-social; fix each site that has it, with a headless check where the family interpreter can drive one | Found on the maintainer's Windows PC through curlxt Live's server (engine note 6.20); the other servers were not looked at, and most of them run on Windows | M | none |
 | 36 | **Typing dies after a click in the kit's table.** The UI kit's `uiTable` is a list with `traversalOn` false, so after a click on a row an EMPTY `uiInput` that has the focus takes no typing, clicked again or not (engine note 5.26; reproduced with the kit's own two on 2026-12-26). Five demos have both: `torrent-client`, `torrent-quickshare`, `torrent-dht-channels`, `coin-wallet` and `xlsxt-demo`. Put the caret back after a click on a row in each (`select after text of field ...`, in `mouseUp` and `mouseRelease`), or teach the kit one handler they call; look at the lists that are not the kit's too (`pdfxt-demo`, the chat demos). Serial Bench did it first, with a drive that clicks and types on a virtual display (`serialxt/tests/demo-drive.livecodescript`, `SB_MODE=screen`), whose recipe carries over. An engine that made the clicked line active again would mend every stack at once: OXT-Beyond's to decide | A person clicks a row, then the empty line, and nothing they type appears | S | none |
+| 37 | **The members' engine tests on LiveCode Community 9's and OpenXTalk's engines.** Every package is published for them too, and a member's `tests/engine-selftest.lc` has run on OXT-Beyond's engines only, bar mqttxt's tests and spellxt's, which ran on both on a Windows 11 PC on 2026-12-26. Fourteen end early there for one reason that is no fault of the member's (engine note 6.26): they pass a wrong value on purpose, catch the error, and the engine gives it again at the next call. Seen the same day with the packages as built from main, on OXT-Beyond 0.2.4-rc.6's Linux server engine, which has it too (`tools/run-published-selftests.py`): aixt, audioxt, barcodext, box3dxt, duckdbxt, gamepadxt, gpioxt, jsxt, lanxt, mssqlxt, ocrxt, pdfxt, webpxt and xlsxt stopped at that call, and camxt, curlxt, render3dxt and spellxt passed whole; serialxt, with no package yet, has such a test as well. Give each one more call after the error, in a `try` of its own, as `testTypedBoundary` of `spellxt/tests/engine-selftest.lc` has, and run the packages on that engine again: what else differs there is hidden behind the stop. Then run them on the two IDEs' own engines: `spellxt/tools/run-app-engine-tests.py` turns such a file into a stack for the engine an IDE installs (its `Standalone`), and would serve every member from `tools/` | The packages are for these engines too, and nothing tests them there | M | none; a Windows PC with both IDEs for the last step |
 
 ### 1.3 Engine work (suite-level)
 
@@ -1817,7 +1818,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second, camxt's the twenty-third, and mqttxt's and serialxt's, both 2026-12-26, the twenty-fourth and the twenty-fifth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second, camxt's the twenty-third, and mqttxt's, serialxt's and spellxt's, all three 2026-12-26, the twenty-fourth to the twenty-sixth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -2048,6 +2049,91 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 7 | An in-engine harness folded into the suite paste (the simulated ports need no device), replacing its NO_HARNESS entry | coding | - | the board's serialxt row has a pill and a Run |
 | 8 | Bytes, lines and events through Windows' own serial driver in CI. The lane opens, sets and closes the one spare port a runner has (COM2, nothing written to it); a pair it can talk through is under Wine alone. A virtual pair of COM ports on the runner, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
 | 9 | DONE 2026-12-26: the simulated board dropped whole readings when its 2048 bytes of output were full (a `RATE` below about 35 ms at 9600 baud) where a real board waits for its line. It waits now, and so does the demo's recording | - | - | the sketch's test runs at `RATE 10` on both |
+
+### 2.33 spellxt
+
+- Joined 2026-12-26: spelling checked and suggested through Hunspell 1.7.6 (offered under
+  the MPL 1.1, the GPL and the LGPL, and passed on with that choice open, because the MPL
+  1.1 alone does not go together with the engines' GPL; eleven C++ files at the commit of
+  its tag, compiled unchanged into the library) behind the `spx_*` C++ shim (ABI 1, every
+  export behind `guard()`) and the `spell*` binding. A dictionary is two files a stack
+  opens by path; none is in the library or the repository (the rule ocrxt's language data
+  follows). The shim carries a catalog instead: 90 dictionaries of `wooorm/dictionaries` at
+  pinned commits, each with its address, size, SHA-256 and license, so a stack downloads
+  one, holds it to the catalog before a byte is written, and keeps its license beside it.
+  Every one of them is read by Hunspell without a mistake, which was not so of the
+  collection (row 12). Words, suggestions, stems; a person's own words; and a whole text
+  checked into the places of its misspelled words as chars of the FIELD, the form the
+  engine's `flaggedRanges` takes, whatever the text holds (the shim sums the lines it is
+  sure of and asks the engine to count the others). Dictionaries in 8-bit encodings are
+  asked in their own bytes through generated tables. Records, all 2026-12-26: the shim's
+  smoke test over every export, 14,621 checks with the real English dictionary, and its
+  random-input test (200 seeds, damaged dictionaries among them), both clean under
+  ASan/UBSan with the leak check, and so were 81,020 damaged copies of 268 dictionaries
+  opened and asked things in a run of their own; `tests/engine-selftest.lc` on OXT-Beyond's
+  headless Linux server engine (9.7.1-OXT, x86_64) over a locally built library, 227
+  checks, none failed, every range set as a real field's `flaggedRanges` and read back; the
+  demo stack opened and driven on that engine by `tests/engine-demo.lc`, 159 checks, none
+  failed, and its own download of English from the internet; the demo drawn, typed into and
+  clicked with real keys and a pointer on that release's desktop engine on a virtual
+  screen; all of that again on 0.2.10's two engines, with the same results; both releases'
+  Windows server engines run under Wine over a MinGW build, the demo 76 of 76 with its own
+  download, the self-test 226 of 227 (a folder named in three alphabets, which Hunspell
+  opens only where MSVC built it, as the released libraries are), which found a fault of
+  the self-test's own: `textEncode` knows "ISO-8859-1" on Linux alone; the demo typed into
+  and clicked on 0.2.7-rc.6's Windows desktop engine there, with the results it had on
+  Linux; the web archive built with Emscripten 6.0.12, its tests run by node (the same
+  14,621). Its native lane builds and tests six desktop platforms and four Android ABIs on
+  every change, and runs the self-test and the demo on the Linux, Windows and macOS server
+  engines; its first run (51918250728) passed the tests on all six desktop platforms, on
+  both halves of the Mac library, 12,702 checks each, and failed on Android 5.0 for x86_64
+  on a fault of that Android's own `memchr`; the second (51925070005) passed on the
+  emulator for both x86 ABIs (12,585 checks each: no real dictionary is put there), and its
+  Windows machine ran the self-test (225) and the demo (75) on 0.2.7-rc.6's server engine
+  over Visual C++'s build, none failed, and its Mac the self-test (225, none failed) on
+  that release's macOS server engine, Apple silicon, before the lane stopped over its own
+  reading of that engine's line ends, a CR alone (engine note 6.25). That led to a check: a
+  `.dic` or an `.aff` whose lines end so, as `url "file:"` writes them on a Mac, is refused
+  with the reason, where Hunspell read it as one line and said nothing. The third run
+  (51932308128) passed whole, the self-test (227) and the demo (76) on the Windows and the
+  Mac engine, and the self-test there as an Intel program too. 0.2.10's Linux IDE, on a
+  virtual screen, installed a package of locally built libraries, loaded it again by itself
+  after a restart, showed its pages in the Dictionary, and uninstalled it; in between, the
+  demo, pasted into a stack, saved and opened there, downloaded English by its button,
+  underlined, suggested and put in the word chosen, and still knew an added word when it
+  was opened again. No person at a real screen, no IDE on Windows or macOS, and no engine on
+  Android or the web has loaded it: verified statically; needs an OXT pass.
+- Binaries: all six desktop platforms and the four Android ABIs, from release run
+  51964033903 (2026-12-26, built from 74a8d34), and the web archive, placed by hand that day
+  (three builds gave the same bytes). Over the committed ones both engine tests passed again
+  that day, 227 and 159: on 0.2.7-rc.6's and 0.2.10's Linux engines, on 0.2.10's 32-bit
+  Linux app engine, on 0.2.7-rc.6's Windows engines under Wine, and on a Windows 11 PC on the
+  app engines of OXT-Beyond 0.2.9 and LiveCode Community 9.6.3 (64-bit and 32-bit) and of
+  OpenXTalk Lite 1.15 (9.7.1-OXT, 64-bit).
+- The two engine tests run in the engine that apps and IDEs run on as well as in the
+  server's (`spellxt/tools/run-app-engine-tests.py`, the native lane on Linux, Windows and
+  macOS). LiveCode Community's and OpenXTalk's throw a caught conversion error once more at
+  the next call (engine note 6.26), which ended the self-test there at 151 checks until it
+  took the second one; the other members' tests have the same end (section 1.2, row 37).
+- Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 3).
+- Found on the way, in the engine: a `flaggedRanges` range that runs backwards ends it
+  (engine note 5.23), `specialFolderPath("support")` is empty on Linux (5.24), and a
+  script's `select` takes only where `traversalOn` is true (5.25). And in Android 5.0 on
+  x86_64, a `memchr` that finds no char past ASCII, which the library works around
+  (`docs/ANDROID.md`, the table of what differs per member).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 2 | The IDE pass with the package from the site: install it, `spellLibraryVersion()`, the demo pasted and opened, English downloaded by its button, a paragraph typed with the underlines following the keys, a suggestion taken, a word added and still known after a restart, a second language, by a person on Windows, Linux and a Mac (a script did it in 0.2.10's Linux IDE on 2026-12-26, with a package of local builds and English alone) | S1 | - | each answers as `spellxt/docs/getting-started.md` says, and the labels in `spellxt/README.md` narrowed to what ran |
+| 3 | The repository `SethMorrowSoftware/spellxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 4 | Its package on the extensions site, where `lce-packages.yml` puts it when its libraries reach main | the merge, then an IDE | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (a dictionary is a file: the harness writes a small one of its own, as the native tests do) | coding | - | the board's spellxt row has a pill and a Run |
+| 6 | The web archive (`wasm32-emscripten/spellxt.a`) linked into OXT-Beyond's web engine, and a way for a web stack to put a dictionary's two files into the engine's own file system | OXT-Beyond | - | `spellLibraryVersion()` answers in the web IDE and a field is checked there |
+| 9 | The engine ends on a `flaggedRanges` range that runs backwards (engine note 5.23): OXT-Beyond's pull request 829, merged 2026-12-26 after 0.2.10, flags nothing for one | OXT-Beyond's next release | - | a release whose engine takes `5,2` without ending, and the note says which |
+| 10 | A field with thousands of underlines: the check of 96,000 words took 17 to 22 ms, and the engine took about two seconds to take 12,000 ranges as `flaggedRanges` (`spellxt/docs/getting-started.md` section 3; the server engine, Linux, 2026-12-26). The demo flags the whole field | coding, or OXT-Beyond | - | the demo flags what is in view, or the engine takes many ranges in a time that grows with their number |
+| 12 | Armenian (`hy`) is not in the catalog and South African English is an older version, because the collection's `.aff` files have a mistake at which Hunspell stops, and it then refuses most words with an ending (measured on the Universal Declaration of Human Rights: 517 of 1,560 Armenian words marked as published, 52 with the one number corrected). `tools/build-dictionary-catalog.py` refuses such a file, so a new version is seen when `COMMIT` moves | upstream (the collection, or where it takes the two from) | - | a commit where both are read whole, and `OLDER` empty and `hy` out of `LEFT_OUT` (Kinyarwanda, `rw`, is out for another reason: it is a beginning of 62 verbs) |
+
 
 ## 3. The apps
 

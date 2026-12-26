@@ -1,0 +1,634 @@
+# spellxt's native build matrix, at the ROOT of the monorepo (GitHub runs only
+# root workflows here; member workflows are generated for published repos).
+#
+# WHAT IT DOES NOT DO: it does not commit binaries. Each lane uploads its
+# library as an ARTIFACT; committed binaries come from the suite's manual
+# release-binaries.yml dispatch (suite rule 5).
+#
+# FIVE JOBS, each the proof of one sentence in the member's README:
+#   sanitize      the smoke test and the random-input test under ASan/UBSan,
+#                 a real English dictionary read by them;
+#   engine        the binding compiled with OXT-Beyond's lc-compile -Werror,
+#                 tests/engine-selftest.lc RUN on its headless server engine
+#                 over the library this job built, the demo stack OPENED AND
+#                 DRIVEN on that engine by tests/engine-demo.lc (with the
+#                 extension, without it, and through its own download), both
+#                 again on the engine that apps and IDEs run on
+#                 (tools/run-app-engine-tests.py), then the member's gates
+#                 and the pins over the fetched source;
+#   build-matrix  every desktop platform the release workflow builds, tested;
+#                 on 64-bit Windows and on macOS (both architectures) the
+#                 binding, its self-test and the demo stack then run on that
+#                 platform's own engines too, over the library just built;
+#   web           the wasm32-emscripten archive, its tests run by node;
+#   android       the suite's tools/build-android.sh for all four ABIs, the
+#                 tests run on the Android 5.0 emulator for the two x86 ones.
+#                 (Only in the suite: the recipe is the suite's, so in the
+#                 member's own repository this job is SKIPPED, visibly.)
+#
+# THE DICTIONARY. No dictionary is in the library or in the repository, so
+# every job that tests fetches English with tools/fetch-dictionary.py: from
+# the address spellDictionaryURL gives a stack, each file held to the size
+# and SHA-256 in the shim's own catalog (src/spell_catalog.inc). A file that
+# is not the catalog's is not written, and SPELLXT_REQUIRE_DICTIONARIES=1
+# then makes a test that could not read one a FAILED test, not a shorter one.
+name: native spellxt
+
+on:
+  pull_request:
+    paths:
+      - "spellxt/**"
+      - "!spellxt/docs/**"
+      - "!spellxt/**/*.md"
+      - "spellxt/THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/native-spellxt.yml"
+  push:
+    branches: [main]
+    paths:
+      - "spellxt/**"
+      - "!spellxt/docs/**"
+      - "!spellxt/**/*.md"
+      - "spellxt/THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/native-spellxt.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: native-spellxt-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MACOSX_DEPLOYMENT_TARGET: "10.15"
+  # The OXT-Beyond release whose lc-compile and server engine the `engine`
+  # job uses: lce-packages.yml's pins, so one engine build compiles and runs
+  # every member's modules. Bump the two files together.
+  OXT_BEYOND_REPO: SethMorrowSoftware/OpenXTalk-Beyond
+  OXT_BEYOND_TAG: v0.2.7-rc.6
+  OXT_BEYOND_BINARIES: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
+  OXT_BEYOND_BINARIES_SHA256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
+  # The Emscripten release the `web` job installs (the one the archive was
+  # first built and tested with, 2026-12-26).
+  EMSDK_VERSION: "6.0.12"
+
+defaults:
+  run:
+    working-directory: spellxt
+
+jobs:
+  sanitize:
+    name: ASan+UBSan (linux x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc g++ cmake ninja-build
+      - name: Fetch the English dictionary
+        run: |
+          python3 tools/fetch-dictionary.py --into "$RUNNER_TEMP/dictionaries" en
+          {
+            echo "SPELLXT_TEST_DICTIONARIES=$RUNNER_TEMP/dictionaries"
+            echo "SPELLXT_REQUIRE_DICTIONARIES=1"
+          } >> "$GITHUB_ENV"
+      # RelWithDebInfo: Hunspell's optimised code paths are the ones that
+      # ship, and the sanitizers read them with line numbers. The smoke test
+      # reads the real dictionary here too: its 49,568 words and their affix
+      # rules are the largest input Hunspell's readers meet in this lane.
+      - name: Configure + build + test under sanitizers
+        env:
+          CC: gcc
+          CXX: g++
+        run: |
+          cmake -S . -B build-asan \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DSPELLXT_BUILD_TESTS=ON \
+            -DSPELLXT_SANITIZE=address
+          cmake --build build-asan --parallel 4
+          ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+          ctest --test-dir build-asan --output-on-failure --no-tests=error
+      # ctest's fuzz run is three seeds. More seeds here, from the same
+      # build: words and texts glued from fragments, random bytes and wrong
+      # lengths, random calls on live and dead spellers, a text's jobs
+      # answered rightly, wrongly, half or not at all, and 230 damaged
+      # dictionaries. A seed takes two or three seconds, so a hundred cost a
+      # few minutes.
+      - name: A longer random-input run
+        run: |
+          for seed in $(seq 4 100); do
+            ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+            timeout 600 ./build-asan/spellxt_fuzz "$seed" > "$RUNNER_TEMP/fuzz.last" ||
+              { echo "::error::the random-input test failed on seed $seed"; cat "$RUNNER_TEMP/fuzz.last"; exit 1; }
+          done
+          tail -n 1 "$RUNNER_TEMP/fuzz.last"
+
+  engine:
+    name: the binding and the demo on OXT-Beyond's server engine (linux x86_64)
+    runs-on: ubuntu-24.04
+    env:
+      # One check of the self-test opens a dictionary in a folder named in
+      # three alphabets, and the engine cannot make such a folder under the
+      # plain C locale.
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc g++ cmake ninja-build
+      - name: Fetch the English dictionary
+        run: |
+          python3 tools/fetch-dictionary.py --into "$RUNNER_TEMP/dictionaries" en
+          {
+            echo "SPELLXT_TEST_DICTIONARIES=$RUNNER_TEMP/dictionaries"
+            echo "SPELLXT_REQUIRE_DICTIONARIES=1"
+          } >> "$GITHUB_ENV"
+      - name: Release build + tests
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSPELLXT_BUILD_TESTS=ON
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure --no-tests=error
+      # lc-compile, modules/lci and the server engine from the release's
+      # binaries archive, checked against its pin (the folder is renamed from
+      # linux-x86_64-bin: a folder of that name in the engine's path makes
+      # the engine look for a source checkout). revsecurity is the engine's
+      # TLS: the demo's own download below is an https one.
+      - name: Fetch OXT-Beyond's tools
+        run: |
+          oxt="$RUNNER_TEMP/oxt"
+          mkdir -p "$oxt"
+          base="https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/bin.tar.xz" "$base/$OXT_BEYOND_BINARIES"
+          echo "$OXT_BEYOND_BINARIES_SHA256  $RUNNER_TEMP/bin.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/bin.tar.xz" -C "$oxt" --wildcards \
+            'linux-x86_64-bin/lc-compile' 'linux-x86_64-bin/server-community' \
+            'linux-x86_64-bin/server-revzip.so' 'linux-x86_64-bin/server-revxml.so' \
+            'linux-x86_64-bin/revsecurity.so' 'linux-x86_64-bin/standalone-community' \
+            'linux-x86_64-bin/modules/lci/*'
+          mv "$oxt/linux-x86_64-bin" "$oxt/engine"
+          rm "$RUNNER_TEMP/bin.tar.xz"
+      # -Werror, as the IDE's Extension Builder runs it: a warning here is a
+      # module nobody can install.
+      - name: Compile the binding (lc-compile -Werror)
+        run: |
+          mkdir -p "$RUNNER_TEMP/lcb"
+          "$RUNNER_TEMP/oxt/engine/lc-compile" -Werror \
+            --modulepath "$RUNNER_TEMP/oxt/engine/modules/lci" \
+            --modulepath "$RUNNER_TEMP/lcb" \
+            --output "$RUNNER_TEMP/lcb/spellxt.lcm" src/spellxt.lcb
+      # The engine loads the module, binds every foreign handler against the
+      # library built above and runs the test: every range spellCheckText
+      # gives is set as the flaggedRanges of a real field and read back.
+      # Green needs BOTH an exit of 0 and a SUMMARY line with no failure: an
+      # engine that printed nothing must not read as a pass.
+      - name: Run tests/engine-selftest.lc on the engine
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/oxt/engine/server-community" tests/engine-selftest.lc \
+            "$RUNNER_TEMP/lcb/spellxt.lcm" "$PWD/build/spellxt" | tee "$RUNNER_TEMP/engine.log"
+          grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/engine.log"
+          {
+            echo "Engine self-test: $(grep '^SUMMARY ' "$RUNNER_TEMP/engine.log" | awk '{print $2 " passed, " $3 " failed"}') on OXT-Beyond $OXT_BEYOND_TAG (Linux x86-64)."
+            grep '^INFO ' "$RUNNER_TEMP/engine.log" | sed 's/^INFO /- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The demo's script is put into a stack as a person pastes it, the
+      # stack is sent openStack, and what a person does arrives as the
+      # messages the engine would send. Not the demo SEEN: its look and a
+      # real keyboard need a desktop engine.
+      - name: Open and drive the demo stack on the engine
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/oxt/engine/server-community" tests/engine-demo.lc \
+            examples/spellxt-demo.livecodescript \
+            "$RUNNER_TEMP/lcb/spellxt.lcm" "$PWD/build/spellxt" \
+            "$SPELLXT_TEST_DICTIONARIES" | tee "$RUNNER_TEMP/demo.log"
+          grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/demo.log"
+          echo "Demo on the engine: $(grep '^SUMMARY ' "$RUNNER_TEMP/demo.log" | awk '{print $2 " passed, " $3 " failed"}')." >> "$GITHUB_STEP_SUMMARY"
+      # A stack must open on a machine that has no spellxt: it says what is
+      # missing and throws nothing.
+      - name: Open the demo stack WITHOUT the extension
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/oxt/engine/server-community" tests/engine-demo.lc \
+            examples/spellxt-demo.livecodescript | tee "$RUNNER_TEMP/demo-without.log"
+          grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/demo-without.log"
+          echo "Demo without the extension: $(grep '^SUMMARY ' "$RUNNER_TEMP/demo-without.log" | awk '{print $2 " passed, " $3 " failed"}')." >> "$GITHUB_STEP_SUMMARY"
+      # The same two tests in the engine that apps run on, which every IDE
+      # carries and the server engine is not (its header says why). Without a
+      # window first, then with one on a virtual screen.
+      - name: The self-test and the demo on the engine of an app
+        run: |
+          set -o pipefail
+          sudo apt-get install -y --no-install-recommends libgtk2.0-0t64 xvfb xauth
+          app="$RUNNER_TEMP/oxt/engine/standalone-community"
+          for how in "" "--window"; do
+            screen=""
+            if [ -n "$how" ]; then screen="xvfb-run -a"; fi
+            $screen python3 tools/run-app-engine-tests.py "$app" "$RUNNER_TEMP/lcb/spellxt.lcm" build/spellxt.so \
+              --dictionaries "$SPELLXT_TEST_DICTIONARIES" $how | tee "$RUNNER_TEMP/app.log"
+            echo "On the engine of an app${how:+, with a window}: $(grep '^SUMMARY ' "$RUNNER_TEMP/app.log" | awk '{print $2 " passed, " $3 " failed"}' | paste -sd ';' -)." >> "$GITHUB_STEP_SUMMARY"
+          done
+      # Download and use, pressed in an empty folder: the dictionary comes
+      # from the internet through the engine's own `url`, and must be the
+      # catalog's before the stack keeps it. The internet is not this
+      # repository's to keep up, so a run that fails is tried again, three
+      # times in all; a fault of the stack or the library fails all three.
+      - name: The demo's own download, from the internet
+        env:
+          SPELLXT_DEMO_DOWNLOAD: "1"
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            "$RUNNER_TEMP/oxt/engine/server-community" tests/engine-demo.lc \
+              examples/spellxt-demo.livecodescript \
+              "$RUNNER_TEMP/lcb/spellxt.lcm" "$PWD/build/spellxt" > "$RUNNER_TEMP/demo-download.log" 2>&1 || true
+            cat "$RUNNER_TEMP/demo-download.log"
+            if grep -qE '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/demo-download.log" &&
+               grep -q '^PASS the three files that arrived are the catalog' "$RUNNER_TEMP/demo-download.log"; then
+              ok=1
+              break
+            fi
+            echo "attempt $attempt did not pass"
+            sleep $((attempt * 20))
+          done
+          [ "$ok" = 1 ] || { echo "::error::the demo's own download failed three times"; exit 1; }
+          echo "Demo's own download: $(grep '^SUMMARY ' "$RUNNER_TEMP/demo-download.log" | awk '{print $2 " passed, " $3 " failed"}') (attempt $attempt)." >> "$GITHUB_STEP_SUMMARY"
+      # src/spell_unicode.inc follows the Unicode version of the Python that
+      # wrote it, and only a Python with that version can write the same
+      # bytes again. Under any other, the gate holds the table to its shape
+      # and says so in a NOTE; here, under the one that wrote it, --exact
+      # makes "could not compare" a failure, so the table is compared byte
+      # for byte on every change.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The letter table, byte for byte
+        run: python3 tools/build-unicode-tables.py --check --exact
+      - name: The member's gates
+        run: bash tools/run-gates.sh
+      # The half of the pins gate that needs the source: the fetched Hunspell
+      # is at its pinned commit.
+      - name: The pins, against the fetched source
+        run: python3 tools/check-pins.py --source build/_deps
+
+  build-matrix:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The two 64-bit Linux rows build where the release rows do: the
+          # manylinux_2_28 image (glibc 2.28, its own gcc), so the compiler
+          # and C library a release dispatch will use are the ones tested
+          # here on every change.
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            platform_id: x86_64-linux
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            acquire: manylinux
+            cmake_args: ""
+          - name: linux-x86
+            os: ubuntu-24.04
+            platform_id: x86-linux
+            acquire: linux32
+            cmake_args: "-DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32"
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            platform_id: arm64-linux
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            acquire: manylinux
+            cmake_args: ""
+          # Hunspell has no dependency, so the universal build is the plain
+          # two-arch flag, as box2dxt's and enetxt's are.
+          - name: macos-universal
+            os: macos-15
+            platform_id: universal-mac
+            acquire: none
+            cmake_args: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"'
+            oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
+          # `oxt` is the archive of the engine this row also runs: this
+          # platform's, of the release the pins above name.
+          - name: windows-x86_64
+            os: windows-2025
+            platform_id: x86_64-win32
+            acquire: none
+            cmake_args: "-A x64"
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
+          - name: windows-x86
+            os: windows-2025
+            platform_id: x86-win32
+            acquire: none
+            cmake_args: "-A Win32"
+    runs-on: ${{ matrix.os }}
+    # Empty for every row that does not set one, which Actions treats as "no
+    # container".
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # release-binaries.yml's step: cmake and ninja from the image's CPython.
+      - name: Provision build tools (manylinux rows)
+        if: matrix.acquire == 'manylinux'
+        shell: bash
+        working-directory: /
+        run: |
+          set -euo pipefail
+          PYBIN=/opt/python/cp312-cp312/bin
+          "$PYBIN/python3" -m pip install --quiet cmake ninja
+          ln -sf "$PYBIN/python3" /usr/local/bin/python3
+          ln -sf "$PYBIN/cmake"   /usr/local/bin/cmake
+          ln -sf "$PYBIN/ctest"   /usr/local/bin/ctest
+          ln -sf "$PYBIN/ninja"   /usr/local/bin/ninja
+
+      - name: Acquire 32-bit toolchain (Linux x86)
+        if: matrix.acquire == 'linux32'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib g++-multilib cmake ninja-build
+
+      # The dictionary the tests read, into the runner's temporary folder,
+      # with SPELLXT_TEST_DICTIONARIES naming it for every later step in the
+      # platform's own spelling of the path.
+      - name: Fetch the English dictionary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/fetch-dictionary.py --into "$RUNNER_TEMP/dictionaries" en
+          python3 -c 'import os; print("SPELLXT_TEST_DICTIONARIES=" + os.path.join(os.environ["RUNNER_TEMP"], "dictionaries")); print("SPELLXT_REQUIRE_DICTIONARIES=1")' >> "$GITHUB_ENV"
+
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSPELLXT_BUILD_TESTS=ON \
+            ${{ matrix.cmake_args }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Test (ctest)
+        run: ctest --test-dir build --build-config Release --output-on-failure --no-tests=error
+
+      # ctest ran the arm64 slice. The x86_64 slice is EXECUTED too, under
+      # Rosetta, each test binary launched through `arch` itself (a fat test
+      # spawned from an arm64 parent would run arm64 again).
+      - name: Test the x86_64 slice under Rosetta (mac)
+        if: startsWith(matrix.os, 'macos')
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo softwareupdate --install-rosetta --agree-to-license || true
+          lipo -archs build/spellxt.dylib
+          lipo -archs build/spellxt.dylib | grep -q x86_64
+          lipo -archs build/spellxt.dylib | grep -q arm64
+          arch -x86_64 build/spellxt_smoke | tail -n 1
+          arch -x86_64 build/spellxt_fuzz | tail -n 1
+
+      # The two contracts a release row asserts where its library is born,
+      # asserted here on every change, on the same image and with the same
+      # deployment target: a failed release dispatch costs every platform's
+      # build, and this costs a second. Linux: nothing needed at run time but
+      # glibc and the loader (the C++ runtime is linked in), and no glibc
+      # symbol newer than the image's 2.28.
+      - name: Assert the portability floor (manylinux rows)
+        if: matrix.acquire == 'manylinux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          so=build/spellxt.so
+          readelf -d "$so" | grep NEEDED || true
+          if readelf -d "$so" | grep -E 'Shared library: \[(libstdc\+\+|libgcc_s)'; then
+            echo "FAIL: the C++ runtime must be linked in, not needed at run time"
+            exit 1
+          fi
+          max=$(objdump -T "$so" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sort -uV | tail -1)
+          echo "max glibc symbol version referenced: $max"
+          highest=$(printf '%s\n' "$max" GLIBC_2.28 | sort -V | tail -1)
+          if [ "$highest" != "GLIBC_2.28" ]; then
+            echo "FAIL: the glibc floor is above 2.28"
+            exit 1
+          fi
+      # macOS: each slice's minimum system, by the code the release
+      # workflow's installer runs (the suite's tool, so only in the suite).
+      - name: Assert the macOS floor (mac, in the suite)
+        if: startsWith(matrix.os, 'macos') && github.repository == 'SethMorrowSoftware/xtalk-suite'
+        shell: bash
+        run: python3 ../tools/install-release-binaries.py --mac-floor build/spellxt.dylib
+
+      - name: Stage the library
+        shell: bash
+        run: |
+          mkdir -p "dist/${{ matrix.platform_id }}"
+          for f in build/spellxt.so build/spellxt.dylib build/Release/spellxt.dll; do
+            if [ -f "$f" ]; then cp "$f" "dist/${{ matrix.platform_id }}/"; fi
+          done
+          test -n "$(ls "dist/${{ matrix.platform_id }}/")"
+
+      # What the `engine` job does on Linux, on this platform's own engine
+      # over the library just built. A script can be right on one platform
+      # and wrong on another: textEncode knows "ISO-8859-1" on Linux alone,
+      # which the self-test had wrong until a Windows engine ran it. The
+      # suite runs the same self-test on every desktop platform once the
+      # packages are published; here a fault is found before they are.
+      - name: Fetch OXT-Beyond's tools for this platform
+        if: matrix.oxt
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt-archive" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/${{ matrix.oxt }}"
+          have=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$RUNNER_TEMP/oxt-archive")
+          if [ "$have" != "${{ matrix.oxt_sha256 }}" ]; then
+            echo "::error::${{ matrix.oxt }} has SHA-256 $have, pinned ${{ matrix.oxt_sha256 }}"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/oxt/unpacked"
+          case "${{ matrix.oxt }}" in
+            *.zip) python3 -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$RUNNER_TEMP/oxt/unpacked" ;;
+            *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$RUNNER_TEMP/oxt/unpacked" ;;
+          esac
+          rm "$RUNNER_TEMP/oxt-archive"
+          # one folder in the archive holds everything (Release on the Mac,
+          # win-x86_64-bin on Windows)
+          cd "$RUNNER_TEMP/oxt/unpacked"
+          mv ./*/ ../engine
+      - name: The binding, the self-test and the demo on this platform's engine
+        if: matrix.oxt
+        shell: bash
+        run: |
+          set -euo pipefail
+          # An engine writes a path with /, and the runner's own paths on
+          # Windows have \ in them.
+          slashed() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          temp=$(slashed "$RUNNER_TEMP")
+          engine="$temp/oxt/engine"
+          module="$temp/lcb/spellxt.lcm"
+          library="$(slashed "$PWD")/dist/${{ matrix.platform_id }}/spellxt"
+          SPELLXT_TEST_DICTIONARIES=$(slashed "$SPELLXT_TEST_DICTIONARIES")
+          export SPELLXT_TEST_DICTIONARIES
+          mkdir -p "$temp/lcb"
+          "$engine/lc-compile" -Werror --modulepath "$engine/modules/lci" --modulepath "$temp/lcb" \
+            --output "$module" src/spellxt.lcb
+          # WHAT, then the command. Green needs an exit of 0 and a SUMMARY
+          # line with no failure, as in the `engine` job. An engine ends a
+          # line its own platform's way: CR LF on Windows, and a CR alone on
+          # macOS, so a CR becomes a line's end and an empty line goes.
+          run() {
+            what="$1"; shift
+            "$@" | tr '\r' '\n' | sed '/^$/d' | tee "$temp/engine.log"
+            grep -E '^SUMMARY [1-9][0-9]* 0$' "$temp/engine.log"
+            echo "$what: $(grep '^SUMMARY ' "$temp/engine.log" | awk '{print $2 " passed, " $3 " failed"}') on OXT-Beyond $OXT_BEYOND_TAG (${{ matrix.name }})." >> "$GITHUB_STEP_SUMMARY"
+          }
+          run "Engine self-test" "$engine/server-community" tests/engine-selftest.lc "$module" "$library"
+          run "Demo" "$engine/server-community" tests/engine-demo.lc \
+            examples/spellxt-demo.livecodescript "$module" "$library" "$SPELLXT_TEST_DICTIONARIES"
+          run "Demo without the extension" "$engine/server-community" tests/engine-demo.lc \
+            examples/spellxt-demo.livecodescript
+          if [ "$RUNNER_OS" = macOS ]; then
+            run "Engine self-test, the Intel half" arch -x86_64 "$engine/server-community" \
+              tests/engine-selftest.lc "$module" "$library"
+          fi
+          # The engine that apps run on, which an IDE carries (the server
+          # engine is no part of one): a .exe here, an app bundle on the Mac.
+          app=$(find "$temp/oxt/engine" -type f \( -name standalone-community.exe \
+                -o -path "*Standalone-Community.app/Contents/MacOS/Standalone-Community" \) | head -n 1)
+          [ -n "$app" ] || { echo "::error::no app engine in ${{ matrix.oxt }}"; exit 1; }
+          python3 tools/run-app-engine-tests.py "$app" "$module" "$library" \
+            --dictionaries "$SPELLXT_TEST_DICTIONARIES" | tee "$temp/app.log"
+          echo "On the engine of an app: $(grep '^SUMMARY ' "$temp/app.log" | awk '{print $2 " passed, " $3 " failed"}' | paste -sd ';' -) (${{ matrix.name }})." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spellxt-${{ matrix.platform_id }}
+          path: spellxt/dist/${{ matrix.platform_id }}/
+          if-no-files-found: ignore
+
+  web:
+    name: wasm32-emscripten (the archive, tested under node)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Emscripten
+        run: |
+          git clone --quiet --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION" > "$RUNNER_TEMP/emsdk-install.log" 2>&1 ||
+            { tail -40 "$RUNNER_TEMP/emsdk-install.log"; exit 1; }
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION" > /dev/null
+      # The tests are linked with the real file system (NODERAWFS), so the
+      # smoke test reads the real dictionary under node as it does natively.
+      - name: Fetch the English dictionary
+        run: |
+          python3 tools/fetch-dictionary.py --into "$RUNNER_TEMP/dictionaries" en
+          {
+            echo "SPELLXT_TEST_DICTIONARIES=$RUNNER_TEMP/dictionaries"
+            echo "SPELLXT_REQUIRE_DICTIONARIES=1"
+          } >> "$GITHUB_ENV"
+      # SPELLXT_PLACE_IN_SRC=OFF: a CI build places nothing in the tree.
+      - name: Configure + build + test
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh" > /dev/null 2>&1
+          emcc --version | head -n 1
+          emcmake cmake -S . -B build-web -DSPELLXT_BUILD_TESTS=ON -DSPELLXT_PLACE_IN_SRC=OFF
+          cmake --build build-web --parallel 4
+          ctest --test-dir build-web --output-on-failure --no-tests=error
+          mkdir -p dist/wasm32-emscripten
+          cp build-web/spellxt.a dist/wasm32-emscripten/
+          sha256sum dist/wasm32-emscripten/spellxt.a
+      # Said, not enforced: the committed archive is placed by hand, and what
+      # holds it to the binding is the suite's freshness gate. This line only
+      # tells a reader whether this source still builds those bytes.
+      - name: Compare with the committed archive
+        run: |
+          committed=src/code/wasm32-emscripten/spellxt.a
+          if [ ! -f "$committed" ]; then
+            echo "No web archive is committed yet." >> "$GITHUB_STEP_SUMMARY"
+          elif cmp -s "$committed" build-web/spellxt.a; then
+            echo "The web archive built here is the committed one, byte for byte." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "NOTE: the web archive built here is not the committed one (built $(sha256sum < build-web/spellxt.a | cut -c1-16), committed $(sha256sum < "$committed" | cut -c1-16))." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: spellxt-wasm32-emscripten
+          path: spellxt/dist/wasm32-emscripten/
+          if-no-files-found: error
+
+  # The suite's own Android recipe, run for this member alone, so a change
+  # here is proven for Android BEFORE a release dispatch builds it beside the
+  # other members (one red row there discards every member's libraries). The
+  # steps are release-binaries.yml's `android` job's, for one member.
+  android:
+    name: android ${{ matrix.platform_id }}
+    if: github.repository == 'SethMorrowSoftware/xtalk-suite'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform_id: arm64-android
+          - platform_id: armv7-android
+          - platform_id: x86_64-android
+            emulator: "1"
+          - platform_id: x86-android
+            emulator: "1"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Set up the pinned NDK
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          ndk=$(bash tools/build-android.sh --pins | sed -n 's/^ndk //p')
+          [ -n "$ndk" ] || { echo "::error::build-android.sh --pins names no NDK"; exit 1; }
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [ -d "$sdk" ] || { echo "::error::no Android SDK on the runner (ANDROID_HOME)"; exit 1; }
+          if [ ! -f "$sdk/ndk/$ndk/source.properties" ]; then
+            sm="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            (yes || true) | "$sm" --licenses > /dev/null
+            "$sm" --install "ndk;$ndk" > "$RUNNER_TEMP/sdkmanager.log" 2>&1 ||
+              { tail -40 "$RUNNER_TEMP/sdkmanager.log"; exit 1; }
+          fi
+          sed -n 's/^Pkg\.Revision *= *//p' "$sdk/ndk/$ndk/source.properties"
+          command -v ninja > /dev/null || { sudo apt-get update && sudo apt-get install -y ninja-build; }
+          {
+            echo "ANDROID_HOME=$sdk"
+            echo "ANDROID_NDK_HOME=$sdk/ndk/$ndk"
+            echo "ADB=$sdk/platform-tools/adb"
+            echo "XTALK_ANDROID_WORK=$RUNNER_TEMP/android-work"
+          } >> "$GITHUB_ENV"
+      - name: Boot the Android 5.0 emulator (the x86 ABIs)
+        if: matrix.emulator
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          bash tools/android-emulator.sh start | tee "$RUNNER_TEMP/emulator.txt"
+          serial=$(sed -n 's/^serial //p' "$RUNNER_TEMP/emulator.txt" | tail -1)
+          [ -n "$serial" ] || { echo "::error::android-emulator.sh named no serial"; exit 1; }
+          echo "XTALK_ANDROID_SERIAL=$serial" >> "$GITHUB_ENV"
+      # Built is not run: the script's last line says which, and an emulator
+      # row whose tests did not run is a failed row.
+      - name: Build (and run the tests on the emulator rows)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          bash tools/build-android.sh spellxt "${{ matrix.platform_id }}" 2>&1 | tee "$RUNNER_TEMP/android.log"
+          last=$(tail -n 1 "$RUNNER_TEMP/android.log")
+          echo "- ${last}" | sed 's/== build-android: //; s/ ==$//' >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${{ matrix.emulator }}" ]; then
+            echo "$last" | grep -q 'tests RUN on ' || { echo "::error::the tests did not run on the emulator"; exit 1; }
+          fi

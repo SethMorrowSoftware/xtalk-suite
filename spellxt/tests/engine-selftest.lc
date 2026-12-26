@@ -1,0 +1,712 @@
+<?lc
+-- engine-selftest.lc - spellxt on a REAL engine, with no window.
+--
+-- Run by OXT-Beyond's server engine (server-community, from the -binaries
+-- archive of a release), which is the same engine core, the same LCB virtual
+-- machine and the same foreign-function interface as the IDE's:
+--
+--   server-community tests/engine-selftest.lc MODULE LIBRARY
+--      MODULE   spellxt.lcm, compiled from src/spellxt.lcb by lc-compile
+--      LIBRARY  the built native library WITHOUT its extension
+--               (.../spellxt for .../spellxt.so)
+--
+-- Run it under a UTF-8 locale (LC_ALL=C.UTF-8): only there does the engine
+-- write a file whose name is beyond ASCII, and one test opens a dictionary
+-- with such a name. Where the environment variable SPELLXT_TEST_DICTIONARIES
+-- names a folder holding en/index.aff, en/index.dic and en/license from the
+-- catalog's commit, the real English dictionary is verified against the
+-- catalog, opened and asked as well (the native lane downloads it, and sets
+-- SPELLXT_REQUIRE_DICTIONARIES=1 so that its absence is a failure).
+--
+-- tests/smoke_test.c proves the C shim, with stand-in engines playing the
+-- engine's part. This proves the layer above it with the real one: that
+-- every binding resolves by name in the built library, that words and text
+-- cross both ways whole (beyond ASCII, a NUL inside), that data crosses as
+-- bytes, and above all that the ranges spellCheckText returns ARE the chars
+-- of a field in this engine. Each test text is put into a real field, its
+-- ranges are set as the field's flaggedRanges, and char a to b of the FIELD
+-- must be the misspelled word: for text with emoji, joined emoji, flags,
+-- accents typed as their own characters, Hangul jamo, Devanagari, Thai and
+-- lines that end CR LF, where which code units make one char is this
+-- engine's own business.
+--
+-- Every check prints PASS or FAIL, then a line SUMMARY passed failed; the
+-- exit status is the number of failures (1 when the run did not finish).
+-- What this is NOT: a pass in the IDE, on a screen, on Android or on the
+-- web. The native lane runs it on the server engines of Linux, Windows and
+-- macOS (both architectures), each over the library that lane built.
+
+local sPassed, sFailed, sFolder
+
+on check pName, pOk, pDetail
+   if pOk then
+      add 1 to sPassed
+      put "PASS " & pName & return
+   else
+      add 1 to sFailed
+      put "FAIL " & pName & " - " & pDetail & return
+      put "::error title=spellxt engine self-test::" & pName & " - " & pDetail & return
+   end if
+end check
+
+function oneLine pText
+   replace return with " | " in pText
+   return pText
+end oneLine
+
+-- A character by its code point: this file stays ASCII.
+function cp pCode
+   return numToCodepoint(pCode)
+end cp
+
+-- Bytes from their numbers, for a dictionary in an 8-bit encoding.
+function bytesOf pNumbers
+   local tBytes, tNumber
+   repeat for each item tNumber in pNumbers
+      put numToByte(tNumber) after tBytes
+   end repeat
+   return tBytes
+end bytesOf
+
+-- ---------------------------------------------------------------------
+-- The dictionaries this test writes: the ones of tests/smoke_test.c.
+-- ---------------------------------------------------------------------
+function plainAff
+   local tLines
+   put "SET UTF-8,TRY esianrtolcdugmphbyfvkwzESIANRTOLCDUGMPHBYFVKWZ',WORDCHARS 0123456789'" & cp(8217) & cp(183) \
+         & ",REP 2,REP ie ei,REP teh the,MAP 1,MAP e" & cp(233) & ",PFX U Y 1,PFX U 0 un .,SFX S Y 1,SFX S 0 s .," \
+         & "SFX D Y 2,SFX D 0 ed [^e],SFX D 0 d e,SFX G Y 2,SFX G 0 ing [^e],SFX G e ing e" into tLines
+   replace comma with return in tLines
+   return tLines & return
+end plainAff
+
+function plainDic
+   local tWords
+   put "hello,world/S,the,quick,brown,fox,jump/SDG,over,lazy,dog/S,well,known/U,don't,etc.,e.g.,Wi-Fi,caf" & cp(233) \
+         & ",na" & cp(239) & "ve,col" & cp(183) & "legi,log/SDG,Paris,NASA,receive/DG,I,a,is,this,test/SDG,of,spell/SDG," \
+         & "checker/S,and,mail,visit,or,it's" into tWords
+   replace comma with return in tWords
+   return "36" & return & tWords & return
+end plainDic
+
+-- Text as ISO 8859-1. Not textEncode: the engine knows that name on Linux
+-- alone (it throws on Windows, whose name is CP1252, and on a Mac).
+function latin1Of pText
+   local tBytes, tCode
+   repeat for each codepoint tCode in pText
+      put numToByte(codepointToNum(tCode)) after tBytes
+   end repeat
+   return tBytes
+end latin1Of
+
+command writeFile pName, pBytes
+   put pBytes into url ("binfile:" & sFolder & "/" & pName)
+   if the result is not empty then
+      check "the test's file " & pName & " is written", false, the result
+   end if
+end writeFile
+
+command makeFiles
+   local tGerman, tLines, tWays
+   put specialFolderPath("temporary") & "/spellxt-selftest-" & the processId & "-" & the milliseconds into sFolder
+   create folder sFolder
+   writeFile "plain.aff", textEncode(plainAff(), "UTF-8")
+   writeFile "plain.dic", textEncode(plainDic(), "UTF-8")
+   writeFile "extra.dic", "2" & return & "foobar" & return & "bazqux/S" & return
+   writeFile "nocount.dic", "hello" & return & "world" & return
+   -- German words in ISO 8859-1: Strasse with a sharp s, Maedchen, ueber, gruen
+   put "SET ISO8859-1,TRY esianrtolcdugmphbyfvkwz" & cp(228) & cp(246) & cp(252) & cp(223) & ",REP 1,REP ss " & cp(223) \
+         & ",SFX N Y 1,SFX N 0 n [^n]" into tLines
+   replace comma with return in tLines
+   writeFile "latin1.aff", latin1Of(tLines & return)
+   put "6,Stra" & cp(223) & "e/N,M" & cp(228) & "dchen," & cp(252) & "ber,gr" & cp(252) & "n,und,die" into tGerman
+   replace comma with return in tGerman
+   writeFile "latin1.dic", latin1Of(tGerman & return)
+   -- Russian words in KOI8-R: privet, mir, slovo
+   writeFile "koi8r.aff", "SET KOI8-R" & return & "TRY " & bytesOf("207,197,193,201,206,212,211,210,215,204,203,205,196,208,213") & return
+   writeFile "koi8r.dic", "3" & return & bytesOf("208,210,201,215,197,212") & return & bytesOf("205,201,210") & return \
+         & bytesOf("211,204,207,215,207") & return
+   -- "ways": words a dictionary lists with the hyphen or the apostrophe that touches
+   -- them, one with an apostrophe and an accent, one with a digit, the Hebrew tsahal
+   -- with the quote its dictionaries write, and the Vietnamese hoi, its o with two
+   -- accents. "bare": no word has an apostrophe, and the Bengali bari has the letter
+   -- that Unicode's own normal form takes in two.
+   writeFile "ways.aff", "SET UTF-8" & return & "TRY esianrtolcdugmphbyfvkwz'" & return \
+         & "WORDCHARS '" & quote & return
+   put "schul-,-ausgang,garten,kinder,und,der,co',dell'acqua,c'" & cp(232) & ",utf-8," \
+         & cp(1510) & cp(1492) & quote & cp(1500) & ",h" & cp(7897) & "i" into tWays
+   replace comma with return in tWays
+   writeFile "ways.dic", textEncode("12" & return & tWays & return, "UTF-8")
+   writeFile "bare.aff", "SET UTF-8" & return & "TRY esh" & return
+   writeFile "bare.dic", textEncode("4" & return & "ganz" & return & "haus" & return & "und" & return \
+         & cp(2476) & cp(2494) & cp(2524) & cp(2495) & return, "UTF-8")
+   create invisible stack "spellxt selftest"
+   set the defaultStack to "spellxt selftest"
+   create field "body"
+end makeFiles
+
+command removeFiles
+   local tFile
+   if sFolder is empty or there is no folder sFolder then
+      exit removeFiles
+   end if
+   repeat for each line tFile in files(sFolder)
+      delete file (sFolder & "/" & tFile)
+   end repeat
+   delete folder sFolder
+end removeFiles
+
+-- ---------------------------------------------------------------------
+-- A text held to its answer
+-- ---------------------------------------------------------------------
+
+-- The words a pattern marks, one a line: each {word} is one that must be
+-- reported, in the order they stand. Split on the braces as code units, so
+-- that a mark after a brace cannot hide it.
+function markedWords pPattern
+   local tBits, tWords, tIndex
+   split pPattern by "{"
+   repeat with tIndex = 2 to the number of elements of pPattern
+      put pPattern[tIndex] into tBits
+      split tBits by "}"
+      put tBits[1] & return after tWords
+   end repeat
+   if tWords is not empty then
+      delete the last char of tWords
+   end if
+   return tWords
+end markedWords
+
+function distinctLines pLines
+   local tSeen, tOut, tLine
+   set the caseSensitive to true
+   repeat for each line tLine in pLines
+      if tSeen[tLine] is empty then
+         put true into tSeen[tLine]
+         put tLine & return after tOut
+      end if
+   end repeat
+   if tOut is not empty then
+      delete the last char of tOut
+   end if
+   return tOut
+end distinctLines
+
+-- Checks the pattern's text and holds the answer three ways: each range,
+-- as chars of the TEXT, is the marked word; each range, as chars of a FIELD
+-- holding the text and flagged with the ranges, is the marked word; and
+-- the list of words is the marked words. Comparisons are exact: case and
+-- the form of an accent both count.
+command expectText pSpeller, pPattern, pName
+   local tText, tWords, tRanges, tLine, tIndex, tDetail, tGot
+   set the caseSensitive to true
+   set the formSensitive to true
+   put markedWords(pPattern) into tWords
+   put pPattern into tText
+   replace "{" with empty in tText
+   replace "}" with empty in tText
+   put spellCheckText(pSpeller, tText) into tRanges
+   if the number of lines of tRanges is not the number of lines of tWords then
+      put "ranges [" & oneLine(tRanges) & "] for " & the number of lines of tWords & " marked words; error [" & spellLastError() & "]" into tDetail
+   else
+      put 0 into tIndex
+      repeat for each line tLine in tRanges
+         add 1 to tIndex
+         put char (item 1 of tLine) to (item 2 of tLine) of tText into tGot
+         if tGot is not line tIndex of tWords then
+            put "chars " & tLine & " of the text are [" & tGot & "], not [" & line tIndex of tWords & "]" into tDetail
+            exit repeat
+         end if
+      end repeat
+   end if
+   check pName, tDetail is empty, tDetail
+   if tDetail is not empty then
+      exit expectText
+   end if
+
+   put tText into field "body" of stack "spellxt selftest"
+   set the flaggedRanges of field "body" of stack "spellxt selftest" to tRanges
+   if the text of field "body" of stack "spellxt selftest" is not tText then
+      put "the field does not hold the text as it was given" into tDetail
+   else if the flaggedRanges of field "body" of stack "spellxt selftest" is not tRanges then
+      put "the field's flaggedRanges read [" & oneLine(the flaggedRanges of field "body" of stack "spellxt selftest") \
+            & "], set as [" & oneLine(tRanges) & "]" into tDetail
+   else
+      put 0 into tIndex
+      repeat for each line tLine in tRanges
+         add 1 to tIndex
+         put char (item 1 of tLine) to (item 2 of tLine) of field "body" of stack "spellxt selftest" into tGot
+         if tGot is not line tIndex of tWords then
+            put "chars " & tLine & " of the field are [" & tGot & "], not [" & line tIndex of tWords & "]" into tDetail
+            exit repeat
+         end if
+      end repeat
+   end if
+   check pName & " (as a field's flaggedRanges)", tDetail is empty, tDetail
+   check pName & " (the words)", spellMisspelledWords() is distinctLines(tWords), oneLine(spellMisspelledWords())
+end expectText
+
+-- ---------------------------------------------------------------------
+command testLibrary
+   check "ABI", spellABIVersion() is 1, spellABIVersion()
+   check "version text", spellLibraryVersion() begins with "spellxt ABI 1; Hunspell 1.7.6; Unicode ", spellLibraryVersion()
+   check "nothing open", spellOpenCount() is 0, spellOpenCount()
+   check "no words before any check", spellMisspelledWords() is empty, spellMisspelledWords()
+end testLibrary
+
+command testSpellers
+   local tSpeller, tOther
+   check "no files named", spellOpen(empty, empty) is 0 and spellLastError() contains ".aff", spellLastError()
+   check "an .aff that is not there", spellOpen(sFolder & "/none.aff", sFolder & "/plain.dic") is 0 \
+         and spellLastError() contains "could not open", spellLastError()
+   check "a .dic with no count", spellOpen(sFolder & "/plain.aff", sFolder & "/nocount.dic") is 0 \
+         and spellLastError() contains "number of words", spellLastError()
+   check "a refused open leaves nothing open", spellOpenCount() is 0, spellOpenCount()
+
+   put spellOpen(sFolder & "/plain.aff", sFolder & "/plain.dic") into tSpeller
+   check "a speller opens", tSpeller > 0 and spellIsOpen(tSpeller) and spellOpenCount() is 1 and spellLastError() is empty, \
+         tSpeller && spellLastError()
+   check "its encoding", spellEncoding(tSpeller) is "UTF-8", spellEncoding(tSpeller)
+   put spellOpen(sFolder & "/plain.aff", sFolder & "/plain.dic") into tOther
+   check "a second is its own", tOther > 0 and tOther is not tSpeller and spellOpenCount() is 2, tOther
+   spellClose tSpeller
+   check "closing one leaves the other", not spellIsOpen(tSpeller) and spellIsOpen(tOther) and spellOpenCount() is 1, spellOpenCount()
+   spellClose tSpeller
+   check "closing it twice is harmless", spellOpenCount() is 1 and spellCheck(tOther, "hello"), spellLastError()
+   check "a closed speller answers nothing", not spellCheck(tSpeller, "hello") and spellLastError() contains "not an open speller" \
+         and spellSuggest(tSpeller, "helo") is empty and spellStem(tSpeller, "dogs") is empty and spellAnalyze(tSpeller, "dogs") is empty \
+         and spellEncoding(tSpeller) is empty and not spellAddWord(tSpeller, "x") and not spellAddWordLike(tSpeller, "x", "dog") \
+         and not spellRemoveWord(tSpeller, "x") and spellAddWords(tSpeller, "x") is -1 and not spellSetOption(tSpeller, "ignoreNumbers", true) \
+         and not spellOption(tSpeller, "ignoreNumbers") and not spellAddDictionary(tSpeller, sFolder & "/extra.dic") \
+         and spellCheckText(tSpeller, "helo") is empty and spellMisspelledWords() is empty, spellLastError()
+   check "close all", spellCloseAll() is 1 and spellOpenCount() is 0 and spellCloseAll() is 0, spellOpenCount()
+end testSpellers
+
+command testWords pSpeller
+   local tWords, tData, tTaken, tReason, tEnd
+   set the caseSensitive to true
+   set the formSensitive to true
+   check "a word in its three cases", spellCheck(pSpeller, "hello") and spellCheck(pSpeller, "Hello") and spellCheck(pSpeller, "HELLO") \
+         and not spellCheck(pSpeller, "hEllo"), spellLastError()
+   check "a name keeps its capital", spellCheck(pSpeller, "Paris") and not spellCheck(pSpeller, "paris"), spellLastError()
+   check "the endings the rules give", spellCheck(pSpeller, "worlds") and spellCheck(pSpeller, "jumping") and spellCheck(pSpeller, "unknown"), spellLastError()
+   check "wrong words are wrong, with no error", not spellCheck(pSpeller, "helo") and not spellCheck(pSpeller, "recieve") and spellLastError() is empty, spellLastError()
+   check "a boolean comes back", spellCheck(pSpeller, "hello") is true and spellCheck(pSpeller, "helo") is false, spellCheck(pSpeller, "hello")
+   check "apostrophes, plain and typographic", spellCheck(pSpeller, "don't") and spellCheck(pSpeller, "don" & cp(8217) & "t"), spellLastError()
+   check "an accented word goes in", spellCheck(pSpeller, "caf" & cp(233)) and not spellCheck(pSpeller, "cafe") and not spellCheck(pSpeller, "caf" & cp(232)), spellLastError()
+   check "an accent typed as its own character", spellCheck(pSpeller, "cafe" & cp(769)) and spellCheck(pSpeller, "nai" & cp(776) & "ve"), spellLastError()
+   check "a soft hyphen and a joiner inside a word", spellCheck(pSpeller, "hel" & cp(173) & "lo") and spellCheck(pSpeller, "hel" & cp(8204) & "lo"), spellLastError()
+   check "the dictionary's middle dot", spellCheck(pSpeller, "col" & cp(183) & "legi"), spellLastError()
+   check "an abbreviation with its stop", spellCheck(pSpeller, "etc.") and not spellCheck(pSpeller, "etc") and spellCheck(pSpeller, "e.g."), spellLastError()
+   check "no word is refused, not wrong", not spellCheck(pSpeller, empty) and spellLastError() contains "no word", spellLastError()
+
+   put spellSuggest(pSpeller, "recieve") into tWords
+   check "suggestions", "receive" is among the lines of tWords, oneLine(tWords)
+   check "the dictionary's own replacement first", line 1 of spellSuggest(pSpeller, "teh") is "the", oneLine(spellSuggest(pSpeller, "teh"))
+   put spellSuggest(pSpeller, "cafe") into tWords
+   check "an accented suggestion comes out as text", ("caf" & cp(233)) is among the lines of tWords, oneLine(tWords)
+   check "no suggestion is empty", spellSuggest(pSpeller, "zzzzqqqqxxxxjjjj") is empty and spellLastError() is empty, spellLastError()
+   check "stems", spellStem(pSpeller, "jumped") is "jump" and spellStem(pSpeller, "unknown") is "known" and spellStem(pSpeller, "qwxz") is empty, spellStem(pSpeller, "jumped")
+   check "analysis", spellAnalyze(pSpeller, "dogs") contains "st:dog" and spellAnalyze(pSpeller, "dogs") contains "fl:S", spellAnalyze(pSpeller, "dogs")
+
+   check "a word added", not spellCheck(pSpeller, "blog") and spellAddWord(pSpeller, "blog") and spellCheck(pSpeller, "blog") and not spellCheck(pSpeller, "blogs"), spellLastError()
+   check "a word added with a model", spellAddWordLike(pSpeller, "zump", "jump") and spellCheck(pSpeller, "zumps") and spellCheck(pSpeller, "zumping"), spellLastError()
+   check "a model that is no word", not spellAddWordLike(pSpeller, "zork", "nosuchmodel") and spellLastError() contains "model", spellLastError()
+   check "a word made wrong and right again", spellRemoveWord(pSpeller, "hello") and not spellCheck(pSpeller, "hello") and spellAddWord(pSpeller, "hello") and spellCheck(pSpeller, "hello"), spellLastError()
+   check "an accented word added in two characters, found in one", spellAddWord(pSpeller, "re" & cp(769) & "sume" & cp(769)) \
+         and spellCheck(pSpeller, "r" & cp(233) & "sum" & cp(233)), spellLastError()
+   check "a list of words", spellAddWords(pSpeller, "alpha" & return & "beta/jump" & return & "*world" & return & return & "bad/nosuchmodel") is 3 \
+         and spellLastError() contains "bad/nosuchmodel" and spellCheck(pSpeller, "alpha") and spellCheck(pSpeller, "betas") and not spellCheck(pSpeller, "world"), spellLastError()
+   check "an empty list", spellAddWords(pSpeller, empty) is 0 and spellLastError() is empty, spellLastError()
+   check "world made right again", spellAddWord(pSpeller, "world") and spellCheck(pSpeller, "world"), spellLastError()
+   check "a second word list", not spellCheck(pSpeller, "foobar") and spellAddDictionary(pSpeller, sFolder & "/extra.dic") and spellCheck(pSpeller, "foobar") \
+         and spellCheck(pSpeller, "bazquxs"), spellLastError()
+   check "a word list that is not there", not spellAddDictionary(pSpeller, sFolder & "/none.dic") and spellLastError() contains "could not open", spellLastError()
+
+   -- Lines that end with a CR alone, the old Mac way. A list is taken with them.
+   -- A FILE is refused with the reason, for Hunspell would read it as one line;
+   -- and url "file:" is what writes one, on a Mac alone.
+   check "a list whose lines end with a CR alone", spellAddWords(pSpeller, "oldmacone" & numToChar(13) & "oldmactwo") is 2 \
+         and spellCheck(pSpeller, "oldmacone") and spellCheck(pSpeller, "oldmactwo"), spellLastError()
+   put "2" & return & "quxbar" & return & "quxbaz" & return into url ("file:" & sFolder & "/lines.dic")
+   put url ("binfile:" & sFolder & "/lines.dic") into tData
+   put spellAddDictionary(pSpeller, sFolder & "/lines.dic") into tTaken
+   put spellLastError() into tReason
+   if tData contains numToChar(10) then
+      put "LF" into tEnd
+      if tData contains numToChar(13) then put "CR LF" into tEnd
+      check "a word list that url file: wrote", tTaken and spellCheck(pSpeller, "quxbar") and spellCheck(pSpeller, "quxbaz"), tReason
+   else
+      put "CR" into tEnd
+      check "a word list that url file: wrote", not tTaken and tReason contains "CR alone" and tReason contains "binfile:", tReason
+   end if
+   put "INFO url file: ends a line with " & tEnd & " on this platform" & return
+end testWords
+
+command testOptions pSpeller
+   check "the options as a speller starts", spellOption(pSpeller, "ignoreNumbers") and not spellOption(pSpeller, "ignoreUppercase") \
+         and spellOption(pSpeller, "ignoreAddresses") and spellLastError() is empty, spellLastError()
+   check "a name that is no option", not spellOption(pSpeller, "ignoreEverything") and spellLastError() contains "an option is" \
+         and not spellSetOption(pSpeller, "ignoreEverything", true), spellLastError()
+   expectText pSpeller, "the 3rd dog and mp3 of 42 dogs, NASA and {QWXZ}", "numbers passed over, capitals asked"
+   check "both options changed", spellSetOption(pSpeller, "ignoreNumbers", false) and spellSetOption(pSpeller, "ignoreUppercase", true) \
+         and not spellOption(pSpeller, "ignoreNumbers") and spellOption(pSpeller, "ignoreUppercase"), spellLastError()
+   expectText pSpeller, "the {3rd} dog and {mp3} of 42 dogs, NASA and QWXZ", "numbers asked, capitals passed over"
+   check "both options back", spellSetOption(pSpeller, "ignoreNumbers", true) and spellSetOption(pSpeller, "ignoreUppercase", false), spellLastError()
+   expectText pSpeller, "Visit https://example.com/helo or mail bob@example.com and www.wrold.org.", "addresses passed over"
+   check "addresses asked", spellSetOption(pSpeller, "IGNORE addresses", false), spellLastError()
+   expectText pSpeller, "Visit {https}://{example}.{com}/{helo} or mail {bob}@{example}.{com}", "an address is words like any other"
+   check "addresses passed over again", spellSetOption(pSpeller, "ignoreAddresses", true), spellLastError()
+end testOptions
+
+-- The heart of this file: the places, in a real field.
+command testTexts pSpeller
+   local tGrin, tFamily, tFlag, tHeart, tThumb, tJamo, tDeva, tThai, tAcute, tLong, tIndex, tStart, tFirst, tAgain
+   put cp(128512) into tGrin
+   put cp(128104) & cp(8205) & cp(128105) & cp(8205) & cp(128103) into tFamily   -- man, joiner, woman, joiner, girl
+   put cp(127467) & cp(127479) into tFlag     -- two regional indicators: one flag
+   put cp(10084) & cp(65039) into tHeart      -- a heart and a variation selector
+   put cp(128077) & cp(127997) into tThumb    -- a thumb and a skin tone
+   put cp(4370) & cp(4449) & cp(4523) into tJamo                -- three Hangul jamo: one syllable
+   put cp(2325) & cp(2381) & cp(2359) & cp(2367) into tDeva     -- Devanagari: ka, virama, ssa, the vowel sign i
+   put cp(3607) & cp(3637) & cp(3656) into tThai                -- a Thai letter under two marks
+   put cp(769) into tAcute
+
+   expectText pSpeller, empty, "an empty text"
+   expectText pSpeller, "the quick brown fox", "nothing wrong"
+   expectText pSpeller, "{Helo} {wrold}, this is a {tset} of the well-{knwon} {spel} checker.", "one plain line"
+   expectText pSpeller, "{helo}" & return & "{wrold}" & return & "the dog" & return & return & "{tset}" & return, "plain lines"
+   expectText pSpeller, tab & "{helo}" & tab & "the" & tab & "{wrold}", "tabs"
+   expectText pSpeller, "The dog etc. and e.g. the fox, {etc} and {qv}.{ie}.", "abbreviations"
+   expectText pSpeller, "don't and don" & cp(8217) & "t and it" & cp(8217) & "s the dogs' " & cp(8216) & "{helo}" & cp(8217), "apostrophes and quotes"
+   expectText pSpeller, "a well-known fox, a well-{knwon} dog, the Wi-Fi and {wel}-{knwon}", "hyphens"
+   expectText pSpeller, "caf" & cp(233) & " and na" & cp(239) & "ve and the {caf" & cp(233) & "x} dog", "accented words"
+   expectText pSpeller, "col" & cp(183) & "legi and {col" & cp(183) & "legis}", "the dictionary's middle dot"
+   expectText pSpeller, cp(26085) & cp(26412) & cp(35486) & cp(12398) & " the {wrold} " & cp(26085) & "{helo}" & cp(26412), "Han and kana"
+
+   -- from here on, lines whose chars only the engine can count
+   expectText pSpeller, "cafe" & tAcute & " and {nai" & cp(776) & "v} the {helo}", "accents typed as their own characters"
+   expectText pSpeller, "(" & tAcute & "{helo" & tAcute & "}) the dog", "a mark on a bracket, and one that ends a word"
+   expectText pSpeller, "hel" & cp(173) & "lo wor" & cp(8204) & "ld the {hel" & cp(173) & "o} dog", "a soft hyphen and a joiner"
+   expectText pSpeller, tGrin & " {wrold} " & tGrin & tGrin & " {helo} the" & tGrin & "{tset}" & tGrin, "emoji"
+   expectText pSpeller, tFamily & " {wrold} " & tFamily & tFamily & " {helo}", "a family joined into one emoji"
+   expectText pSpeller, tFlag & " {wrold} " & tFlag & tFlag & tFlag & " {helo}", "flags"
+   expectText pSpeller, tHeart & " {wrold} " & tThumb & " {helo} " & tThumb & tHeart & "{tset}", "a variation selector and a skin tone"
+   expectText pSpeller, "9" & tJamo & " {wrold} 9" & tJamo & tJamo & " {helo}", "Hangul jamo"
+   expectText pSpeller, "9" & tDeva & " {wrold} 9" & tDeva & tDeva & " {helo}", "Devanagari"
+   expectText pSpeller, tThai & " the {wrold} " & tThai & tThai & "{helo}", "Thai"
+   expectText pSpeller, "the dog" & numToCodepoint(11) & "{helo} the" & numToCodepoint(11) & "{wrold}", "a line break inside a paragraph"
+   expectText pSpeller, "{helo} world" & return & "cafe" & tAcute & " the dog" & return & "the {wrold}" & return \
+         & tGrin & " {tset} and cafe" & tAcute & " {wrold}" & return & "the " & tGrin & " dog", "lines of every kind"
+   expectText pSpeller, tFamily & return & tFlag & "9" & tDeva & return & return & "{helo}" & return & tThai & "{wrold}", "lines to count before a wrong word"
+   expectText pSpeller, tFlag & "{" & tDeva & "} the {" & tDeva & tDeva & "} dog {" & tJamo & "}", "words of other scripts are words, and wrong here"
+   expectText pSpeller, "{helo}" & numToCodepoint(13) & return & "{wrold}" & numToCodepoint(13) & return & "the dog", "lines that end CR LF"
+
+   -- a longer text, every line the engine's to walk: right, and how long it takes
+   repeat with tIndex = 1 to 200
+      put "the {helo} dog " & tGrin & " cafe" & tAcute & " and " & tFamily & " {wrold} " & tFlag & " {tset}" & return after tLong
+   end repeat
+   expectText pSpeller, tLong, "200 lines with emoji"
+   replace "{" with empty in tLong
+   replace "}" with empty in tLong
+   put the milliseconds into tStart
+   get spellCheckText(pSpeller, tLong)
+   put the milliseconds - tStart into tFirst
+   put the milliseconds into tStart
+   get spellCheckText(pSpeller, tLong)
+   put the milliseconds - tStart into tAgain
+   put "INFO 200 lines with emoji (" & the number of chars of tLong & " chars, 600 wrong words) checked in " & tFirst & " ms, and again in " & tAgain & " ms" & return
+end testTexts
+
+-- What a field cannot hold as it is given goes through the text alone.
+command testStrings pSpeller
+   local tText, tRanges
+   set the caseSensitive to true
+   put "helo " & numToCodepoint(0) & " wrold" into tText
+   put spellCheckText(pSpeller, tText) into tRanges
+   check "a NUL inside a text", tRanges is "1,4" & return & "8,12" and char 8 to 12 of tText is "wrold" and spellMisspelledWords() is "helo" & return & "wrold", \
+         oneLine(tRanges) && spellLastError()
+   check "nothing wrong is empty and no error", spellCheckText(pSpeller, "the dog") is empty and spellLastError() is empty and spellMisspelledWords() is empty, spellLastError()
+   check "a number given as a text", spellCheckText(pSpeller, 42) is empty and spellLastError() is empty, spellLastError()
+end testStrings
+
+command testEncodings
+   local tGerman, tRussian, tWords
+   set the caseSensitive to true
+   set the formSensitive to true
+   put spellOpen(sFolder & "/latin1.aff", sFolder & "/latin1.dic") into tGerman
+   check "a dictionary in ISO 8859-1 opens", tGerman > 0 and spellEncoding(tGerman) is "ISO8859-1", spellLastError()
+   check "its words are asked as text", spellCheck(tGerman, "Stra" & cp(223) & "e") and spellCheck(tGerman, "Stra" & cp(223) & "en") \
+         and spellCheck(tGerman, "M" & cp(228) & "dchen") and spellCheck(tGerman, cp(220) & "BER") and not spellCheck(tGerman, "Strasse"), spellLastError()
+   put spellSuggest(tGerman, "Strasse") into tWords
+   check "a suggestion comes back as text", ("Stra" & cp(223) & "e") is among the lines of tWords, oneLine(tWords)
+   check "a word the encoding cannot write", not spellCheck(tGerman, cp(1087) & cp(1088)) and spellLastError() is empty \
+         and not spellAddWord(tGerman, cp(1087) & cp(1088)) and spellLastError() contains "cannot write", spellLastError()
+   expectText tGerman, "Die Stra" & cp(223) & "e und die M" & cp(228) & "dchen " & cp(252) & "ber {grun} {Strase}", "a text against an 8-bit dictionary"
+   spellClose tGerman
+
+   put spellOpen(sFolder & "/koi8r.aff", sFolder & "/koi8r.dic") into tRussian
+   check "a dictionary in KOI8-R opens", tRussian > 0 and spellEncoding(tRussian) is "KOI8-R", spellLastError()
+   -- privet, Privet, and privet misspelled
+   check "Russian words", spellCheck(tRussian, cp(1087) & cp(1088) & cp(1080) & cp(1074) & cp(1077) & cp(1090)) \
+         and spellCheck(tRussian, cp(1055) & cp(1088) & cp(1080) & cp(1074) & cp(1077) & cp(1090)) \
+         and not spellCheck(tRussian, cp(1087) & cp(1088) & cp(1077) & cp(1074) & cp(1077) & cp(1090)), spellLastError()
+   put spellSuggest(tRussian, cp(1087) & cp(1088) & cp(1077) & cp(1074) & cp(1077) & cp(1090)) into tWords
+   check "a Russian suggestion", (cp(1087) & cp(1088) & cp(1080) & cp(1074) & cp(1077) & cp(1090)) is among the lines of tWords, oneLine(tWords)
+   expectText tRussian, cp(1087) & cp(1088) & cp(1080) & cp(1074) & cp(1077) & cp(1090) & " {" & cp(1087) & cp(1088) & cp(1077) & cp(1074) & cp(1077) & cp(1090) \
+         & "} " & cp(1084) & cp(1080) & cp(1088) & " {hello}", "a Russian text"
+   spellClose tRussian
+end testEncodings
+
+-- A word listed another way than a text writes it, and what no dictionary
+-- can tell. tests/smoke_test.c has every case of these rules; the ones here
+-- cross the boundary with characters of their own, both ways.
+command testWays
+   local tSpeller, tCurly, tTsahal, tWords
+   set the caseSensitive to true
+   set the formSensitive to true
+   put cp(8217) into tCurly
+   put cp(1510) & cp(1492) & cp(1524) & cp(1500) into tTsahal   -- typed with Hebrew's own mark, gershayim
+   put spellOpen(sFolder & "/ways.aff", sFolder & "/ways.dic") into tSpeller
+   check "a dictionary of joined and shortened words opens", tSpeller > 0, spellLastError()
+   expectText tSpeller, "schul- und garten, der {schul} und -ausgang", "a word listed with the hyphen that touches it"
+   expectText tSpeller, "co" & tCurly & " und {co}, c" & tCurly & "e" & cp(768) & " und dell" & cp(700) & "acqua und {dell" & tCurly & "acqa}", \
+         "an apostrophe after a word, one beside an accent, and the one that is a letter to Unicode"
+   put spellSuggest(tSpeller, "dell" & tCurly & "acqa") into tWords
+   check "a suggestion has the apostrophe that was typed", ("dell" & tCurly & "acqua") is among the lines of tWords \
+         and not (tWords contains "'") and "dell'acqua" is among the lines of spellSuggest(tSpeller, "dell'acqa"), oneLine(tWords)
+   expectText tSpeller, tTsahal & " und " & cp(1510) & cp(1492) & quote & cp(1500) & " {" & tTsahal & cp(1500) & "}", "Hebrew's own marks"
+   expectText tSpeller, "garten B und C, der XXI, utf-8 und {xxi}", "a letter, a Roman number, a word listed with its digit"
+   -- As Windows' Vietnamese keyboard types it: an o with its circumflex, and the
+   -- dot below as a character of its own.
+   expectText tSpeller, "der h" & cp(244) & cp(803) & "i und {h" & cp(244) & cp(803) & "t}, h" & cp(7897) & "i und {hoi}", "two accents on one letter, typed in two characters or in one"
+   put spellSuggest(tSpeller, "h" & cp(244) & cp(803) & "it") into tWords
+   check "a suggestion for a word typed so", ("h" & cp(7897) & "i") is among the lines of tWords, oneLine(tWords)
+   check "a letter and a word made wrong", spellRemoveWord(tSpeller, "B") and spellRemoveWord(tSpeller, "dell'acqua") \
+         and not spellCheck(tSpeller, "dell" & tCurly & "acqua"), spellLastError()
+   expectText tSpeller, "garten {B} und C, der {dell" & tCurly & "acqua}", "what was made wrong is marked, with either apostrophe"
+   spellClose tSpeller
+
+   put spellOpen(sFolder & "/bare.aff", sFolder & "/bare.dic") into tSpeller
+   check "a dictionary with no apostrophe opens", tSpeller > 0, spellLastError()
+   expectText tSpeller, "haus" & tCurly & "s und haus's und {hauss}'s", "the parts on either side of an apostrophe it cannot know"
+   expectText tSpeller, cp(2476) & cp(2494) & cp(2465) & cp(2492) & cp(2495) & " und " & cp(2476) & cp(2494) & cp(2524) & cp(2495) & " {" \
+         & cp(2476) & cp(2494) & cp(2465) & cp(2495) & "}", "a Bengali letter with its dot, in two characters and in one"
+   spellClose tSpeller
+end testWays
+
+-- A dictionary whose files are named in three alphabets.
+command testPaths
+   local tName, tSpeller
+   put "caf" & cp(233) & "-" & cp(1084) & cp(1080) & cp(1088) & "-" & cp(26085) & cp(26412) into tName
+   put textEncode(plainAff(), "UTF-8") into url ("binfile:" & sFolder & "/" & tName & ".aff")
+   if the result is not empty then
+      check "a file with a name beyond ASCII is written", false, the result && "- run this test under a UTF-8 locale (LC_ALL=C.UTF-8)"
+      exit testPaths
+   end if
+   put textEncode(plainDic(), "UTF-8") into url ("binfile:" & sFolder & "/" & tName & ".dic")
+   put spellOpen(sFolder & "/" & tName & ".aff", sFolder & "/" & tName & ".dic") into tSpeller
+   check "a dictionary named in three alphabets opens", tSpeller > 0, spellLastError()
+   check "and its words and rules were read", spellCheck(tSpeller, "hello") and spellCheck(tSpeller, "jumping") and not spellCheck(tSpeller, "helo"), spellLastError()
+   spellClose tSpeller
+end testPaths
+
+command testCatalog
+   local tList, tAddress, tData, tHex
+   put spellDictionaryList() into tList
+   check "the catalog lists its dictionaries", the number of lines of tList >= 80 and "en" is among the lines of tList and "de" is among the lines of tList \
+         and "en-GB" is among the lines of tList, the number of lines of tList
+   check "names", spellDictionaryName("en") is "English" and spellDictionaryName("EN_gb") is "English (United Kingdom)", spellDictionaryName("en")
+   check "a name beyond ASCII", spellDictionaryName("nb") is ("Norwegian Bokm" & cp(229) & "l"), spellDictionaryName("nb")
+   check "licenses", spellDictionaryLicense("en") is "(MIT AND BSD)" and spellDictionaryLicense("fr") is "MPL-2.0", spellDictionaryLicense("en")
+   check "a tag that is not in the catalog", spellDictionaryName("xx") is empty and spellLastError() contains "no dictionary tagged" \
+         and spellDictionaryLicense("xx") is empty and spellDictionaryURL("xx", "aff") is empty and spellDictionaryBytes("xx", "aff") is -1, spellLastError()
+   put spellDictionaryURL("en", "aff") into tAddress
+   check "an address", tAddress begins with "https://raw.githubusercontent.com/wooorm/dictionaries/" and tAddress ends with "/dictionaries/en/index.aff", tAddress
+   check "the other parts", spellDictionaryURL("de", "dic") ends with "/dictionaries/de/index.dic" and spellDictionaryURL("fr", "license") ends with "/dictionaries/fr/license" \
+         and spellDictionaryURL("en", "exe") is empty, spellLastError()
+   check "sizes", spellDictionaryBytes("en", "aff") > 1000 and spellDictionaryBytes("en", "dic") > 100000 and spellDictionaryBytes("en", "license") > 100 \
+         and spellDictionaryBytes("et", "license") is 0 and spellDictionaryBytes("en", "zip") is -1, spellDictionaryBytes("en", "aff")
+
+   -- data crosses as bytes, a NUL and all: the shim's SHA-256 against the engine's own
+   put numToByte(0) & numToByte(255) & "abc" & numToByte(0) & numToByte(128) into tData
+   get binaryDecode("H*", messageDigest(tData, "sha-256"), tHex)
+   check "data with NULs has the engine's own SHA-256", spellDataMatches(tData, tHex) and spellLastError() is empty, tHex && spellLastError()
+   check "and other data has not", not spellDataMatches(tData & "x", tHex) and spellLastError() is empty, spellLastError()
+   get binaryDecode("H*", messageDigest(empty, "sha-256"), tHex)
+   check "no data at all", spellDataMatches(empty, tHex), tHex && spellLastError()
+   check "a checksum that is not one", not spellDataMatches(tData, "12345") and spellLastError() contains "64 hex digits", spellLastError()
+   check "a download of the wrong size", not spellDictionaryVerify("en", "license", tData) and spellLastError() contains "bytes", spellLastError()
+   check "nothing to verify against", not spellDictionaryVerify("xx", "aff", tData) and not spellDictionaryVerify("en", "zip", tData) \
+         and not spellDictionaryVerify("en", "aff", empty), spellLastError()
+end testCatalog
+
+-- The boundary is typed: what a script is likely to pass must convert, and
+-- what cannot convert is an xTalk error naming the parameter, not a crash.
+-- The engines of LiveCode Community 9 and OpenXTalk, and OXT-Beyond's before
+-- 0.2.4, give that error once more at the next call into an extension, right
+-- or wrong, though the script caught it (suite engine note 6.26). One call
+-- takes it here and the output says so; the next check would end the run.
+command testTypedBoundary pSpeller
+   local tThrew
+   check "a speller number as text", spellCheck(pSpeller & "", "hello"), spellLastError()
+   put false into tThrew
+   try
+      get spellCheck(empty, "hello")
+   catch tError
+      put true into tThrew
+   end try
+   check "an empty speller is an xTalk error (the typed boundary), not a crash", tThrew, "no error"
+   try
+      get spellOpenCount()
+   catch tError
+      put "INFO this engine gives a caught conversion error once more, at the next call into an extension" & return
+   end try
+   check "a dead speller is harmless", not spellCheck(0, "hello") and spellLastError() contains "not an open speller" \
+         and spellCheckText(-1, "helo") is empty and not spellIsOpen(123456), spellLastError()
+end testTypedBoundary
+
+-- The real English dictionary, where the lane downloaded one: verified
+-- against the catalog as a stack would, opened, and asked.
+command testRealDictionary
+   local tFolder, tAff, tDic, tData, tSpeller
+   put $SPELLXT_TEST_DICTIONARIES into tFolder
+   if tFolder is empty then
+      if $SPELLXT_REQUIRE_DICTIONARIES is 1 then
+         check "the real dictionary", false, "SPELLXT_REQUIRE_DICTIONARIES is set and SPELLXT_TEST_DICTIONARIES is not"
+      end if
+      put "INFO no real dictionary was tested (SPELLXT_TEST_DICTIONARIES names no folder)" & return
+      exit testRealDictionary
+   end if
+   put tFolder & "/en/index.aff" into tAff
+   put tFolder & "/en/index.dic" into tDic
+   put url ("binfile:" & tAff) into tData
+   check "the downloaded .aff is the catalog's", spellDictionaryVerify("en", "aff", tData), spellLastError()
+   put numToByte(255 - byteToNum(byte 100 of tData)) into byte 100 of tData
+   check "and with one byte changed it is not", not spellDictionaryVerify("en", "aff", tData) and spellLastError() contains "SHA-256", spellLastError()
+   put url ("binfile:" & tDic) into tData
+   check "the downloaded .dic is the catalog's", spellDictionaryVerify("en", "dic", tData) and not spellDictionaryVerify("en", "aff", tData), spellLastError()
+   put url ("binfile:" & tFolder & "/en/license") into tData
+   check "the downloaded license is the catalog's", spellDictionaryVerify("en", "license", tData), spellLastError()
+
+   put spellOpen(tAff, tDic) into tSpeller
+   check "the English dictionary opens", tSpeller > 0 and spellEncoding(tSpeller) is "UTF-8", spellLastError()
+   check "English words", spellCheck(tSpeller, "hello") and spellCheck(tSpeller, "spelling") and spellCheck(tSpeller, "dictionaries") \
+         and spellCheck(tSpeller, "color") and spellCheck(tSpeller, "don" & cp(8217) & "t"), spellLastError()
+   check "and words that are not (it is American)", not spellCheck(tSpeller, "recieve") and not spellCheck(tSpeller, "wrold") and not spellCheck(tSpeller, "colour"), spellLastError()
+   check "its first suggestion for recieve", line 1 of spellSuggest(tSpeller, "recieve") is "receive", oneLine(spellSuggest(tSpeller, "recieve"))
+   check "a stem", "dictionary" is among the lines of spellStem(tSpeller, "dictionaries"), oneLine(spellStem(tSpeller, "dictionaries"))
+   expectText tSpeller, "The quick brown fox {jumpd} over the lazy dog, and it's a well-{knwon} fact: {recieve} the 3rd.", "a line of English"
+   expectText tSpeller, "It" & cp(8217) & "s a {tset} " & cp(8212) & " " & cp(128512) & " {agian}" & return & "the {wrold} is {closd}", "two lines of English with typographic marks"
+   spellClose tSpeller
+end testRealDictionary
+
+-- Every public handler called once with zeros and empties: none may throw
+-- (bar the typed boundary, which the handles here respect). The suite's
+-- tools/check-shim-coverage.py holds this list to the binding's handlers.
+command sweepEveryHandler
+   local tName
+   try
+      put "spellABIVersion" into tName
+      get spellABIVersion()
+      put "spellLibraryVersion" into tName
+      get spellLibraryVersion()
+      put "spellLastError" into tName
+      get spellLastError()
+      put "spellOpen" into tName
+      get spellOpen(empty, empty)
+      put "spellClose" into tName
+      spellClose 0
+      put "spellCloseAll" into tName
+      get spellCloseAll()
+      put "spellOpenCount" into tName
+      get spellOpenCount()
+      put "spellIsOpen" into tName
+      get spellIsOpen(0)
+      put "spellAddDictionary" into tName
+      get spellAddDictionary(0, empty)
+      put "spellEncoding" into tName
+      get spellEncoding(0)
+      put "spellCheck" into tName
+      get spellCheck(0, empty)
+      put "spellSuggest" into tName
+      get spellSuggest(0, empty)
+      put "spellStem" into tName
+      get spellStem(0, empty)
+      put "spellAnalyze" into tName
+      get spellAnalyze(0, empty)
+      put "spellAddWord" into tName
+      get spellAddWord(0, empty)
+      put "spellAddWordLike" into tName
+      get spellAddWordLike(0, empty, empty)
+      put "spellRemoveWord" into tName
+      get spellRemoveWord(0, empty)
+      put "spellAddWords" into tName
+      get spellAddWords(0, empty)
+      put "spellSetOption" into tName
+      get spellSetOption(0, empty, false)
+      put "spellOption" into tName
+      get spellOption(0, empty)
+      put "spellCheckText" into tName
+      get spellCheckText(0, empty)
+      put "spellMisspelledWords" into tName
+      get spellMisspelledWords()
+      put "spellDictionaryList" into tName
+      get spellDictionaryList()
+      put "spellDictionaryName" into tName
+      get spellDictionaryName(empty)
+      put "spellDictionaryLicense" into tName
+      get spellDictionaryLicense(empty)
+      put "spellDictionaryURL" into tName
+      get spellDictionaryURL(empty, empty)
+      put "spellDictionaryBytes" into tName
+      get spellDictionaryBytes(empty, empty)
+      put "spellDictionaryVerify" into tName
+      get spellDictionaryVerify(empty, empty, empty)
+      put "spellDataMatches" into tName
+      get spellDataMatches(empty, empty)
+   catch tError
+      check "sweep: " & tName, false, oneLine(tError)
+      exit sweepEveryHandler
+   end try
+   check "sweep: every public handler called with zeros and empties, none threw", true
+end sweepEveryHandler
+
+-- ---------------------------------------------------------------------
+local tSpeller
+put 0 into sPassed
+put 0 into sFailed
+put "INFO engine " & the version && the platform && the processor & return
+try
+   set the revLibraryMapping["spellxt"] to $1
+   load extension from file $0
+   check "the extension loads", the result is empty and "org.openxtalk.library.spellxt" is among the lines of the loadedExtensions, \
+         "result '" & oneLine(the result) & "'"
+   if sFailed is 0 then
+      put "INFO " & spellLibraryVersion() & return
+      makeFiles
+      testLibrary
+      testSpellers
+      put spellOpen(sFolder & "/plain.aff", sFolder & "/plain.dic") into tSpeller
+      check "the plain dictionary opens", tSpeller > 0, spellLastError()
+      testWords tSpeller
+      testOptions tSpeller
+      testTexts tSpeller
+      testStrings tSpeller
+      testTypedBoundary tSpeller
+      spellClose tSpeller
+      testEncodings
+      testWays
+      testPaths
+      testCatalog
+      testRealDictionary
+      sweepEveryHandler
+      check "nothing is left open", spellOpenCount() is 0, spellOpenCount()
+   end if
+catch tError
+   check "the run finished", false, oneLine(tError)
+end try
+removeFiles
+put "SUMMARY " & sPassed && sFailed & return
+quit sFailed
+?>

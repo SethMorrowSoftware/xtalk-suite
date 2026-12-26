@@ -1874,16 +1874,28 @@ delete, and so did setting the defaultStack to another stack before the
 delete.
 **Rule:** before deleting a stack, set the defaultStack to another one.
 **Does NOT mean:** a crash in the IDE (whose own scripts move the
-defaultStack; not tried), or on Windows or macOS (not tried); nor that a
-delete alone, or a create alone, is unsafe.
+defaultStack; not tried), or on macOS (not tried); nor that a delete alone, or
+a create alone, is unsafe.
 **Fixed in OXT-Beyond 0.2.8-dp.2** (its commit bb574ad7, 2026-11-13: with no
 top stack, the default stack falls back to the home stack). **OBSERVED
 2026-12-05** on OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64 release
 archives' desktop engines, run with `-ui`, both reporting 9.7.1-BeyondEngine
 build 25923): the same steps (`create stack`, `set the defaultStack` to it,
 `delete` it, `create stack`) ended 0.2.7 on signal 11, and on 0.2.8-dp.4 ran to
-the end, the default stack then the home stack. The rule stays for 0.2.7 and
-for HyperXTalk and LiveCode Community, which were not tried.
+the end, the default stack then the home stack. The rule stays for 0.2.7, for
+LiveCode Community and OpenXTalk (below), and for HyperXTalk, which was not
+tried.
+**A question is enough, and another stack saves it. OBSERVED 2026-12-26**
+(0.2.7-rc.6's Linux app engine, `standalone-community -ui`, 9.7.1-OXT): with
+the defaultStack deleted, `there is a stack "gone"` ended that engine on signal
+11 as `create stack` does. With one more stack open, an invisible one too, the
+engine made that one the defaultStack and went on, and so it did where the
+deleted stack had not been the defaultStack. 0.2.10's went on every time. An app
+has a stack of its own open, so this meets a test more than it meets an app.
+**On Windows too, OBSERVED the same day** (64-bit app engines on a real Windows
+11, run with `-ui`): the question ended LiveCode Community 9.6.3's engine and
+OpenXTalk Lite 1.15's (9.7.1-OXT) with an access violation (0xC0000005), and
+OXT-Beyond 0.2.9's went on.
 
 ### 5.21 A button that was clicked keeps the keyboard: Space presses it again
 
@@ -1924,6 +1936,107 @@ does all three and hands the Kit what is left (`b3kInputInject`).
 **Does NOT mean:** `keyDown` and `keyUp` messages, which come as they are
 pressed; or that a Windows `rawKeyUp` means a key went up: a held key's repeats
 send one each.
+
+### 5.23 A `flaggedRanges` range that runs backwards ends the engine
+
+**Symptom:** `exiting on signal 11`, with nothing for a `try` to catch, on
+the line that sets a field's `flaggedRanges`.
+**Evidence:** OBSERVED 2026-12-26 (OXT-Beyond 0.2.7-rc.6, its Linux x86-64
+binaries, version 9.7.1-OXT build 25923: the server engine, and the desktop
+engine run with `-ui`; found while spellxt's binding was written, whose
+answers are set as this property). A field held "hello world again", 17
+chars, and each value was set in a process of its own:
+
+| Set | Read back |
+|---|---|
+| `1,5` | `1,5` |
+| `7,7` | `7,7` |
+| `0,3` | `1,3` |
+| `-3,2` | `1,2` |
+| `15,40` | `15,17` |
+| `40,50` | empty |
+| `8,7` and `1,0` | empty |
+| `1.5,3` | `2,3` |
+| `7,9` then `1,3` on a second line | `1,3` then `7,9` |
+| `1,5` then `3,8` on a second line | `1,8` |
+| empty | empty (the flags are cleared) |
+| `1,5,9` and `a,b` | an error a `try` catches (449) |
+| `5,2`, `5,3`, `6,4` and `2,-1` | the engine ended on signal 11 |
+| `5,2` then `1,3`, and `3,1` then `7,9` | the engine ended on signal 11 |
+
+The desktop engine was asked five of them (`1,5`, `5,2`, `8,7`, `2,-1`,
+`15,40`) and answered each as the server engine did. OXT-Beyond 0.2.10
+(9.7.1-BeyondEngine, Linux x86-64), released the same day, was asked the same
+of both engines and gave the same answers, `5,2` ending it as before. Its
+pull request 829, merged that day after the release, makes such a range flag
+nothing; no release has it yet, and every engine before it ends.
+**Why:** not read in the engine's source. A range whose end is its start
+less one is an empty range and is dropped; one whose end is further back
+than that is the one that kills.
+**Rule:** set a range only when its end is not below its start. A library
+that hands a script ranges for this property never hands it one that is
+(spellxt's rule 7: every range `spellCheckText` gives has its start at or
+before its end, and its native tests assert it); a script that makes ranges
+by hand compares the two numbers first.
+**Gate:** none suite-wide. `spellxt/tests/engine-selftest.lc` sets every
+answer of `spellCheckText` as a real field's `flaggedRanges` and reads it
+back.
+**Does NOT mean:** a range past the end of the text, a start below 1, lines
+out of order or ranges that overlap: the engine clips, sorts and joins
+those. Not tried: Windows or macOS, the IDE, a field with many lines or with
+styled text, HyperXTalk or LiveCode Community 9.
+
+### 5.24 On Linux `specialFolderPath("support")` is empty, and a path built on it starts at the root
+
+**Symptom:** a stack keeps its files in
+`specialFolderPath("support") & "/my files"`. On Linux that is `/my files`,
+a folder at the root of the disk, and no error says so.
+**Evidence:** OBSERVED 2026-12-26 (the engines of 5.23). `support`, `cache`,
+`preferences`, `fonts` and `downloads` each gave empty on both, and on the
+server engine `the result` was then "folder not found"; `documents`, `home`,
+`desktop`, `temporary` and `engine` each gave a folder on both; `resources`
+gave the engine's folder on the desktop engine and empty on the server
+engine. DOCUMENTED: the reference's list for Linux is `home`, `desktop`,
+`downloads`, `temporary`, `engine` and `resources`, and it says that a name
+a platform does not support gives empty and that result. `documents` gave a
+folder though that list does not name it.
+**Rule:** a stack that keeps files looks at what it was given before it
+builds a path on it, and has a second name to ask: `documents`, then `home`,
+as spellxt's demo does (`spFolder`), or the three names of torrentxt's
+client (`tcPrefFile`).
+**Gate:** none. ocrxt's README and getting-started page built their folder
+on `support`, with no second name, when this was written.
+**Does NOT mean:** Windows or macOS, where the reference lists `support`
+(DOCUMENTED; not tried here); or `downloads` from OXT-Beyond 0.2.10 on: its
+server engine gave `Downloads` in the user's home, a folder that did not
+exist there, so a stack still looks before it writes.
+
+### 5.25 A script's `select` takes only in a field whose `traversalOn` is true, and a script's changes send no `textChanged` or `selectionChanged`
+
+**Symptom:** a test that drives a window by script selects a word in a
+field, and the handlers that follow act on the selection that was there
+before; or it puts text into a field and the field's `textChanged` handler
+never runs.
+**Evidence:** OBSERVED 2026-12-26 (the engines of 5.23). Two fields, the
+selection in the first; `select char 7 to 10` of the second moved the
+selection there with the second's `traversalOn` true, whatever its
+`lockText`, and left it in the first with `traversalOn` false, again
+whatever its `lockText`: `the selectedChunk` still named the first field,
+and no error was raised. On the server engine and on the desktop engine
+(with `-ui`, and with a window on a virtual screen), `put ... into field`,
+`set the text of field` and `select` each sent neither `textChanged` nor
+`selectionChanged` to a field whose script counted them. The same day, keys
+and a pointer on that virtual screen did reach spellxt's demo through those
+two messages.
+**Rule:** a test that plays a person sets `traversalOn` on the field it
+selects in, and sends `textChanged` or `selectionChanged` itself after the
+change the person would have made, as `spellxt/tests/engine-demo.lc` does;
+a stack's own code calls the handler it needs after it changes a field, and
+does not wait for a message.
+**Gate:** none. `spellxt/tests/engine-demo.lc` sends both messages itself:
+it follows this rule and is no check of it.
+**Does NOT mean:** a person's typing or clicking, which send both; or
+`the selectedChunk of field`, which answers for that field alone.
 
 ### 5.26 After a click in a list that takes no focus, what is typed into an empty field goes nowhere
 
@@ -2530,6 +2643,66 @@ name when the machine it runs on has no GLib to give.
 **Does NOT mean:** that the server engine needs a display or GTK: it ran every
 serialxt test with GLib and no display. The desktop engine was not tried
 without it.
+
+### 6.25 On macOS the server engine ends a printed line with a CR alone, and `url "file:"` ends one so too
+**Symptom:** a tool that reads the engine's output finds one very long line, or
+nothing: `grep '^SUMMARY'` answers no while the text is there. And a text file
+a stack wrote on a Mac is one line to a C library that reads it.
+**OBSERVED 2026-12-26** (macOS on Apple silicon, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT; spellxt's native lane, run 51925070005): 225
+lines written with `put ... & return` came out with no line feed among them.
+The lane dropped every CR, as it does for Windows' CR LF, and so failed a run
+in which every check had passed. The same script's lines end LF on Linux and
+CR LF on the Windows engine under Wine.
+**Why:** DOCUMENTED, engine source: a Mac's native line end is still the CR of
+the systems before Mac OS X (`__CR__` in `libfoundation/include/foundation.h`).
+What the server engine prints ends so (`MCServerOutputLineEnding`,
+`engine/src/srvoutput.cpp`), and so does text put into a `url "file:"` or
+written to a file opened for text (`MCFilesTextLineEndingStyle`,
+`engine/src/exec-files.cpp`). The file half was OBSERVED that day in the lane's
+next run (51932308128): `url "file:"` ended a line with a CR on the Mac, for
+the Apple silicon and the Intel program alike, with CR LF on Windows and with
+LF on Linux.
+**Rule:** in what reads an engine's output make a CR a line's end
+(`tr '\r' '\n'`, Python's `splitlines()`), never drop it. Write a file that
+anything but an engine will read with `url "binfile:"`; OXT-Beyond 0.2.10 also
+has `set the textLineEndings to "lf"`.
+**Gate:** none suite-wide. `spellxt/tests/engine-selftest.lc` writes a word list
+with `url "file:"` and prints which line end it found.
+**Does NOT mean:** a fault in reading: `url "file:"` takes all three line ends
+on every platform, so a stack that writes and reads its own file never sees
+this.
+
+### 6.26 Before OXT-Beyond 0.2.4 a caught conversion error comes back at the next call into an extension
+**Symptom:** `cannot convert value` (864) for a call with nothing wrong in it. An
+earlier call had a value that would not convert (6.4), a `try` caught that
+error, and this is the same error once more.
+**OBSERVED 2026-12-26** with spellxt: `spellCheck(empty, "hello")` threw and was
+caught, the next call, `spellCheck(0, "hello")`, threw too, and the one after it
+worked. So it was in LiveCode Community 9.6.3's app engines on Windows 11 (64-bit
+and 32-bit), in OpenXTalk Lite 1.15's (9.7.1-OXT, 64-bit) and in OXT-Beyond
+0.2.4-rc.6's Linux engines; 0.2.9 on Windows and 0.2.7-rc.6 and 0.2.10 on Linux
+went on. It ended spellxt's self-test at 151 of its 227 checks, and the message
+named a line that had no fault.
+**What it strikes** (0.2.4-rc.6, with a small module beside spellxt): the next
+handler of ANY extension that calls into a library, or only adds two numbers. A
+handler that just gave its parameter back went through and left the error
+waiting, and so did a `wait` and a new stack with a field. Two wrong values in a
+row came back as one error. An error that an extension throws itself does not
+come back, nor does one for a parameter left out.
+**Why:** DOCUMENTED, engine source: the conversion throws an LCB error, and the
+engine then threw its own and left LCB's pending; a foreign handler that finds
+one pending counts as failed (`MCErrorIsPending`,
+`libscript/src/script-execute.cpp`). OXT-Beyond drops it since its commit
+254ff2b65c (2026-10-09, first in 0.2.4-rc.7).
+**Rule:** check a value before it goes into a typed parameter. A `try` around the
+call is not enough in a stack that LiveCode Community 9 or OpenXTalk may run. A
+test that makes the error on purpose makes one more call after it, in a `try` of
+its own.
+**Gate:** none. `spellxt/tests/engine-selftest.lc` does so, and an INFO line says
+when the engine has this.
+**Does NOT mean:** that `try` fails there: it catches the first error, and the
+second as well. HyperXTalk was not tried.
 
 ## 7. How to add to this file
 

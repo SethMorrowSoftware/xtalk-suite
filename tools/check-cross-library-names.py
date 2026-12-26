@@ -180,6 +180,9 @@ LCB_LIBS = {
     # begins it (sodiumxt's is "sx", and the demos' boot self-check block
     # is "sc").
     "serialxt/src/serialxt.lcb": ("serial",),
+    # spellxt joined 2026-12-26. No other prefix begins with "spell" or
+    # begins it (sodiumxt's is "sodium", and "sp" is no library's).
+    "spellxt/src/spellxt.lcb": ("spell",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

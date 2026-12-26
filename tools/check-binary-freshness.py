@@ -726,6 +726,32 @@ MEMBERS = [
         # srxi_*, which is not exported and does not begin with the prefix.
         "closure": {"elf": [], "pe": [], "macho": []},
     },
+    # spellxt joined 2026-12-26 with its web archive (built with Emscripten
+    # 6.0.12 and placed by hand that day; three builds, from two generators
+    # and a fresh fetch of Hunspell, gave the same bytes). Its first
+    # release-binaries dispatch (run 51964033903 from 74a8d34, the same day)
+    # built the six desktop and the four Android libraries.
+    {
+        "name": "spellxt",
+        "lib": "spellxt",
+        "lcb": ["spellxt/src/spellxt.lcb"],
+        "ships": ["x86-linux", "x86_64-linux", "arm64-linux", "x86-win32",
+                  "x86_64-win32", "universal-mac",
+                  "arm64-android", "armv7-android", "x86_64-android",
+                  "x86-android", "wasm32-emscripten"],
+        "shim": "spellxt/src/spell_shim.cpp",
+        "prefix": "spx_",
+        "abi_header": "spellxt/src/spell_shim.cpp",
+        "abi_define": "SPX_ABI_VERSION",
+        "abi_symbol": "spx_abi_version",
+        # src/spellxt.map and the ld64 pattern export spx_* and nothing
+        # else: Hunspell declares its classes with default visibility and
+        # the C++ runtime is linked in, and the script is what keeps both
+        # inside (measured on x86_64-linux, 2026-12-26: 37 dynamic symbols
+        # defined, every one spx_*).
+        "closure": {"elf": [], "pe": [], "macho": [],
+                    "wasm": WASM_CLOSURE_REASON},
+    },
     {
         "name": "aixt",
         "lib": "aixt",
