@@ -53,8 +53,8 @@ reads; the other registries name members by hand, `docs/MEMBER-REPO-SPLIT.md` se
   joined 2026-12-06, desktop only, its libraries committed that day, and one real camera opened by it, on Windows, that evening)
   and serialxt (serial ports through each system's own calls, in C with nothing vendored:
   listed, opened, read by the line and written in the background, with a simulated board on
-  every desktop platform; joined 2026-12-26, desktop only, no real device opened by it yet, no
-  library committed until its first release dispatch)
+  every desktop platform; joined 2026-12-26, desktop only, its libraries committed that day, no real
+  device opened by it yet)
   and spellxt (Hunspell, its three licenses left open: spelling checked and suggested, a whole text's
   misspelled words given as the chars of a FIELD, the form `flaggedRanges` takes; no dictionary
   bundled, each downloaded by a stack from a pinned catalog and held to its SHA-256, with a

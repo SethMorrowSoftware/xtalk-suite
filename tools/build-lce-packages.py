@@ -548,11 +548,9 @@ PACKAGES = [
     P('lcb', 'camxt', 'org.openxtalk.library.camxt', 'src/camxt.lcb', 'camxt',
       'camLibraryVersion()', '^camxt ABI [0-9]+; openpnp-capture [0-9]+\\.[0-9]+'),
     # serialxt (2026-12-26): serial ports through the operating system's own
-    # calls, with nothing vendored, and simulated ports. Desktop only. It
-    # joined with no library committed, so this row WAITS until its first
-    # release-binaries dispatch lands them. serialLibraryVersion() checks
-    # the ABI first and opens no port; it ends with the system's name, and
-    # the probe runs on Linux.
+    # calls, with nothing vendored, and simulated ports. Desktop only.
+    # serialLibraryVersion() checks the ABI first and opens no port; it
+    # ends with the system's name, and the probe runs on Linux.
     P('lcb', 'serialxt', 'org.openxtalk.library.serialxt', 'src/serialxt.lcb', 'serialxt',
       'serialLibraryVersion()', '^serialxt ABI [0-9]+; Linux$'),
     # spellxt (2026-12-26): spelling checked and words suggested through

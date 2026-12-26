@@ -2076,12 +2076,14 @@ stays where it was).
 makes nine pictures in a second and not twenty, and a test that counts them fails
 on the Mac alone. The drawing is not slow and nothing is said.
 **OBSERVED 2026-12-26** (a macOS 15 machine of GitHub's, OXT-Beyond 0.2.7-rc.6's
-desktop engine started with `-ui`, as the Intel program under Rosetta; serialxt's
-native lane, job 160744603069): Serial Bench drew 9 pictures in a second, and 10 in
-a second and a half; on Linux and on Windows it draws 19 in a second. A second of
-the show costs it 11 to 15 ms of work on Linux. As the ARM program on that machine
-it passed a check for ten. serialxt's C tests, which use no engine, had measured it
-there before: that system ended every wait late, by up to a tenth of a second.
+desktop engine started with `-ui`, as the ARM program and as the Intel one under
+Rosetta; serialxt's native lane, jobs 160744603069 and 160786604310): Serial Bench
+drew 7 to 11 pictures in a second, and the engine's own `wait 50 milliseconds with
+messages`, one after the other, came to 7 to 12 in the same second. On Linux and on
+Windows both come to 19 or 20. The drawing is not what takes the time: a second of the
+show costs 7 to 22 ms of work on that Mac. serialxt's C tests, which use no engine, had
+measured it there before: that system ended every wait late, by up to a tenth of a
+second.
 **Why:** INFERRED: macOS moves the timers of a program that nobody looks at so that
 several end together. The engine sleeps in one of the system's waits until its next
 message is due (`select` in `engine/src/dskmac.cpp`, DOCUMENTED, engine source, for
