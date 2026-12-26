@@ -101,16 +101,19 @@ EOF
 cmake -S . -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=/tmp/mingw64.cmake -DSERIALXT_BUILD_TESTS=ON
 cmake --build build-win
 
-export WINEPREFIX=/tmp/wineprefix WINEDEBUG=-all
+export WINEPREFIX=/tmp/wineprefix WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
 wineboot -i
-ln -sf /tmp/vcom0 "$WINEPREFIX/dosdevices/com1"
-ln -sf /tmp/vcom1 "$WINEPREFIX/dosdevices/com2"
+wine reg add 'HKLM\Software\Wine\Ports' /v COM1 /t REG_SZ /d /tmp/vcom0 /f
+wine reg add 'HKLM\Software\Wine\Ports' /v COM2 /t REG_SZ /d /tmp/vcom1 /f
+wineserver -k                    # the names are read when Wine next starts
 (cd build-win && SERIALXT_TEST_PORT=COM1 SERIALXT_TEST_PEER=COM2 wine ./serialxt_smoke.exe)
 ```
 
 Wine wants a runtime directory (`XDG_RUNTIME_DIR`, such as `/run/user/<uid>`). **Name the
-two COM ports yourself**, as above: left alone, Wine maps COM numbers onto the machine's
-own ports, and on a cloud machine or a container the first of those is often the console.
+two COM ports in Wine's registry**, as above, and look at `$WINEPREFIX/dosdevices`
+afterwards: left alone, Wine gives COM1 to the machine's first serial port, which on a
+cloud machine or a container is often the console, and it writes its own links over any
+made by hand.
 
 This runs `serial_win.c` for real (overlapped reads and writes, the port's thread, the
 events), over Wine's serial layer and not over Windows' drivers.
