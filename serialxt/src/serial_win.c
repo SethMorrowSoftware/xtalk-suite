@@ -16,13 +16,13 @@
  * WHAT THE THREAD DOES. It waits for the first of: an event of the port
  * (WaitCommEvent: a byte arrived, a line changed, an error, a break, the
  * output ran empty), a write it started coming to its end, a wake from the
- * stack's thread, and 25 milliseconds. Then it starts the next write, asks
- * the port what happened (ClearCommError: the errors since the last ask and
- * how much waits each way, the write just started included), reads what waits
- * (the read timeouts are set so that a read returns at once with what there
- * is), reads the lines, and reports. The 25 milliseconds are there because
- * some drivers miss an event now and then: nothing waits longer than that
- * for one.
+ * stack's thread, and 25 milliseconds. Then it turns a break on or off if it
+ * is time for that, starts the next write, asks the port what happened
+ * (ClearCommError: the errors since the last ask and how much waits each way,
+ * the write just started included), reads what waits (the read timeouts are
+ * set so that a read returns at once with what there is), reads the lines,
+ * and reports. The 25 milliseconds are there because some drivers miss an
+ * event now and then: nothing waits longer than that for one.
  *
  * ClearCommError tells AND FORGETS the errors, and it is also how a port is
  * asked how much waits in it. So whoever calls it hands on what it was told:
@@ -51,15 +51,19 @@
 
 #include "serial_internal.h"
 
-#define SRX_TICK_MS 25
 #define SRX_TICK_US 25000.0
-#define SRX_GOODBYE_MS 1000
+#define SRX_GOODBYE_US 1000000.0
 #define SRX_IN_CHUNK 16384
 #define SRX_OUT_CHUNK 4096
 
 /* Chunks started in one turn of the thread, so that a fast device does not
  * keep it from its other work. */
 #define SRX_WRITES_A_TURN 16
+
+/* Windows ends a wait at a tick of its clock, as much as a sixtieth of a
+ * second after its time. A wait for less than this, as after a break, is
+ * spent asking instead. */
+#define SRX_SHORT_US 2000.0
 
 /* How long a driver may take over a read of what it said it has, and how
  * long over giving back a call that was called off. */
@@ -117,16 +121,18 @@ struct srx_native {
     int rts;
     /* under the lock */
     int stop;
-    double break_until_us; /* a timed break ends then; 0 = none */
-    unsigned looks;        /* how often the stack's thread has read the lines itself */
-    DWORD errors;          /* what it was told of errors when it asked for something else */
-    int writing;           /* a WriteFile is on its way (only the port's thread changes it) */
+    unsigned looks; /* how often the stack's thread has read the lines itself */
+    DWORD errors;   /* what it was told of errors when it asked for something else */
+    int writing;    /* a WriteFile is on its way (only the port's thread changes it) */
     /* the port's thread only */
     unsigned char in[SRX_IN_CHUNK];
     unsigned char out[SRX_OUT_CHUNK];
     DWORD event_mask;
     int waiting; /* a WaitCommEvent is on its way */
     unsigned write_generation;
+    double write_began_us;
+    size_t held;  /* what the driver had to send when it was last asked */
+    int breaking; /* it has turned a break on, and not off again */
     struct failing in_fails;
     struct failing out_fails;
     int stuck; /* an overlapped call never came back: nothing of this record is freed */
@@ -381,16 +387,13 @@ int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, si
     return 1;
 }
 
-int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, size_t why_size)
+/* A driver that has no breaks refuses to end one as it refuses to begin one. */
+int srxi_native_has_breaks(srx_native *native, char *why, size_t why_size)
 {
     char words[64];
-    if (!(on ? SetCommBreak(native->h) : ClearCommBreak(native->h))) {
-        system_words(GetLastError(), words, sizeof words);
-        return refuse(why, why_size, "the port would not %s a break (%s)", on ? "send" : "end", words);
-    }
-    native->break_until_us = (on && milliseconds > 0) ? srxi_monotonic_us() + milliseconds * 1000.0 : 0.0;
-    if (native->break_until_us > 0) srxi_native_wake(native);
-    return 1;
+    if (ClearCommBreak(native->h)) return 1;
+    system_words(GetLastError(), words, sizeof words);
+    return refuse(why, why_size, "the port would not send a break (%s)", words);
 }
 
 void srxi_native_discard(srx_native *native, int input, int output)
@@ -422,6 +425,9 @@ void srxi_native_wake(srx_native *native) { SetEvent(native->wake); }
 /* the port's thread                                                          */
 /* ------------------------------------------------------------------------- */
 
+/* For a wait that is not to be shorter than this. */
+static DWORD whole_ms(double us) { return (DWORD)((us + 999.0) / 1000.0); }
+
 static void fails(struct failing *way, DWORD error)
 {
     double now = srxi_monotonic_us();
@@ -440,7 +446,7 @@ static int finish_write(srx_native *n)
     unsigned now = 0;
     srxi_lock();
     n->writing = 0;
-    if (wrote > 0) srxi_tx_done(n->port, (size_t)wrote, n->write_generation);
+    if (wrote > 0) srxi_tx_done(n->port, (size_t)wrote, n->write_generation, n->write_began_us);
     srxi_tx_peek(n->port, n->out, 0, &now);
     srxi_unlock();
     /* one that the stack threw away was called off, and is no failure */
@@ -477,6 +483,7 @@ static void start_writes(srx_native *n)
         n->ov_write.hEvent = n->ev_write;
         ResetEvent(n->ev_write);
         n->write_generation = generation;
+        n->write_began_us = srxi_monotonic_us();
         ended = WriteFile(n->h, n->out, (DWORD)count, &wrote, &n->ov_write) != 0;
         if (!ended) error = GetLastError();
         if (!ended && error != ERROR_IO_PENDING) {
@@ -490,7 +497,7 @@ static void start_writes(srx_native *n)
         srxi_tx_peek(n->port, n->out, 0, &now);
         if (ended) {
             n->writing = 0;
-            if (wrote > 0 && now == generation) srxi_tx_done(n->port, (size_t)wrote, generation);
+            if (wrote > 0 && now == generation) srxi_tx_done(n->port, (size_t)wrote, generation, n->write_began_us);
         }
         srxi_unlock();
         /* If the stack threw its output away since the chunk was copied, it
@@ -517,6 +524,10 @@ static int finish_read(srx_native *n, DWORD *got)
     }
     return GetOverlappedResult(n->h, &n->ov_read, got, FALSE) != 0;
 }
+
+/* What the driver has not sent yet: at least a byte of a write that is still
+ * on its way, whatever it says of that. */
+static size_t held_by(const srx_native *n, const COMSTAT *stat) { return n->writing ? stat->cbOutQue + 1 : stat->cbOutQue; }
 
 /* One look at the port and everything that follows from it. 0 (with the
  * reason in `lost`) if the device is gone. */
@@ -547,6 +558,7 @@ static int service(srx_native *n, char *lost, size_t lost_size)
         return 0;
     }
     waiting_in = stat.cbInQue;
+    n->held = held_by(n, &stat);
 
     /* in: with these timeouts a read returns at once with what there is. In
      * ONE hold of the lock, from the room to the bytes in their place, so
@@ -605,7 +617,7 @@ static int service(srx_native *n, char *lost, size_t lost_size)
     /* if the stack's thread read the lines meanwhile, its answer is the newer
      * one, and this one is not told after it */
     if (signals >= 0 && looks == n->looks) srxi_report_signals(n->port, signals);
-    if (!n->writing && stat.cbOutQue == 0 && srxi_tx_waiting(n->port) == 0) srxi_report_sent(n->port);
+    if (n->held == 0 && srxi_tx_waiting(n->port) == 0) srxi_report_sent(n->port);
     srxi_unlock();
     return 1;
 }
@@ -629,40 +641,48 @@ static int call_off(srx_native *n)
     return clean;
 }
 
-/* The port is being closed with bytes still to send: send them, for a
- * second at most. A script that writes and then closes means them to go. */
+/* Turns a break on or off, when its time has come. NOT in one hold of the
+ * lock: a driver may have to ask its device for it, and wait, and the stack
+ * is not to wait with it. */
+static void tend_break(srx_native *n)
+{
+    int what, ok;
+    srxi_lock();
+    what = srxi_break_now(n->port, n->held);
+    srxi_unlock();
+    if (what == 0) return;
+    ok = (what > 0 ? SetCommBreak(n->h) : ClearCommBreak(n->h)) != 0;
+    n->breaking = what > 0 && ok;
+    srxi_lock();
+    if (what > 0) srxi_report_break_began(n->port, ok);
+    else srxi_report_break_ended(n->port);
+    srxi_unlock();
+}
+
+/* The port is being closed with something still to send: it goes, for a
+ * second at most. A script that writes and then closes means it to go. */
 static void goodbye(srx_native *n)
 {
-    ULONGLONG deadline = GetTickCount64() + SRX_GOODBYE_MS;
+    double deadline = srxi_monotonic_us() + SRX_GOODBYE_US;
     for (;;) {
         COMSTAT stat;
         DWORD errors = 0;
-        size_t left;
+        double wait_us;
+        int left;
         int failed = n->writing && WaitForSingleObject(n->ev_write, 2) == WAIT_OBJECT_0 && !finish_write(n);
         if (!n->writing && !failed) start_writes(n);
-        srxi_lock();
-        left = srxi_tx_waiting(n->port);
-        srxi_unlock();
         memset(&stat, 0, sizeof stat);
         if (!ClearCommError(n->h, &errors, &stat)) return;
-        if (left == 0 && !n->writing && stat.cbOutQue == 0) return;
-        if (GetTickCount64() >= deadline) return;
-        if (!n->writing) Sleep(2);
+        n->held = held_by(n, &stat);
+        tend_break(n);
+        srxi_lock();
+        left = srxi_out_left(n->port);
+        wait_us = srxi_break_wait(n->port, 2000.0);
+        srxi_unlock();
+        if (!left && n->held == 0) return;
+        if (srxi_monotonic_us() >= deadline) return;
+        if (!n->writing) Sleep(whole_ms(wait_us));
     }
-}
-
-/* Ends a timed break when its time has come. The lock is held over both the
- * looking and the ending, or a break that the stack starts in between would
- * be ended with the one before it. */
-static void end_break(srx_native *n)
-{
-    srxi_lock();
-    if (n->break_until_us > 0 && srxi_monotonic_us() >= n->break_until_us) {
-        ClearCommBreak(n->h);
-        n->break_until_us = 0.0;
-        srxi_report_break_ended(n->port);
-    }
-    srxi_unlock();
 }
 
 static unsigned __stdcall port_thread(void *arg)
@@ -674,13 +694,13 @@ static unsigned __stdcall port_thread(void *arg)
     lost[0] = 0;
     for (;;) {
         HANDLE handles[3];
-        DWORD count = 0, timeout = SRX_TICK_MS, result;
-        double break_until;
+        DWORD count = 0, result;
+        double wait_us, began;
         int stop, woke_for_event = 0;
 
         srxi_lock();
         stop = n->stop;
-        break_until = n->break_until_us;
+        wait_us = srxi_break_wait(n->port, SRX_TICK_US);
         srxi_unlock();
         if (stop) break;
 
@@ -696,17 +716,17 @@ static unsigned __stdcall port_thread(void *arg)
             if (WaitCommEvent(n->h, &n->event_mask, &n->ov_event)) woke_for_event = n->event_mask != 0;
             else if (GetLastError() == ERROR_IO_PENDING) n->waiting = 1;
         }
-        if (break_until > 0) {
-            double left_ms = (break_until - srxi_monotonic_us()) / 1000.0;
-            if (left_ms < 0) left_ms = 0;
-            if (left_ms < (double)timeout) timeout = (DWORD)left_ms + 1;
-        }
         if (!woke_for_event) {
             handles[count++] = n->wake;
             if (n->waiting) handles[count++] = n->ev_event;
             if (n->writing) handles[count++] = n->ev_write;
-            result = WaitForMultipleObjects(count, handles, FALSE, timeout);
-            if (result == WAIT_FAILED) Sleep(5);
+            began = srxi_monotonic_us();
+            do {
+                result = WaitForMultipleObjects(count, handles, FALSE, wait_us < SRX_SHORT_US ? 0 : whole_ms(wait_us));
+                if (result == WAIT_FAILED) Sleep(5);
+                if (result != WAIT_TIMEOUT || wait_us >= SRX_SHORT_US) break;
+                Sleep(0);
+            } while (srxi_monotonic_us() - began < wait_us);
         }
         if (n->waiting && WaitForSingleObject(n->ev_event, 0) == WAIT_OBJECT_0) {
             DWORD ignored = 0;
@@ -714,7 +734,7 @@ static unsigned __stdcall port_thread(void *arg)
             n->waiting = 0;
         }
 
-        if (break_until > 0) end_break(n);
+        tend_break(n);
         /* A wake, an event and a finished write all ask for a look now; with
          * none of them, one look a tick. */
         if (!service(n, lost, sizeof lost)) {
@@ -722,15 +742,16 @@ static unsigned __stdcall port_thread(void *arg)
             break;
         }
     }
+    if (!gone) goodbye(n);
+    /* a break that the second has cut short, or that a device had on when it
+     * failed: some keep it on after they are closed */
+    if (n->breaking) ClearCommBreak(n->h);
+    if (!call_off(n)) n->stuck = 1;
     if (gone) {
-        if (!call_off(n)) n->stuck = 1;
         srxi_lock();
         srxi_report_lost(n->port, lost);
         srxi_unlock();
-        return 0;
     }
-    goodbye(n);
-    if (!call_off(n)) n->stuck = 1;
     return 0;
 }
 

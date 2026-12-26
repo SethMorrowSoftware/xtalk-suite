@@ -34,22 +34,24 @@ library is this member's own C11, in three layers.
    (which start and join the thread) and the two listing calls. **What the thread decides
    and what it then does to the device is ONE hold of the lock** wherever the device cannot
    make it wait: the room and the read and the bytes in their place, the chunk and its
-   write, a break's time and its end. Between two holds the stack may have thrown the bytes
-   away, begun another break or asked for the lines itself, and it was so once: output that
-   was thrown away went out, old input turned up after it, a second break ended with the
-   first. Where a call can wait (`WriteFile`, a USB adapter asked for its lines) the thread
-   makes it without the lock and looks again afterwards at what may have changed
-   (`generation`, `looks`). Where one should not wait and a bad driver might (`ReadFile`),
-   the wait has an end (`finish_read`), for the stack waits with it. And a Windows driver
-   that fails every read or every write, and says at every look that the port is fine, is
-   given a second of that (`fails`): then the port is lost, with the driver's own reason, or
-   the thread would ask it for ever and the stack never hear of it.
+   write. Between two holds the stack may have thrown the bytes away or asked for the lines
+   itself, and it was so once: output that was thrown away went out, old input turned up
+   after it. Where a call can wait (`WriteFile`, a USB adapter asked for its lines, a break:
+   Linux begins none until all that it has is sent) the thread makes it without the lock and
+   looks again afterwards at what may have changed (`generation`, `looks`, `break_stage`).
+   Where one should not wait and a bad driver might (`ReadFile`), the wait has an end
+   (`finish_read`), for the stack waits with it. And a Windows driver that fails every read
+   or every write, and says at every look that the port is fine, is given a second of that
+   (`fails`): then the port is lost, with the driver's own reason, or the thread would ask it
+   for ever and the stack never hear of it.
 3. **Nothing blocks the stack.** A read returns what has arrived; a write is queued whole
-   or refused whole; `srx_close` waits at most a second for what was written; `srx_open`
-   on Linux waits for what is left of the second a Bluetooth port needs after this
-   program closed it (`rest_radio`, and why), and at most a second for a port that has just
-   come to be given to its user (`open_node`). A new call that could wait on a device is a
-   bug, however short the wait looks on a desk.
+   or refused whole; a break is queued among the bytes, for asking a driver for one can take
+   as long as the output before it; `srx_close` waits at most a second for what was written,
+   and on Linux half a second more for what the driver of a USB adapter has, which is why
+   that is never given more (`system_space`); `srx_open` on Linux waits for what is left of
+   the second a Bluetooth port needs after this program closed it (`rest_radio`, and why),
+   and at most a second for a port that has just come to be given to its user (`open_node`).
+   A new call that could wait on a device is a bug, however short the wait looks on a desk.
 4. **Every argument check is the shim's, before the backend.** A simulated port and a real
    one refuse the same call with the same sentence. A check added in one backend only is a
    stack that works on Linux and fails on Windows.
@@ -161,7 +163,10 @@ is how typing that died after a click in the port list (engine note 5.26) got pa
 drive to fail at the check each entry names: a check added to the drive for something the
 window must do earns a mutant, and an edit to the demo that moves a line a mutant breaks
 brings that entry up to date. The demo opens a real port only on a person's click; the
-drive clicks rows of simulated ports only, which it finds by name.
+drive clicks rows of simulated ports only, which it finds by name. How many pictures the
+demo's clock draws is counted against waits the drive makes beside it, never against a
+number of seconds: a Mac with nobody at it ends every timer up to a tenth of a second late
+(engine note 5.27). How long the drawing takes is a check of its own.
 
 `screen` needs the WINDOWED engine (not `-ui`), and so does the drive when `SB_SHOTS` names
 a folder for pictures: copy the drive to `Toolset/home.rev` beside the engine, and from the
@@ -171,7 +176,7 @@ drive's environment.
 ## Done means
 
 - `bash tools/run-gates.sh` passes (the static gate, shim coverage, the generated API
-  reference and its fixture, the manifest).
+  reference and its fixture, the fixture of `tests/run-on-engines.py`, the manifest).
 - `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
   (the smoke, random-input, made-up-system, settings and made-up-device tests, and the
   system's own listing's).
@@ -182,8 +187,13 @@ drive's environment.
   system up there too (the device test above all: the pair under Wine is Wine's serial
   layer), and the engine self-test on the Windows server engine there, over the same two
   ports.
-- `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, the demo's drive ends
-  `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`.
+- `tests/engine-selftest.lc` prints `SUMMARY n 0` on a real engine, and writes it on a
+  desktop one through `tests/selftest-in-a-stack.livecodescript`, the demo's drive ends
+  `DRIVE n 0` in each of its four modes, and the guide's example ends `GUIDE n 0`. All of
+  it bar the drive's fourth mode is one command, `tests/run-on-engines.py`, which the
+  native lane runs on OXT-Beyond's engines for Windows, macOS (both halves) and ARM Linux
+  as well, and over the 32-bit libraries on the engine of a 32-bit app: a script or a demo
+  that is right on 64-bit Linux only fails there.
 - A change to the simulated board or to the sketch passes `tests/board-sketch/run.sh`.
 - A shim export change bumps `SRX_ABI_VERSION` in the shim and in `checkABI()` (number and
   sentence), and the suite's release dispatch rebuilds the committed libraries.

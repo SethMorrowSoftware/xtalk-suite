@@ -21,8 +21,18 @@
  *   - bytes whole both ways, and lines
  *   - the board's own lines, a ring, a break, framing and parity errors and
  *     an overrun, as events and as counts, by the driver's own counting
- *   - a board that stops taking bytes: closing its port does not wait
+ *   - breaks and bytes in the order they were asked for
+ *   - a board that stops taking bytes: neither a break nor closing its port
+ *     waits for it
  *   - a board pulled out, with the port idle and with bytes on their way
+ *
+ * AN FTDI ADAPTER THAT IS THIS PROGRAM, for what no board shows: its chip
+ * sends what it is given at the speed the port has, takes more as that
+ * leaves it, and stops while its far end holds it off. The kernel's driver
+ * for it (ftdi_sio, and what it shares with those for the CP210x, CH340 and
+ * PL2303) cannot take back what it has. So this one holds breaks among bytes
+ * that take their time, and how much still goes out after a stack has thrown
+ * its output away or closed the port.
  *
  * AN FTDI ADAPTER AND A 16550 UART that the virtual machine has (QEMU's, so
  * the kernel's ftdi_sio and 8250 drivers): the speeds each takes and
@@ -49,6 +59,7 @@
 #include "guest.h"
 
 #include <dirent.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -68,6 +79,9 @@
 
 #define ROOM (1 << 19)
 #define WAITING_ROOM 64
+
+/* What an FTDI adapter's chip has room for of what it is to send. */
+#define CHIP 128
 
 typedef struct {
     uint32_t seq[WAITING_ROOM];
@@ -100,6 +114,16 @@ typedef struct board {
         uint32_t length;
     } packets[WAITING_ROOM]; /* reports the driver has not asked for yet */
     int packets_n;
+
+    int marks;   /* a break is noted among the bytes it got: [ where it begins, ] where it ends */
+    int spoiled; /* breaks that came over bytes, and bytes that came in a break */
+
+    int adapter; /* it is an FTDI adapter, */
+    int flow;    /* told to mind its far end (1: by its CTS), */
+    int cts;     /* which lets it send, or not */
+    int starts;  /* how often it had nothing to send, and then got something */
+    double sending_until; /* when the last byte it has will have left it (now_ms); */
+    double held_with;     /* or, while it may not send: how long it would take from now */
 
     struct board *far_end;
 } board;
@@ -304,6 +328,110 @@ static uint32_t string_descriptor(const char *text, unsigned char *into)
     return n;
 }
 
+/* An FT232R's: one interface, of a kind that only its maker's driver knows. */
+static const unsigned char k_adapter_config[32] = {
+    9, 2, 32, 0, 1, 1, 0, 0xA0, 45,
+    9, 4, 0, 0, 2, 0xFF, 0xFF, 0xFF, 2,
+    7, 5, 0x81, 0x02, 64, 0, 0,                       /*   endpoint 1 in */
+    7, 5, 0x02, 0x02, 64, 0, 0};                      /*   endpoint 2 out */
+
+static double byte_ms(const board *b) { return 10000.0 / (b->baud > 0 ? b->baud : 9600); }
+
+static int may_send(const board *b) { return b->cts || b->flow != 1; }
+
+/* How long the adapter would send on with nothing more to come. The lock is
+ * held for this, and for all that follows. */
+static double still_sending(const board *b)
+{
+    double left = may_send(b) ? b->sending_until - now_ms() : b->held_with;
+    return left > 0 ? left : 0;
+}
+
+/* How many bytes have left the adapter's chip. */
+static size_t gone_out(board *b)
+{
+    size_t n;
+    pthread_mutex_lock(&b->lock);
+    n = b->got_n - (size_t)(still_sending(b) / byte_ms(b));
+    pthread_mutex_unlock(&b->lock);
+    return n;
+}
+
+static void sends_for(board *b, double ms)
+{
+    b->held_with = ms;
+    b->sending_until = now_ms() + ms;
+}
+
+/* The writes whose last byte the chip has room for by now are answered.
+ * Returns whether any is left. */
+static int serve_writes(board *b)
+{
+    while (b->writes.count > 0) {
+        double behind = CHIP;
+        int i;
+        for (i = 1; i < b->writes.count; i++) behind += b->writes.length[i];
+        if (still_sending(b) > behind * byte_ms(b)) return 1;
+        answer(b, b->writes.seq[0], 0, NULL, b->writes.length[0], 0);
+        drop(&b->writes, 0);
+    }
+    return 0;
+}
+
+static void got_bytes(board *b, const void *bytes, size_t n)
+{
+    if (b->got_n + n > ROOM) return;
+    memcpy(b->got + b->got_n, bytes, n);
+    b->got_n += n;
+}
+
+static void set_break(board *b, int on)
+{
+    if (on && b->adapter && still_sending(b) > 0) b->spoiled++;
+    if (b->marks && on != b->break_on) got_bytes(b, on ? "[" : "]", 1);
+    if (on) b->breaks++;
+    b->break_on = on;
+}
+
+/* What an FTDI adapter is asked by its driver, in its maker's own words: 0 if
+ * it is none of them, otherwise how many bytes it says to it, and one. */
+static uint32_t adapter_control(board *b, const unsigned char *setup, unsigned char *reply)
+{
+    unsigned value = setup[2] | ((unsigned)setup[3] << 8), index = setup[4] | ((unsigned)setup[5] << 8);
+    static const int eighths[8] = {0, 4, 2, 1, 3, 5, 6, 7};
+    double left;
+    switch (((unsigned)setup[0] << 8) | setup[1]) {
+    case 0x4001: /* DTR and RTS: which of them, and how */
+        if (value & 0x100u) b->dtr = (value & 1u) != 0;
+        if (value & 0x200u) b->rts = (value & 2u) != 0;
+        return 1;
+    case 0x4002: /* flow control */
+        left = still_sending(b);
+        b->flow = (int)(index >> 8);
+        sends_for(b, left);
+        return 1;
+    case 0x4003: /* the speed: what 3 million is divided by, in eighths */
+        if ((value & 0x3FFFu) > 1u)
+            b->baud = (int)(3e6 / ((value & 0x3FFFu) + eighths[(value >> 14) | ((index & 1u) << 2)] / 8.0) + 0.5);
+        return 1;
+    case 0x4004: /* the format, and a break */
+        set_break(b, (value & 0x4000u) != 0);
+        return 1;
+    case 0xC005: /* its lines, and whether it has anything left to send */
+        reply[0] = (unsigned char)(0x01 | (b->cts ? 0x10 : 0));
+        reply[1] = still_sending(b) > 0 ? 0x00 : 0x60;
+        return 3;
+    case 0xC00A: /* its latency timer */
+        reply[0] = 16;
+        return 2;
+    case 0xC090: /* two bytes of its memory */
+        reply[0] = reply[1] = 0;
+        return 3;
+    default:
+        return setup[0] == 0x40;
+    }
+}
+
 /* A request on endpoint 0. `data` is what came with it. Lock held. */
 static void control(board *b, uint32_t seq, const unsigned char *setup, const unsigned char *data, uint32_t length)
 {
@@ -312,17 +440,25 @@ static void control(board *b, uint32_t seq, const unsigned char *setup, const un
     unsigned type = setup[0], request = setup[1], value = setup[2] | ((unsigned)setup[3] << 8);
     int status = 0;
 
-    if (type == 0x80 && request == 6) { /* GET_DESCRIPTOR */
+    if (b->adapter && (n = adapter_control(b, setup, reply)) > 0) {
+        n--;
+    } else if (type == 0x80 && request == 6) { /* GET_DESCRIPTOR */
         switch (value >> 8) {
         case 1: {
             unsigned char device[18] = {18, 1, 0x10, 0x01, 2, 0, 0, 8, 0, 0, 0, 0, 0x01, 0x00, 1, 2, 220, 1};
             put16(device + 8, b->vendor);
             put16(device + 10, b->product);
+            if (b->adapter) {
+                device[4] = 0; /* what it is, its interface says */
+                put16(device + 12, 0x0600); /* its version, which makes it an FT232R */
+                device[16] = 3;
+            }
             memcpy(reply, device, n = sizeof device);
             break;
         }
         case 2:
-            memcpy(reply, k_config, n = sizeof k_config);
+            if (b->adapter) memcpy(reply, k_adapter_config, n = sizeof k_adapter_config);
+            else memcpy(reply, k_config, n = sizeof k_config);
             break;
         case 3:
             if ((value & 255u) == 0) {
@@ -348,8 +484,7 @@ static void control(board *b, uint32_t seq, const unsigned char *setup, const un
         b->dtr = (value & 1u) != 0;
         b->rts = (value & 2u) != 0;
     } else if (type == 0x21 && request == 0x23) { /* SEND_BREAK */
-        b->break_on = value != 0;
-        if (value) b->breaks++;
+        set_break(b, value != 0);
     } else if (type == 0x00 || type == 0x01 || type == 0x02) {
         n = 0; /* set the address, the configuration, a feature: done */
     } else {
@@ -374,6 +509,21 @@ static void carry_over(board *b, int had_dtr, int breaks, const unsigned char *b
     }
 }
 
+/* Waits for the driver to ask for something. An adapter goes on sending, and
+ * answers a write when it has come to its end. */
+static void await_request(board *b)
+{
+    struct pollfd p;
+    int more = 0;
+    p.fd = b->sock;
+    p.events = POLLIN;
+    do {
+        pthread_mutex_lock(&b->lock);
+        if (b->adapter) more = serve_writes(b);
+        pthread_mutex_unlock(&b->lock);
+    } while (poll(&p, 1, more ? 2 : b->adapter ? 50 : -1) == 0);
+}
+
 static void *board_thread(void *arg)
 {
     board *b = (board *)arg;
@@ -381,7 +531,7 @@ static void *board_thread(void *arg)
     unsigned char head[USBIP_HEADER];
     unsigned char *data = (unsigned char *)malloc(ROOM);
 
-    while (data != NULL && read_all(b->sock, head, sizeof head)) {
+    while (data != NULL && (await_request(b), read_all(b->sock, head, sizeof head))) {
         uint32_t command = get32(head), seq = get32(head + 4), in = get32(head + 12), ep = get32(head + 16);
         uint32_t length = get32(head + 24);
         int had_dtr, breaks;
@@ -422,14 +572,19 @@ static void *board_thread(void *arg)
             if (b->deaf) {
                 hold(&b->writes, seq, length);
             } else {
+                if (b->break_on && length > 0) b->spoiled++;
                 if (b->far_end != NULL) carried = length;
-                else if (b->got_n + length <= ROOM) {
-                    memcpy(b->got + b->got_n, data, length);
-                    b->got_n += length;
+                else got_bytes(b, data, length);
+                if (b->adapter) {
+                    if (still_sending(b) == 0) b->starts++;
+                    sends_for(b, still_sending(b) + length * byte_ms(b));
+                    hold(&b->writes, seq, length);
+                    serve_writes(b);
+                } else {
+                    answer(b, seq, 0, NULL, length, 0);
                 }
-                answer(b, seq, 0, NULL, length, 0);
             }
-        } else if (ep == 3) {
+        } else if (ep == 3 || b->adapter) {
             hold(&b->reads, seq, length);
             serve_reads(b);
         } else {
@@ -475,6 +630,9 @@ static int make_ready(board *b)
     b->reads.count = b->notes.count = b->writes.count = 0;
     b->baud = b->data_bits = b->parity = b->stop_bits = -1;
     b->dtr = b->rts = b->breaks = b->break_on = b->deaf = b->state = b->packets_n = 0;
+    b->marks = b->spoiled = b->flow = b->starts = 0;
+    b->cts = 1;
+    b->sending_until = b->held_with = 0;
     return b->got != NULL && b->say != NULL;
 }
 
@@ -533,6 +691,19 @@ static board uno(const char *serial)
     return b;
 }
 
+static board ftdi_adapter(const char *serial)
+{
+    board b;
+    memset(&b, 0, sizeof b);
+    b.vendor = 0x0403;
+    b.product = 0x6001;
+    b.maker = "FTDI";
+    b.name = "FT232R USB UART";
+    b.serial = serial;
+    b.adapter = 1;
+    return b;
+}
+
 /* ------------------------------------------------------------------------- */
 /* the test                                                                   */
 /* ------------------------------------------------------------------------- */
@@ -552,6 +723,7 @@ static int port_of(const char *serial, char *into, size_t size)
 
 #define SERIAL_A "55736303831351F0D1C2"
 #define SERIAL_B "7573530313435120A1B2"
+#define SERIAL_C "A10K5X7Q"
 
 static void test_list_and_open(board *b, char *name, size_t size)
 {
@@ -646,6 +818,27 @@ static void test_bytes(board *b, const char *name)
     srx_close(port);
 }
 
+/* A board that is a USB device itself (a Leonardo, a Pico) takes what it is
+ * sent as fast as USB brings it, whatever the speed it was opened at: there
+ * is no wire that has one. The thread hands it the next bytes as soon as it
+ * has taken the last ones, and not at its next look. */
+static void test_a_fast_one(board *b, const char *name)
+{
+    static unsigned char block[48000];
+    int port = srx_open(name, 9600);
+    double began;
+    CHECK(port > 0);
+    if (port <= 0) return;
+    forget(b);
+    memset(block, 'f', sizeof block);
+    began = now_ms();
+    CHECK(srx_write(port, block, (int)sizeof block) == 1);
+    SOON(got_count(b) == sizeof block, 20000);
+    printf("NOTE 48000 bytes to a board that is a USB device, opened at 9600 baud: %.0f ms\n", now_ms() - began);
+    CHECK(now_ms() - began < 1500.0);
+    srx_close(port);
+}
+
 static void test_settings(board *b, const char *name)
 {
     /* 31250 is MIDI's, 250000 the 3D printers': neither has a constant */
@@ -678,9 +871,52 @@ static void test_settings(board *b, const char *name)
     CHECK(srx_set_signal(port, 1, 1) == 1);
     CHECK(srx_set_signal(port, 2, 1) == 1);
     CHECK(told(b, &b->dtr) == 1 && told(b, &b->rts) == 1);
-    CHECK(srx_send_break(port, 50) == 1);
-    CHECK(told(b, &b->breaks) == 1 && told(b, &b->break_on) == 1);
-    SOON(told(b, &b->break_on) == 0, 1000);
+    srx_close(port);
+}
+
+/* What a board, or an adapter, is told to do for `one`, a break, `two`, a
+ * break and `three`, written in one go: that, in that order, and none of it
+ * at the same time as another. */
+static void test_breaks(board *b, const char *name)
+{
+    int port = srx_open(name, 9600);
+    double began;
+
+    CHECK(port > 0);
+    if (port <= 0) return;
+    forget(b);
+    pthread_mutex_lock(&b->lock);
+    b->marks = 1;
+    b->spoiled = b->breaks = 0;
+    pthread_mutex_unlock(&b->lock);
+
+    CHECK(srx_send_break(port, 300) == 1);
+    SOON(told(b, &b->break_on) == 1, 2000);
+    CHECK((srx_signals(port) & LINE_BREAK) != 0);
+    SOON(told(b, &b->break_on) == 0, 2000);
+    SOON((srx_signals(port) & LINE_BREAK) == 0, 2000);
+    CHECK(srx_set_signal(port, 3, 1) == 1);
+    SOON(told(b, &b->break_on) == 1, 2000);
+    sleep_ms(100);
+    CHECK(told(b, &b->break_on) == 1);
+    CHECK(srx_set_signal(port, 3, 0) == 1);
+    SOON(told(b, &b->break_on) == 0, 2000);
+    CHECK(got_is(b, "[][]"));
+
+    forget(b);
+    began = now_ms();
+    CHECK(write_text(port, "the first of three frames") == 1);
+    CHECK(srx_send_break(port, 30) == 1);
+    CHECK(write_text(port, "two") == 1);
+    CHECK(srx_send_break(port, 30) == 1);
+    CHECK(write_text(port, "three") == 1);
+    CHECK(now_ms() - began < 1000.0);
+    SOON(got_count(b) == 37, 5000);
+    CHECK(got_is(b, "the first of three frames[]two[]three"));
+    CHECK(told(b, &b->breaks) == 4 && told(b, &b->spoiled) == 0);
+    pthread_mutex_lock(&b->lock);
+    b->marks = 0;
+    pthread_mutex_unlock(&b->lock);
     srx_close(port);
 }
 
@@ -745,9 +981,10 @@ static void test_reports(board *b, const char *name)
     srx_close(port);
 }
 
-/* A sketch that hangs takes no more bytes. A program that closes its port
- * must not hang with it: the kernel, left alone, waits half a minute for
- * bytes that will never go. */
+/* A sketch that hangs takes no more bytes. A program that asks for a break,
+ * or closes its port, must not hang with it: the kernel, left alone, waits
+ * for bytes that will never go, for ever in the one case and half a minute
+ * in the other. */
 static void test_deaf(board *b, const char *name)
 {
     static unsigned char block[32768];
@@ -765,6 +1002,11 @@ static void test_deaf(board *b, const char *name)
     CHECK(srx_write_pending(port) > 0);
     CHECK(srx_status(port, 0) == 1.0);
     CHECK(srx_signals(port) >= 0); /* and the port still answers */
+    began = now_ms();
+    CHECK(srx_send_break(port, 50) == 1);
+    CHECK(now_ms() - began < 1000.0);
+    sleep_ms(100);
+    CHECK(srx_signals(port) >= LINE_BREAK && told(b, &b->break_on) == 0); /* it waits for its turn */
     began = now_ms();
     srx_close(port);
     printf("NOTE drivers: a port whose board takes no more bytes closed in %.0f ms\n", now_ms() - began);
@@ -958,6 +1200,84 @@ static void test_a_menu_of_ports(const char *name)
     busy(0);
 }
 
+/* The driver of an FTDI adapter keeps what it is given until its chip has
+ * room for it, and has no way to throw any of it away. */
+static void test_adapter(void)
+{
+    static unsigned char block[20000];
+    board b = ftdi_adapter(SERIAL_C);
+    char name[64];
+    double began;
+    size_t before;
+    int port;
+
+    CHECK(plug_in(&b));
+    CHECK(port_of(SERIAL_C, name, sizeof name));
+    CHECK(text_is(srx_port_info(name, 1), "FT232R USB UART"));
+    CHECK(text_is(srx_port_info(name, 7), "usb"));
+    test_breaks(&b, name);
+
+    /* a stack that throws its output away: it went without a gap until then,
+     * and what still goes out is what the chip has and what Linux has, which is
+     * to be no more than half a second's (480 bytes at this speed) */
+    memset(block, 'x', sizeof block);
+    port = srx_open(name, 9600);
+    CHECK(port > 0);
+    if (port <= 0) return;
+    CHECK(told(&b, &b.baud) == 9600);
+    pthread_mutex_lock(&b.lock);
+    b.starts = 0;
+    pthread_mutex_unlock(&b.lock);
+    forget(&b);
+    CHECK(srx_write(port, block, (int)sizeof block) == 1);
+    sleep_ms(2000);
+    CHECK(srx_discard(port, 2) == 1);
+    before = gone_out(&b);
+    CHECK(before >= 1800);
+    CHECK(told(&b, &b.starts) == 1);
+    SOON(srx_write_pending(port) == 0, 10000);
+    sleep_ms(200);
+    printf("NOTE drivers: of 20000 bytes for an adapter at 9600 baud, thrown away after two seconds, %d had gone and %d more went\n",
+           (int)before, (int)(got_count(&b) - before));
+    CHECK(got_count(&b) - before <= 480 + CHIP);
+
+    /* a program that closes its port with more to send than goes in a second */
+    CHECK(srx_write(port, block, (int)sizeof block) == 1);
+    sleep_ms(300);
+    began = now_ms();
+    srx_close(port);
+    printf("NOTE drivers: the adapter's port, with twenty seconds' worth to send, closed in %.0f ms\n", now_ms() - began);
+    CHECK(now_ms() - began >= 900.0 && now_ms() - began < 2500.0);
+
+    /* and one whose far end holds it off, with a break that waits for its
+     * turn behind the bytes that do not go */
+    port = srx_open(name, 9600);
+    CHECK(port > 0);
+    if (port <= 0) return;
+    CHECK(srx_set_flow(port, 1) == 1);
+    CHECK(told(&b, &b.flow) == 1);
+    CHECK(event_of(port, EVT_CTS, 2000) == 1);
+    pthread_mutex_lock(&b.lock);
+    b.cts = 0;
+    b.breaks = b.spoiled = 0;
+    pthread_mutex_unlock(&b.lock);
+    CHECK(event_of(port, EVT_CTS, 2000) == 0);
+    CHECK(srx_write(port, block, 300) == 1);
+    began = now_ms();
+    CHECK(srx_send_break(port, 50) == 1);
+    CHECK(now_ms() - began < 1000.0);
+    sleep_ms(300);
+    CHECK(told(&b, &b.breaks) == 0);
+    CHECK((srx_signals(port) & (LINE_CTS | LINE_BREAK)) == LINE_BREAK);
+    began = now_ms();
+    srx_close(port);
+    printf("NOTE drivers: the adapter's port, held off by its far end, closed in %.0f ms\n", now_ms() - began);
+    CHECK(now_ms() - began < 3500.0);
+    CHECK(told(&b, &b.break_on) == 0 && told(&b, &b.spoiled) == 0);
+    pull_out(&b);
+    SOON(srx_ports_find(SERIAL_C)[0] == 0, 5000);
+}
+
 /* The virtual machine's own two ports: an FTDI adapter on USB (whose driver
  * makes any speed up to 3 million) and a UART on the board (whose clock
  * ends at 115200). A speed that is refused leaves the port as it was. */
@@ -1071,7 +1391,9 @@ int main(int argc, char **argv)
 
     test_list_and_open(&first, name, sizeof name);
     test_bytes(&first, name);
+    test_a_fast_one(&first, name);
     test_settings(&first, name);
+    test_breaks(&first, name);
     test_reports(&first, name);
     test_deaf(&first, name);
     pull_out(&first);
@@ -1086,6 +1408,7 @@ int main(int argc, char **argv)
     test_another_board(name);
     test_a_menu_of_ports(name);
     test_two_boards();
+    test_adapter();
     test_speeds();
     test_gadget();
 

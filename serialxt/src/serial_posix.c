@@ -20,9 +20,11 @@
  * WHAT THE THREAD DOES. It waits (poll on Linux; select on macOS, whose poll
  * does not do devices) on the device and on a pipe the stack's thread writes
  * to (srxi_native_wake), WITHOUT the lock. It reads and writes with it, for
- * neither waits (take_in says why). About forty times a second it also reads
- * the signal lines, the system's error counts and the two queues: nothing
- * portable announces a change in those.
+ * neither waits (take_in says why); Linux it gives only what goes out in the
+ * next half second (system_space). It turns breaks on and off, without the
+ * lock again, for that may wait (tend_break). About forty times a second it
+ * also reads the signal lines, the system's error counts and the two queues:
+ * nothing portable announces a change in those.
  *
  * SPEEDS. A speed with a B constant goes through termios. Any other goes by
  * the system's own door: termios2 and BOTHER on Linux (in
@@ -78,11 +80,12 @@ int srxi_linux_get_speed(int fd);
 #endif
 
 /* How often the thread looks at the lines, the error counts and the queues. */
-#define SRX_TICK_MS 25
 #define SRX_TICK_US 25000.0
 
-/* How long a close goes on sending what was written before it gives up. */
+/* How long a close goes on sending what was written before it gives up, and
+ * how much later the port's thread has to be done with it (await_thread). */
 #define SRX_GOODBYE_US 1000000.0
+#define SRX_GRACE_US 250000.0
 
 /* How long after its close a Bluetooth port can be opened again (rest_radio). */
 #define SRX_RADIO_REST_US 1000000.0
@@ -93,6 +96,10 @@ int srxi_linux_get_speed(int fd);
 #define SRX_IN_CHUNK 16384
 #define SRX_OUT_CHUNK 4096
 
+/* What Linux is given ahead of the wire, at least (system_space). It says that
+ * a device is ready for more once it has fewer than these left. */
+#define SRX_AHEAD 256
+
 struct srx_native {
     int fd;
     int wake[2]; /* a pipe: the stack's thread writes a byte, the port's thread wakes */
@@ -101,12 +108,13 @@ struct srx_native {
     int gone; /* the device went away: the port's thread says so as it ends */
     srx_port *port;
     char name[256];
-    srx_settings set;   /* what the device was last given; the stack's thread only */
     /* under the lock */
+    srx_settings set;   /* what the device was last given */
     int stop;
-    double break_until_us; /* a timed break ends then; 0 = none */
-    unsigned looks;        /* how often the stack's thread has read the lines itself */
+    int over;       /* the port's thread has nothing more to do with the device */
+    unsigned looks; /* how often the stack's thread has read the lines itself */
     /* the port's thread only */
+    int breaking; /* it has turned a break on, and not off again */
     unsigned char in[SRX_IN_CHUNK];
     unsigned char out[SRX_OUT_CHUNK];
 #if defined(__linux__)
@@ -559,16 +567,14 @@ int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, si
     return 1;
 }
 
-int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, size_t why_size)
+/* A driver that has no breaks refuses to end one as it refuses to begin one,
+ * and ending one when none is on is over at once. */
+int srxi_native_has_breaks(srx_native *native, char *why, size_t why_size)
 {
     char words[64];
-    if (ioctl(native->fd, on ? TIOCSBRK : TIOCCBRK) != 0) {
-        system_words(errno, words, sizeof words);
-        return refuse(why, why_size, "the port would not %s a break (%s)", on ? "send" : "end", words);
-    }
-    native->break_until_us = (on && milliseconds > 0) ? srxi_monotonic_us() + milliseconds * 1000.0 : 0.0;
-    if (native->break_until_us > 0) srxi_native_wake(native);
-    return 1;
+    if (ioctl(native->fd, TIOCCBRK) == 0) return 1;
+    system_words(errno, words, sizeof words);
+    return refuse(why, why_size, "the port would not send a break (%s)", words);
 }
 
 void srxi_native_discard(srx_native *native, int input, int output)
@@ -600,6 +606,9 @@ void srxi_native_wake(srx_native *native)
 /* ------------------------------------------------------------------------- */
 
 static int would_block(int error) { return error == EAGAIN || error == EWOULDBLOCK || error == EINTR; }
+
+/* For a wait that is not to be shorter than this. */
+static int whole_ms(double us) { return (int)((us + 999.0) / 1000.0); }
 
 static void nap(int milliseconds)
 {
@@ -750,10 +759,36 @@ static ssize_t take_in(srx_native *n)
     return got;
 }
 
-/* Gives the device what waits to be sent, as much as it takes: how much, 0
- * if nothing waits, -1 and errno. In one hold of the lock for the same
- * reason: output that the stack throws away is either the shim's or the
- * system's, which both forget it, and never a copy on its way to be sent. */
+/* How many more bytes the system is to have now (lock held). On Linux what
+ * goes out in half a second, for Linux does not take back what the driver of
+ * a USB adapter has: those for FTDI's chips, the CP210x, the CH340 and the
+ * PL2303 have no way to forget it. They would take 4096 bytes and more, and
+ * all of that would still go out after a stack had thrown its output away,
+ * for four seconds at 9600 baud; and a stack that closes the port would
+ * stand still for as long. Half a second is far more than this thread is
+ * ever late with the next bytes, so the port does not run dry. But a frame
+ * that must have no gap in it is not to hang on that: a whole one of
+ * Modbus's goes in one piece at any speed. A board that is a USB device
+ * itself takes what it gets as fast as it comes, whatever the speed; it has
+ * the next bytes as soon as the system says that it is ready for them. */
+static size_t system_space(srx_native *n)
+{
+#if defined(__linux__)
+    size_t most = (size_t)n->set.baud / 20, has; /* ten bits to a byte */
+    if (most < SRX_AHEAD) most = SRX_AHEAD;
+    has = srxi_native_out_waiting(n);
+    return has < most ? most - has : 0;
+#else
+    (void)n;
+    return SRX_OUT_CHUNK;
+#endif
+}
+
+/* Gives the device what waits to be sent, as much as it is to have and takes:
+ * how much, 0 if that is nothing, -1 and errno. In one hold of the lock for
+ * the same reason: output that the stack throws away is either the shim's or
+ * the system's, which both forget it, and never a copy on its way to be
+ * sent. */
 static ssize_t give_out(srx_native *n)
 {
     ssize_t put = 0;
@@ -761,42 +796,54 @@ static ssize_t give_out(srx_native *n)
     unsigned generation = 0;
     int error;
     srxi_lock();
-    count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
+    count = system_space(n);
+    count = srxi_tx_peek(n->port, n->out, count < sizeof n->out ? count : sizeof n->out, &generation);
     if (count > 0) put = write(n->fd, n->out, count);
     error = errno;
-    if (put > 0) srxi_tx_done(n->port, (size_t)put, generation);
+    if (put > 0) srxi_tx_done(n->port, (size_t)put, generation, srxi_monotonic_us());
     srxi_unlock();
     errno = error;
     return put;
 }
 
-/* Ends a timed break when its time has come. The lock is held over both the
- * looking and the ending, or a break that the stack starts in between would
- * be ended with the one before it. */
-static void end_break(srx_native *n)
+/* Turns a break on or off, when its time has come. NOT in one hold of the
+ * lock: before Linux begins a break it waits until all that it has been given
+ * is sent, the adapter's chip included if its driver can tell, and flow
+ * control can hold that up for as long as the other end likes. Some drivers
+ * wait for the end of one, too. The stack goes on meanwhile. */
+static void tend_break(srx_native *n)
 {
+    int what, ok;
     srxi_lock();
-    if (n->break_until_us > 0 && srxi_monotonic_us() >= n->break_until_us) {
-        ioctl(n->fd, TIOCCBRK);
-        n->break_until_us = 0.0;
-        srxi_report_break_ended(n->port);
-    }
+    what = srxi_break_now(n->port, srxi_native_out_waiting(n));
+    srxi_unlock();
+    if (what == 0) return;
+    ok = ioctl(n->fd, what > 0 ? TIOCSBRK : TIOCCBRK) == 0;
+    n->breaking = what > 0 && ok;
+    srxi_lock();
+    if (what > 0) srxi_report_break_began(n->port, ok);
+    else srxi_report_break_ended(n->port);
     srxi_unlock();
 }
 
-/* The port is being closed with bytes still to send: send them, for a
- * second at most. A script that writes and then closes means them to go. */
+/* The port is being closed with something still to send: it goes, for a
+ * second at most. A script that writes and then closes means it to go. */
 static void goodbye(srx_native *n)
 {
     double deadline = srxi_monotonic_us() + SRX_GOODBYE_US;
     for (;;) {
-        int waiting = 0;
         ssize_t put = give_out(n);
+        double wait_us;
+        int left;
         if (put > 0) continue;
         if (put < 0 && !would_block(errno)) return;
-        if (put == 0 && (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting <= 0)) return;
-        if (srxi_monotonic_us() >= deadline) return;
-        nap(2);
+        tend_break(n);
+        srxi_lock();
+        left = srxi_out_left(n->port) || srxi_native_out_waiting(n) > 0;
+        wait_us = srxi_break_wait(n->port, 2000.0);
+        srxi_unlock();
+        if (!left || srxi_monotonic_us() >= deadline) return;
+        nap(whole_ms(wait_us));
     }
 }
 
@@ -806,11 +853,12 @@ static void *port_thread(void *arg)
     double last_tick = 0.0;
     char words[64], lost[160];
     int gone = 0;
+    int no_more = 0; /* the system said that it was ready for more, and took or was given none */
 
     lost[0] = 0;
     for (;;) {
-        double break_until, now;
-        int stop, want_read, want_write, timeout_ms = SRX_TICK_MS, readable, writable, broken, got_some = 0;
+        double wait_us, now;
+        int stop, want_read, want_write, readable, writable, broken, got_some = 0;
 
         /* What to wait for. The stack's thread can change any of it while
          * this one waits, so nothing decided here is acted on after the
@@ -818,17 +866,12 @@ static void *port_thread(void *arg)
         srxi_lock();
         stop = n->stop;
         want_read = srxi_rx_space(n->port) > 0;
-        want_write = srxi_tx_waiting(n->port) > 0;
-        break_until = n->break_until_us;
+        want_write = srxi_tx_waiting(n->port) > 0 && !no_more;
+        wait_us = srxi_break_wait(n->port, SRX_TICK_US);
         srxi_unlock();
         if (stop) break;
 
-        if (break_until > 0) {
-            double left_ms = (break_until - srxi_monotonic_us()) / 1000.0;
-            if (left_ms < 0) left_ms = 0;
-            if (left_ms < timeout_ms) timeout_ms = (int)left_ms + 1;
-        }
-        wait_ready(n, want_read, want_write, timeout_ms, &readable, &writable, &broken);
+        wait_ready(n, want_read, want_write, whole_ms(wait_us), &readable, &writable, &broken);
 
         if (readable) {
             ssize_t got = take_in(n);
@@ -845,10 +888,15 @@ static void *port_thread(void *arg)
                 gone = 1;
             }
         }
-        if (!gone && writable && give_out(n) < 0 && !would_block(errno)) {
-            system_words(errno, words, sizeof words);
-            snprintf(lost, sizeof lost, "the device stopped taking bytes (%s)", words);
-            gone = 1;
+        no_more = 0;
+        if (!gone && writable) {
+            ssize_t put = give_out(n);
+            if (put < 0 && !would_block(errno)) {
+                system_words(errno, words, sizeof words);
+                snprintf(lost, sizeof lost, "the device stopped taking bytes (%s)", words);
+                gone = 1;
+            }
+            no_more = put <= 0; /* at the next look again: not at once, and so for ever */
         }
         /* A device that hung up may still hold bytes that arrived before it
          * did: they are read first, and the next turn finds the end. */
@@ -856,7 +904,7 @@ static void *port_thread(void *arg)
             snprintf(lost, sizeof lost, "the device was disconnected");
             gone = 1;
         }
-        if (!gone && break_until > 0) end_break(n);
+        if (!gone) tend_break(n);
         now = srxi_monotonic_us();
         if (!gone && now - last_tick >= SRX_TICK_US) {
             last_tick = now;
@@ -870,10 +918,16 @@ static void *port_thread(void *arg)
             srxi_lock();
             srxi_report_lost(n->port, lost);
             srxi_unlock();
-            return NULL;
+            break;
         }
     }
-    goodbye(n);
+    if (!gone) goodbye(n);
+    /* a break that the second has cut short, or that a device had on when it
+     * failed: some keep it on after they are closed */
+    if (n->breaking) ioctl(n->fd, TIOCCBRK);
+    srxi_lock();
+    n->over = 1;
+    srxi_unlock();
     return NULL;
 }
 
@@ -955,15 +1009,29 @@ static int open_node(const char *node)
     return fd;
 }
 
+/* Nothing is to hold up what the device still has. What the system has of it
+ * goes at once, or goes out if its driver cannot forget it (system_space).
+ * Only then: on a pseudo terminal "output" is what the far end has yet to
+ * read, and a flush with nothing waiting would take bytes that were sent. That
+ * and what the adapter's chip has goes out if no flow control holds it back.
+ * Linux waits for both, thirty seconds in close() and for ever before it
+ * begins a break. */
+static void let_go(srx_native *n)
+{
+    struct termios tio;
+    int waiting = 0;
+    if (n->set.flow != SRX_FLOW_NONE && tcgetattr(n->fd, &tio) == 0) {
+        tio.c_cflag &= ~(tcflag_t)CRTSCTS;
+        tio.c_iflag &= ~(tcflag_t)(IXON | IXOFF);
+        tcsetattr(n->fd, TCSANOW, &tio);
+    }
+    if (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting > 0) tcflush(n->fd, TCOFLUSH);
+}
+
 static void shut(srx_native *n)
 {
     if (n->fd >= 0) {
-        /* What the system still holds of the output would make close() wait
-         * for it, so it goes. Only then: on a pseudo terminal "output" is
-         * what the far end has yet to read, and a flush with nothing
-         * waiting would take bytes that were sent. */
-        int waiting = 0;
-        if (ioctl(n->fd, TIOCOUTQ, &waiting) != 0 || waiting > 0) tcflush(n->fd, TCOFLUSH);
+        let_go(n);
 #if defined(TIOCNXCL)
         ioctl(n->fd, TIOCNXCL);
 #endif
@@ -1082,6 +1150,24 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     return n;
 }
 
+/* Waits until the port's thread is done with the device. It is in a second,
+ * unless flow control has it wait for a break to begin (tend_break). */
+static void await_thread(srx_native *n)
+{
+    double until = srxi_monotonic_us() + SRX_GOODBYE_US + SRX_GRACE_US;
+    int over = n->set.flow == SRX_FLOW_NONE;
+    while (!over) {
+        nap(1);
+        srxi_lock();
+        over = n->over;
+        srxi_unlock();
+        if (!over && srxi_monotonic_us() >= until) {
+            let_go(n);
+            over = 1;
+        }
+    }
+}
+
 void srxi_native_close(srx_native *native)
 {
 #if defined(__linux__)
@@ -1092,7 +1178,10 @@ void srxi_native_close(srx_native *native)
     native->stop = 1;
     srxi_unlock();
     srxi_native_wake(native);
-    if (native->started) pthread_join(native->thread, NULL);
+    if (native->started) {
+        await_thread(native);
+        pthread_join(native->thread, NULL);
+    }
 #if defined(__linux__)
     needs_rest = is_radio(native->name) && !native->gone;
 #endif

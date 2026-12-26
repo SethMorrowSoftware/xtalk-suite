@@ -59,10 +59,11 @@ script "SerialBenchDrive"
 -- way at a time and wants this drive to fail at the check it names. A check
 -- added here for something the window must do earns a mutant there.
 --
--- WHAT THIS IS EVIDENCE OF: the window's logic and its timing on
--- OXT-Beyond's Linux engine, over simulated ports, and in `screen` its
--- pointer and keys as the engine plays them. It is not a person at a
--- screen, a real serial device or another platform.
+-- WHAT THIS IS EVIDENCE OF: the window's logic and its timing on the engine
+-- it ran on, over simulated ports, and in `screen` its pointer and keys as
+-- the engine plays them. tests/run-on-engines.py takes the first three modes
+-- to OXT-Beyond's engines for Windows, macOS and ARM Linux; `screen` has run
+-- on Linux only. It is not a person at a screen or a real serial device.
 
 constant kStack = "SerialBenchRun"
 constant kBoard = "sim:board:bench"
@@ -93,6 +94,7 @@ local sMine               -- the drive's own port, which the window must leave a
 -- the drive looked
 local sUnfit, sFitLooks
 local sClicked            -- every control the drive clicked, a line each
+local sStepped, sStepMs   -- seconds of the show the drive stepped through, and what that took
 
 on startup
    local tError
@@ -101,6 +103,8 @@ on startup
    put 0 into sFitLooks
    put empty into sUnfit
    put empty into sClicked
+   put 0 into sStepped
+   put 0 into sStepMs
    put $SB_SHOTS into sShots
    put "recording" into sMode
    if $SB_LCM is not empty then
@@ -123,6 +127,7 @@ on startup
          default
             drRecordingRun
       end switch
+      drDrawnInTime
    catch tError
       drCheck false, "the drive ran to its end", line 1 to 4 of tError
    end try
@@ -205,8 +210,42 @@ end drCall
 
 -- The window's clock moved on by the test, a frame at a time
 command drStep pSeconds
+   local tBegan
+   put the milliseconds into tBegan
    dispatch "sbTestStep" to stack kStack with pSeconds
+   add the milliseconds - tBegan to sStepMs
+   add pSeconds to sStepped
 end drStep
+
+-- What the steps cost, all of them together: a show that takes longer to
+-- work out and draw than it plays for cannot keep up with its own clock
+command drDrawnInTime
+   local tEach
+   if sStepped is 0 then
+      exit drDrawnInTime
+   end if
+   put sStepMs / sStepped into tEach
+   drCheck tEach < 1000, "the show is drawn in less time than it plays for", round(tEach) && "ms for each of its seconds"
+   drSay "INFO  a second of the show takes" && round(tEach) && "ms to work out and draw (over" && round(sStepped) && "seconds of it)"
+end drDrawnInTime
+
+-- Waits pMs, and returns how many waits of 50 milliseconds, one after the
+-- other, this machine made in that time. The window asks for its next
+-- picture in 50 milliseconds, so its pictures are held to this count and
+-- not to the clock: a wait ends late, by a millisecond on most machines,
+-- and by up to a tenth of a second on a Mac for a program that nobody is
+-- looking at, as GitHub's are: nine pictures in a second were seen there
+-- (the suite's engine note 5.27).
+function drTurns pMs
+   local tUntil, tTurns
+   put 0 into tTurns
+   put the milliseconds + pMs into tUntil
+   repeat while the milliseconds < tUntil
+      wait 50 milliseconds with messages
+      add 1 to tTurns
+   end repeat
+   return tTurns
+end drTurns
 
 -- A line typed under the monitor, and Return
 command drType pLine
@@ -428,7 +467,7 @@ end drOpen
 
 -- The first seconds, on the engine's own clock
 command drOpening
-   local tS, tFrames, tUntil
+   local tS, tFrames, tUntil, tTurns
    put drState() into tS
    drCheck tS["running"] is true and tS["trouble"] is empty, "its clock runs", tS["running"] && tS["trouble"]
    drCheck tS["scene"] is 1 and tS["tour"] is true and drText("sbChip") is "Scene 1 of 5: Readings", \
@@ -450,9 +489,11 @@ command drOpening
          "within a few seconds of opening the board has started, been asked for ten readings a second, and five are drawn", tS["readings"] && tS["rate"]
    drCheck the milliseconds - sOpenedAt < 4000, "(in under four seconds here)", the milliseconds - sOpenedAt
    put tS["frames"] into tFrames
-   wait 1000 milliseconds with messages
+   put drTurns(1000) into tTurns
    put drState() into tS
-   drCheck tS["frames"] - tFrames >= 10, "a timer draws it, ten pictures a second or more", tS["frames"] - tFrames && "frames in a second"
+   drCheck tS["frames"] - tFrames >= 0.6 * tTurns, "a timer draws it, twenty times a second where a wait ends in time", \
+         tS["frames"] - tFrames && "frames in" && tTurns && "waits of 50 ms"
+   drSay "INFO " && tS["frames"] - tFrames && "pictures in a second, and" && tTurns && "waits of 50 ms"
    drCheck drShown("sbTrace1") and drShown("sbTrace2") and not drShown("sbOver"), "both traces are on the plot, with no words over them", drShown("sbTrace1") && drShown("sbOver")
    drCheck tS["trouble"] is empty, "and no frame has thrown", tS["trouble"]
 end drOpening
@@ -1046,9 +1087,12 @@ end drPause
 -- The window's look
 
 -- What each scene shows, and the words before any, each put in the box as
--- a scene puts it and measured: none may run below it
+-- a scene puts it and measured: none may run below it. Where one does, the
+-- lines it was broken into are told too: on 2026-12-26 one run of ten on
+-- LiveCode Community 9.6.3's engine (Windows 11, -ui) measured scenes 1 to 5
+-- three to seven times too tall in the engine's own font, and told no more.
 command drAboutsFit
-   local tWas, tWasFont, tFont, tScene, tBox, tRect, tOver
+   local tWas, tWasFont, tFont, tScene, tBox, tRect, tOver, tBroken
    put drText("sbAbout") into tWas
    put the textFont of stack kStack into tWasFont
    put the rect of field "sbAbout" of card 1 of stack kStack into tRect
@@ -1059,7 +1103,9 @@ command drAboutsFit
          set the text of field "sbAbout" of card 1 of stack kStack to value("sbAbout(" & tScene & ")", stack kStack)
          put the formattedRect of line 1 to -1 of field "sbAbout" of card 1 of stack kStack into tBox
          if item 4 of tBox > item 4 of tRect or item 2 of tBox < item 2 of tRect then
-            put "scene" && tScene && tFont & ": its lines" && item 2 of tBox & "-" & item 4 of tBox & ", the box" && item 2 of tRect & "-" & item 4 of tRect & "; " after tOver
+            put the formattedText of field "sbAbout" of card 1 of stack kStack into tBroken
+            replace return with "/" in tBroken
+            put "scene" && tScene && tFont & ": its lines" && item 2 of tBox & "-" & item 4 of tBox & ", the box" && item 2 of tRect & "-" & item 4 of tRect & ", broken as" && tBroken & "; " after tOver
          end if
       end repeat
    end repeat
@@ -1268,16 +1314,16 @@ command drBoardAndRecording
 end drBoardAndRecording
 
 command drRealTimeAgain
-   local tS, tFrames, tWas
+   local tS, tFrames, tWas, tTurns
    drClick "sbTour"
    drCall "sbTestEnd"
    put drState() into tS
    put tS["frames"] into tFrames
    put tS["readings"] into tWas
-   wait 1500 milliseconds with messages
+   put drTurns(1500) into tTurns
    put drState() into tS
-   drCheck tS["running"] is true and tS["frames"] - tFrames >= 15 and tS["readings"] > tWas and tS["trouble"] is empty, \
-         "back on the engine's own clock the window runs on", tS["frames"] - tFrames && "frames," && tS["readings"] - tWas && "readings in a second and a half"
+   drCheck tS["running"] is true and tS["frames"] - tFrames >= 0.6 * tTurns and tS["readings"] > tWas and tS["trouble"] is empty, \
+         "back on the engine's own clock the window runs on", tS["frames"] - tFrames && "frames in" && tTurns && "waits of 50 ms, and" && tS["readings"] - tWas && "readings"
 end drRealTimeAgain
 
 -- The script applied again while its port is open, as a person editing it

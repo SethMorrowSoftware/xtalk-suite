@@ -5,7 +5,7 @@
 # library as an ARTIFACT; committed binaries come from the suite's manual
 # release-binaries.yml dispatch (suite rule 5).
 #
-# FOUR JOBS, each the proof of one sentence in the member's README:
+# FIVE JOBS, each the proof of one sentence in the member's README:
 #   sanitize      the C tests under ASan/UBSan, gcc's and clang's, and under
 #                 TSan (every open port has a thread), then the smoke test
 #                 again over a pair of linked pseudo terminals opened by name
@@ -28,9 +28,17 @@
 #                 fail); tests/vm again, the library as it ships and the
 #                 binding on the engine inside the machine; then the
 #                 member's gates;
+#   engine-arm64  the binding, the demo and the guide on the three engines
+#                 that OXT-Beyond has for 64-bit ARM Linux, a Raspberry Pi's
+#                 among it (tests/run-on-engines.py);
 #   build-matrix  every desktop platform the release workflow builds, tested;
 #                 on Windows its one port (COM2) opened, set and closed too,
-#                 and on Windows and macOS the tests again under a sanitizer.
+#                 on Windows and macOS the tests again under a sanitizer, and
+#                 on both, over the library just built, what engine-arm64
+#                 does: OXT-Beyond's own three engines for that system (on a
+#                 Mac each of them twice, as the ARM and the Intel program).
+#                 The two 32-bit rows do the same on the engine that a
+#                 32-bit app is built with, the one OXT-Beyond has of them.
 #
 # NO JOB OPENS A PORT OF THE RUNNER'S, WITH ONE EXCEPTION. The tests open
 # simulated ports, pseudo terminals they made themselves and the ports of the
@@ -91,6 +99,9 @@ env:
   OXT_BEYOND_SERVER_TAG: v0.2.8
   OXT_BEYOND_WINDOWS_SERVER: OXT-Beyond-0.2.8-win-x86_64-server.zip
   OXT_BEYOND_WINDOWS_SERVER_SHA256: 11bee80caf3bab6c3b86cc89bdf637e04621733317237c20ed13208afa00d94a
+  # The release with the engines of 32-bit apps, which the two 32-bit rows of
+  # build-matrix use.
+  OXT_BEYOND_APP_TAG: v0.2.10
 
 defaults:
   run:
@@ -390,6 +401,14 @@ jobs:
             echo "Engine self-test: $(grep '^SUMMARY ' "$RUNNER_TEMP/engine.log" | awk '{print $2 " passed, " $3 " failed"}') on OXT-Beyond $OXT_BEYOND_TAG (Linux x86-64)."
             grep '^INFO ' "$RUNNER_TEMP/engine.log" | sed 's/^INFO /- /'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The same file on the desktop engine, by the stack that carries it to
+      # engines with no server one beside them (LiveCode Community 9's).
+      - name: Run it once more from a stack, on the desktop engine
+        run: |
+          SX_MODULE="$RUNNER_TEMP/lcb/serialxt.lcm" SX_LIBRARY="$PWD/build/serialxt" SX_OUT="$RUNNER_TEMP/stack.log" \
+            timeout 300 "$RUNNER_TEMP/oxt/engine/LiveCode-Community" -ui tests/selftest-in-a-stack.livecodescript
+          cat "$RUNNER_TEMP/stack.log"
+          [ "$(tail -n 1 "$RUNNER_TEMP/stack.log")" = "$(tail -n 1 "$RUNNER_TEMP/engine.log")" ]
       # The demo window, driven on the desktop engine with no display (-ui):
       # it must open playing, play its five scenes through, take every
       # button, a typed line and a port chosen from its list, and close its
@@ -476,6 +495,41 @@ jobs:
       - name: The member's gates
         run: bash tools/run-gates.sh
 
+  # The engines that a 64-bit Raspberry Pi runs. A job of its own and not a
+  # step of the linux-arm64 row below: that row builds in an image whose C
+  # library (glibc 2.28) is older than the engines ask for (2.29).
+  engine-arm64:
+    name: the binding, the demo and the guide on OXT-Beyond's engines (linux arm64)
+    runs-on: ubuntu-24.04-arm
+    env:
+      OXT_BEYOND_ARM: OXT-Beyond-0.2.7-rc.6-linux-arm64-binaries.tar.xz
+      OXT_BEYOND_ARM_SHA256: 144c2e36afcc8aaa29f5894b2eb0b5415b62882233f37c4c802f161b1676efa0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire toolchain
+        run: |
+          sudo apt-get update
+          # beside the compiler: what the engines open even with no display
+          # (Pango for the fonts of a stack, GLib when a script waits), and
+          # the font the demo's drive measures in beside the engine's own
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            gcc cmake ninja-build libfreetype6 libfontconfig1 libglib2.0-0t64 \
+            libpangocairo-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
+      - name: Release build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+      - name: Fetch OXT-Beyond's tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/oxt"
+          curl -sSfL --retry 4 -o "$RUNNER_TEMP/oxt.tar.xz" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_BEYOND_TAG/$OXT_BEYOND_ARM"
+          echo "$OXT_BEYOND_ARM_SHA256  $RUNNER_TEMP/oxt.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/oxt.tar.xz" -C "$RUNNER_TEMP/oxt"
+          mv "$RUNNER_TEMP"/oxt/*/ "$RUNNER_TEMP/oxt/engine"
+      - name: The binding, the demo and the guide on the three engines
+        run: python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" build/serialxt.so
+
   build-matrix:
     name: ${{ matrix.name }}
     strategy:
@@ -497,6 +551,14 @@ jobs:
             platform_id: x86-linux
             acquire: linux32
             cmake_args: "-DCMAKE_C_FLAGS=-m32"
+            # The compiler comes from the 64-bit archive (what it writes has
+            # no word size); the engine is the one that a 32-bit app is built
+            # with, out of the runtime that the IDE fetches to build it.
+            oxt: OXT-Beyond-0.2.7-rc.6-linux-x86_64-binaries.tar.xz
+            oxt_sha256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
+            oxt_app: OXT-Beyond-0.2.10-runtime-linux-x86-32.zip
+            oxt_app_sha256: e7e70f240dbe23a33dbf9be06100a5208b775ad0da8b490708cf18b721ea0a99
+            oxt_app_engine: Linux/x86-32/Standalone
           - name: linux-arm64
             os: ubuntu-24.04-arm
             platform_id: arm64-linux
@@ -512,16 +574,25 @@ jobs:
             platform_id: universal-mac
             acquire: none
             cmake_args: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"'
+            oxt: OXT-Beyond-0.2.7-rc.6-mac-universal-binaries.tar.xz
+            oxt_sha256: 7f043df59a2540c6b8c7d8a96d649793af975d96826fec84d052b12726c872d7
           - name: windows-x86_64
             os: windows-2025
             platform_id: x86_64-win32
             acquire: none
             cmake_args: "-A x64"
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
           - name: windows-x86
             os: windows-2025
             platform_id: x86-win32
             acquire: none
             cmake_args: "-A Win32"
+            oxt: OXT-Beyond-0.2.7-rc.6-win-x86_64-binaries.zip
+            oxt_sha256: 49607dd4bb15648550bf31a5de652cc9cf0fbf49632e63bf2cc5612fc190296b
+            oxt_app: OXT-Beyond-0.2.10-runtime-windows-x86-32.zip
+            oxt_app_sha256: 550bac50997cfd17dc9163423037c682a2fb10a008f98683f4232bac86cde4f3
+            oxt_app_engine: Windows/x86-32/Standalone
     runs-on: ${{ matrix.os }}
     # Empty for every row that does not set one, which Actions treats as "no
     # container".
@@ -646,6 +717,71 @@ jobs:
             if [ -f "$f" ]; then cp "$f" "dist/${{ matrix.platform_id }}/"; fi
           done
           test -n "$(ls "dist/${{ matrix.platform_id }}/")"
+
+      # What the `engine` job does on Linux, on this system's own engines and
+      # over the library just built. serialxt's users have Windows and Macs
+      # more often than Linux, and a script can be right on one and wrong on
+      # another. The two 32-bit rows take the compiler from the archive of the
+      # 64-bit tools and the one engine that OXT-Beyond has for them, an
+      # app's, from the runtime of a later release: v0.2.10 is the first with
+      # the runtimes as files of their own.
+      - name: Fetch OXT-Beyond's tools for this system
+        if: matrix.oxt
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch() { # RELEASE FILE SHA256 AS
+            curl -sSfL --retry 4 -o "$4" "https://github.com/$OXT_BEYOND_REPO/releases/download/$1/$2"
+            have=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$4")
+            if [ "$have" != "$3" ]; then
+              echo "::error::$2 has SHA-256 $have, pinned $3"
+              exit 1
+            fi
+          }
+          fetch "$OXT_BEYOND_TAG" "${{ matrix.oxt }}" "${{ matrix.oxt_sha256 }}" "$RUNNER_TEMP/oxt-archive"
+          mkdir -p "$RUNNER_TEMP/oxt/unpacked"
+          case "${{ matrix.oxt }}" in
+            *.zip) python3 -m zipfile -e "$RUNNER_TEMP/oxt-archive" "$RUNNER_TEMP/oxt/unpacked" ;;
+            *)     tar -xJf "$RUNNER_TEMP/oxt-archive" -C "$RUNNER_TEMP/oxt/unpacked" ;;
+          esac
+          rm "$RUNNER_TEMP/oxt-archive"
+          if [ -n "${{ matrix.oxt_app }}" ]; then
+            fetch "$OXT_BEYOND_APP_TAG" "${{ matrix.oxt_app }}" "${{ matrix.oxt_app_sha256 }}" "$RUNNER_TEMP/runtime.zip"
+            python3 -c 'import shutil, sys, zipfile; shutil.copyfileobj(zipfile.ZipFile(sys.argv[1]).open(sys.argv[2]), open(sys.argv[3], "wb"))' \
+              "$RUNNER_TEMP/runtime.zip" "${{ matrix.oxt_app_engine }}" "$RUNNER_TEMP/oxt/app.exe"
+            chmod +x "$RUNNER_TEMP/oxt/app.exe"
+            rm "$RUNNER_TEMP/runtime.zip"
+          fi
+          # one folder in the archive holds everything: Release on the Mac,
+          # win-x86_64-bin on Windows
+          cd "$RUNNER_TEMP/oxt/unpacked"
+          mv ./*/ ../engine
+      # what `engine-arm64` installs, in 32 bits: the engine's own needs, and
+      # Pango, which the demo's list of the fonts comes from
+      - name: What the engine needs (Linux x86)
+        if: matrix.acquire == 'linux32'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglib2.0-0t64:i386 libfreetype6:i386 \
+            libfontconfig1:i386 libpangocairo-1.0-0:i386 libpangoft2-1.0-0:i386 fonts-dejavu-core
+      - name: The binding, the demo and the guide on this system's three engines
+        if: matrix.oxt && !matrix.oxt_app
+        shell: bash
+        run: |
+          python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt"
+      - name: The same on the engine of a 32-bit app
+        if: matrix.oxt_app
+        shell: bash
+        run: |
+          python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt" \
+            --app "$RUNNER_TEMP/oxt/app.exe"
+      - name: The same on the Intel half of those engines, under Rosetta (mac)
+        if: matrix.oxt && startsWith(matrix.os, 'macos')
+        shell: bash
+        run: |
+          python3 tests/run-on-engines.py "$RUNNER_TEMP/oxt/engine" "dist/${{ matrix.platform_id }}/serialxt" \
+            --with "arch -x86_64"
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4

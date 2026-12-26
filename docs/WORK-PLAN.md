@@ -1988,31 +1988,40 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
   plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
 - Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
-  with two linked pseudo terminals opened by name as ports, 2116 checks) and its random-input
+  with two linked pseudo terminals opened by name as ports, 2922 checks) and its random-input
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
-  under Wine 9.0, COM1 and COM2 the same linked pair (1943 checks), with OXT-Beyond's Windows
+  under Wine 9.0, COM1 and COM2 the same linked pair (2749 checks), with OXT-Beyond's Windows
   engines over it there (the binding on the server engine, the pair opened through the public
-  handlers, 201 checks; the demo on the desktop one), and built with Visual Studio 2022 for
+  handlers, 205 checks; the demo on the desktop one), and built with Visual Studio 2022 for
   x64 and Win32 and run on Windows 11 with no port opened (1116 checks
   each, and the two ports of a paired Bluetooth device told apart); every desktop platform
   built and tested by the native lane on GitHub's machines, macOS among them (arm64, and
   x86_64 under Rosetta, 1278 checks each), and the one port their Windows machines have
   opened, set and closed on Windows' own driver (1182 checks in each build);
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
-  x86_64) over a locally built library, 180 checks, none failed; the demo driven on the
+  x86_64) over a locally built library, 184 checks, none failed; that file, carried by a
+  stack (`tests/selftest-in-a-stack.livecodescript`), the guide's example and the demo on
+  LiveCode Community 9.6.3's own engines for Windows, of 64 and of 32 bits, and on
+  OpenXTalk Lite 9.7.1's, on Windows 11 (185 checks each, no port opened; the 64-bit two
+  under Wine as well), which found that those engines give a refused value's error to the
+  next extension call too (engine note 6.26);
+  the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
-  library missing) and on a virtual one with the engine's own pointer and keys, and 67
+  library missing) and on a virtual one with the engine's own pointer and keys, and 68
   broken copies of it each caught; the guide's worked example taken
   out of the page and run; the sketch compiled for an Uno and run on an emulated one
   (simavr), held to the simulated board word for word through serialxt, 64 checks; and in a
   virtual machine (`serialxt/tests/vm/run.py`) a stock Ubuntu kernel's own `cdc_acm`,
   `ftdi_sio`, `8250` and `rfcomm` drivers with emulated devices behind them, by the C tests
-  (283 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
-  public handlers on that engine (34 checks), which found and closed three faults: what went
+  (356 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
+  public handlers on that engine (34 checks), which found and closed five faults: what went
   wrong in an open port's first 25 milliseconds was counted as old, a Bluetooth port
-  opened again right after closing was lost, and a stack that lists the ports when it is told
+  opened again right after closing was lost, a stack that lists the ports when it is told
   that they changed could miss a board for good, when its list fell between the kernel naming
-  the port and finishing it. What no test machine can show was read for in
+  the port and finishing it, a break fell among bytes that were written while it lasted, and
+  froze a stack for good when the board took nothing, and seconds of text that a stack had
+  thrown away still went out through an FTDI adapter, whose driver cannot take back what it
+  has. What no test machine can show was read for in
   the code and is held by tests over made-up systems, each of which fails on the code before
   it: a Mac listing that gave a clone of an Arduino the maker and the number of the hub it is
   plugged into, and took a paired Bluetooth device for the Mac's own radio
@@ -2025,8 +2034,13 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   after all, old input turned up after a discard, a second timed break ended with the first,
   a line's older state was told after its newer one, and on Windows "sent" was told while a
   driver still held the bytes, and a driver that failed every write and still answered was
-  asked for ever. Its native lane repeats
-  all of it bar the Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
+  asked for ever. On GitHub's Windows, Mac (as ARM and as Intel programs) and ARM Linux
+  machines all three engines of OXT-Beyond 0.2.7-rc.6 for that system, the server's, the
+  IDE's and an app's, ran the self-test over the library built there, and the IDE's the demo
+  and the guide's example (`serialxt/tests/run-on-engines.py`), and 0.2.10's engines for
+  32-bit Linux and 32-bit Windows apps (that one under Wine, and an OXT-Beyond's on Windows
+  11) ran the same over 32-bit builds. Its native lane repeats all of it bar what ran on
+  Windows 11 and what ran on the engines of other IDEs. And in the OXT-Beyond 0.2.10 IDE on
   Linux, on a virtual display, by a
   script with the system's mouse and keyboard: a package of a locally built library
   installed, loaded, called and uninstalled, and the demo pasted and opened from

@@ -2070,6 +2070,34 @@ click on the line takes it back), a line with words in it (a click on it brings
 the caret back), or a click on a button whose `traversalOn` is false (the caret
 stays where it was).
 
+### 5.27 On a Mac a timer can come a tenth of a second late, and a picture drawn by one comes half as often
+
+**Symptom:** a handler that draws and then sends itself again `in 50 milliseconds`
+makes nine pictures in a second and not twenty, and a test that counts them fails
+on the Mac alone. The drawing is not slow and nothing is said.
+**OBSERVED 2026-12-26** (a macOS 15 machine of GitHub's, OXT-Beyond 0.2.7-rc.6's
+desktop engine started with `-ui`, as the Intel program under Rosetta; serialxt's
+native lane, job 160744603069): Serial Bench drew 9 pictures in a second, and 10 in
+a second and a half; on Linux and on Windows it draws 19 in a second. A second of
+the show costs it 11 to 15 ms of work on Linux. As the ARM program on that machine
+it passed a check for ten. serialxt's C tests, which use no engine, had measured it
+there before: that system ended every wait late, by up to a tenth of a second.
+**Why:** INFERRED: macOS moves the timers of a program that nobody looks at so that
+several end together. The engine sleeps in one of the system's waits until its next
+message is due (`select` in `engine/src/dskmac.cpp`, DOCUMENTED, engine source, for
+an engine started with `-ui`), so its message is as late as that wait. On Linux,
+with every `select` made to end up to a tenth of a second late, the same two checks
+failed with the same counts.
+**Rule:** move what is drawn by the time that has gone by (`the milliseconds`), not
+by a step for each message, and it plays at the right speed with fewer pictures. In
+a test, hold what a timer did against waits of the same length made beside it, and
+never against the clock.
+**Gate:** none suite-wide; `serialxt/tests/demo-drive.livecodescript` counts its own
+waits (`drTurns`).
+**Does NOT mean:** that a window in front of a person on a Mac draws half as often:
+with a user interface the engine waits for the system's events instead, and nobody
+has measured that.
+
 ## 6. Sockets and processes
 
 ### 6.1 `socketTimeout` REPEATS while a read or write is pending
@@ -2683,7 +2711,9 @@ worked. So it was in LiveCode Community 9.6.3's app engines on Windows 11 (64-bi
 and 32-bit), in OpenXTalk Lite 1.15's (9.7.1-OXT, 64-bit) and in OXT-Beyond
 0.2.4-rc.6's Linux engines; 0.2.9 on Windows and 0.2.7-rc.6 and 0.2.10 on Linux
 went on. It ended spellxt's self-test at 151 of its 227 checks, and the message
-named a line that had no fault.
+named a line that had no fault. serialxt's met it the same day on both IDEs'
+64-bit engines, on Windows 11 and under Wine: after `serialSetBaud(tPort,
+"fast")` the call that threw was `serialABIVersion()`, which takes nothing.
 **What it strikes** (0.2.4-rc.6, with a small module beside spellxt): the next
 handler of ANY extension that calls into a library, or only adds two numbers. A
 handler that just gave its parameter back went through and left the error
@@ -2700,9 +2730,10 @@ call is not enough in a stack that LiveCode Community 9 or OpenXTalk may run. A
 test that makes the error on purpose makes one more call after it, in a `try` of
 its own.
 **Gate:** none. `spellxt/tests/engine-selftest.lc` does so, and an INFO line says
-when the engine has this.
+when the engine has this; serialxt's does it in `dropLeftover`.
 **Does NOT mean:** that `try` fails there: it catches the first error, and the
-second as well. HyperXTalk was not tried.
+second as well. Nor that text is refused where a number belongs: `"19200"` is
+19200 on all of these engines. HyperXTalk was not tried.
 
 ## 7. How to add to this file
 

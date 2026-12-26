@@ -17,16 +17,17 @@
  *
  * THE LOCK. There is one (srxi_lock, srxi_unlock), and it guards everything a
  * port's thread and the stack's thread both touch: the buffers, the event
- * queue, the signals, the counters. A backend's thread waits for the device
- * WITHOUT the lock. What it decides and what it then does to the device it
- * does in ONE hold of it, wherever the device cannot make it wait: bytes go
- * from the device to the buffer, or from the queue to the device, or a break
- * ends when its time has come, and the stack's thread never finds it half
- * done. (What a stack throws away in that moment would come back after it.)
- * Where the device can make it wait, it looks again afterwards at what may
- * have changed. The shim calls a backend with the lock held, except
- * srxi_native_open and srxi_native_close (which start and join the thread)
- * and the two listing calls.
+ * queue, the signals, the counters, the line of breaks. A backend's thread
+ * waits for the device WITHOUT the lock. What it decides and what it then
+ * does to the device it does in ONE hold of it, wherever the device cannot
+ * make it wait: bytes go from the device to the buffer, or from the queue to
+ * the device, and the stack's thread never finds it half done. (What a stack
+ * throws away in that moment would come back after it.) Where the device can
+ * make it wait, it looks again afterwards at what may have changed; turning a
+ * break on and off is of that kind, and the shim keeps a word for each half
+ * of it. The shim calls a backend with the lock held, except srxi_native_open
+ * and srxi_native_close (which start and join the thread) and the two listing
+ * calls.
  *
  * NOTHING HERE CALLS SCRIPT (suite rule 1). A backend's thread reports by
  * the srxi_report_* calls below, which append to a queue the stack reads from
@@ -122,14 +123,35 @@ size_t srxi_rx_space(srx_port *port);
  * dropped. */
 size_t srxi_rx_deliver(srx_port *port, const unsigned char *bytes, size_t count);
 
-/* Bytes the stack has written and the device has not taken: how many wait,
- * a copy of the first of them, and (once the device took some) that they
- * are gone. `generation` changes when the stack throws its output away, so
- * a chunk copied before that is not counted off the queue after it; it went
- * out, though, and counts as sent. */
+/* Bytes the stack has written and the device has not taken: how many may go
+ * now (those that a break goes before are not among them), a copy of the
+ * first of them, and (once the device took some) that they are gone.
+ * `generation` changes when the stack throws its output away, so a chunk
+ * copied before that is not counted off the queue after it; it went out,
+ * though, and counts as sent. `given_at` is when the device was given the
+ * chunk (srxi_monotonic_us): it has been busy with it since then. */
 size_t srxi_tx_waiting(srx_port *port);
 size_t srxi_tx_peek(srx_port *port, unsigned char *into, size_t max, unsigned *generation);
-void srxi_tx_done(srx_port *port, size_t count, unsigned generation);
+void srxi_tx_done(srx_port *port, size_t count, unsigned generation, double given_at);
+
+/* Whether anything is still to go out: bytes, or a break. */
+int srxi_out_left(srx_port *port);
+
+/* BREAKS. The shim knows when one is to begin and to end, and the port's
+ * thread does it, WITHOUT the lock: on Linux, turning one on waits until the
+ * system has sent all that it holds, and with some chips turning one off
+ * waits for its end. Whenever the thread looks at its device it asks
+ * srxi_break_now, which has to know how many bytes the system still holds
+ * (`held`, as far as it can say). 1 = turn a break on now, -1 = turn it off
+ * now, 0 = neither. The thread does that, and reports it before it asks
+ * again: srxi_report_break_began (`ok` = 0 if the device refused, and there
+ * is no break then) or srxi_report_break_ended. srxi_break_wait is how long
+ * it may wait for its device before it asks again, in microseconds: `longest`
+ * at most, 0 if there is something to do now. */
+int srxi_break_now(srx_port *port, size_t held);
+void srxi_report_break_began(srx_port *port, int ok);
+void srxi_report_break_ended(srx_port *port);
+double srxi_break_wait(srx_port *port, double longest);
 
 /* The lines coming in, as SRX_SIGNAL_ bits: a change since the last report
  * becomes an event. An answer that is older than one the stack's thread got
@@ -145,9 +167,6 @@ void srxi_report_full(srx_port *port);
 /* Everything written has left the system's own queue. The shim decides
  * whether that is news (it is, once, after a write). */
 void srxi_report_sent(srx_port *port);
-
-/* A break this end was sending for a set time has ended. */
-void srxi_report_break_ended(srx_port *port);
 
 /* The device is gone (unplugged, or the system gave it up). The thread
  * reports this once and then does nothing more with the device. */
@@ -171,23 +190,25 @@ int srxi_native_canonical(const char *name, char *canonical, size_t size, char *
 srx_native *srxi_native_open(const char *canonical, const srx_settings *settings, srx_port *port, char *why,
                             size_t why_size);
 
-/* Stops the thread and closes the device. Called WITHOUT the lock. */
+/* Stops the thread and closes the device. Called WITHOUT the lock. The thread
+ * first goes on for a second at most, until srxi_out_left says that nothing
+ * is left, and no break is on when the device is closed. */
 void srxi_native_close(srx_native *native);
 
 /* New settings for an open device. 0 if the device refused them (it keeps
  * the old ones, and `why` says so). */
 int srxi_native_configure(srx_native *native, const srx_settings *settings, char *why, size_t why_size);
 
-/* The stack queued output, made room for input, or asked for a timed break:
- * the thread should look again now. */
+/* The stack queued output, made room for input, or asked for a break or for
+ * the end of one: the thread should look again now. */
 void srxi_native_wake(srx_native *native);
 
 /* DTR or RTS (one SRX_SIGNAL_ bit) on or off. */
 int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, size_t why_size);
 
-/* A break on, off, or on for `milliseconds` (the thread ends it and calls
- * srxi_report_break_ended). */
-int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, size_t why_size);
+/* Whether the device sends breaks. 0 if it says that it does not (and `why`
+ * says so). Asked when none is on and none waits. */
+int srxi_native_has_breaks(srx_native *native, char *why, size_t why_size);
 
 /* The lines coming in, read from the device now, or -1 if it cannot say. */
 int srxi_native_signals(srx_native *native);
