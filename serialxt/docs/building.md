@@ -43,7 +43,8 @@ cmake --build build-thread -j && (cd build-thread && ctest --output-on-failure)
 
 `address` is ASan and UBSan; `thread` is TSan, which matters here because every open port
 has a thread of its own that shares the port's buffers with the stack. Both must end with
-no report. gcc or clang.
+no report. gcc or clang; Visual C++ has `address` as well (ASan alone), whose DLL is beside
+`cl.exe`: put that folder on the `PATH` before the tests run.
 
 ## The tests
 
@@ -52,9 +53,10 @@ no report. gcc or clang.
 | `tests/smoke_test.c` | a compiler | Every export. On the simulated ports, whose clock it steps: bytes whole and in order at the speed set, text at every edge of UTF-8, lines, six thousand reads in no order beside a plain array of what was written, flow control, the signal lines, every event with its time, an unplugged device, every refusal, stale handles. Then the system's own serial code where there is something to run it on (below). |
 | `tests/fuzz_test.c` | a compiler | Random calls with random arguments, 40 seeds: no crash, no out-of-bounds read, no leak. `serialxt_fuzz 17` runs seed 17 again. |
 | `tests/backend_test.c` | a compiler | The shim over a made-up system, on every platform: a list with an Arduino on it, in the order a person would give it, a port found by each thing known of it, boards that come and go under one name and while the ports are being listed, a listing that fails, and a device that gives every answer a device can. |
-| `tests/settings_test.c` | a compiler | What a port is left with when it refuses a speed or a shape: each system's own code for it, over a driver of the test's own that keeps that system's rules. The port goes on as it was, and a refused speed is named. |
+| `tests/settings_test.c` | a compiler | What a driver is asked for, and what a port is left with when it refuses: each system's own code for it, over a driver of the test's own that keeps that system's rules. Every speed by the name the system has for it, every shape of a byte, nothing left of a terminal's manners; the port goes on as it was, and a refused speed is named. |
+| `tests/device_test.c` | a compiler | The rest of the system's own code, the port's thread with it, over a device of the test's own: every reason a port is not opened, each line and each kind of error by itself, a driver that sends at once, that holds what it is given or takes a little at a time, each way a device goes or stops answering, every error in words, and what takes luck to meet with a real one, every time: a stack that throws bytes away, begins a break or asks for the lines while the port's thread is at the same. |
 | `tests/sysfs_test.c` | a compiler, Linux | How the Linux listing reads the kernel, over a `/sys/class/tty` the test lays out itself: an Uno, adapters behind a hub and with two ports, UARTs that are there and are not, Bluetooth ports connected and not, and a board that is named before it is finished. |
-| `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads an instance id, on one of each kind: an Uno, a CH340 with no serial number, FTDI's own ids, and the two ports of a Bluetooth device. |
+| `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads the registry and the setup database, over ones that the test makes up: an Uno, and unplugged adapters that had its COM number; a Leonardo; a clone behind a hub that has a name and a number of its own; FTDI adapters with one port and with two; the two ports of a Bluetooth device; a modem, a printer's port, a virtual pair; and that ports come and go. |
 | `tests/maclist_test.c` | a compiler, macOS | How the Mac listing reads the I/O Registry, over one that the test makes up: an Uno, a clone behind a hub that has a maker and a number of its own, Bluetooth devices on a Mac whose radio is on USB, a port of the machine itself; and that one of them comes and goes. |
 | `tests/vm/run.py` | an x86-64 Ubuntu or Debian, QEMU | A Linux kernel's own serial drivers, in a virtual machine of the test's own with devices that are emulated: two Arduino Unos, an FTDI adapter, a 16550, a Bluetooth HC-05 (below). |
 | `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary; and, given the names of two ports that are joined, those two through the public handlers. |
@@ -140,7 +142,7 @@ wine reg add 'HKLM\Software\Wine\Ports' /v COM1 /t REG_SZ /d /tmp/vcom0 /f
 wine reg add 'HKLM\Software\Wine\Ports' /v COM2 /t REG_SZ /d /tmp/vcom1 /f
 wineserver -k                    # the names are read when Wine next starts
 (cd build-win && SERIALXT_TEST_PORT=COM1 SERIALXT_TEST_PEER=COM2 wine ./serialxt_smoke.exe)
-(cd build-win && for t in fuzz backend settings winlist; do wine ./serialxt_$t.exe || break; done)
+(cd build-win && for t in fuzz backend settings device winlist; do wine ./serialxt_$t.exe || break; done)
 ```
 
 Wine wants a runtime directory (`XDG_RUNTIME_DIR`, such as `/run/user/<uid>`). **Name the

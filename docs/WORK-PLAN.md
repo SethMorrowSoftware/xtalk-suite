@@ -2015,8 +2015,16 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   the code and is held by tests over made-up systems, each of which fails on the code before
   it: a Mac listing that gave a clone of an Arduino the maker and the number of the hub it is
   plugged into, and took a paired Bluetooth device for the Mac's own radio
-  (`serialxt/tests/maclist_test.c`), and settings that were not put back whole after a
-  refusal on macOS and on Windows (`serialxt/tests/settings_test.c`). Its native lane repeats
+  (`serialxt/tests/maclist_test.c`), a Windows one that gave such a clone the hub's number
+  too, and an FTDI adapter and a Leonardo no name (`serialxt/tests/winlist_test.c`), settings
+  that were not put back whole after a
+  refusal on macOS and on Windows (`serialxt/tests/settings_test.c`), and what the stack and
+  the port's thread could do to each other in one moment (`serialxt/tests/device_test.c`,
+  whose made-up device makes that moment every time): output that was thrown away went out
+  after all, old input turned up after a discard, a second timed break ended with the first,
+  a line's older state was told after its newer one, and on Windows "sent" was told while a
+  driver still held the bytes, and a driver that failed every write and still answered was
+  asked for ever. Its native lane repeats
   all of it bar the Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
   Linux, on a virtual display, by a
   script with the system's mouse and keyboard: a package of a locally built library

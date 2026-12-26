@@ -463,12 +463,11 @@ static int free_port(void)
     return found;
 }
 
-static int plug_in(board *b)
+/* What a board has before it is plugged in. Two that are each other's far end
+ * are both made ready before either is: the first one's thread uses the
+ * second one's lock. */
+static int make_ready(board *b)
 {
-    int ends[2], port = -1;
-    double until = now_ms() + 5000;
-    FILE *f;
-
     pthread_mutex_init(&b->lock, NULL);
     b->got = (unsigned char *)malloc(ROOM);
     b->say = (unsigned char *)malloc(ROOM);
@@ -476,7 +475,16 @@ static int plug_in(board *b)
     b->reads.count = b->notes.count = b->writes.count = 0;
     b->baud = b->data_bits = b->parity = b->stop_bits = -1;
     b->dtr = b->rts = b->breaks = b->break_on = b->deaf = b->state = b->packets_n = 0;
-    if (b->got == NULL || b->say == NULL || socketpair(AF_UNIX, SOCK_STREAM, 0, ends) != 0) return 0;
+    return b->got != NULL && b->say != NULL;
+}
+
+static int connect_ready(board *b)
+{
+    int ends[2], port = -1;
+    double until = now_ms() + 5000;
+    FILE *f;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends) != 0) return 0;
     /* a place is free again a moment after its last device went */
     while ((port = free_port()) < 0 && now_ms() < until) sleep_ms(10);
     if (port < 0) return 0;
@@ -491,14 +499,26 @@ static int plug_in(board *b)
     return 1;
 }
 
-static void pull_out(board *b)
+static int plug_in(board *b) { return make_ready(b) && connect_ready(b); }
+
+static void disconnect(board *b)
 {
     shutdown(b->sock, SHUT_RDWR);
     pthread_join(b->thread, NULL);
+}
+
+static void let_go(board *b)
+{
     close(b->sock);
     free(b->got);
     free(b->say);
     b->got = b->say = NULL;
+}
+
+static void pull_out(board *b)
+{
+    disconnect(b);
+    let_go(b);
 }
 
 static board uno(const char *serial)
@@ -1023,14 +1043,17 @@ static int pair(void)
     a.far_end = &b;
     b.far_end = &a;
     signal(SIGTERM, on_term);
-    if (!plug_in(&a) || !port_of(SERIAL_A, name_a, sizeof name_a) || !plug_in(&b) || !port_of(SERIAL_B, name_b, sizeof name_b)) {
+    if (!make_ready(&a) || !make_ready(&b) || !connect_ready(&a) || !port_of(SERIAL_A, name_a, sizeof name_a) ||
+        !connect_ready(&b) || !port_of(SERIAL_B, name_b, sizeof name_b)) {
         printf("PAIR failed: %s\n", strerror(errno));
         return 1;
     }
     printf("PAIR %s %s\n", name_a, name_b);
     while (!g_end) sleep_ms(50);
-    pull_out(&a);
-    pull_out(&b);
+    disconnect(&a);
+    disconnect(&b); /* until now it could say something to the other */
+    let_go(&a);
+    let_go(&b);
     return 0;
 }
 

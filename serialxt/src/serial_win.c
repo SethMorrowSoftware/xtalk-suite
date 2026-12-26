@@ -16,15 +16,18 @@
  * WHAT THE THREAD DOES. It waits for the first of: an event of the port
  * (WaitCommEvent: a byte arrived, a line changed, an error, a break, the
  * output ran empty), a write it started coming to its end, a wake from the
- * stack's thread, and 25 milliseconds. Then it asks the port what happened
- * (ClearCommError: the errors since the last ask and how much waits each
- * way), reads what waits (the read timeouts are set so that a read returns
- * at once with what there is), starts the next write, reads the lines, and
- * reports. The 25 milliseconds are there because some drivers miss an
- * event now and then: nothing waits longer than that for one.
+ * stack's thread, and 25 milliseconds. Then it starts the next write, asks
+ * the port what happened (ClearCommError: the errors since the last ask and
+ * how much waits each way, the write just started included), reads what waits
+ * (the read timeouts are set so that a read returns at once with what there
+ * is), reads the lines, and reports. The 25 milliseconds are there because
+ * some drivers miss an event now and then: nothing waits longer than that
+ * for one.
  *
- * ClearCommError tells AND FORGETS the errors, so only the port's thread
- * calls it: a second caller would swallow what the first should report.
+ * ClearCommError tells AND FORGETS the errors, and it is also how a port is
+ * asked how much waits in it. So whoever calls it hands on what it was told:
+ * the stack's thread, which asks how much is still to be sent, leaves the
+ * errors in `errors`, for the port's thread to report with its own.
  * ----------------------------------------------------------------------------
  */
 #if defined(_WIN32)
@@ -58,6 +61,15 @@
  * keep it from its other work. */
 #define SRX_WRITES_A_TURN 16
 
+/* How long a driver may take over a read of what it said it has, and how
+ * long over giving back a call that was called off. */
+#define SRX_READ_MS 500
+#define SRX_CALLED_OFF_MS 2000
+
+/* How long a driver may fail every read, or every write, before that is the
+ * end of the port (struct failing). */
+#define SRX_FAILING_US 1000000.0
+
 /* The setup classes a COM port's device is in, and the properties that hold
  * the name a USB device gives itself and the instance id of the device it
  * is a part of. Spelled out here, so that this file needs neither
@@ -75,6 +87,19 @@ static const DEVPROPKEY k_bus_reported_name = {
     {0x540B947E, 0x8B40, 0x45BC, {0xA8, 0xA2, 0x6A, 0x0B, 0x89, 0x4C, 0xBD, 0xA2}}, 4};
 static const DEVPROPKEY k_parent = {{0x4340A6C5, 0x93FA, 0x4706, {0x97, 0x2C, 0x7B, 0x64, 0x80, 0x08, 0xA5, 0xA7}}, 8};
 
+/* A PORT CAN END AND NOT SAY SO. A driver may fail the calls that move
+ * bytes and go on answering every look as if nothing were wrong: the port is
+ * there, and what was at the other end of it is not. Then the failures are
+ * all there is to tell by. One of them can pass, so the call is made again at
+ * the next turn; when it has failed for a second, with nothing moved in
+ * between, the port is lost, and the last failure is the reason. (Linux and
+ * macOS have an error for "not now", and any other there is the end.) */
+struct failing {
+    double since; /* the first of the failures in a row; 0 = none */
+    DWORD error;  /* the last one's reason */
+    int over;     /* they are the end of the port */
+};
+
 struct srx_native {
     HANDLE h;
     HANDLE thread;
@@ -86,25 +111,24 @@ struct srx_native {
     OVERLAPPED ov_write;
     OVERLAPPED ov_event;
     srx_port *port;
-    char name[256];
     /* the stack's thread only (under the lock) */
     srx_settings set;
     int dtr;
     int rts;
     /* under the lock */
     int stop;
-    int drop_held;         /* the stack threw its input away: so goes what this thread holds */
     double break_until_us; /* a timed break ends then; 0 = none */
-    size_t out_waiting;    /* what the system held of the output, when the thread last asked */
+    unsigned looks;        /* how often the stack's thread has read the lines itself */
+    DWORD errors;          /* what it was told of errors when it asked for something else */
+    int writing;           /* a WriteFile is on its way (only the port's thread changes it) */
     /* the port's thread only */
     unsigned char in[SRX_IN_CHUNK];
-    size_t held_at; /* bytes read from the device that the shim had no room for yet: */
-    size_t held;    /* where they start in `in`, and how many */
     unsigned char out[SRX_OUT_CHUNK];
     DWORD event_mask;
     int waiting; /* a WaitCommEvent is on its way */
-    int writing; /* a WriteFile is on its way */
     unsigned write_generation;
+    struct failing in_fails;
+    struct failing out_fails;
     int stuck; /* an overlapped call never came back: nothing of this record is freed */
 };
 
@@ -136,7 +160,12 @@ static void system_words(DWORD error, char *into, size_t size)
         words = "access was denied";
         break;
     case ERROR_SHARING_VIOLATION:
+    case ERROR_BUSY:
         words = "the device is busy";
+        break;
+    case ERROR_IO_DEVICE:
+    case ERROR_CRC:
+        words = "input/output error";
         break;
     case ERROR_INVALID_PARAMETER:
         words = "the device does not take that";
@@ -152,6 +181,7 @@ static void system_words(DWORD error, char *into, size_t size)
     case ERROR_NOT_READY:
     case ERROR_DEVICE_REMOVED:
     case ERROR_NO_SUCH_DEVICE:
+    case ERROR_DEV_NOT_EXIST:
     case ERROR_INVALID_HANDLE:
         words = "the device is not there";
         break;
@@ -161,6 +191,26 @@ static void system_words(DWORD error, char *into, size_t size)
     case ERROR_NOT_ENOUGH_MEMORY:
     case ERROR_OUTOFMEMORY:
         words = "out of memory";
+        break;
+    /* a Bluetooth port is a connection, and fails as one (the first of these
+     * is what a driver's own time running out becomes: a paired device that
+     * is switched off, or out of reach) */
+    case ERROR_SEM_TIMEOUT:
+    case ERROR_TIMEOUT:
+        words = "the device did not answer";
+        break;
+    case ERROR_NOT_FOUND:
+    case ERROR_HOST_DOWN:
+    case ERROR_HOST_UNREACHABLE:
+    case ERROR_NETWORK_UNREACHABLE:
+        words = "the device could not be reached";
+        break;
+    case ERROR_CONNECTION_REFUSED:
+        words = "the device refused the connection";
+        break;
+    case ERROR_NETNAME_DELETED:
+    case ERROR_CONNECTION_ABORTED:
+        words = "the device ended the connection";
         break;
     default:
         break;
@@ -310,7 +360,11 @@ static int read_signals(HANDLE h)
     return mask;
 }
 
-int srxi_native_signals(srx_native *native) { return read_signals(native->h); }
+int srxi_native_signals(srx_native *native)
+{
+    native->looks++;
+    return read_signals(native->h);
+}
 
 int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, size_t why_size)
 {
@@ -342,10 +396,7 @@ int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, s
 void srxi_native_discard(srx_native *native, int input, int output)
 {
     DWORD what = 0;
-    if (input) {
-        what |= PURGE_RXCLEAR;
-        native->drop_held = 1;
-    }
+    if (input) what |= PURGE_RXCLEAR;
     /* PURGE_TXABORT ends the write the thread has on its way; the shim has
      * already turned its generation, so that write's count is not taken
      * off the new queue */
@@ -353,7 +404,17 @@ void srxi_native_discard(srx_native *native, int input, int output)
     if (what) PurgeComm(native->h, what);
 }
 
-size_t srxi_native_out_waiting(srx_native *native) { return native->out_waiting; }
+/* A chunk whose write has not ended is still counted in the shim's own
+ * queue, all of it, so what the driver has of it is not counted again. */
+size_t srxi_native_out_waiting(srx_native *native)
+{
+    COMSTAT stat;
+    DWORD errors = 0;
+    memset(&stat, 0, sizeof stat);
+    if (!ClearCommError(native->h, &errors, &stat)) return 0; /* the port's thread finds out too, and says so */
+    native->errors |= errors;
+    return native->writing ? 0 : (size_t)stat.cbOutQue;
+}
 
 void srxi_native_wake(srx_native *native) { SetEvent(native->wake); }
 
@@ -361,66 +422,100 @@ void srxi_native_wake(srx_native *native) { SetEvent(native->wake); }
 /* the port's thread                                                          */
 /* ------------------------------------------------------------------------- */
 
-/* Hands the shim the bytes this thread is holding, as far as it has room.
- * Lock held. */
-static void offer_held(srx_native *n)
+static void fails(struct failing *way, DWORD error)
 {
-    size_t took;
-    if (n->drop_held) {
-        n->drop_held = 0;
-        n->held = 0;
-    }
-    if (n->held == 0) return;
-    took = srxi_rx_deliver(n->port, n->in + n->held_at, n->held);
-    n->held_at += took;
-    n->held -= took;
+    double now = srxi_monotonic_us();
+    if (way->since == 0.0) way->since = now;
+    way->error = error;
+    way->over = now - way->since >= SRX_FAILING_US;
 }
 
-/* The write on its way came to an end: counts off what it sent. */
-static void finish_write(srx_native *n)
+/* The write on its way came to an end: counts off what it sent. 0 if the
+ * driver failed it. */
+static int finish_write(srx_native *n)
 {
     DWORD wrote = 0;
-    GetOverlappedResult(n->h, &n->ov_write, &wrote, FALSE);
+    int ended = GetOverlappedResult(n->h, &n->ov_write, &wrote, FALSE) != 0;
+    DWORD error = GetLastError();
+    unsigned now = 0;
+    srxi_lock();
     n->writing = 0;
-    if (wrote > 0) {
-        srxi_lock();
-        srxi_tx_done(n->port, (size_t)wrote, n->write_generation);
-        srxi_unlock();
+    if (wrote > 0) srxi_tx_done(n->port, (size_t)wrote, n->write_generation);
+    srxi_tx_peek(n->port, n->out, 0, &now);
+    srxi_unlock();
+    /* one that the stack threw away was called off, and is no failure */
+    if (wrote > 0 || ended || now != n->write_generation) {
+        n->out_fails.since = 0.0;
+        return 1;
     }
+    fails(&n->out_fails, error);
+    return 0;
 }
 
 /* Starts sending what the stack has queued, a chunk at a time, until a
  * chunk does not finish at once (then `writing` is set and its event will
- * say when) or there is no more. */
+ * say when) or there is no more. Without the lock: a driver should not wait
+ * in WriteFile for an overlapped call, and if one does the stack is not to
+ * wait with it. */
 static void start_writes(srx_native *n)
 {
     int turn;
     for (turn = 0; turn < SRX_WRITES_A_TURN && !n->writing; turn++) {
-        unsigned generation = 0;
+        unsigned generation = 0, now = 0;
         size_t count;
-        DWORD wrote = 0;
+        DWORD wrote = 0, error = 0;
+        int ended;
         srxi_lock();
         count = srxi_tx_peek(n->port, n->out, sizeof n->out, &generation);
+        n->writing = count > 0;
         srxi_unlock();
-        if (count == 0) return;
+        if (count == 0) {
+            n->out_fails.since = 0.0;
+            return;
+        }
         memset(&n->ov_write, 0, sizeof n->ov_write);
         n->ov_write.hEvent = n->ev_write;
         ResetEvent(n->ev_write);
         n->write_generation = generation;
-        if (WriteFile(n->h, n->out, (DWORD)count, &wrote, &n->ov_write)) {
-            if (wrote > 0) {
-                srxi_lock();
-                srxi_tx_done(n->port, (size_t)wrote, generation);
-                srxi_unlock();
-            } else {
-                return; /* took nothing and said so at once: ask again later */
-            }
-        } else if (GetLastError() == ERROR_IO_PENDING) {
-            n->writing = 1;
-        } else {
-            return; /* the next look at the port says whether it is gone */
+        ended = WriteFile(n->h, n->out, (DWORD)count, &wrote, &n->ov_write) != 0;
+        if (!ended) error = GetLastError();
+        if (!ended && error != ERROR_IO_PENDING) {
+            ended = 1;
+            wrote = 0;
+            fails(&n->out_fails, error);
+        } else if (ended && wrote > 0) {
+            n->out_fails.since = 0.0;
+        }
+        srxi_lock();
+        srxi_tx_peek(n->port, n->out, 0, &now);
+        if (ended) {
+            n->writing = 0;
+            if (wrote > 0 && now == generation) srxi_tx_done(n->port, (size_t)wrote, generation);
+        }
+        srxi_unlock();
+        /* If the stack threw its output away since the chunk was copied, it
+         * may have told the driver so before the driver had it. So the
+         * driver is told again: all that it holds is from before that. */
+        if (now != generation) PurgeComm(n->h, PURGE_TXABORT | PURGE_TXCLEAR);
+        if (ended && wrote == 0) return; /* it took nothing: ask again later */
+    }
+}
+
+/* The end of a read that did not end at once: 0 if it failed (`got` is what
+ * it brought even so). The driver has the bytes, so it takes a moment. The
+ * stack waits with it, for the lock is held, and is not to wait for ever: a
+ * driver that keeps the read is asked for it back, and one that keeps it
+ * even then has it for good (`stuck`). */
+static int finish_read(srx_native *n, DWORD *got)
+{
+    if (WaitForSingleObject(n->ev_read, SRX_READ_MS) != WAIT_OBJECT_0) {
+        CancelIoEx(n->h, &n->ov_read);
+        if (WaitForSingleObject(n->ev_read, SRX_CALLED_OFF_MS) != WAIT_OBJECT_0) {
+            n->stuck = 1;
+            return 0;
         }
     }
+    return GetOverlappedResult(n->h, &n->ov_read, got, FALSE) != 0;
 }
 
 /* One look at the port and everything that follows from it. 0 (with the
@@ -430,8 +525,15 @@ static int service(srx_native *n, char *lost, size_t lost_size)
     char words[64];
     COMSTAT stat;
     DWORD errors = 0, waiting_in;
-    size_t space = 0;
-    int signals, full = 0, turns;
+    unsigned looks;
+    int signals, full = 0, turns, failed;
+
+    /* out, and only then the look: what a driver took at once it may hold
+     * for a while, and it is not sent before the driver says so. After a
+     * write that failed the next one waits for the next turn, or a driver
+     * that fails them all would keep the thread running in circles. */
+    failed = n->writing && WaitForSingleObject(n->ev_write, 0) == WAIT_OBJECT_0 && !finish_write(n);
+    if (!failed) start_writes(n);
 
     memset(&stat, 0, sizeof stat);
     if (!ClearCommError(n->h, &errors, &stat)) {
@@ -439,55 +541,70 @@ static int service(srx_native *n, char *lost, size_t lost_size)
         snprintf(lost, lost_size, "the device was disconnected (%s)", words);
         return 0;
     }
+    if (n->out_fails.over) {
+        system_words(n->out_fails.error, words, sizeof words);
+        snprintf(lost, lost_size, "the device stopped taking bytes (%s)", words);
+        return 0;
+    }
     waiting_in = stat.cbInQue;
 
-    /* in: with these timeouts a read returns at once with what there is */
-    for (turns = 0; turns < 64; turns++) {
-        DWORD got = 0, want;
+    /* in: with these timeouts a read returns at once with what there is. In
+     * ONE hold of the lock, from the room to the bytes in their place, so
+     * that the stack's thread never finds bytes on their way between the
+     * two: input that it throws away goes from the driver and from the shim,
+     * and none turns up after it. */
+    failed = 0;
+    for (turns = 0; turns < 64 && waiting_in > 0; turns++) {
+        DWORD got = 0, want, error = 0;
+        size_t space;
+        int ok = 0;
         srxi_lock();
-        offer_held(n);
-        space = n->held > 0 ? 0 : srxi_rx_space(n->port);
-        srxi_unlock();
-        if (waiting_in == 0) break;
-        if (space == 0) {
+        space = srxi_rx_space(n->port);
+        if (space > 0) {
+            want = waiting_in < sizeof n->in ? waiting_in : (DWORD)sizeof n->in;
+            if (want > space) want = (DWORD)space;
+            memset(&n->ov_read, 0, sizeof n->ov_read);
+            n->ov_read.hEvent = n->ev_read;
+            ResetEvent(n->ev_read);
+            ok = ReadFile(n->h, n->in, want, &got, &n->ov_read) != 0;
+            if (!ok && GetLastError() == ERROR_IO_PENDING) ok = finish_read(n, &got);
+            if (!ok) error = GetLastError();
+            if (got > 0) srxi_rx_deliver(n->port, n->in, (size_t)got);
+        } else {
             full = 1;
-            break;
         }
-        want = waiting_in < sizeof n->in ? waiting_in : (DWORD)sizeof n->in;
-        if (want > space) want = (DWORD)space;
-        memset(&n->ov_read, 0, sizeof n->ov_read);
-        n->ov_read.hEvent = n->ev_read;
-        ResetEvent(n->ev_read);
-        if (!ReadFile(n->h, n->in, want, &got, &n->ov_read)) {
-            if (GetLastError() != ERROR_IO_PENDING) break; /* the next look says whether it is gone */
-            if (!GetOverlappedResult(n->h, &n->ov_read, &got, TRUE)) break;
+        srxi_unlock();
+        if (n->stuck) {
+            snprintf(lost, lost_size, "the device stopped answering");
+            return 0;
         }
-        if (got == 0) break;
-        {
-            size_t took;
-            srxi_lock();
-            took = srxi_rx_deliver(n->port, n->in, (size_t)got);
-            srxi_unlock();
-            n->held_at = took;
-            n->held = (size_t)got - took;
+        if (!ok && got == 0 && error != 0) {
+            fails(&n->in_fails, error == ERROR_OPERATION_ABORTED ? ERROR_TIMEOUT : error);
+            failed = 1;
         }
+        if (!ok || got == 0) break;
         waiting_in -= got < waiting_in ? got : waiting_in;
     }
-    if (n->held > 0) full = 1;
+    if (!failed) n->in_fails.since = 0.0;
+    if (n->in_fails.over) {
+        system_words(n->in_fails.error, words, sizeof words);
+        snprintf(lost, lost_size, "the device stopped answering (%s)", words);
+        return 0;
+    }
 
-    /* out */
-    if (n->writing && WaitForSingleObject(n->ev_write, 0) == WAIT_OBJECT_0) finish_write(n);
-    start_writes(n);
-
+    srxi_lock();
+    looks = n->looks;
+    srxi_unlock();
     signals = read_signals(n->h);
     srxi_lock();
-    if (signals >= 0) srxi_report_signals(n->port, signals);
+    errors |= n->errors;
+    n->errors = 0;
     srxi_report_errors(n->port, (errors & CE_FRAME) ? 1 : 0, (errors & CE_RXPARITY) ? 1 : 0,
                        ((errors & CE_OVERRUN) ? 1 : 0) + ((errors & CE_RXOVER) ? 1 : 0), (errors & CE_BREAK) ? 1 : 0);
     if (full && srxi_rx_space(n->port) == 0) srxi_report_full(n->port);
-    /* what the system held when this look began; a chunk started since is
-     * still counted in the shim's own queue until its write ends */
-    n->out_waiting = n->writing ? 0 : (size_t)stat.cbOutQue;
+    /* if the stack's thread read the lines meanwhile, its answer is the newer
+     * one, and this one is not told after it */
+    if (signals >= 0 && looks == n->looks) srxi_report_signals(n->port, signals);
     if (!n->writing && stat.cbOutQue == 0 && srxi_tx_waiting(n->port) == 0) srxi_report_sent(n->port);
     srxi_unlock();
     return 1;
@@ -502,11 +619,11 @@ static int call_off(srx_native *n)
     SetCommMask(n->h, 0);
     CancelIoEx(n->h, NULL);
     if (n->writing) {
-        if (WaitForSingleObject(n->ev_write, 2000) == WAIT_OBJECT_0) finish_write(n);
+        if (WaitForSingleObject(n->ev_write, SRX_CALLED_OFF_MS) == WAIT_OBJECT_0) finish_write(n);
         else clean = 0;
     }
     if (n->waiting) {
-        if (WaitForSingleObject(n->ev_event, 2000) == WAIT_OBJECT_0) n->waiting = 0;
+        if (WaitForSingleObject(n->ev_event, SRX_CALLED_OFF_MS) == WAIT_OBJECT_0) n->waiting = 0;
         else clean = 0;
     }
     return clean;
@@ -521,8 +638,8 @@ static void goodbye(srx_native *n)
         COMSTAT stat;
         DWORD errors = 0;
         size_t left;
-        if (n->writing && WaitForSingleObject(n->ev_write, 2) == WAIT_OBJECT_0) finish_write(n);
-        if (!n->writing) start_writes(n);
+        int failed = n->writing && WaitForSingleObject(n->ev_write, 2) == WAIT_OBJECT_0 && !finish_write(n);
+        if (!n->writing && !failed) start_writes(n);
         srxi_lock();
         left = srxi_tx_waiting(n->port);
         srxi_unlock();
@@ -532,6 +649,20 @@ static void goodbye(srx_native *n)
         if (GetTickCount64() >= deadline) return;
         if (!n->writing) Sleep(2);
     }
+}
+
+/* Ends a timed break when its time has come. The lock is held over both the
+ * looking and the ending, or a break that the stack starts in between would
+ * be ended with the one before it. */
+static void end_break(srx_native *n)
+{
+    srxi_lock();
+    if (n->break_until_us > 0 && srxi_monotonic_us() >= n->break_until_us) {
+        ClearCommBreak(n->h);
+        n->break_until_us = 0.0;
+        srxi_report_break_ended(n->port);
+    }
+    srxi_unlock();
 }
 
 static unsigned __stdcall port_thread(void *arg)
@@ -544,7 +675,7 @@ static unsigned __stdcall port_thread(void *arg)
     for (;;) {
         HANDLE handles[3];
         DWORD count = 0, timeout = SRX_TICK_MS, result;
-        double break_until, now;
+        double break_until;
         int stop, woke_for_event = 0;
 
         srxi_lock();
@@ -565,9 +696,8 @@ static unsigned __stdcall port_thread(void *arg)
             if (WaitCommEvent(n->h, &n->event_mask, &n->ov_event)) woke_for_event = n->event_mask != 0;
             else if (GetLastError() == ERROR_IO_PENDING) n->waiting = 1;
         }
-        now = srxi_monotonic_us();
         if (break_until > 0) {
-            double left_ms = (break_until - now) / 1000.0;
+            double left_ms = (break_until - srxi_monotonic_us()) / 1000.0;
             if (left_ms < 0) left_ms = 0;
             if (left_ms < (double)timeout) timeout = (DWORD)left_ms + 1;
         }
@@ -584,16 +714,7 @@ static unsigned __stdcall port_thread(void *arg)
             n->waiting = 0;
         }
 
-        now = srxi_monotonic_us();
-        if (break_until > 0 && now >= break_until) {
-            ClearCommBreak(n->h);
-            srxi_lock();
-            if (n->break_until_us == break_until) {
-                n->break_until_us = 0.0;
-                srxi_report_break_ended(n->port);
-            }
-            srxi_unlock();
-        }
+        if (break_until > 0) end_break(n);
         /* A wake, an event and a finished write all ask for a look now; with
          * none of them, one look a tick. */
         if (!service(n, lost, sizeof lost)) {
@@ -604,7 +725,6 @@ static unsigned __stdcall port_thread(void *arg)
     if (gone) {
         if (!call_off(n)) n->stuck = 1;
         srxi_lock();
-        offer_held(n);
         srxi_report_lost(n->port, lost);
         srxi_unlock();
         return 0;
@@ -646,7 +766,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     char words[64];
     DCB probe;
     DWORD error, ignored;
-    size_t i, length = strlen(canonical);
+    size_t i;
     uintptr_t thread;
 
     if (n == NULL) {
@@ -658,16 +778,12 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     n->set = *settings;
     n->dtr = 1;
     n->rts = 1;
-    snprintf(n->name, sizeof n->name, "%s", canonical);
 
-    /* \\.\COM10 is the only spelling that opens every COM port */
-    if (length > 200) length = 200;
-    path[0] = L'\\';
-    path[1] = L'\\';
-    path[2] = L'.';
-    path[3] = L'\\';
-    for (i = 0; i < length; i++) path[4 + i] = (wchar_t)(unsigned char)canonical[i];
-    path[4 + length] = 0;
+    /* \\.\COM10 is the only spelling that opens every COM port (a name is
+     * 200 letters at most, all of them ASCII: srxi_native_canonical) */
+    wcscpy(path, L"\\\\.\\");
+    for (i = 0; canonical[i] && i < 200; i++) path[4 + i] = (wchar_t)(unsigned char)canonical[i];
+    path[4 + i] = 0;
 
     n->h = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
     if (n->h == INVALID_HANDLE_VALUE) {
@@ -675,7 +791,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
         if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND || error == ERROR_INVALID_NAME ||
             error == ERROR_BAD_PATHNAME) {
             refuse(why, why_size, "there is no serial port named %s", canonical);
-        } else if (error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION) {
+        } else if (error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION || error == ERROR_BUSY) {
             refuse(why, why_size, "%s is in use by another program (or this user may not open it)", canonical);
         } else {
             system_words(error, words, sizeof words);
@@ -749,23 +865,17 @@ void srxi_native_close(srx_native *native)
 /* the ports the machine has                                                  */
 /* ------------------------------------------------------------------------- */
 
+/* Room for the longest text that Windows is asked for here, its end
+ * included; the longest is an instance id. */
+#define SRX_WIDE_TEXT 512
+
+/* Such a text as UTF-8 (three bytes at most for each of its units), or as
+ * much of it as there is room for. */
 static void utf8_from_wide(const wchar_t *wide, char *into, size_t size)
 {
+    char whole[SRX_WIDE_TEXT * 3];
     into[0] = 0;
-    if (wide == NULL || size == 0) return;
-    if (WideCharToMultiByte(CP_UTF8, 0, wide, -1, into, (int)size, NULL, NULL) == 0) {
-        /* too long for the room: as much of it as fits, cut at a character */
-        size_t length = wcslen(wide);
-        while (length > 0) {
-            int made = WideCharToMultiByte(CP_UTF8, 0, wide, (int)length, into, (int)size - 1, NULL, NULL);
-            if (made > 0) {
-                into[made] = 0;
-                return;
-            }
-            length--;
-        }
-        into[0] = 0;
-    }
+    if (WideCharToMultiByte(CP_UTF8, 0, wide, -1, whole, (int)sizeof whole, NULL, NULL) > 0) srxi_copy_text(into, size, whole);
 }
 
 static char upper_of(char c) { return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c; }
@@ -884,28 +994,67 @@ static int address_from_instance(const char *instance, char *into, size_t size)
     return zeros ? 0 : 1;
 }
 
-/* A text property of a device, as UTF-8; empty if it has none. */
+/* A text property of a device, as UTF-8; empty if it has none. The setup
+ * database keeps a driver's words as the place where they stand, with the
+ * words behind it ("@oem5.inf,%ftdi%;FTDI"). Windows gives the words;
+ * programs have been given the whole, so what is before them is left out. */
 static void device_text(HDEVINFO set, SP_DEVINFO_DATA *device, DWORD property, char *into, size_t size)
 {
-    wchar_t wide[512];
+    wchar_t wide[SRX_WIDE_TEXT];
+    const wchar_t *words;
     DWORD type = 0;
     into[0] = 0;
     memset(wide, 0, sizeof wide);
     if (!SetupDiGetDeviceRegistryPropertyW(set, device, property, &type, (PBYTE)wide, sizeof wide - sizeof(wchar_t), NULL))
         return;
     if (type != REG_SZ && type != REG_MULTI_SZ) return;
-    utf8_from_wide(wide, into, size); /* of a list, the first */
+    words = wcsstr(wide, L"%;");
+    utf8_from_wide(words != NULL ? words + 2 : wide, into, size); /* of a list, the first */
 }
 
 /* A device's instance id, as UTF-8; empty if the system will not say. */
 static void instance_text(HDEVINFO set, SP_DEVINFO_DATA *device, char *into, size_t size)
 {
-    wchar_t wide[512];
+    wchar_t wide[SRX_WIDE_TEXT];
     into[0] = 0;
     memset(wide, 0, sizeof wide);
     if (SetupDiGetDeviceInstanceIdW(set, device, wide, (DWORD)(sizeof wide / sizeof wide[0]) - 1, NULL))
         utf8_from_wide(wide, into, size);
 }
+
+/* One of the newer properties of a device, those that have a key of their
+ * own: a text, as UTF-8; empty if it has none. */
+static void device_property(HDEVINFO set, SP_DEVINFO_DATA *device, const DEVPROPKEY *key, char *into, size_t size)
+{
+    wchar_t wide[SRX_WIDE_TEXT];
+    DEVPROPTYPE kind = 0;
+    into[0] = 0;
+    memset(wide, 0, sizeof wide);
+    if (SetupDiGetDevicePropertyW(set, device, key, &kind, (PBYTE)wide, sizeof wide - sizeof(wchar_t), NULL, 0) &&
+        kind == DEVPROP_TYPE_STRING)
+        utf8_from_wide(wide, into, size);
+}
+
+/* The same of a device that is known by its instance id. */
+static void property_of(const char *instance, const DEVPROPKEY *key, char *into, size_t size)
+{
+    wchar_t wide[SRX_WIDE_TEXT];
+    SP_DEVINFO_DATA device;
+    HDEVINFO set;
+    into[0] = 0;
+    if (MultiByteToWideChar(CP_UTF8, 0, instance, -1, wide, SRX_WIDE_TEXT) == 0) return;
+    set = SetupDiCreateDeviceInfoList(NULL, NULL);
+    if (set == INVALID_HANDLE_VALUE) return;
+    memset(&device, 0, sizeof device);
+    device.cbSize = sizeof device;
+    if (SetupDiOpenDeviceInfoW(set, wide, NULL, 0, &device)) device_property(set, &device, key, into, size);
+    SetupDiDestroyDeviceInfoList(set);
+}
+
+/* Whether a device is a part of a USB device, and not one itself: a function
+ * of a board that has several (USB\VID_2341&PID_8036&MI_00\...), or a port
+ * of an FTDI chip, for which FTDI's driver makes devices of its own. */
+static int is_part(const char *instance) { return has_nocase(instance, "&MI_") || has_nocase(instance, "FTDIBUS\\"); }
 
 /* The name of a paired Bluetooth device ("HC-05"), by its address: the
  * device has an entry of its own in the setup database, beside those of
@@ -952,8 +1101,6 @@ static void describe_bluetooth(const char *instance, srx_listed_port *p)
 static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
 {
     char text[512], instance[512], enumerator[64];
-    wchar_t wide[512];
-    DEVPROPTYPE kind = 0;
     size_t n;
 
     device_text(set, device, SPDRP_FRIENDLYNAME, text, sizeof text);
@@ -963,9 +1110,9 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
         n = strlen(text);
         if (n > 3 && text[n - 1] == ')') {
             char *open = strrchr(text, '(');
-            if (open != NULL && open > text && open[-1] == ' ' && has_nocase(open, p->name)) open[-1] = 0;
+            if (open != NULL && open > text + 1 && open[-1] == ' ' && has_nocase(open, p->name)) open[-1] = 0;
         }
-        snprintf(p->description, sizeof p->description, "%.250s", text);
+        srxi_copy_text(p->description, sizeof p->description, text);
     }
     device_text(set, device, SPDRP_MFG, p->manufacturer, sizeof p->manufacturer);
     device_text(set, device, SPDRP_LOCATION_INFORMATION, p->location, sizeof p->location);
@@ -982,12 +1129,6 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
     /* a Bluetooth port's "VID&0001..." is the radio's, not a USB device's */
     if (strcmp(p->transport, "usb") != 0) return;
 
-    /* the name the device gives itself (a USB product string) */
-    memset(wide, 0, sizeof wide);
-    if (SetupDiGetDevicePropertyW(set, device, &k_bus_reported_name, &kind, (PBYTE)wide, sizeof wide - sizeof(wchar_t), NULL, 0) &&
-        kind == DEVPROP_TYPE_STRING)
-        utf8_from_wide(wide, p->product, sizeof p->product);
-
     device_text(set, device, SPDRP_HARDWAREID, text, sizeof text);
     hex4_after(text, "VID", p->vendor_id, sizeof p->vendor_id);
     hex4_after(text, "PID", p->product_id, sizeof p->product_id);
@@ -995,16 +1136,20 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
         hex4_after(instance, "VID", p->vendor_id, sizeof p->vendor_id);
         hex4_after(instance, "PID", p->product_id, sizeof p->product_id);
     }
+
+    /* the name the device gives itself (a USB product string), and its
+     * serial number. What a part of a device does not say, the whole may;
+     * and nothing else above a port is asked: that is the hub it is plugged
+     * into, and a board that has no number of its own, as most clones of an
+     * Arduino, would be listed with the hub's. */
+    device_property(set, device, &k_bus_reported_name, p->product, sizeof p->product);
     serial_from_instance(instance, p->serial_number, sizeof p->serial_number);
-    if (p->serial_number[0] == 0) {
-        /* one function of a device with several (MI_00): the number is its parent's */
-        kind = 0;
-        memset(wide, 0, sizeof wide);
-        if (SetupDiGetDevicePropertyW(set, device, &k_parent, &kind, (PBYTE)wide, sizeof wide - sizeof(wchar_t), NULL, 0) &&
-            kind == DEVPROP_TYPE_STRING) {
-            utf8_from_wide(wide, instance, sizeof instance);
-            if (has_nocase(instance, "USB\\VID_")) serial_from_instance(instance, p->serial_number, sizeof p->serial_number);
-        }
+    while (is_part(instance) && (p->product[0] == 0 || p->serial_number[0] == 0)) {
+        property_of(instance, &k_parent, text, sizeof text);
+        srxi_copy_text(instance, sizeof instance, text);
+        if (instance[0] == 0) break;
+        if (p->product[0] == 0) property_of(instance, &k_bus_reported_name, p->product, sizeof p->product);
+        if (p->serial_number[0] == 0) serial_from_instance(instance, p->serial_number, sizeof p->serial_number);
     }
 }
 
@@ -1050,7 +1195,7 @@ static void describe_class(const GUID *class_guid, srx_listed_port *list, int co
  * device (\Device\Serial0) and the name it goes by (COM1). `each` is
  * called with both, as UTF-8. 1 if the key was read; 0 if there is no such
  * key (a machine that never had a port has none: no ports, no error); -1
- * if it could not be read. */
+ * if it could not be read, or not to its end. */
 static int each_port(void (*each)(const char *device, const char *name, void *context), void *context)
 {
     HKEY key;
@@ -1066,7 +1211,13 @@ static int each_port(void (*each)(const char *device, const char *name, void *co
         memset(name, 0, sizeof name);
         result = RegEnumValueW(key, index, device, &device_size, NULL, &type, (LPBYTE)name, &name_size);
         if (result == ERROR_NO_MORE_ITEMS) break;
-        if (result != ERROR_SUCCESS || type != REG_SZ) continue;
+        if (result == ERROR_MORE_DATA) continue; /* longer than any port's name: that one is left out */
+        if (result != ERROR_SUCCESS) {
+            /* the others will not be told either, and the asking has no end */
+            RegCloseKey(key);
+            return -1;
+        }
+        if (type != REG_SZ) continue;
         utf8_from_wide(device, device8, sizeof device8);
         utf8_from_wide(name, name8, sizeof name8);
         make_upper(name8);
@@ -1100,7 +1251,7 @@ static void list_one(const char *device, const char *name, void *context)
         return;
     }
     snprintf(p->name, sizeof p->name, "%.250s", name);
-    snprintf(p->description, sizeof p->description, "%.250s", device);
+    srxi_copy_text(p->description, sizeof p->description, device);
     if (has_nocase(device, "USBSER") || has_nocase(device, "VCP") || has_nocase(device, "Silabser") ||
         has_nocase(device, "ProlificSerial") || has_nocase(device, "USBPDO"))
         snprintf(p->transport, sizeof p->transport, "usb");

@@ -371,10 +371,10 @@ def judge(lines, tests):
         elif begins and begins.group(1) in tests:
             current = begins.group(1)
             said[current] = {"lines": [], "ended": None}
-        elif current:
-            said[current]["lines"].append(line)
         elif line.startswith(("== stopped", "== the kernel did not take")):
             wrong.append(line[3:])
+        elif current:
+            said[current]["lines"].append(line)
         if line.startswith("kernel: ") and COMPLAINT.search(line):
             wrong.append(f"the kernel complained: {line[8:]}")
     for test in tests:

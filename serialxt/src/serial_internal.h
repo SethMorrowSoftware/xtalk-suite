@@ -18,12 +18,18 @@
  * THE LOCK. There is one (srxi_lock, srxi_unlock), and it guards everything a
  * port's thread and the stack's thread both touch: the buffers, the event
  * queue, the signals, the counters. A backend's thread waits for the device
- * WITHOUT the lock and takes it only to move bytes or report. The shim calls
- * a backend with the lock held, except srxi_native_open and srxi_native_close
- * (which start and join the thread) and the two listing calls.
+ * WITHOUT the lock. What it decides and what it then does to the device it
+ * does in ONE hold of it, wherever the device cannot make it wait: bytes go
+ * from the device to the buffer, or from the queue to the device, or a break
+ * ends when its time has come, and the stack's thread never finds it half
+ * done. (What a stack throws away in that moment would come back after it.)
+ * Where the device can make it wait, it looks again afterwards at what may
+ * have changed. The shim calls a backend with the lock held, except
+ * srxi_native_open and srxi_native_close (which start and join the thread)
+ * and the two listing calls.
  *
  * NOTHING HERE CALLS SCRIPT (suite rule 1). A backend's thread reports by
- * the srx_report_* calls below, which append to a queue the stack reads from
+ * the srxi_report_* calls below, which append to a queue the stack reads from
  * its own timer.
  * ----------------------------------------------------------------------------
  */
@@ -98,28 +104,36 @@ double srxi_monotonic_us(void);
  * every device does. A refusal then names the speed. */
 int srxi_only_speed(const srx_settings *want, const srx_settings *before);
 
+/* A text copied into a buffer of `size` bytes: the whole of it, or as many of
+ * its characters as there is room for. It is UTF-8, and a character that was
+ * cut in two would not be. */
+void srxi_copy_text(char *into, size_t size, const char *text);
+
 /* Every call below is made WITH THE LOCK HELD. */
 
 /* Room left for bytes that arrive. 0 means stop reading the device: what it
  * sends then waits in the system (and flow control, if any, holds it off). */
 size_t srxi_rx_space(srx_port *port);
 
-/* Bytes that arrived. Returns how many were taken: fewer than `count` when
- * the stack made the buffer smaller since the thread last asked for the
- * room (it can at any moment). The thread KEEPS the rest and offers them
- * again; nothing that came out of the device is dropped. */
+/* Bytes that arrived. Returns how many were taken: all of them, if there is
+ * room. A backend asks for the room, takes no more than that from the device
+ * and delivers it, all in one hold of the lock (the stack can make the buffer
+ * smaller at any other moment), so nothing that came out of the device is
+ * dropped. */
 size_t srxi_rx_deliver(srx_port *port, const unsigned char *bytes, size_t count);
 
 /* Bytes the stack has written and the device has not taken: how many wait,
  * a copy of the first of them, and (once the device took some) that they
  * are gone. `generation` changes when the stack throws its output away, so
- * a chunk copied before that is not counted off the queue after it. */
+ * a chunk copied before that is not counted off the queue after it; it went
+ * out, though, and counts as sent. */
 size_t srxi_tx_waiting(srx_port *port);
 size_t srxi_tx_peek(srx_port *port, unsigned char *into, size_t max, unsigned *generation);
 void srxi_tx_done(srx_port *port, size_t count, unsigned generation);
 
 /* The lines coming in, as SRX_SIGNAL_ bits: a change since the last report
- * becomes an event. */
+ * becomes an event. An answer that is older than one the stack's thread got
+ * from srxi_native_signals is not reported after it. */
 void srxi_report_signals(srx_port *port, int in_signals);
 
 /* Errors the device counted since the last report (0 for none of a kind). */
@@ -182,7 +196,8 @@ int srxi_native_signals(srx_native *native);
  * sent. (The shim empties its own buffers itself.) */
 void srxi_native_discard(srx_native *native, int input, int output);
 
-/* Bytes written that the system has not sent yet, as far as it can say. */
+/* Bytes that the system has taken off the queue above and not sent yet, as
+ * far as it can say. */
 size_t srxi_native_out_waiting(srx_native *native);
 
 /* The ports the machine has now, as a block for the caller to free(), and
