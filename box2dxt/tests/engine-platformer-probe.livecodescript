@@ -1080,7 +1080,12 @@ command prSolve10
    -- the cellar. 1: the crate over the blue bridge to its switch
    prStep "the blue bridge starts as an outline", gSbSolid[1] is false
    prStep "blue is turned on", prRun(480) and prBonk("b", true)
-   prStep "the crate is pushed over the bridge to its switch", prRun(1264) and prUntil("gSig[" & quote & "c1" & quote & "] is true", 30)
+   -- The crate stands so near this block that a hero steered toward it while
+   -- still in the air comes down at its edge, and now and then on top of it:
+   -- he then walks over it, holds the switch down himself, and the gate shuts
+   -- behind him (seen once on a CI runner and once in 91 walks here). So he
+   -- lands first, and the crate itself is asked where it is.
+   prStep "the crate is pushed over the bridge to its switch", prUntil("prStands()", 120) and prRun(1264) and prUntil("gSig[" & quote & "c1" & quote & "] is true", 30) and item 1 of b2kPosition(gCr[1]) > 1240
    prStep "over the crate onto the rise", prJumpTo(1408, true)
    prStep "through gate 1 to the checkpoint", prRun(2130) and prUntil("gRespawnOrd is 1", 30)
    -- 2: the doors that swap, and the red key
