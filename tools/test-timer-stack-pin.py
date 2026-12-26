@@ -30,7 +30,15 @@ WHY THIS FILE EXISTS
       - the carried kit is consulted (an armed handler calling an unpinned ui*
         helper is found);
       - a clean tree passes and says how many handlers it looked at;
-      - a tree with no delayed handler at all is refused as a broken scan.
+      - a tree with no delayed handler at all is refused as a broken scan;
+      - after a `go` to another stack (2026-12-26) nothing takes a control, or
+        `this stack`, without saying whose: not in the handler, not in one it
+        calls, not when a handler it calls did the going, not in the next
+        round of a loop, and a pin that says `this stack` is no way back;
+      - what says whose, or comes back by name, is left alone, and so is the
+        other arm of an if;
+      - start-here.livecodescript passes, and does not with the line taken out
+        that brings the launcher back after it opened a demo.
 
     python3 tools/test-timer-stack-pin.py
 
@@ -216,6 +224,188 @@ end openStack
 '''
 
 
+# After a go. `sfStatus` is the kit's uiStatus as every demo carries it, with
+# the pin that sets the defaultStack to itself.
+AFTER_GO = '''script "fixture-go"
+on sfStatus pText
+   set the defaultStack to the short name of this stack
+   put pText into field "sfStatus"
+end sfStatus
+
+on sfTick
+   set the defaultStack to the short name of this stack
+   sfStatus "a delayed handler, for the scan to have one"
+   send "sfTick" to me in 1 second
+end sfTick
+
+on badKit
+   go stack tName
+   sfStatus "opened"
+end badKit
+
+on badPlain
+   go invisible stack tName
+   put "opened" into field "sfStatus"
+end badPlain
+
+on badThis
+   open stack tName
+   put the filename of this stack into tFile
+end badThis
+
+on badCard
+   go to card 2 of stack tName
+   put the number of buttons of this card into tCount
+end badCard
+
+on badCatch
+   try
+      go stack tName
+   catch tErr
+      sfStatus tErr
+      exit badCatch
+   end try
+   set the defaultStack to the short name of me
+   sfStatus "opened"
+end badCatch
+
+on badAfterIf
+   if tNew then
+      go stack tName
+   else
+      sfStatus "it was open"
+   end if
+   sfStatus "opened"
+end badAfterIf
+
+on badOneLine
+   if tNew then go stack tName
+   sfStatus "opened"
+end badOneLine
+
+on badLoop
+   repeat for each line tName in tNames
+      sfStatus "opening"
+      go stack tName
+   end repeat
+end badLoop
+
+on badPinInArm
+   go stack tName
+   if tNew then
+      set the defaultStack to the short name of me
+   end if
+   sfStatus "opened"
+end badPinInArm
+
+on sfGoes
+   go stack tName
+end sfGoes
+
+on badCaller
+   sfGoes
+   sfStatus "opened"
+end badCaller
+
+on sfGoesAndLeaves
+   if tNew then
+      go stack tName
+      exit sfGoesAndLeaves
+   end if
+   set the defaultStack to the short name of me
+end sfGoesAndLeaves
+
+on badLeaver
+   sfGoesAndLeaves
+   sfStatus "opened"
+end badLeaver
+
+on okMe
+   go stack tName
+   set the defaultStack to the short name of me
+   sfStatus "opened"
+   put the filename of this stack into tFile
+end okMe
+
+on okSaved
+   put the defaultStack into tMine
+   go stack tName
+   set the loc of stack tName to the screenLoc
+   set the defaultStack to tMine
+   sfStatus "opened"
+end okSaved
+
+on okWhose
+   go stack tName
+   put "opened" into field "sfStatus" of me
+   put "opened" into field pField of stack tName
+end okWhose
+
+on okOtherArm
+   if tNew then
+      go stack tName
+      set the defaultStack to the short name of me
+   else
+      sfStatus "it was open"
+   end if
+   switch tKind
+      case "go"
+         go stack tName
+         break
+      case "say"
+         sfStatus "nothing opened"
+         break
+   end switch
+end okOtherArm
+
+on okBefore
+   sfStatus "opening"
+   go stack tName
+end okBefore
+
+on okOwnCard
+   go to card 2
+   go to the first card
+   topLevel stack tName
+   sfStatus "still here"
+end okOwnCard
+
+on okComesBack
+   go stack tName
+   set the defaultStack to the short name of me
+end okComesBack
+
+on okCaller
+   okComesBack
+   sfStatus "opened"
+end okCaller
+
+on okFile
+   open file tPath for read
+   open socket to tHost
+   sfStatus "opened"
+end okFile
+'''
+
+# (handler, what the finding must say it takes)
+GO_EXPECTED = [
+    ("badKit",      "calls sfStatus, which touches 'field"),
+    ("badPlain",    "then touches 'field"),
+    ("badThis",     "then touches 'this stack'"),
+    ("badCard",     "then touches 'this card'"),
+    ("badCatch",    "calls sfStatus"),
+    ("badAfterIf",  "calls sfStatus"),
+    ("badOneLine",  "calls sfStatus"),
+    ("badLoop",     "calls sfStatus"),
+    ("badPinInArm", "calls sfStatus"),
+    ("badCaller",   "calls sfStatus"),
+    ("badLeaver",   "calls sfStatus"),
+]
+# The line that brings the launcher back to its own window, as it stands after
+# its go and in the catch before that.
+WAY_BACK = "   set the defaultStack to the short name of me\n"
+
+
 def run_gate(gate, files):
     """Build a temp tree holding `files` plus the kit master, point the REAL
     gate at it, and return (exit code, printed lines)."""
@@ -293,6 +483,31 @@ def main():
     ok(code == 1 and any("found NO armed handlers" in l for l in lines),
        f"a message's name in a comment or a string is not a handler; got {code}: {lines}")
 
+    # --- 5. after a go ----------------------------------------------------
+    code, lines = run_gate(gate, {"go.livecodescript": AFTER_GO})
+    findings = [l for l in lines if "goes to another stack" in l]
+    ok(code == 1 and len(findings) == len(GO_EXPECTED),
+       f"the go tree must give {len(GO_EXPECTED)} findings; got {code}: {lines}")
+    for name, what in GO_EXPECTED:
+        mine = [l for l in findings if l.split(":", 1)[1].strip().startswith(name + "()")]
+        ok(len(mine) == 1 and what in mine[0],
+           f"{name}: expected one finding that says {what!r}; got {mine}")
+    ok(not any(" ok" in l for l in findings),
+       f"what says whose control it takes must NOT be reported; got {findings}")
+    ok(any("short name of me" in l for l in lines),
+       f"the finding must name the pin that works after a go; got {lines}")
+
+    # --- 6. the launcher, with and without its way back -------------------
+    with open(os.path.join(ROOT, "start-here.livecodescript"), encoding="utf-8") as f:
+        launcher = f.read()
+    code, lines = run_gate(gate, {"start-here.livecodescript": launcher})
+    ok(code == 0 and any("handler(s) go to another stack" in l and "; 1 handler(s) go" in l for l in lines),
+       f"the launcher must pass, seen as the one that goes; got {code}: {lines}")
+    ok(launcher.count(WAY_BACK) >= 2, "the launcher's way back is not spelled as this test takes it out")
+    code, lines = run_gate(gate, {"start-here.livecodescript": launcher.replace(WAY_BACK, "")})
+    ok(code == 1 and any("slOpenSelected() goes to another stack" in l for l in lines),
+       f"the launcher without its way back must be found; got {code}: {lines}")
+
     if problems:
         for p in problems:
             print("  FAIL " + p)
@@ -300,7 +515,7 @@ def main():
         return 1
     print(f"test-timer-stack-pin: OK ({nfixtures} fixture(s): three delivery classes, "
           "a library's own messages, the closure, the wall, the kit, a clean tree, "
-          "and the empty-scan refusal)")
+          "the empty-scan refusal, and what may follow a go)")
     return 0
 
 
