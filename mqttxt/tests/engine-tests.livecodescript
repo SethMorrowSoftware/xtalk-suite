@@ -463,6 +463,14 @@ on settle pMs
    wait pMs milliseconds with messages
 end settle
 
+-- The same time with the engine kept busy: no message is looked at.
+on keepBusy pMs
+   local tUntil
+   put the milliseconds + pMs into tUntil
+   repeat until the milliseconds >= tUntil
+   end repeat
+end keepBusy
+
 -- One value of mqttInfo (a function's result cannot be subscripted).
 function infoOf pClient, pKey
    local tInfo
@@ -523,6 +531,26 @@ function connectTo pAddress, pOptions
    end if
    return tClient
 end connectTo
+
+-- The engine's name for the socket of mqttxt's that is open, or empty.
+function openOne
+   local tLine, tSock
+   put empty into tSock
+   repeat for each line tLine in the openSockets
+      if tLine contains "|mqttxt" then put tLine into tSock
+   end repeat
+   return tSock
+end openOne
+
+-- The same for a client that was made just now: its socket is opened a
+-- moment after mqttConnect (__mqttOpenSoon in the library). The answer is
+-- taken as soon as there is one, before the engine has any more to say.
+function openedOne
+   local tUntil
+   put the milliseconds + 5000 into tUntil
+   wait until openOne() is not empty or the milliseconds > tUntil with messages
+   return openOne()
+end openedOne
 
 function isUp pClient
    local tOk
@@ -902,13 +930,14 @@ on testRefusals
    same tInfo["transport"] && tInfo["host"] && tInfo["port"] && tInfo["address"], "tcp 127.0.0.1" && sConf["dead"] && "mqtt://127.0.0.1:" & sConf["dead"], "a host and port alone are mqtt://"
    check matchText(tInfo["clientId"], "^mqttxt[0-9a-f]{16}$"), "a clientId is made up when none is given", tInfo["clientId"]
    same tInfo["keepAlive"] && tInfo["cleanSession"] && tInfo["state"], "60 true connecting", "the defaults: keepAlive 60, cleanSession true"
+   mqttReconnect tClient
+   refused the result, "mqttxt: the client is connecting", "mqttReconnect is refused while a client connects, before its socket is there"
    -- the engine knows a socket by its name, and mqttxt knows its own by
    -- theirs, also once it has let go of them
-   put empty into tSock
-   repeat for each line tCase in the openSockets
-      if tCase contains "|mqttxt" then put tCase into tSock
-   end repeat
+   put openedOne() into tSock
    check matchText(tSock, "^127\.0\.0\.1:[0-9]+\|mqttxt[0-9a-f]{6}-[0-9]+$"), "an mqttxt socket is named host:port|mqttxt, this copy's tag and a number", tSock
+   mqttReconnect tClient
+   refused the result, "mqttxt: the client is connecting", "... and once it is"
    same mqttSocketClosed(tSock), true, "a message for a socket of a live client is mqttxt's"
    mqttDrop tClient
    same mqttSocketClosed(tSock), true, "a socket mqttxt has let go of is still its own"
@@ -1039,7 +1068,7 @@ on exchange pLabel, pAddress, pBase, pBigSize
    check awaitEv("disconnected" && tC & " *"), pLabel & ": mqttDisconnected"
    same line 1 of evLines("disconnected" && tC & " *"), "disconnected" && tC & space, pLabel & ": ... with an empty reason"
    same mqttState(tC), empty, pLabel & ": the client's number names nothing afterwards"
-   same evCount("error" && tC & " *"), 0, pLabel & ": no mqttError on the way"
+   same evLines("error" && tC & " *"), empty, pLabel & ": no mqttError on the way"
 end exchange
 
 on retainedAndWill pName, pAddress, pBase
@@ -1508,7 +1537,7 @@ end testWebSockets
 --------------------------------------------------------------------------
 
 on testFaults
-   local tOpts, tC, tOk, tRefusal, tN, tCase, tSock, tLine
+   local tOpts, tC, tOk, tRefusal, tN, tCase, tSock, tA, tI, tLog
    -- nothing listens
    put opts("mx-dead") into tOpts
    put false into tOpts["reconnect"]
@@ -1543,10 +1572,7 @@ on testFaults
    put opts("mx-gone") into tOpts
    put false into tOpts["reconnect"]
    put connectTo(addressOf("mqtt", "dead"), tOpts) into tC
-   put empty into tSock
-   repeat for each line tLine in the openSockets
-      if tLine contains "|mqttxt" then put tLine into tSock
-   end repeat
+   put openedOne() into tSock
    close socket tSock
    wait 200 milliseconds with messages
    check (peerAddress(tSock) is "not an open socket" and mqttState(tC) is "connecting"), "a socket that is gone while its client waits for it to open", peerAddress(tSock) && mqttState(tC)
@@ -1581,10 +1607,7 @@ on testFaults
          check false, "a client is up for:" && item 3 of tCase
          next repeat
       end if
-      put empty into tSock
-      repeat for each line tLine in the openSockets
-         if tLine contains "|mqttxt" then put tLine into tSock
-      end repeat
+      put openOne() into tSock
       same mqttSocketError(tSock, item 1 of tCase), true, "mqttSocketError takes the message for its socket (" & item 1 of tCase & ")"
       same mqttLastError(tC), "mqttxt: the connection to 127.0.0.1 failed (" & item 1 of tCase & item 2 of tCase & ")", item 3 of tCase
       same mqttState(tC), "closed", "... and the connection is over"
@@ -1613,10 +1636,7 @@ on testFaults
       put connectTo(addressOf(item 1 of tCase, "f.silent"), tOpts) into tC
       -- its first bytes gone, and nothing but silence after them
       settle 400
-      put empty into tSock
-      repeat for each line tLine in the openSockets
-         if tLine contains "|mqttxt" then put tLine into tSock
-      end repeat
+      put openOne() into tSock
       same mqttState(tC), "connecting", item 3 of tCase & ": the client waits for its answer"
       get mqttSocketError(tSock, char 1 to (offset(":", tN) - 1) of tN)
       same mqttLastError(tC), "mqttxt:" && item 2 of tCase, "... the reason says what that means, and gives the number"
@@ -1624,6 +1644,38 @@ on testFaults
       settle 100
    end repeat
    set the itemDelimiter to comma
+
+   -- ENGINE (docs/engine-findings.md, finding 5): what the engine has yet
+   -- to say about a socket that was closed reaches the next one that is
+   -- opened, and ends it. That is made as bad as it gets here: a socket
+   -- whose other side has hung up is closed before the engine has looked,
+   -- and a client is made in the same handler. mqttxt's log says whether
+   -- its first socket was the one that got through.
+   repeat with tI = 1 to 10
+      if tI <= 5 then
+         put "a client whose broker had hung up is dropped" into tCase
+         put connectTo(addressOf("mqtt", "f.inject"), opts("mx-left-" & tI)) into tA
+         check isUp(tA), tCase && "(" & tI & "): it was connected", mqttLastError(tA)
+         mqttPublish tA, "$test/drop", "now", 0
+         keepBusy 60
+         mqttDrop tA
+      else
+         put "a socket of the app's own is closed after the other side" into tCase
+         put "127.0.0.1:" & sConf["f.misc"] & "|own" & tI into tSock
+         open socket to tSock
+         -- a packet of kind 0, which there is not: the broker hangs up
+         write numToByte(0) & numToByte(0) to socket tSock
+         keepBusy 60
+         close socket tSock
+      end if
+      mqttSetLog true
+      put connectTo(addressOf("mqtt", "py.tcp"), opts("mx-right-" & tI)) into tC
+      check isUp(tC), tCase && "(" & tI & "), and a new client is made at once: it connects", mqttLastError(tC)
+      put mqttLog() into tLog
+      mqttSetLog false
+      check (tLog contains "connecting to" and not (tLog contains "once more") and evCount("error" && tC && "*") is 0), "... with its first socket", tLog
+      bye tC
+   end repeat
 
    -- a broker that hangs up
    put opts("mx-closing") into tOpts
@@ -1967,6 +2019,8 @@ on testHasty
    put connectTo(addressOf("mqtt", "f.inject"), tOpts) into tA
    mqttSubscribe tA, "t/hasty/#", 1
    check (isUp(tA) and delivered(tA)), "a client in a hurry connects and subscribes"
+   mqttReconnect tA
+   refused the result, "mqttxt: the client is connected", "mqttReconnect of a client that is connected is refused"
    -- one filter asked for twice: the last answer is the one that counts
    mqttSubscribe tA, "t/twice", 0
    mqttSubscribe tA, "t/twice", 1, "tempArrived"
@@ -1992,9 +2046,7 @@ on testHasty
       exit testHasty
    end if
    -- a message at QoS 0 handed to a connection that has just gone
-   repeat for each line tLine in the openSockets
-      if tLine contains "|mqttxt" then put tLine into tSock
-   end repeat
+   put openOne() into tSock
    close socket tSock
    mqttPublish tA, "t/hasty/kept", "not lost", 0
    put it into tN

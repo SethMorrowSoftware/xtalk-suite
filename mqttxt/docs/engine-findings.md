@@ -56,14 +56,35 @@ had: the client trusts its own authority and no other connection of the app is t
 The tests set the property to a path of the app's own before connecting and find it
 unchanged afterwards, on both engines.
 
-## 5. A closed socket's poll result can reach the next socket
+## 5. What is left to say about a closed socket ends the next one
 
-The engine polls sockets on a thread of its own and hands the main thread what `select()`
-said. When a socket is closed and the next one opened at once, the new one can be given the
-old one's descriptor, and the stale answer reaches it before it has connected. mqttxt never
-opens a socket in the handler that closed one: a new try is started from the housekeeping
-timer, 200 ms on at most, so the engine's own loop runs in between. A try that still fails
-before it has connected is made once more, at once and without telling the app.
+The engine knows its sockets by the number the system gives each, and a system hands the
+number of a closed socket straight to the next one. So what the engine had yet to say about
+a socket when a script closed it reaches the socket that is opened next, when that happens
+at once: the new one is told that it is open before it has connected, or that it has ended,
+and is closed. On Linux and macOS it is what the engine's polling thread has found out
+already. On Windows, in an app with a window, it is the window messages that tell the
+engine about its sockets (`WM_USER` in `w32dcw32.cpp`): the ones still in the queue are not
+taken out when a socket is closed.
+
+OBSERVED, 2026-12-26: a probe opened a socket in the handler that had just closed another,
+whose other side had hung up. The new socket was gone in 9 or 10 rounds of 10 on Linux, on
+0.2.7-rc.6, 0.2.9 and 0.2.10, with a window and without ("Error 107 reading socket"), and
+in 10 of 10 on the Windows engines 0.2.7-rc.6 and 0.2.10 with a window, run under Wine.
+Without a window the Windows engines kept it every time. Not run on macOS.
+
+mqttxt opens no socket in the handler that asks for one, because the same handler may have
+closed one, of mqttxt's or of the app's. Its housekeeping timer opens it, 50 ms later
+(`kMqttSettleMs`, `__mqttOpenSoon`), and later still when mqttxt has closed a socket in the
+meantime or the app was busy, so the engine's own loop has had its say by then. The tests
+make a client in the handler that dropped another one whose broker had hung up, ten times
+over, and look in the log for a first socket that got through.
+
+What mqttxt cannot see is a socket that something else in the app closed just before that
+moment. For it, a try that fails before it has connected is made once more, without telling
+the app. The other way round there is nothing to be done here: a socket that an app opens
+itself, in the handler that closed one or called `mqttDrop`, can be cut like this. Open it
+from a `send ... in 50 milliseconds`.
 
 ## 6. Before OXT-Beyond 0.2.8, the first TLS write can be held back for good
 

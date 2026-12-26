@@ -116,11 +116,14 @@ Joined the suite on 2026-12-26. What has run, and where:
   machine; it has not run on Android or iOS, in an IDE on Windows or macOS, in HyperXTalk
   or LiveCode Community, or in a browser other than Chromium: verified statically; needs
   an OXT pass (and a live pass). Nobody has used the demo by hand.
-- **Two engine faults to know about.** Engines up to OXT-Beyond 0.2.9 accept a trusted
+- **Three engine faults to know about.** Engines up to OXT-Beyond 0.2.9 accept a trusted
   certificate that has no common name for any host. mqttxt cannot check what the engine
   did not; [docs/engine-findings.md](docs/engine-findings.md), finding 12, says what
-  narrows it. And on Windows, a script that runs without a window (`-ui`) needs OXT-Beyond
-  0.2.8 or later for `mqtts://` and `wss://` (finding 6).
+  narrows it. On Windows, a script that runs without a window (`-ui`) needs OXT-Beyond
+  0.2.8 or later for `mqtts://` and `wss://` (finding 6). And on every engine so far, a
+  socket that your own script opens in the handler that has just closed another one, or
+  dropped a client, can be cut at once (finding 5): open it from a
+  `send ... in 50 milliseconds`, as mqttxt does with its own.
 
 ## Building and testing
 

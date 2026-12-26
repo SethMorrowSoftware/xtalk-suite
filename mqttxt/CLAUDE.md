@@ -40,8 +40,9 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
 4. **TLS: open plain, `secure socket ... with verification for host`, and let the client's
    first bytes drive the handshake; arm no read before that write is reported done**
    (docs/engine-findings.md, findings 1, 2, 4 and 6). `caFile` is set as `the
-   sslCertificates` only around that first write and put back. Never open a socket in the
-   handler that closed one (finding 5): a new try starts from the timer.
+   sslCertificates` only around that first write and put back. No handler opens a socket
+   at once, `mqttConnect` included: `__mqttOpenSoon` has the timer do it a moment later,
+   when the engine has had its say about the ones that were closed (finding 5).
 5. **Secrets stay secret.** The log never holds a password, a user name (some services
    put a token there) or what follows a `?` in a WebSocket address (some put a key there).
    A refusal never repeats the address, which may hold any of them, and `mqttInfo` shows
@@ -108,6 +109,8 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
 - On Windows without a window, before 0.2.8, what is published on a quiet TLS connection
   waits in the engine until the broker speaks (finding 6). A test that publishes on one and
   waits uses `arrivesAfterQuiet`, which makes the broker speak there, and says so.
+- In a test, a new client's socket is not in `the openSockets` yet when `mqttConnect` has
+  returned (finding 5): ask `openedOne()`, which waits for it.
 - macOS answers a connection to a port that is bound and not listened on with silence, not
   with a refusal: `dead_port` in the runner picks a port nobody has.
 - `this stack` is the defaultStack, not the stack whose script is running. To name that

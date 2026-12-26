@@ -106,12 +106,12 @@ HA = os.path.join(EXAMPLES_DIR, "home-assistant-device.livecodescript")
 # same two parts. The floors sit at the counts: raise them with the
 # counts, never lower them to pass. They are there because a run that
 # checks less than it did is not the run that was green before.
-FLOOR = 794
+FLOOR = 822
 FLOOR_MOSQUITTO = 219
 PY_FLOOR = 84
 PY_FLOOR_MOSQUITTO = 24
 # The same four for a run in a web page (--web), counted the same day.
-WEB_FLOOR = 465
+WEB_FLOOR = 466
 WEB_FLOOR_MOSQUITTO = 149
 WEB_PY_FLOOR = 48
 WEB_PY_FLOOR_MOSQUITTO = 14

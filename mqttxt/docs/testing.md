@@ -63,10 +63,12 @@ that shares no code with it.
 
 **The groups** (`--only tls,ws` runs some of them): `pure` (topics, filters, the packet
 codec against bytes written out by hand from the specification), `refusals` (bad addresses
-and options), `py` and `mosq` (the exchanges, against each broker), `tls`, `ws`, `faults`,
-`inject`, `quiet`, `alive` (keep-alive), `objects` (who is sent the messages), `log`, `demo`
-(the MQTT Desk, built and driven by script), `ha` (the Home Assistant example, with the
-test playing Home Assistant's part) and `all` (`mqttDisconnectAll`).
+and options), `py` and `mosq` (the exchanges, against each broker), `tls`, `ws`, `faults`
+(ports where nothing listens, lines that are cut, a new client in the handler that closed
+another connection), `inject`, `quiet`, `alive` (keep-alive), `objects` (who is sent the
+messages), `log`, `demo` (the MQTT Desk, built and driven by script), `ha` (the Home
+Assistant example, with the test playing Home Assistant's part) and `all`
+(`mqttDisconnectAll`).
 
 **Two verdicts.** The engine's own checks, and Python's: the runner reads what the test
 broker recorded and what the Python client received. Every CONNECT says MQTT 3.1.1, and
@@ -141,7 +143,10 @@ Green on 2026-12-26:
   TLS write hold (finding 6), which HyperXTalk and LiveCode Community 9 are taken to share;
 - the same three on Windows 11 x86-64, without a window. With one, all but two checks
   passed there, both about the words of an error (finding 13); the library's words were
-  changed, and those groups passed when they ran again;
+  changed, and those groups passed when they ran again. The suite's lane then lost one
+  connection on Windows with a window, the way finding 5 describes. mqttxt has opened its
+  sockets a moment later since, and the test that stages it passes on the Windows engines
+  0.2.7-rc.6 and 0.2.10 under Wine, where it failed before;
 - the web Stack Player of OXT-Beyond 0.2.10 in Playwright's headless Chromium.
 
 `.github/workflows/native-mqttxt.yml` in the suite runs the desktop tests on Linux, Windows

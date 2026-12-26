@@ -72,6 +72,11 @@ script "mqttxt"
 constant kMqttVersion = "0.1.0"
 -- How often the housekeeping runs: deadlines, keep-alive, reconnecting.
 constant kMqttTickMs = 200
+-- ENGINE (finding 5): how long before a socket is opened, counted from when
+-- it is asked for and from when mqttxt last closed one (__mqttOpenSoon),
+-- and the longest that the second of these can put it off.
+constant kMqttSettleMs = 50
+constant kMqttSettleMostMs = 1000
 -- In a web page the same timer also takes what the browser's WebSockets
 -- have queued, so it runs faster while a web client is open.
 constant kMqttWebTickMs = 40
@@ -126,7 +131,9 @@ constant kMqttLogLines = 400
 --   ["leaving"] mqttDisconnect was called: finish what is queued, then go
 --   ["socket"] the engine socket's name, or "web:<n>" in a web page
 --   ["deadline"] when the try that is running gives up; ["retryAt"] when
---   a waiting client tries again; ["delay"] the next wait
+--   a waiting client tries again; ["delay"] the next wait; ["reopen"] true
+--   while it waits only for the moment before a socket is opened, which is
+--   part of the try (mqttState says "connecting")
 --   ["buf"] MQTT bytes not yet a whole packet, ["wsBuf"] WebSocket bytes
 --   not yet a whole frame, ["httpBuf"] the WebSocket answer's head
 --   ["writes"] writes handed to the engine and not yet reported done,
@@ -148,6 +155,9 @@ local sMqttSock
 local sMqttNextId
 -- The pending housekeeping message's id, or empty.
 local sMqttTickMsg
+-- When that message is due, and from when on a socket may be opened.
+local sMqttTickAt
+local sMqttSettledAt
 -- The messages for your handlers, waiting their turn: sMqttEvents[n] from
 -- sMqttEvHead + 1 to sMqttEvTail, and the pending delivery message's id.
 local sMqttEvents
@@ -1520,11 +1530,31 @@ private command __mqttBegin pId
    put false into sMqttC[pId]["certLook"]
    put false into sMqttC[pId]["quick"]
    put false into sMqttC[pId]["reopen"]
-   __mqttOpen pId
+   if sMqttC[pId]["web"] then
+      __mqttOpen pId
+   else
+      __mqttOpenSoon pId
+   end if
 end __mqttBegin
 
--- Opens the socket of the try that is running. Never called from the
--- handler that closed the socket before it: see __mqttDown.
+-- Has the housekeeping open the socket of the try that is running, in a
+-- moment.
+--
+-- ENGINE (docs/engine-findings.md, finding 5): what the engine has yet to
+-- say about a socket that was closed can reach the next one that is
+-- opened, and ends it. The handler this runs in may have closed one, of
+-- mqttxt's or of the app's own. So no socket is opened here: the engine's
+-- own loop runs first, and has its say.
+private command __mqttOpenSoon pId
+   put true into sMqttC[pId]["reopen"]
+   put the milliseconds + kMqttSettleMs into sMqttC[pId]["retryAt"]
+   put "waiting" into sMqttC[pId]["state"]
+   __mqttArmTick kMqttSettleMs
+end __mqttOpenSoon
+
+-- Opens the socket of the try that is running. Only the housekeeping calls
+-- this (see __mqttOpenSoon), and __mqttBegin in a web page, where there
+-- are no sockets of the engine's.
 private command __mqttOpen pId
    local tSock, tErr
    put empty into sMqttC[pId]["buf"]
@@ -1867,6 +1897,7 @@ private command __mqttCloseSocket pId
    put sMqttC[pId]["socket"] into tSock
    if tSock is empty then exit __mqttCloseSocket
    put empty into sMqttC[pId]["socket"]
+   put the milliseconds + kMqttSettleMs into sMqttSettledAt
    -- A QoS 0 message that was still being written: nobody can say now
    -- whether it arrived, and it is not sent again (at most once).
    if sMqttC[pId]["q0Left"] > 0 then add 1 to sMqttC[pId]["cut"]
@@ -1886,10 +1917,8 @@ end __mqttCloseSocket
 -- The connection, or the try at one, has failed. pFatal: trying again
 -- cannot help.
 --
--- The socket is closed here and the next one is NEVER opened here: it is
--- opened from the housekeeping, so that the engine's own loop runs in
--- between and what it had to say about the closed socket cannot land on
--- the new one (docs/engine-findings.md, finding 5).
+-- The socket is closed here and the next one is NEVER opened here: see
+-- __mqttOpenSoon.
 private command __mqttDown pId, pReason, pFatal
    local tWas, tText, tKey, tWait, tNow
    if sMqttC[pId] is not an array then exit __mqttDown
@@ -1906,13 +1935,13 @@ private command __mqttDown pId, pReason, pFatal
       exit __mqttDown
    end if
    if tWas is "connecting" and sMqttC[pId]["quick"] is not true and pFatal is not true then
-      -- ENGINE (finding 5): one more try, at once and unannounced. A
-      -- broker that is really not there costs one more refusal.
+      -- ENGINE (finding 5): one more try, unannounced, for what
+      -- __mqttOpenSoon cannot know of: a socket that something else in the
+      -- app closed just now. A broker that is really not there costs one
+      -- more refusal.
       put true into sMqttC[pId]["quick"]
-      put true into sMqttC[pId]["reopen"]
-      put tNow into sMqttC[pId]["retryAt"]
-      put "waiting" into sMqttC[pId]["state"]
       __mqttNote pId, "--", pReason & "; once more"
+      __mqttOpenSoon pId
       exit __mqttDown
    end if
    put "mqttxt:" && pReason into tText
@@ -2119,9 +2148,7 @@ function mqttSocketError pSocket, pError
             put true into sMqttC[tId]["certLook"]
             __mqttNote tId, "--", "a certificate was refused (" & tWhy & "); looking once more"
             __mqttCloseSocket tId
-            put true into sMqttC[tId]["reopen"]
-            put the milliseconds into sMqttC[tId]["retryAt"]
-            put "waiting" into sMqttC[tId]["state"]
+            __mqttOpenSoon tId
             return true
          else
             -- A certificate that is refused before the client has ever
@@ -2261,14 +2288,20 @@ end socketTimeout
 -- Housekeeping: one timer for every client
 --------------------------------------------------------------------------
 
-private command __mqttArmTick
-   if sMqttTickMsg is not empty then exit __mqttArmTick
-   if the platform is "HTML5" then
-      send "mqttOnTick" to me in kMqttWebTickMs milliseconds
-   else
-      send "mqttOnTick" to me in kMqttTickMs milliseconds
+-- Has the housekeeping come round within pWithin milliseconds, or in its
+-- usual time when that is empty.
+private command __mqttArmTick pWithin
+   local tNow
+   if pWithin is empty then put kMqttTickMs into pWithin
+   if the platform is "HTML5" then put min(pWithin, kMqttWebTickMs) into pWithin
+   put the milliseconds into tNow
+   if sMqttTickMsg is not empty then
+      if sMqttTickAt <= tNow + pWithin then exit __mqttArmTick
+      cancel sMqttTickMsg
    end if
+   send "mqttOnTick" to me in pWithin milliseconds
    put the result into sMqttTickMsg
+   put tNow + pWithin into sMqttTickAt
 end __mqttArmTick
 
 -- mqttxt sends itself this message a few times a second while it has a
@@ -2279,10 +2312,16 @@ on mqttOnTick
    local tId, tNow, tBusy, tErr
    put empty into sMqttTickMsg
    if sMqttC is not an array then exit mqttOnTick
+   put the milliseconds into tNow
+   -- Late: the app was busy, and so was the engine. What it has to say
+   -- about its sockets may still be to come (__mqttOpenSoon).
+   if tNow - sMqttTickAt > kMqttSettleMs then put tNow + kMqttSettleMs into sMqttSettledAt
    -- Armed before anything else, so that nothing below can stop the clock.
    __mqttArmTick
-   if the platform is "HTML5" then __mqttWebPoll
-   put the milliseconds into tNow
+   if the platform is "HTML5" then
+      __mqttWebPoll
+      put the milliseconds into tNow
+   end if
    put false into tBusy
    repeat for each key tId in sMqttC
       if sMqttC[tId] is not an array then next repeat
@@ -2300,16 +2339,18 @@ on mqttOnTick
 end mqttOnTick
 
 private command __mqttTickOne pId, pNow
-   local tAlive, tWhat
+   local tAlive, tWhat, tFrom
    switch sMqttC[pId]["state"]
       case "waiting"
-         if pNow >= sMqttC[pId]["retryAt"] then
-            if sMqttC[pId]["reopen"] is true then
-               put false into sMqttC[pId]["reopen"]
-               __mqttOpen pId
-            else
-               __mqttBegin pId
-            end if
+         put sMqttC[pId]["retryAt"] into tFrom
+         if sMqttC[pId]["reopen"] is true then put max(tFrom, min(sMqttSettledAt, tFrom + kMqttSettleMostMs)) into tFrom
+         if pNow < tFrom then
+            __mqttArmTick tFrom - pNow
+         else if sMqttC[pId]["reopen"] is true then
+            put false into sMqttC[pId]["reopen"]
+            __mqttOpen pId
+         else
+            __mqttBegin pId
          end if
          break
       case "securing"
@@ -2325,9 +2366,7 @@ private command __mqttTickOne pId, pNow
             add 1 to sMqttC[pId]["holdTry"]
             __mqttNote pId, "--", "the first TLS write has not gone out; opening the connection again"
             __mqttCloseSocket pId
-            put true into sMqttC[pId]["reopen"]
-            put pNow into sMqttC[pId]["retryAt"]
-            put "waiting" into sMqttC[pId]["state"]
+            __mqttOpenSoon pId
             break
          end if
       case "connecting"
@@ -3441,7 +3480,7 @@ Tags: Networking, MQTT
 */
 command mqttReconnect pClient
    if pClient is empty or sMqttC[pClient] is not an array then return "mqttxt: no such client:" && pClient for error
-   if sMqttC[pClient]["state"] is not "waiting" and sMqttC[pClient]["state"] is not "closed" then
+   if mqttState(pClient) is not "waiting" and mqttState(pClient) is not "closed" then
       return "mqttxt: the client is" && mqttState(pClient) for error
    end if
    put sMqttC[pClient]["reconnectMin"] into sMqttC[pClient]["delay"]
