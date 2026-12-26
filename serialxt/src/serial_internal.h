@@ -92,6 +92,12 @@ void srxi_unlock(void);
 /* A clock that never goes back, in microseconds. */
 double srxi_monotonic_us(void);
 
+/* Whether a refusal of `want` can only be about its speed: nothing else in
+ * it is new against `before`, or, for a port that is being opened (`before`
+ * is NULL), nothing else is asked for than 8N1 without flow control, which
+ * every device does. A refusal then names the speed. */
+int srxi_only_speed(const srx_settings *want, const srx_settings *before);
+
 /* Every call below is made WITH THE LOCK HELD. */
 
 /* Room left for bytes that arrive. 0 means stop reading the device: what it

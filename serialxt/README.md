@@ -153,19 +153,21 @@ Joined the suite on 2026-12-26. What has run, and where:
   thread, both directions under load, a hang-up), and over a pair of linked pseudo
   terminals opened by name as two ports: 1410 checks with the pair, clean under ASan and
   UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
-  calls with random arguments under the same sanitizers. Two more give the code a machine
+  calls with random arguments under the same sanitizers. Three more give the code a machine
   that is made up: boards that come and go and a device that gives every answer one can
-  (`tests/backend_test.c`, 220 checks), and the Linux listing over a `/sys/class/tty` laid
-  out by the test, with an Uno, USB adapters and Bluetooth ports on it
-  (`tests/sysfs_test.c`, 113 checks).
+  (`tests/backend_test.c`, 220 checks), a driver that refuses part of what it is asked and
+  leaves the port as it was (`tests/settings_test.c`, 99 checks), and the Linux listing over
+  a `/sys/class/tty` laid out by the test, with an Uno, USB adapters and Bluetooth ports on
+  it (`tests/sysfs_test.c`, 113 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
   COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1248
-  checks, the fuzz test, and how a Windows instance id is read, on one of each kind
-  (`tests/winlist_test.c`, 81 checks). That is the Win32 code path running; it is not a
-  Windows driver. OXT-Beyond's Windows engines ran there over the same library: the binding
-  on the server engine (0.2.8's and 0.2.10's), COM1 and COM2 opened by name through the
-  public handlers among it (`tests/engine-selftest.lc`, 201 checks), and the demo on 0.2.10's
-  desktop engine, clicked and typed into (`tests/demo-drive.livecodescript`, all four runs).
+  checks, the fuzz test, the settings test over a driver with Windows' rules (122 checks),
+  and how a Windows instance id is read, on one of each kind (`tests/winlist_test.c`, 81
+  checks). That is the Win32 code path running; it is not a Windows driver. OXT-Beyond's
+  Windows engines ran there over the same library: the binding on the server engine
+  (0.2.8's and 0.2.10's), COM1 and COM2 opened by name through the public handlers among it
+  (`tests/engine-selftest.lc`, 201 checks), and the demo on 0.2.10's desktop engine,
+  clicked and typed into (`tests/demo-drive.livecodescript`, all four runs).
 - **On Windows itself** (Windows 11, build 26300, x86_64), the same day, as Visual Studio
   2022 builds it for x64 and for Win32: the smoke test without a pair of ports (1116
   checks in each build) and the fuzz test, and the list of a machine paired with a
@@ -177,6 +179,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   Rosetta (1278 checks each), and Linux on x86_64, x86 and ARM (1278 checks and more). On
   macOS and Linux that includes the system's own serial code over a pseudo terminal: opened,
   locked, set, used both ways under load, and hung up.
+- **Over Windows' own serial driver**, the same day, in the next run of that lane: those
+  Windows machines have one port, COM2, an emulated 16550 with nothing known at its far end.
+  Both builds listed it, opened it twice, set it to 9600, 57600 and 115200 baud and to 7E2,
+  were refused 31250 and 250000, and closed it (1182 checks each). Nothing was written to it.
 - **Behind a Linux kernel's own drivers, with devices that are emulated**, the same day:
   `tests/vm/run.py` started a virtual machine (QEMU 8.2) with Ubuntu's 6.8.0-163 kernel as
   it ships and ran the tests in it. USB boards that are the test itself, behind the
@@ -218,15 +224,18 @@ Joined the suite on 2026-12-26. What has run, and where:
   and run against the simulated board by `tests/guide-example.livecodescript` (21 checks on
   the desktop engine), and the same stack script, by hand, found, read and switched the
   sketch on the emulated Uno.
-- **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device has
-  been opened by this member on any system. On Linux the speeds, the lines, breaks, error
-  counts and a pulled plug have met the kernel's drivers with emulated devices behind them;
-  on Windows they have met Wine's serial layer, and on macOS nothing but a pseudo terminal,
-  so there they are tested on the simulated ports and compiled, not observed. No library is
-  committed under `src/code/` (the suite's release dispatch builds them). No engine on
-  Windows itself, on macOS or on ARM has loaded it, and no IDE but the Linux one. Beyond the
-  records above it is verified statically; needs an OXT pass with a real device on each
-  platform.
+- **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device
+  has been opened by this member on any system. On Linux the speeds, the lines, breaks,
+  error counts and a pulled plug have met the kernel's drivers with emulated devices behind
+  them. On Windows its own driver has been asked for speeds and shapes, over the one port
+  above; bytes, lines and breaks have met Wine's serial layer. On macOS nothing has met
+  more than a pseudo terminal, and the Mac listing no port at all, since GitHub's Macs have
+  none: it is read over a registry the test makes up (`tests/maclist_test.c`: an Uno, a
+  clone behind a hub, Bluetooth devices). What no driver has met is tested on the simulated
+  ports and compiled, not observed. No library is committed under `src/code/` (the suite's
+  release dispatch builds them). No engine on Windows itself, on macOS or on ARM has loaded
+  it, and no IDE but the Linux one. Beyond the records above it is verified statically;
+  needs an OXT pass with a real device on each platform.
 
 ## Building and testing
 

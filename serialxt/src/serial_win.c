@@ -203,16 +203,19 @@ int srxi_native_canonical(const char *name, char *canonical, size_t size, char *
 /* settings                                                                   */
 /* ------------------------------------------------------------------------- */
 
-static int apply_settings(srx_native *n, const srx_settings *want, char *why, size_t why_size)
+/* Gives the device its settings. `before` is what it had (NULL when it has
+ * just been opened): a device that refuses keeps those. */
+static int apply_settings(srx_native *n, const srx_settings *want, const srx_settings *before, char *why, size_t why_size)
 {
     char words[64];
-    DCB dcb;
+    DCB dcb, old;
     memset(&dcb, 0, sizeof dcb);
     dcb.DCBlength = sizeof dcb;
     if (!GetCommState(n->h, &dcb)) {
         system_words(GetLastError(), words, sizeof words);
         return refuse(why, why_size, "the system would not give the port's settings (%s)", words);
     }
+    old = dcb;
     dcb.BaudRate = (DWORD)want->baud;
     dcb.ByteSize = (BYTE)want->data_bits;
     switch (want->parity) {
@@ -256,9 +259,20 @@ static int apply_settings(srx_native *n, const srx_settings *want, char *why, si
     dcb.fErrorChar = FALSE;
     dcb.fNull = FALSE;
     dcb.fAbortOnError = FALSE;
-    /* SetCommState takes all of it or none: a refusal leaves the port as it was */
     if (!SetCommState(n->h, &dcb)) {
-        system_words(GetLastError(), words, sizeof words);
+        DWORD error = GetLastError();
+        /* This one call is several requests to the driver, the speed's
+         * first, and nothing says that those before the refused one are
+         * taken back. So what the port had is given again, with its lines
+         * as they stand. (A port that is only being opened is closed.) */
+        if (before != NULL) {
+            old.fDtrControl = dcb.fDtrControl;
+            if (before->flow != SRX_FLOW_HARDWARE) old.fRtsControl = n->rts ? RTS_CONTROL_ENABLE : RTS_CONTROL_DISABLE;
+            SetCommState(n->h, &old);
+        }
+        if (error == ERROR_INVALID_PARAMETER && srxi_only_speed(want, before))
+            return refuse(why, why_size, "the port cannot do %d baud", want->baud);
+        system_words(error, words, sizeof words);
         return refuse(why, why_size, "the port refused those settings (%s)", words);
     }
     return 1;
@@ -266,9 +280,18 @@ static int apply_settings(srx_native *n, const srx_settings *want, char *why, si
 
 int srxi_native_configure(srx_native *native, const srx_settings *settings, char *why, size_t why_size)
 {
-    if (!apply_settings(native, settings, why, why_size)) return 0;
+    if (!apply_settings(native, settings, &native->set, why, why_size)) return 0;
     native->set = *settings;
     return 1;
+}
+
+/* What the port is to wake its thread for. A driver that does not know one
+ * of them may refuse them all, and then it is asked for the one every
+ * driver knows: the rest is seen at the next look, 25 milliseconds later. */
+static void choose_events(HANDLE h)
+{
+    if (!SetCommMask(h, EV_RXCHAR | EV_CTS | EV_DSR | EV_RLSD | EV_RING | EV_ERR | EV_BREAK | EV_TXEMPTY))
+        SetCommMask(h, EV_RXCHAR);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -673,7 +696,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
     }
     /* room in the driver for what arrives between two turns of the thread */
     SetupComm(n->h, 65536, 65536);
-    if (!apply_settings(n, settings, why, why_size)) {
+    if (!apply_settings(n, settings, NULL, why, why_size)) {
         shut(n);
         return NULL;
     }
@@ -687,7 +710,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
      * thread, which asks this from here on, has not started) */
     PurgeComm(n->h, PURGE_RXCLEAR | PURGE_TXCLEAR | PURGE_RXABORT | PURGE_TXABORT);
     ClearCommError(n->h, &ignored, NULL);
-    SetCommMask(n->h, EV_RXCHAR | EV_CTS | EV_DSR | EV_RLSD | EV_RING | EV_ERR | EV_BREAK | EV_TXEMPTY);
+    choose_events(n->h);
 
     n->wake = CreateEventW(NULL, FALSE, FALSE, NULL);
     n->ev_read = CreateEventW(NULL, TRUE, FALSE, NULL);

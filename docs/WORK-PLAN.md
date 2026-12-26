@@ -1993,7 +1993,8 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   x64 and Win32 and run on Windows 11 with no port opened (1116 checks
   each, and the two ports of a paired Bluetooth device told apart); every desktop platform
   built and tested by the native lane on GitHub's machines, macOS among them (arm64, and
-  x86_64 under Rosetta, 1278 checks each);
+  x86_64 under Rosetta, 1278 checks each), and the one port their Windows machines have
+  opened, set and closed on Windows' own driver (1182 checks in each build);
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
   x86_64) over a locally built library, 180 checks, none failed; the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
@@ -2006,8 +2007,13 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   (265 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
   public handlers on that engine (34 checks), which found and closed two faults: what went
   wrong in an open port's first 25 milliseconds was counted as old, and a Bluetooth port
-  opened again right after closing was lost. Its native lane repeats all of it bar the
-  Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
+  opened again right after closing was lost. What no test machine can show was read for in
+  the code and is held by tests over made-up systems, each of which fails on the code before
+  it: a Mac listing that gave a clone of an Arduino the maker and the number of the hub it is
+  plugged into, and took a paired Bluetooth device for the Mac's own radio
+  (`serialxt/tests/maclist_test.c`), and settings that were not put back whole after a
+  refusal on macOS and on Windows (`serialxt/tests/settings_test.c`). Its native lane repeats
+  all of it bar the Windows 11 run and the demo on the Windows engine. And in the OXT-Beyond 0.2.10 IDE on
   Linux, on a virtual display, by a
   script with the system's mouse and keyboard: a package of a locally built library
   installed, loaded, called and uninstalled, and the demo pasted and opened from
