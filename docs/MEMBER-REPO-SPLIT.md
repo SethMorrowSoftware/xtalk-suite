@@ -263,6 +263,8 @@ Remove the member, in the same change as its directory, from:
   `tools/build-preflight.py`'s probe (regenerate);
 - `tools/sync-demo-embeds.py` `REGISTRY` rows (a copy carried elsewhere stays as
   a snapshot, noted in the carrier's README); `tools/build-all.sh`'s member loop;
+- `tools/check-bundled-notices.py`'s `WRITTEN` and `UNMARKED` rows, and the `MARKS`
+  only its libraries held (the gate names each one);
 - `tools/build-lce-packages.py`'s `PACKAGES`, `VERSION_FROM` and `LICENCES` rows, or
   its `NOT_PACKAGED` entry (its `table` gate holds them to the registry both ways),
   and the member's lines in `.github/workflows/lce-packages.yml`'s `paths:`. The

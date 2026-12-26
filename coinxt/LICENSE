@@ -25,3 +25,9 @@ SOFTWARE.
 CoinXT vendors a subset of trezor-crypto (MIT). The upstream MIT license text
 ships verbatim at native/vendor/LICENSE, and native/vendor/VENDOR.md records
 the pinned upstream commit; native/MANIFEST.sha256 pins every vendored file.
+
+Two of the test tools are not under the MIT license above: tools/lcs-interp.py
+and tools/check-wallet-vectors.py hold code translated from the LiveCode engine
+(Copyright (C) 2003-2015 LiveCode Ltd.), so both are under the GNU General
+Public License, version 3, whose text is in tools/GPL-3.0.txt. Neither is part
+of the extension, and nothing that ships uses them.

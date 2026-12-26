@@ -23,6 +23,17 @@ if(NOT EMSCRIPTEN)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
+# Static C runtime on Windows (/MT), as in the other members: box2dxt.dll
+# imports no VCRUNTIME140 and loads on a PC without the Visual C++
+# Redistributable. Beside OXT the licence matters as much as the convenience:
+# Microsoft's runtime files may not be shipped with a GPL engine under the
+# GPL's own terms, so a library that needs them leaves whoever packs it to
+# choose between a file that may not go along and a library that does not
+# load; the suite's tools/build-lce-packages.py refuses one. Nothing this
+# library allocates is freed by the engine, so its private heap is safe. Set
+# before the dependency is fetched, so Box2D is built the same way.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # ---------------------------------------------------------------------------
 # Box2Dxt — the native Box2D v3 module for OpenXTalk (OXT) / xTalk, also
 # compatible with LiveCode 9.6.3+. This builds the C shim (src/box2d_lc.c)

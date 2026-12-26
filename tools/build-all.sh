@@ -357,6 +357,22 @@ if [ -f tools/check-binary-freshness.py ]; then
   # shellcheck disable=SC2086
   python3 tools/check-binary-freshness.py $FRESHNESS_ARGS
 fi
+
+# --- suite-level: and what is inside them is named in the licences they ship with
+# Nearly every licence here asks that its notice go along with a built library.
+# Until 2026-12-25 nothing looked, and PDFium's Brotli and libyuv, the four
+# libraries inside torrentxt's Windows builds and the odd file with a notice of
+# its own in thirteen members were named nowhere. The gate looks for each
+# project's mark inside the committed libraries and holds the member's shipped
+# licence files to it; the fixture runs FIRST and plants every mark.
+if [ -f tools/test-bundled-notices.py ]; then
+  echo "== suite: tools/test-bundled-notices.py =="
+  python3 tools/test-bundled-notices.py
+fi
+if [ -f tools/check-bundled-notices.py ]; then
+  echo "== suite: tools/check-bundled-notices.py =="
+  python3 tools/check-bundled-notices.py
+fi
 if [ -f tools/test-launcher-registry.py ]; then
   echo "== suite: tools/test-launcher-registry.py =="
   python3 tools/test-launcher-registry.py

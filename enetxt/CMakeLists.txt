@@ -17,6 +17,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # globally BEFORE FetchContent or the link fails with ld: "bad value".
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+# Static C and C++ runtime on Windows (/MT), as in the other members: enetxt.dll
+# imports no MSVCP140 or VCRUNTIME140 and loads on a PC without the Visual C++
+# Redistributable. Beside OXT the licence matters as much as the convenience:
+# Microsoft's runtime files may not be shipped with a GPL engine under the
+# GPL's own terms, so a library that needs them leaves whoever packs it to
+# choose between a file that may not go along and a library that does not
+# load; the suite's tools/build-lce-packages.py refuses one. Nothing this
+# library allocates is freed by the engine, so its private heap is safe. Set
+# before the dependency is fetched, so ENet is built the same way.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 option(ENETXT_BUILD_TESTS "Build the smoke test and the record/handle test" OFF)
 
 # The family's sanitizer knob: a STRING ("address" or "thread"), injected

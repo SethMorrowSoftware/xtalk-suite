@@ -218,6 +218,10 @@ The gates whose reason is not in their name:
   through the frame MSVC keeps around a shim's try/catch guard too (2026-09-25; before, it
   SKIPped enetxt's, datachannelxt's and torrentxt's), held by `test-binary-freshness.py`, whose
   recorded-build anchor lapses with a NOTE when a dispatch rebuilds the DLLs.
+  `check-bundled-notices.py` (2026-12-25, fixture `test-bundled-notices.py`): a project whose mark is
+  inside a committed library is named in the licence files that member's package ships, and the
+  names a library cannot show (`WRITTEN`: files with a notice of their own) stay there. A new or
+  moved pin means reading its SOURCES for such files; a project's own licence file leaves them out.
   `check-handler-calls.py`: every cross-member call resolves.
   `check-shim-scaffold-drift.py`: one handle table in three C++ shims (rule 4).
   `check-stack-size.py`: every window fits 1200 x 640 (720p); holde-em's controls are held by
@@ -511,7 +515,11 @@ worse than no gate, because it answers the question nobody asks twice.
   OXT-Beyond 0.2.8-dp.1 on the Windows machine (hashed there: five the 2026-11-07 builds, coinxt's
   the 2026-10-16 one): the preflight LOADED all six at their ABIs and the suite paste ran
   2983/0/8 twice in one launch, both loopbacks completing (runbook section 8); no engine has
-  loaded either dispatch's Linux, 32-bit or mac files yet. The older records below are of the 2026-09-12 dispatch's
+  loaded either dispatch's Linux, 32-bit or mac files yet. Since the 2026-12-25 dispatch (run
+  51847472751 from 64dc15e, commit bd6d885) enetxt's and box2dxt's Windows DLLs link the C runtime
+  statically and import only Windows' own, and torrentxt's mac dylib takes `net/route.h` from the
+  SDK (its rebuilt torrentxt DLLs were put back, as nothing in them had changed); verified
+  statically; needs an OXT pass. The older records below are of the 2026-09-12 dispatch's
   (run 34657390798 from 0f17ab5, commit 421bab3). Its `x86_64-win32` builds first met an engine
   on 2026-09-24: the D-23 suite paste loaded all six and ran every member's sections (runbook section 8), on a 64-bit OXT by the maintainer's
   account (given 2026-09-26), and again on 2026-09-25 on that machine (the builds INFERRED the

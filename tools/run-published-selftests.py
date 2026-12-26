@@ -16,8 +16,8 @@ tests/engine-selftest.lc on the Linux x86-64 engine over the library that
 lane has just built. Nothing ran a self-test on Windows, macOS or Linux
 arm64, and nothing ran one over the files a user installs: module.lcm as
 the packager compiled it and the committed library of that platform, with
-whatever sits beside it (pdfxt's PDFium, mssqlxt's FreeTDS, the Visual C++
-runtime). The 2026-12-09 audit found the gap; this runs the same tests there.
+whatever sits beside it (pdfxt's PDFium, mssqlxt's FreeTDS). The 2026-12-09
+audit found the gap; this runs the same tests there.
 
 For each member with a tests/engine-selftest.lc it unpacks that member's
 package, and runs

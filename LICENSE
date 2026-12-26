@@ -30,31 +30,41 @@ link (or, for OnionXT, the daemon they talk to) remain under their own
 licenses, reproduced with their sources:
 
   sodiumxt        libsodium                     ISC
+                  its SHA-2 (Colin Percival)    BSD-2-Clause
                   SHA-3 (RHash, via             MIT
                   trezor-crypto; the same
                   files coinxt vendors)
   torrentxt       libtorrent-rasterbar          BSD-3-Clause
                   Boost                         Boost Software License 1.0
-                  OpenSSL 3 (Windows, 64-bit    Apache-2.0
-                  Linux and macOS libraries)
+                  OpenSSL 3 (all but 32-bit     Apache-2.0
+                  Linux, which uses the
+                  system's)
+                  try_signal (in libtorrent)    BSD-3-Clause
+                  libdatachannel, libjuice      MPL-2.0
+                  usrsctp                       BSD-3-Clause
+                  plog (these four in the       MIT
+                  Windows libraries only)
   enetxt          ENet 1.3.18                   MIT
   datachannelxt   libdatachannel                MPL-2.0
                   libjuice (ICE)                MPL-2.0
                   usrsctp (SCTP)                BSD-3-Clause
                   plog (logging)                MIT
-                  OpenSSL 3 (DTLS; Windows,     Apache-2.0
-                  64-bit Linux and macOS
-                  libraries; 32-bit Linux
-                  uses the system's)
+                  OpenSSL 3 (DTLS; all but      Apache-2.0
+                  32-bit Linux, which uses
+                  the system's, and the web)
   curlxt          libcurl 8.22.0                curl (MIT-style)
                   libssh2 1.11.1                BSD-3-Clause
-                  OpenSSL 3 (64-bit Linux and   Apache-2.0
-                  macOS libraries; Windows
-                  uses Schannel)
+                  (with files from OpenBSD and  BSD-3-Clause, BSD-2-Clause,
+                  OpenSSH, and on Windows from  ISC, MIT
+                  PuTTY)
+                  OpenSSL 3 (64-bit Linux,      Apache-2.0
+                  macOS and Android libraries;
+                  Windows uses Schannel)
   xlsxt           libxlsxwriter 1.2.4           BSD-2-Clause
                   (with tmpfileplus,            MPL-2.0
                   and Openwall MD5)             public domain
                   zlib 1.4 (with minizip)       zlib
+                  PCG32 (inside minizip)        Apache-2.0
                   Expat 2.10.0                  MIT
   oscxt           tinyosc (vendored; its local  ISC
                   changes marked in the source)
@@ -93,10 +103,16 @@ licenses, reproduced with their sources:
   docxt           (no bundled code — pure script; it reads and writes
                   the Office Open XML format with the engine's own
                   compress and decompress)
+  mailxt          (no bundled code — pure script over the engine's own
+                  sockets)
+  riptide,        (no bundled code — pure script over sibling extensions)
+  nocloud
   mqttxt          (no bundled code — pure script over the engine's own
                   sockets, or a web page's WebSocket; it talks to an
                   MQTT broker you run or choose)
   jsxt            QuickJS-ng 0.18.0             MIT
+                  (its character tables,        Unicode-3.0
+                  from Unicode's data files)
   lanxt           mjansson/mdns 1.4.3           Public domain (Unlicense)
   gpioxt          joan2937/lg 0.2.2             Public domain (Unlicense)
   camxt           openpnp-capture 0.0.30        MIT
@@ -113,12 +129,19 @@ licenses, reproduced with their sources:
                   (a DICTIONARY is not bundled:
                   each carries its own license)
   aixt            llama.cpp b12868 (with ggml)  MIT
+                  (with parts from llamafile,   MIT
+                  YaRN, ggllm.cpp and Arm's
+                  optimized routines)
+                  (its character table, from    Unicode-3.0
+                  Unicode's data files)
                   whisper.cpp 1.9.6             MIT
                   miniaudio (the copy llama.cpp MIT No Attribution
                   vendors; its decoders only)
                   (a MODEL is not bundled: each
                   carries its own licence)
-  box3dxt         Box3D (pinned commit)         MIT
+  box3dxt         Box3D (pinned commit; with    MIT
+                  qsort.h, rapidhash and
+                  Verstable inside it)
                   Kenney's Starter Kit 3D       CC0 1.0 (public domain)
                   Platformer, City Builder and
                   FPS models, in the Orb Island
@@ -134,6 +157,7 @@ licenses, reproduced with their sources:
                   separate library)             of the libraries inside it)
   gamepadxt       SDL 3.4.20                    Zlib
                   HIDAPI (inside SDL)           BSD-3-Clause
+                  yuv2rgb (inside SDL)          BSD-3-Clause
   webpxt          libwebp 1.6.0                 BSD-3-Clause (+ its PATENTS grant)
   barcodext       zxing-cpp 3.1.1               Apache-2.0
                   Zint (its writer's backend)   BSD-3-Clause
@@ -161,6 +185,7 @@ licenses, reproduced with their sources:
                   SHA-3/Keccak (RHash)          MIT
                   RIPEMD-160 (Litzenberger)     public domain
                   BLAKE-256 (Aumasson)          CC0-1.0
+                  its header (Monero Project)   BSD-3-Clause
                   BLAKE2b (Neves)               CC0-1.0 / OpenSSL / Apache-2.0
                                                 (coinxt elects CC0-1.0)
                   Groestl (Projet RNRT SAPHIR)  MIT
@@ -169,24 +194,30 @@ libsecp256k1 is MIT throughout - it vendors nothing under other terms, so it
 adds one row and no per-file exceptions.
 
 trezor-crypto is MIT as a project, but the subset coinxt vendors includes
-third-party implementations that keep their own terms — the six rows above it.
-They are all permissive and none is copyleft, but two carry real distribution
-requirements: the SHA-2 files are BSD-3-Clause, whose clause 2 binds a BINARY
-redistribution, and coinxt commits built libraries. The list is per-file in
-coinxt/THIRD-PARTY-LICENSES.md.
+third-party implementations that keep their own terms — the rows from SHA-2 on.
+They are all permissive and none is copyleft, but the SHA-2 files and the
+BLAKE-256 header carry a real distribution requirement: they are BSD-3-Clause,
+whose clause 2 binds a BINARY redistribution, and coinxt commits built
+libraries. The list is per-file in coinxt/THIRD-PARTY-LICENSES.md.
+
+Others of these libraries hold a file or two with a notice of its own as well
+(libcurl, QuickJS-ng, DuckDB, usrsctp, libtorrent and more). Each notice is
+beside the library's own in the member's file.
 
 The full license text for each is reproduced inside the member that bundles it:
-in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext, jsxt, lanxt, gpioxt), in a THIRD-PARTY-LICENSES.md next to
+in the member's LICENSE file (sodiumxt, box2dxt, box3dxt, audioxt, render3dxt, gamepadxt, webpxt, barcodext, jsxt, lanxt, gpioxt, aixt), in a THIRD-PARTY-LICENSES.md next to
 the member's LICENSE (torrentxt, enetxt, datachannelxt, coinxt, curlxt, pdfxt, xlsxt, oscxt, midixt, duckdbxt, mssqlxt, ocrxt, camxt, spellxt), or
 alongside the vendored sources (coinxt/native/vendor/LICENSE, for the MIT
 parts). OpenSSL's licence is in an OpenSSL-LICENSE.txt next to the LICENSE of
 each member that links it (torrentxt, datachannelxt, curlxt, mssqlxt).
 
-FreeTDS, inside mssqlxt, is the one LGPL component. It is never linked into
-mssqlxt's own (MIT) library: it ships as a separate file, freetds.<ext>,
-which that library loads from its own folder at run time, so anyone may
-replace it with a build of their own. mssqlxt/THIRD-PARTY-LICENSES.md names
-the exact FreeTDS source commit it was built from and holds the LGPL's text.
+FreeTDS, inside mssqlxt, and GNU libiconv 1.18 (LGPL-2.1-or-later), which the
+Android builds of FreeTDS hold, are the LGPL components. Neither is ever linked
+into mssqlxt's own (MIT) library: FreeTDS ships as a separate file,
+freetds.<ext>, which that library loads from its own folder at run time, so
+anyone may replace it with a build of their own.
+mssqlxt/THIRD-PARTY-LICENSES.md names the exact sources both were built from
+and holds the texts of both versions of the LGPL.
 
 Hunspell, inside spellxt, is offered under the Mozilla Public License 1.1,
 the GNU GPL 2 or later, or the GNU LGPL 2.1 or later, and spellxt passes it
@@ -198,3 +229,10 @@ OXT-Beyond, HyperXTalk, LiveCode Community or an app built with one of them,
 it is used under the GNU GPL 2 or later. The source is the public Hunspell
 repository at the commit spellxt/THIRD-PARTY-LICENSES.md names, which holds
 the Mozilla license's text.
+
+Three test tools are not under the MIT license above: coinxt/tools/lcs-interp.py
+and its copy nostrxt/tools/lcs-interp.py, and coinxt/tools/check-wallet-vectors.py.
+They hold code translated from the LiveCode engine (Copyright (C) 2003-2015
+LiveCode Ltd.), so they are under the GNU General Public License, version 3,
+whose text is in GPL-3.0.txt beside each. No extension ships them, and no
+shipped script uses them.

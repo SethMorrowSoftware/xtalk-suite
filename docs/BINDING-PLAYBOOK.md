@@ -223,7 +223,14 @@ one clock read per pass; UI text at most about 4 Hz and only on change.
 
 Permissive licenses only (libsodium ISC, ENet MIT, libdatachannel/libjuice
 MPL-2.0 at the pinned tag, libtorrent BSD-3), so static-link-and-ship stays
-clean; avoid GPL cores such as most of FFmpeg. Attributions: the root `LICENSE`.
+clean; avoid GPL cores such as most of FFmpeg. Attributions: the root `LICENSE`,
+and the member's own LICENSE or THIRD-PARTY-LICENSES.md, which its package ships:
+the notice of EVERYTHING in the built library, read from the pinned sources file by
+file, because a project's own license file leaves out the odd file that carries a
+notice of its own (libssh2's Blowfish, zlib's PCG32). Give
+`tools/check-bundled-notices.py` a mark of the library and the names a built library
+cannot show. On Windows link the C runtime in (`/MT`, or a triplet that does): the
+Visual C++ DLLs are Microsoft's and may not go along in a GPL application.
 Risks and their answers: the dependency build (phase-0 matrix, pinned
 versions); foreign-thread races (mutex queue, ids not pointers, TSan); no unload
 hook (idempotent teardown, the `closeStack` contract); payload creep (a size

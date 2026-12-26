@@ -8,14 +8,8 @@
 # package). tools/build-lce-packages.py says what a package holds and why;
 # tools/lce-engine-check.lc is the engine's half.
 #
-# WHAT A RUN DOES, in about five minutes on one Linux runner (plus a minute
-# on Windows for the Visual C++ runtime):
-#   1. vc-runtime (windows-2022): the Visual C++ runtime DLLs that enetxt's
-#      and box2dxt's Windows libraries import, from the image's Visual
-#      Studio redistributable, so that those two packages load on a PC
-#      without the Visual C++ Redistributable. The packager checks them
-#      against the pins OXT-Beyond's own build uses.
-#   2. packages (ubuntu-24.04): OXT-Beyond's lc-compile and server engine
+# WHAT A RUN DOES, in about five minutes on one Linux runner:
+#   1. packages (ubuntu-24.04): OXT-Beyond's lc-compile and server engine
 #      from a pinned OXT-Beyond release (OXT_BEYOND_TAG, its -binaries
 #      archive checked against OXT_BEYOND_BINARIES_SHA256), then
 #        build-lce-packages.py stage   compile and assemble every package
@@ -27,12 +21,12 @@
 #                                      extracted, loaded and probed on the
 #                                      engine, as the IDE installs it
 #      and uploads the packages as the artifact xtalk-suite-lce.
-#   3. release, only on a dispatch that names a release_tag: the same files
+#   2. release, only on a dispatch that names a release_tag: the same files
 #      attached to that GitHub release, which is created as a draft
 #      pre-release when it does not exist yet. Pressing Run with a tag is
 #      the human decision, and pressing Publish on the draft puts it on the
 #      extensions site (pages.yml).
-#   4. publish, only on a push to main (2026-11-21): the owner's rule is
+#   3. publish, only on a push to main (2026-11-21): the owner's rule is
 #      that every extension the suite makes is on the extensions site for
 #      HyperXTalk and LiveCode Community, so the site follows main instead
 #      of waiting for someone to remember a dispatch (box3dxt joined with
@@ -132,7 +126,7 @@ env:
   OXT_BEYOND_BINARIES_SHA256: 12504ee02cbf26c59f218263724790853b50993ebdda02546df66bcf6525add8
   DOCS_PARSER_SHA256: 539f8052a9fca16302cd206b6826a06b091a16c03a66a1f95d70faf644555a19
   EXTENSION_UTILS_SHA256: 68d1e6957201eeb0ed82937f48ab763eb2771bedd82145d6ad9f055bd1f57790
-  # The publish job (header, step 4): 'true' publishes what main brings the
+  # The publish job (header, step 3): 'true' publishes what main brings the
   # site, 'false' leaves it a draft pre-release for a press of Publish
   LCE_AUTO_PUBLISH: 'true'
 
@@ -141,41 +135,8 @@ defaults:
     shell: bash
 
 jobs:
-  vc-runtime:
-    name: Visual C++ runtime
-    # windows-2022: its Visual Studio 2022 redistributable (14.44.35112) is
-    # the one VC_RUNTIME_PINS in tools/build-lce-packages.py pins
-    runs-on: windows-2022
-    timeout-minutes: 10
-    steps:
-      - name: Copy the runtime DLLs
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { $_.Name -match '^[0-9.]+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
-          if (-not $redist) { throw "no VC\Redist\MSVC\<version> under $vs" }
-          Write-Host "redistributable $($redist.FullName)"
-          foreach ($arch in 'x64', 'x86') {
-            $crt = Get-ChildItem "$($redist.FullName)\$arch" -Directory | Where-Object { $_.Name -match '^Microsoft\.VC1[0-9]+\.CRT$' } | Sort-Object Name | Select-Object -Last 1
-            if (-not $crt) { throw "no $arch\Microsoft.VC14x.CRT in $($redist.FullName)" }
-            New-Item -ItemType Directory -Force -Path "vc-runtime\$arch" | Out-Null
-            Copy-Item "$($crt.FullName)\*.dll" "vc-runtime\$arch\"
-          }
-          Set-Content -Path vc-runtime\REDIST.txt -Value $redist.Name
-          Get-ChildItem -Recurse vc-runtime | Format-Table -AutoSize FullName, Length
-
-      - name: Upload the runtime DLLs
-        uses: actions/upload-artifact@v4
-        with:
-          name: vc-runtime
-          path: vc-runtime
-          if-no-files-found: error
-          retention-days: 1
-
   packages:
     name: Build and check the packages
-    needs: vc-runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -227,23 +188,11 @@ jobs:
           curl -sSfL --retry 4 -o "$oxt/OpenSSL-LICENSE.txt" \
             https://raw.githubusercontent.com/openssl/openssl/d3c1b1169b3569ff3069e5b399f47b2b28e03d79/LICENSE.txt
 
-      - name: Download the runtime DLLs
-        uses: actions/download-artifact@v4
-        with:
-          name: vc-runtime
-          path: ${{ runner.temp }}/vc-runtime
-
-      # A release build (the pinned Visual C++ runtime or nothing) for a
-      # dispatch with a tag and for a push to main, whose packages the
-      # publish job may put on the site
       - name: Stage the packages
-        env:
-          RELEASE: ${{ ((github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--release' || '' }}
         run: |
-          echo "Visual C++ redistributable on the runner: $(cat "$RUNNER_TEMP/vc-runtime/REDIST.txt")"
           python3 tools/build-lce-packages.py stage --bin "$RUNNER_TEMP/oxt/engine" \
-            --out "$RUNNER_TEMP/stage" --vc-runtime "$RUNNER_TEMP/vc-runtime" \
-            --openssl-licence "$RUNNER_TEMP/oxt/OpenSSL-LICENSE.txt" $RELEASE
+            --out "$RUNNER_TEMP/stage" \
+            --openssl-licence "$RUNNER_TEMP/oxt/OpenSSL-LICENSE.txt"
 
       - name: Write the Dictionary docs
         # tools/test-build-lce-packages.py runs this block, between its

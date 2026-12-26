@@ -1,4 +1,24 @@
 #!/usr/bin/env python3
+# LICENCE: GPL version 3, not the MIT license of the rest of this member.
+#
+# This is test tooling: no extension ships it, and no shipped script uses it.
+# Parts of it are the LiveCode engine's code, translated into Python and
+# changed on 2026-09-25 and 2026-09-26:
+#
+#   _same_engine               MCLogicIsEqualTo and MCLogicCompareTo, in
+#                              engine/src/exec-logic.cpp,
+#                              Copyright (C) 2003-2015 LiveCode Ltd.
+#   _mcu_strtol, _mcu_strtor8  MCU_strtol and MCU_strtor8, in
+#                              libfoundation/src/foundation-typeconvert.cpp,
+#                              Copyright (C) 2015 LiveCode Ltd.
+#
+# LiveCode is free software; you can redistribute it and/or modify it under
+# the terms of the GNU General Public License v3 as published by the Free
+# Software Foundation. So this whole file is too, under the same terms, and it
+# is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+# without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+# PARTICULAR PURPOSE. See the GNU General Public License for more details: its
+# text is in GPL-3.0.txt beside this file.
 """check-wallet-vectors.py - run the SHIPPED examples/wallet-core.livecodescript
 against an independent oracle, headlessly, through tools/lcs-interp.py.
 

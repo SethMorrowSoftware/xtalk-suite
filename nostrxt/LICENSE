@@ -29,3 +29,9 @@ SodiumXT (each distributed under its own license with its own third-party
 attributions). Published test vectors (BIP-340, NIP-44, BIP-173, NIP-19)
 are transcribed into tools/ with their source URLs recorded beside them,
 which is attribution enough per the family convention.
+
+One of the test tools is not under the MIT license above: tools/lcs-interp.py
+holds code translated from the LiveCode engine (Copyright (C) 2003-2015
+LiveCode Ltd.), so it is under the GNU General Public License, version 3, whose
+text is in tools/GPL-3.0.txt. It is not part of the extension, and nothing that
+ships uses it.

@@ -19,6 +19,9 @@
 # on every platform (the shim compiles against the new headers, so a changed
 # signature is a compile error), rebuild every platform (suite rule 5), and
 # read the new archives' licenses/ folder against THIRD-PARTY-LICENSES.md.
+# That folder can leave a part out (Brotli and libyuv are in this release's
+# libraries and not in it): the suite's tools/check-bundled-notices.py looks
+# inside the libraries themselves.
 
 release chromium/8165
 
