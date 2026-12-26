@@ -17,10 +17,14 @@ engine's own UDP sockets, so nothing here opens a socket, starts a thread or cal
 
 ## 1. Install
 
-The native library ships inside the extension, one per platform, under
-`src/code/<arch>-<platform>/oscxt.{so,dll,dylib}`. In OXT open **Tools > Extension
-Builder**, open `src/osc.lcb` and press **Package**; **Tools > Extension Manager** installs
-the `.lce` it makes, and the engine loads the right library for the machine by itself.
+Download the `oscxt` package, an `.lce` file, from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#oscxt), open **Tools >
+Extension Manager**, click **+** and choose it. The native library ships inside it, one per
+platform, and the engine loads the right one for the machine by itself.
+
+To make the package yourself, open `src/osc.lcb` in **Tools > Extension Builder** and press
+**Package**: the `.lce` it makes carries the libraries of
+`src/code/<arch>-<platform>/oscxt.{so,dll,dylib}`, and the Extension Manager installs it.
 While developing, **Test** in the Extension Builder loads the `.lcb` in place, with the
 `code/` folder beside it.
 

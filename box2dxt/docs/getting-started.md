@@ -23,18 +23,27 @@ C toolchain: you install a prebuilt extension (the native library is bundled in)
 ## 1. Install the extension
 
 Box2Dxt is a real physics engine compiled to a native library - and that library
-ships **inside the extension**, so there's nothing to download, rename, or place
-by hand. Installing the extension is the only setup step, and it's identical on
-Windows, macOS, and Linux:
+ships **inside the extension**, so there's nothing to rename or place by hand.
+Installing the extension is the only setup step, and it's identical on Windows,
+macOS, and Linux:
 
-1. In OXT, open **Tools → Extension Builder** and open
-   [`src/box2dxt.lcb`](../src/box2dxt.lcb).
-2. Click **Package** - this rolls the per-platform libraries (committed under
-   `src/code/<arch>-<platform>/`) into a `box2dxt.lce` - then install that `.lce`
-   via **Tools → Extension Manager**.
+1. Download the `box2dxt` package, an `.lce` file, from the
+   [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#box2dxt).
+   Leave it zipped.
+2. Open **Tools → Extension Manager**, click **+**, and choose the `.lce`.
 
 The engine then loads the correct library for your platform automatically -
-**no `/usr/lib`, no `sudo`, no `LD_LIBRARY_PATH`, no renaming.**
+**no `/usr/lib`, no `sudo`, no `LD_LIBRARY_PATH`, no renaming.** (OXT-Beyond has
+Box2Dxt built in; its Core download adds it in **Tools → Components...**.)
+
+> An `.lce` goes to the Extension **Manager**. The Extension **Builder** opens an
+> extension's *source*, an `.lcb` file, so it does not recognise an `.lce`.
+
+**Making the package yourself**, from a clone of this repository (with a change of
+your own, say): open [`src/box2dxt.lcb`](../src/box2dxt.lcb) in **Tools →
+Extension Builder** and click **Package**. This rolls the per-platform libraries
+(committed under `src/code/<arch>-<platform>/`) into a `box2dxt.lce`, which you
+install in the Extension Manager as above.
 
 > The per-platform libraries under `src/code/<arch>-<platform>/` are committed
 > and pinned by `MANIFEST.sha256`, so this is already done in the repo. Prefer
@@ -177,8 +186,9 @@ of the [Kit](kit-reference.md).
 
 | Symptom | Likely cause & fix |
 |---------|--------------------|
-| `b2Version()` throws / "handler not found" | The extension isn't loaded. Re-add and **Load** `box2dxt.lcb` in the Extension Manager. |
-| First `b2...` call (or `b2Version()`) errors **"unable to load foreign library"** | The extension loaded without its bundled library. Install the **packaged** extension (Extension Builder → **Package** `src/box2dxt.lcb` → install the `.lce`), or **Test** it with the `code/` folder beside the `.lcb`. Quick fallback: drop `box2dxt.{dll,dylib,so}` (bare name) next to your **saved** stack. (Tip: launch OXT from a terminal - it prints `dlopen failed <name>` showing the filename it wants.) |
+| The Extension Builder does not recognise the `.lce` | It opens source only. Install an `.lce` in **Tools → Extension Manager**, with **+** (section 1). |
+| `b2Version()` throws / "handler not found" | The extension isn't loaded. Install the `.lce` in **Tools → Extension Manager** (section 1), or **Test** `src/box2dxt.lcb` in the Extension Builder. |
+| First `b2...` call (or `b2Version()`) errors **"unable to load foreign library"** | The extension loaded without its bundled library. Install the **packaged** extension (the `.lce`, section 1), or **Test** it with the `code/` folder beside the `.lcb`. Quick fallback: drop `box2dxt.{dll,dylib,so}` (bare name) next to your **saved** stack. (Tip: launch OXT from a terminal - it prints `dlopen failed <name>` showing the filename it wants.) |
 | `b2Version()` returns a different number | Your `box2dxt.lcb` and native library are from different versions. Package and install both from one checkout (the `.lcb` and its `src/code/` libraries travel together), or rebuild the library from the same source. |
 | Library won't load on an older PC (Linux/Windows) | The committed libraries are already built without AVX2, so this mostly bites a library you built yourself: rebuild with `-DBOX2D_AVX2=OFF` or `-DBOX2D_DISABLE_SIMD=ON` (see [building.md](building.md#platform--cpu-notes)). On older 32-bit Linux, note the committed `x86-linux` library needs glibc 2.34 (see building.md). |
 | Bodies jitter or behave non-deterministically | You're stepping with a variable timestep. Let the Kit drive the loop, or step in fixed 1/60 s chunks (see [API Reference → Notes](api-reference.md#notes-and-gotchas)). |

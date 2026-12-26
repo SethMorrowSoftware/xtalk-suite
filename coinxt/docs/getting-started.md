@@ -27,8 +27,10 @@ testable against public vectors) and it draws the line you must not forget:
 
 ## Install and verify
 
-1. Install the packaged **coinxt** extension (Tools > Extension Manager), the
-   same way as any suite member. The native library resolves automatically.
+1. Install the packaged **coinxt** extension: download its `.lce` from the
+   [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#coinxt)
+   and choose it in **Tools > Extension Manager** with **+**, the same way as
+   any suite member. The native library resolves automatically.
 2. Put the **script layer** in the message path. The hashes and curve live in
    the extension; the encoders, addresses, HD wallet and transaction builders
    are `src/coinxt.livecodescript`, a script:
