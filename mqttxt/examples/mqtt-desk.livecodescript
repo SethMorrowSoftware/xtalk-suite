@@ -46,8 +46,9 @@ script "MQTT Desk"
 -- HONESTY (the suite convention): the library under it has run on engines
 -- against two brokers (mqttxt's README says which). THIS stack was built
 -- and driven by script on OXT-Beyond's standalone engines 0.2.10, 0.2.9
--- and 0.2.7-rc.6, on Linux and Windows (2026-12-26, the "demo" group of
--- mqttxt's tests): against a broker, with the fields and the lamp showing
+-- and 0.2.7-rc.6, on Linux and Windows, and on those of LiveCode Community
+-- 9.6.3 and OpenXTalk Lite 9.7.1 on Windows (2026-12-26, the "demo" group
+-- of mqttxt's tests): against a broker, with the fields and the lamp showing
 -- what they should. The same day, on Linux and a virtual screen, it was
 -- opened from start-here in the IDE of 0.2.10, its buttons were clicked
 -- with the screen's own mouse, and the pictures were looked at. No person
@@ -127,11 +128,13 @@ script "MQTT Desk"
 -- 0.2.7-rc.6 (Linux and Windows 11, x86-64, 2026-12-26) by
 -- tools/run-engine-tests.py, against the test broker of
 -- tools/mqttbroker.py and, on Linux, against Mosquitto, over all four
--- transports; in the web Stack Player of 0.2.10 in headless Chromium, over
--- ws:// and wss://; and in 0.2.10's IDE on Linux. macOS runs it in the
--- suite's lane only. No run has been on Android or iOS, in an IDE on
--- Windows or macOS, in HyperXTalk or LiveCode Community 9, or against a
--- real Home Assistant or a board: verified statically; needs an OXT pass.
+-- transports; on the engines of LiveCode Community 9.6.3 and OpenXTalk
+-- Lite 9.7.1 (Windows 11), against the test broker; in the web Stack
+-- Player of 0.2.10 in headless Chromium, over ws:// and wss://; and in
+-- 0.2.10's IDE on Linux. macOS runs it in the suite's lane only. No run
+-- has been on Android or iOS, in an IDE on Windows or macOS or in LiveCode
+-- Community's, in HyperXTalk, or against a real Home Assistant or a board:
+-- verified statically; needs an OXT pass.
 -- docs/testing.md says what a green run proves and what it does not.
 
 constant kMqttVersion = "0.1.1"

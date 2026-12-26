@@ -1937,7 +1937,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   0.2.7-rc.6, on Linux and on Windows 11, with a window and without, also with
   `explicitVariables`, against brokers the run starts on 127.0.0.1 (a Python broker that
   also goes wrong on purpose, and on Linux Mosquitto 2.0.18), Python checking what the
-  brokers received; the same tests in the web Stack Player of 0.2.10 in headless Chromium;
+  brokers received; the same, with the Python broker, in the engines of LiveCode Community
+  9.6.3 and OpenXTalk Lite 9.7.1 on Windows 11; the same tests in the web Stack Player of
+  0.2.10 in headless Chromium;
   and in 0.2.10's IDE on Linux, on a virtual screen, the package installed and the demo
   opened from `start-here` and used with the mouse. Its native lane repeats the engine run
   on Linux, Windows and a Mac on 0.2.10 and 0.2.7-rc.6, and the page run. The engine
