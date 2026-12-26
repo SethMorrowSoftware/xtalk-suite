@@ -35,8 +35,9 @@ library is this member's own C11, in three layers.
    two listing calls.
 3. **Nothing blocks the stack.** A read returns what has arrived; a write is queued whole
    or refused whole; `srx_close` waits at most a second for what was written; `srx_open`
-   of a Bluetooth port on Linux waits for what is left of the second it needs after this
-   program closed it (`rest_radio`, and why). A new call that could wait on a device is a
+   on Linux waits for what is left of the second a Bluetooth port needs after this
+   program closed it (`rest_radio`, and why), and at most a second for a port that has just
+   come to be given to its user (`open_node`). A new call that could wait on a device is a
    bug, however short the wait looks on a desk.
 4. **Every argument check is the shim's, before the backend.** A simulated port and a real
    one refuse the same call with the same sentence. A check added in one backend only is a
@@ -86,8 +87,12 @@ library is this member's own C11, in three layers.
     board that was pulled out is not described from memory. `srx_ports_changed` compares
     with what the STACK was last told, which is another stamp: looking one port up must
     not hide a change from a stack that watches for one. A backend's stamp covers more
-    than the names where the system offers it (Linux and macOS: the node's number), since
-    one board can take another's name between two looks.
+    than the names where the system offers it (Linux and macOS: the system's own number for
+    the port), since one board can take another's name between two looks. And the stamp
+    stands for the very ports the listing names, or a stack that lists only when it is told
+    to keeps a wrong menu for good: a port the listing leaves out because the system has not
+    finished it (Linux names a tty before it makes its node) is not in the stamp either, and
+    `refresh_list` takes the stamp on both sides of a listing and lists again if they differ.
 14. **A listing is tested on devices no test machine has.** `tests/backend_test.c` compiles
     the shim over a made-up system; `tests/sysfs_test.c` compiles the Linux listing over a
     `/sys/class/tty` laid out by the test; `tests/winlist_test.c` gives the Windows one an
@@ -102,7 +107,11 @@ library is this member's own C11, in three layers.
     that are programs. What a driver does with a speed it lacks, a break, a pulled plug or a
     close is found out there, and what is found becomes a check there. On its first day it
     found that what went wrong in the first 25 milliseconds of an open port was counted as
-    old, and that a Bluetooth port opened again right after closing was lost. Its boards and
+    old, and that a Bluetooth port opened again right after closing was lost. A failure seen
+    there once has a cause to be found before anything runs again: of two such, one was the
+    emulator's (`CONTROLLER` in run.py) and one was a port the library could miss (rule 13),
+    and slowing the machine down on purpose (`busy` in `tests/vm/drivers_test.c`) made that
+    one fail every time. Its boards and
     its radio are plugged into the kernel that runs them, so `serialxt_drivers` and
     `serialxt_bluetooth` are for that machine and never for the one you work on.
 

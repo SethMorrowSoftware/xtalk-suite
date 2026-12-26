@@ -27,6 +27,8 @@
  *   cu.Bluetooth-Incoming-Port, cu.BLTH   the Bluetooth system's own ports
  *   cu.debug-console          a port of the machine itself
  *   and a service with no device file to open: not listed
+ * and, as boards do, one of them is pulled out and plugged in again, which a
+ * stack that watches the ports has to be told of.
  *
  * The test counts what it hands out: every entry of the registry and every
  * value read from one is given back, once.
@@ -40,6 +42,7 @@
 #include <IOKit/IOBSD.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/serial/IOSerialKeys.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -147,6 +150,10 @@ static int g_values; /* values handed out and not given back */
 static int g_misuse; /* an entry used or released that was not held */
 static int g_at;     /* where the iterator is */
 static int g_no_ports;
+static int g_refuses;       /* the registry will not be asked */
+static int g_gone[ENTRIES]; /* pulled out */
+static uint64_t g_number[ENTRIES]; /* what the registry numbers an entry with: a new number each time it comes */
+static uint64_t g_last_number = 0x100000A00ull;
 
 static int holds(io_object_t object)
 {
@@ -167,7 +174,8 @@ static int same_key(CFStringRef key, const char *name)
 
 static kern_return_t tree_matching(CFDictionaryRef match, io_iterator_t *found)
 {
-    CFRelease(match); /* the call takes the caller's reference */
+    CFRelease(match); /* the call takes the caller's reference, whatever it answers */
+    if (g_refuses) return -1;
     g_at = 0;
     g_iterator_held = 1;
     *found = ITERATOR;
@@ -178,11 +186,19 @@ static io_object_t tree_next(io_iterator_t iterator)
 {
     if (iterator != ITERATOR || !g_iterator_held) g_misuse++;
     while (!g_no_ports && ++g_at < ENTRIES) {
-        if (strcmp(k_tree[g_at].kind, "IOSerialBSDClient") != 0) continue;
+        if (strcmp(k_tree[g_at].kind, "IOSerialBSDClient") != 0 || g_gone[g_at]) continue;
         g_held[g_at]++;
         return (io_object_t)g_at;
     }
     return 0;
+}
+
+static kern_return_t tree_number(io_registry_entry_t object, uint64_t *number)
+{
+    if (!holds(object)) return -1;
+    if (g_number[object] == 0) g_number[object] = ++g_last_number;
+    *number = g_number[object];
+    return KERN_SUCCESS;
 }
 
 static kern_return_t tree_retain(io_object_t object)
@@ -254,6 +270,7 @@ static void value_release(CFTypeRef value)
 #define IOObjectConformsTo(object, kind) tree_conforms(object, kind)
 #define IORegistryEntryGetParentEntry(object, plane, parent) tree_parent(object, plane, parent)
 #define IORegistryEntryCreateCFProperty(object, key, allocator, options) tree_property(object, key)
+#define IORegistryEntryGetRegistryEntryID(object, number) tree_number(object, number)
 #define CFRelease(value) value_release(value)
 
 #include "../src/serial_posix.c"
@@ -358,6 +375,45 @@ static void test_the_rest(void)
     CHECK(strcmp(srx_ports_find("VIA Labs"), "") == 0);
 }
 
+/* The Uno pulled out, and plugged in again; and then so quickly that no look
+ * falls in between. The ports are watched where they are listed, in the
+ * registry: this machine's /dev has never had a node for any of them. */
+static void test_comings_and_goings(void)
+{
+    enum { UNO = 6 }; /* its serial service */
+
+    CHECK(strcmp(srx_ports_find("Arduino"), "/dev/cu.usbmodem14201") == 0);
+    CHECK(srx_ports_changed() == 0);
+    CHECK(srx_ports_changed() == 0);
+    g_gone[UNO] = 1;
+    CHECK(srx_ports_changed() == 1);
+    CHECK(srx_port_known("/dev/cu.usbmodem14201") == 0);
+    CHECK(srx_ports_changed() == 1);
+    CHECK(strcmp(srx_ports_find("Arduino"), "") == 0);
+    CHECK(srx_ports_changed() == 0);
+    g_gone[UNO] = 0;
+    g_number[UNO] = ++g_last_number;
+    CHECK(srx_ports_changed() == 1);
+    CHECK(strcmp(srx_ports_find("Arduino"), "/dev/cu.usbmodem14201") == 0);
+    CHECK(srx_ports_changed() == 0);
+    g_number[UNO] = ++g_last_number;
+    CHECK(srx_ports_changed() == 1);
+    CHECK(srx_ports_text()[0] != 0);
+    CHECK(srx_ports_changed() == 0);
+}
+
+/* A registry that cannot be asked is not a Mac without ports. */
+static void test_no_answer(void)
+{
+    g_refuses = 1;
+    CHECK(strcmp(srx_ports_text(), "") == 0);
+    CHECK(strcmp(srx_last_error(), "the system could not be asked for its serial ports") == 0);
+    CHECK(srx_port_known("/dev/cu.BLTH") == 0);
+    CHECK(srx_ports_changed() == 1);
+    g_refuses = 0;
+    CHECK(srx_port_known("/dev/cu.BLTH") == 1);
+}
+
 int main(void)
 {
     const char *all;
@@ -368,10 +424,16 @@ int main(void)
     nothing_kept(__LINE__);
     test_the_rest();
     nothing_kept(__LINE__);
+    test_comings_and_goings();
+    nothing_kept(__LINE__);
+    test_no_answer();
+    nothing_kept(__LINE__);
 
     g_no_ports = 1; /* a Mac with nothing plugged in */
+    CHECK(srx_ports_changed() == 1);
     all = srx_ports_text();
     CHECK(all != NULL && all[0] == 0);
+    CHECK(srx_ports_changed() == 0);
     nothing_kept(__LINE__);
 
     if (g_failures) {

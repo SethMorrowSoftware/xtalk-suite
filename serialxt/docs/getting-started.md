@@ -374,7 +374,9 @@ known to do; it has not been checked at a bench.
 
 - **"this user may not open /dev/ttyACM0"** (Linux): add your user to the group that owns
   the device, `dialout` on Debian, Ubuntu and Raspberry Pi OS or `uucp` on Arch, then log
-  out and in again.
+  out and in again. (A board that was plugged in a moment ago belongs to nobody but root
+  until the system has given it to that group. `serialOpen` waits for that, up to a second,
+  before it says this.)
 - **"COM3 is in use by another program"**: something else has the port, often the Arduino
   IDE's own serial monitor, or an upload in progress. Close it there. On Linux a newly
   plugged board may be held for a few seconds by the system's modem service; try again.

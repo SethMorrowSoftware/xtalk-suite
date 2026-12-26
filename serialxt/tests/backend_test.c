@@ -18,7 +18,8 @@
  *     one which took its name is described as itself, and that asking about
  *     every port of a list asks the system once
  *   - that srx_ports_changed compares with what the STACK was last told,
- *     whatever was looked up in between
+ *     whatever was looked up in between, and that a port which comes or goes
+ *     while the ports are being listed is neither missed nor kept
  *   - what a real port's calls do with each answer a device can give, on
  *     every platform (the smoke test has a real tty only on Linux and
  *     macOS), and that the device is opened and closed without the lock
@@ -78,6 +79,8 @@ static int g_machine_count = 0;
 static unsigned g_machine_stamp = 100;
 static int g_listings = 0;             /* how often the system was asked for its ports */
 static const char *g_list_fails = NULL; /* not NULL: it will not say, and this is why */
+static void (*g_meanwhile)(void) = NULL; /* what happens on the machine while it answers, */
+static int g_meanwhile_first = 0;        /* before it has read its ports, or once it has */
 
 static void plug_in(const char *name, const char *description, const char *manufacturer, const char *product,
                     const char *serial_number, const char *vendor_id, const char *product_id, const char *transport,
@@ -224,17 +227,22 @@ size_t srxi_native_out_waiting(srx_native *native)
 
 int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
 {
+    int count;
     g_listings++;
     *list = NULL;
     if (g_list_fails != NULL) {
         snprintf(why, why_size, "%s", g_list_fails);
         return -1;
     }
-    if (g_machine_count == 0) return 0;
-    *list = (srx_listed_port *)malloc(sizeof g_machine[0] * (size_t)g_machine_count);
-    if (*list == NULL) return -1;
-    memcpy(*list, g_machine, sizeof g_machine[0] * (size_t)g_machine_count);
-    return g_machine_count;
+    if (g_meanwhile != NULL && g_meanwhile_first) g_meanwhile();
+    count = g_machine_count;
+    if (count > 0) {
+        *list = (srx_listed_port *)malloc(sizeof g_machine[0] * (size_t)count);
+        if (*list == NULL) return -1;
+        memcpy(*list, g_machine, sizeof g_machine[0] * (size_t)count);
+    }
+    if (g_meanwhile != NULL && !g_meanwhile_first) g_meanwhile();
+    return count;
 }
 
 unsigned srxi_native_list_stamp(void) { return g_machine_stamp; }
@@ -400,6 +408,91 @@ static void test_comings_and_goings(void)
     CHECK(error_is("that is not the name of a serial port"));
     CHECK(srx_open("COM?", 9600) == 0);
     CHECK(error_is("a name has no question mark in it"));
+}
+
+/* What can happen while the system lists its ports. */
+static void a_board_comes(void)
+{
+    g_meanwhile = NULL; /* once */
+    plug_in("COM4", "Arduino Leonardo (COM4)", "Arduino LLC", "Arduino Leonardo", "", "2341", "8036", "usb", "Port_#0004.Hub_#0001");
+}
+
+static void a_board_goes(void)
+{
+    g_meanwhile = NULL;
+    pull_out("COM4");
+}
+
+static void never_still(void) { g_machine_stamp++; }
+
+/* Ports that come and go WHILE they are listed. A stack that keeps a menu
+ * lists them when it is told that they changed, and only then: what it was
+ * told must be what the machine had when it was told, or its menu stays
+ * wrong until something else is plugged in. */
+static void test_while_listing(void)
+{
+    unsigned without;
+    int before;
+
+    /* one comes before the system has read its ports: the stack is told of
+     * it, so its coming is no news, and its going is, although the machine
+     * is then as it was before */
+    CHECK(text_is(srx_ports_text(), "COM1\nCOM3\nCOM5\nCOM10\nCOM12"));
+    without = g_machine_stamp;
+    g_meanwhile = a_board_comes;
+    g_meanwhile_first = 1;
+    CHECK(text_is(srx_ports_find("Leonardo"), "COM4"));
+    CHECK(srx_ports_changed() == 0);
+    pull_out("COM4");
+    g_machine_stamp = without;
+    CHECK(srx_ports_changed() == 1);
+
+    /* one comes once they are read: they are read again */
+    CHECK(text_is(srx_ports_text(), "COM1\nCOM3\nCOM5\nCOM10\nCOM12"));
+    g_meanwhile = a_board_comes;
+    g_meanwhile_first = 0;
+    before = g_listings;
+    CHECK(text_is(srx_ports_text(), "COM1\nCOM3\nCOM4\nCOM5\nCOM10\nCOM12"));
+    CHECK(g_listings == before + 2);
+    CHECK(srx_ports_changed() == 0);
+
+    /* one goes, before and after */
+    g_meanwhile = a_board_goes;
+    CHECK(text_is(srx_ports_find("Leonardo"), ""));
+    CHECK(srx_ports_changed() == 0);
+    a_board_comes();
+    CHECK(srx_ports_changed() == 1);
+    g_meanwhile = a_board_goes;
+    g_meanwhile_first = 1;
+    CHECK(text_is(srx_ports_find("Leonardo"), ""));
+    CHECK(srx_ports_changed() == 0);
+
+    /* and while one port is asked about */
+    g_meanwhile = a_board_comes;
+    g_meanwhile_first = 0;
+    g_machine_stamp++;
+    CHECK(srx_port_known("COM4") == 1);
+    CHECK(text_is(srx_port_info("COM4", 3), "Arduino Leonardo"));
+    CHECK(srx_ports_changed() == 1);
+    pull_out("COM4");
+
+    /* a machine whose ports never hold still is not asked for ever. The
+     * stack has the last it said, and is told that there is more to know,
+     * until they do */
+    g_meanwhile = never_still;
+    before = g_listings;
+    CHECK(text_is(srx_ports_text(), "COM1\nCOM3\nCOM5\nCOM10\nCOM12"));
+    CHECK(g_listings == before + 5);
+    CHECK(srx_ports_changed() == 1);
+    CHECK(srx_port_known("COM5") == 1);
+    CHECK(text_is(srx_port_info("COM5", 7), "bluetooth"));
+    CHECK(srx_ports_changed() == 1);
+    g_meanwhile = NULL;
+    CHECK(srx_ports_changed() == 1);
+    before = g_listings;
+    CHECK(text_is(srx_ports_text(), "COM1\nCOM3\nCOM5\nCOM10\nCOM12"));
+    CHECK(g_listings == before + 1);
+    CHECK(srx_ports_changed() == 0);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -620,6 +713,7 @@ int main(void)
     CHECK(strstr(srx_library_version(), "a made-up system") != NULL);
     test_list();
     test_comings_and_goings();
+    test_while_listing();
     test_device();
     if (g_failures) {
         printf("serialxt backend test: %d of %d checks FAILED\n", g_failures, g_checks);

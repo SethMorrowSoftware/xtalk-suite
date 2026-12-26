@@ -59,11 +59,25 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 
-# The drivers under test, and what the made-up devices need: a USB controller
-# whose devices are programs (vhci-hcd), a radio that is one (hci_vhci), and a
-# USB device controller (usbip-vudc) with a serial gadget on it. usb_f_acm is
-# named because g_serial asks for it by a program this machine does not have.
-MODULES = ("ftdi_sio", "cdc-acm", "vhci-hcd", "rfcomm", "hci_vhci", "usb_f_acm", "usbip-vudc", "g_serial")
+# The drivers under test, the machine's own USB controller (xhci-pci), and what
+# the made-up devices need: a USB controller whose devices are programs
+# (vhci-hcd), a radio that is one (hci_vhci), and a USB device controller
+# (usbip-vudc) with a serial gadget on it. usb_f_acm is named because g_serial
+# asks for it by a program this machine does not have.
+MODULES = ("xhci-pci", "ftdi_sio", "cdc-acm", "vhci-hcd", "rfcomm", "hci_vhci", "usb_f_acm", "usbip-vudc",
+           "g_serial")
+
+# The USB controller the FTDI adapter is plugged into: a USB 3 one, and not the
+# USB 1 one that "-usb" stands for. A real adapter has a latency timer: when
+# the last bytes of a transfer happen to fill whole packets of 62, it says a
+# few milliseconds later that there are no more, and the computer's request
+# ends. QEMU's has none. Behind a USB 1 controller, which asks it for one
+# packet at a time, those bytes then stay in the request until another byte
+# comes, and now and then a long transfer looked a few hundred bytes short
+# (seen 2026-12-26, in builds slow enough for whole packets to be waiting:
+# 310 bytes sent, none delivered; one more sent, and all 311 were there). A
+# USB 3 controller asks for the whole request at once and gets what there is.
+CONTROLLER = ("-device", "qemu-xhci")
 
 PROGRAMS = ("serialxt_drivers", "serialxt_bluetooth", "serialxt_smoke")
 
@@ -304,8 +318,8 @@ def run_machine(kernel, first_files, limit, log_path):
              "-display", "none", "-vga", "none", "-nic", "none", "-no-reboot",
              "-kernel", kernel, "-initrd", folder / "files.gz",
              "-append", "console=ttyS0 quiet panic=-1 rdinit=/init",
-             "-serial", "stdio", "-monitor", f"unix:{folder}/monitor,server=on,wait=off", "-usb",
-             "-chardev", f"socket,id=adapter-far,path={folder}/adapter",
+             "-serial", "stdio", "-monitor", f"unix:{folder}/monitor,server=on,wait=off",
+             *CONTROLLER, "-chardev", f"socket,id=adapter-far,path={folder}/adapter",
              "-device", "usb-serial,chardev=adapter-far,id=adapter,always-plugged=on",
              "-chardev", f"socket,id=uart,path={folder}/uart", "-device", "isa-serial,chardev=uart"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

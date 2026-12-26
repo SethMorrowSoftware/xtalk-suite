@@ -46,6 +46,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,6 +86,9 @@ int srxi_linux_get_speed(int fd);
 
 /* How long after its close a Bluetooth port can be opened again (rest_radio). */
 #define SRX_RADIO_REST_US 1000000.0
+
+/* How long a port that has just come may still be on its way to its group (is_new). */
+#define SRX_NEW_NODE_US 1000000.0
 
 #define SRX_IN_CHUNK 16384
 #define SRX_OUT_CHUNK 4096
@@ -916,6 +920,43 @@ static void rest_radio(void)
 }
 #endif
 
+#if defined(__linux__)
+/* A PORT THAT HAS JUST COME is root's. The kernel makes its node for root
+ * alone, and the system's device manager (udev) gives it to the group of
+ * those who may use it (dialout) once it has gone through its rules. A stack
+ * that opens a board as soon as it is there comes in between, and would tell
+ * somebody who is in that group that they may not. So a refusal over a node
+ * that was made or changed less than a second ago is not the last word. */
+static int is_new(const char *node)
+{
+    struct stat it;
+    struct timespec now;
+    double age;
+    if (stat(node, &it) != 0 || clock_gettime(CLOCK_REALTIME, &now) != 0) return 0;
+    age = (double)(now.tv_sec - it.st_ctim.tv_sec) * 1e6 + (double)(now.tv_nsec - it.st_ctim.tv_nsec) / 1e3;
+    return age >= 0.0 && age < SRX_NEW_NODE_US;
+}
+#endif
+
+/* open() for a port: the descriptor, or -1 and the reason in errno. */
+static int open_node(const char *node)
+{
+    int fd = open(node, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+#if defined(__linux__)
+    double until = srxi_monotonic_us() + SRX_NEW_NODE_US;
+    while (fd < 0 && (errno == EACCES || errno == EPERM)) {
+        int error = errno;
+        if (!is_new(node) || srxi_monotonic_us() >= until) {
+            errno = error;
+            return -1;
+        }
+        nap(10);
+        fd = open(node, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    }
+#endif
+    return fd;
+}
+
 static void shut(srx_native *n)
 {
     if (n->fd >= 0) {
@@ -956,7 +997,7 @@ srx_native *srxi_native_open(const char *canonical, const srx_settings *settings
 #if defined(__linux__)
     if (is_radio(canonical)) rest_radio();
 #endif
-    n->fd = open(canonical, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    n->fd = open_node(canonical);
     if (n->fd < 0) {
         error = errno;
         if (error == ENOENT || error == ENXIO || error == ENODEV || error == ENOTDIR) {
@@ -1086,16 +1127,14 @@ static srx_listed_port *one_more(srx_listed_port **list, int *count, int *room)
     return entry;
 }
 
-/* One more port in a stamp: its name, and the number of its node, which is
- * a new one when a device goes and another comes under the same name. */
-static unsigned hash_more(unsigned hash, const struct dirent *entry)
+/* One more port in a stamp: its name, and a number of the system's for it
+ * that is another one when a device goes and a second comes under its name. */
+static unsigned hash_more(unsigned hash, const char *name, unsigned long long number)
 {
-    const char *text = entry->d_name;
-    unsigned long long node = (unsigned long long)entry->d_ino;
     unsigned h = 2166136261u;
     int i;
-    for (; *text; text++) h = (h ^ (unsigned char)*text) * 16777619u;
-    for (i = 0; i < 8; i++) h = (h ^ (unsigned)((node >> (8 * i)) & 0xFFu)) * 16777619u;
+    for (; *name; name++) h = (h ^ (unsigned char)*name) * 16777619u;
+    for (i = 0; i < 8; i++) h = (h ^ (unsigned)((number >> (8 * i)) & 0xFFu)) * 16777619u;
     /* summed, so the order the system lists them in does not matter */
     return hash + h;
 }
@@ -1257,16 +1296,21 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
     return count;
 }
 
+/* The names that have a node in /dev. The kernel names a tty in sysfs first
+ * and makes its node after that, on a busy machine some time after, and it is
+ * a port once it has both (is_port). Were the name enough for the stamp, a
+ * listing made in between would leave the port out and be taken for right. */
 unsigned srxi_native_list_stamp(void)
 {
     DIR *d = opendir(SRX_SYSFS_TTY);
+    int nodes = open(SRX_DEV_NODES, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     struct dirent *e;
     unsigned hash = 1;
-    if (d == NULL) return 0;
-    while ((e = readdir(d)) != NULL) {
-        if (e->d_name[0] != '.') hash = hash_more(hash, e);
+    while (d != NULL && nodes >= 0 && (e = readdir(d)) != NULL) {
+        if (e->d_name[0] != '.' && faccessat(nodes, e->d_name, F_OK, 0) == 0) hash = hash_more(hash, e->d_name, e->d_ino);
     }
-    closedir(d);
+    if (nodes >= 0) close(nodes);
+    if (d != NULL) closedir(d);
     return hash;
 }
 
@@ -1345,20 +1389,26 @@ static io_registry_entry_t usb_device_of(io_object_t service, int *bluetooth)
     }
 }
 
-int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
+/* The registry's serial services in `found`, for the caller to go through
+ * and to release: 0 when there are none, and then there is nothing to do of
+ * either. Returns 0 if the registry could not be asked. */
+static int serial_services(io_iterator_t *found)
 {
     CFMutableDictionaryRef match = IOServiceMatching(kIOSerialBSDServiceValue);
+    *found = 0;
+    if (match == NULL) return 0;
+    CFDictionarySetValue(match, CFSTR(kIOSerialBSDTypeKey), CFSTR(kIOSerialBSDAllTypes));
+    /* MACH_PORT_NULL is "the default port" under every name it has had */
+    return IOServiceGetMatchingServices(MACH_PORT_NULL, match, found) == KERN_SUCCESS;
+}
+
+int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
+{
     io_iterator_t found = 0;
     io_object_t service;
     int count = 0, room = 0;
     *list = NULL;
-    if (match == NULL) {
-        refuse(why, why_size, "the system could not be asked for its serial ports");
-        return -1;
-    }
-    CFDictionarySetValue(match, CFSTR(kIOSerialBSDTypeKey), CFSTR(kIOSerialBSDAllTypes));
-    /* MACH_PORT_NULL is "the default port" under every name it has had */
-    if (IOServiceGetMatchingServices(MACH_PORT_NULL, match, &found) != KERN_SUCCESS) {
+    if (!serial_services(&found)) {
         refuse(why, why_size, "the system could not be asked for its serial ports");
         return -1;
     }
@@ -1412,16 +1462,23 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
     return count;
 }
 
+/* The services the listing goes through, by their numbers, which the registry
+ * gives once. Not the nodes in /dev, though those are quicker to read: a node
+ * is there a moment before its service can be found, and after a device has
+ * gone it stays for as long as a program holds the port open. A listing made
+ * in between would not be of the ports the stamp stands for. */
 unsigned srxi_native_list_stamp(void)
 {
-    DIR *d = opendir("/dev");
-    struct dirent *e;
+    io_iterator_t found = 0;
+    io_object_t service;
     unsigned hash = 1;
-    if (d == NULL) return 0;
-    while ((e = readdir(d)) != NULL) {
-        if (strncmp(e->d_name, "cu.", 3) == 0) hash = hash_more(hash, e);
+    if (!serial_services(&found)) return 0;
+    while ((service = IOIteratorNext(found)) != 0) {
+        uint64_t number = 0;
+        if (IORegistryEntryGetRegistryEntryID(service, &number) == KERN_SUCCESS) hash = hash_more(hash, "", number);
+        IOObjectRelease(service);
     }
-    closedir(d);
+    IOObjectRelease(found);
     return hash;
 }
 

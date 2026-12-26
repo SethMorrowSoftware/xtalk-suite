@@ -25,7 +25,9 @@
  *     directions under load, a full buffer, a hang-up when its far end
  *     closes). It has no signal lines and no UART, so the lines, a break
  *     and the error counts are asked for and whatever the kernel answers is
- *     checked for being consistent, not for a value.
+ *     checked for being consistent, not for a value. On Linux one is also
+ *     opened while it is still on its way to its user, as a board is in the
+ *     moment after it was plugged in.
  *   - any platform: SERIALXT_TEST_PORT names a port to open, and
  *     SERIALXT_TEST_PEER the port at its other end (a null-modem cable, a
  *     com0com pair, two ends of a socat link): bytes cross both ways, a
@@ -63,6 +65,7 @@
     #include <poll.h>
     #include <pthread.h>
     #include <sys/file.h>
+    #include <sys/stat.h>
     #include <unistd.h>
     static void sleep_ms(int ms)
     {
@@ -1329,6 +1332,7 @@ static int line_falls(int from, int signal, int to, int bit)
  * it is not. */
 static void test_pair(const char *name, const char *peer_name)
 {
+    static unsigned char stream[16 * 4096];
     unsigned char block[4096];
     double deadline;
     int a, b, i, total, got, at, ok;
@@ -1364,30 +1368,33 @@ static void test_pair(const char *name, const char *peer_name)
     CHECK(wait_event(a, EVT_SENT, 5000));
     CHECK(srx_write_pending(a) == 0);
 
-    /* 64 KiB each way at once, every byte checked */
-    for (i = 0; i < (int)sizeof block; i++) block[i] = (unsigned char)(i * 7 + 3);
+    /* 64 KiB each way at once, every byte checked. The bytes do not repeat
+     * from one page to the next, so where some are missing can be said. */
+    for (i = 0; i < (int)sizeof stream; i++) stream[i] = (unsigned char)((i * 7 + 3) ^ (i >> 8));
     for (i = 0; i < 16; i++) {
-        CHECK(srx_write(a, block, (int)sizeof block) == 1);
-        CHECK(srx_write(b, block, (int)sizeof block) == 1);
+        CHECK(srx_write(a, stream + i * 4096, 4096) == 1);
+        CHECK(srx_write(b, stream + i * 4096, 4096) == 1);
     }
     for (i = 0; i < 2; i++) {
-        int port = i ? b : a;
-        at = 0;
-        ok = 1;
+        int port = i ? b : a, from = i ? a : b, wrong = -1;
         total = 0;
         deadline = now_ms() + 60000;
-        while (total < 16 * 4096 && now_ms() < deadline) {
-            int k;
+        while (total < (int)sizeof stream && now_ms() < deadline) {
             got = srx_read(port, 0);
-            for (k = 0; k < got; k++) {
-                if (srx_bytes()[k] != block[at]) ok = 0;
-                at = (at + 1) % (int)sizeof block;
+            for (at = total; at < total + got && wrong < 0; at++) {
+                if (at >= (int)sizeof stream || srx_bytes()[at - total] != stream[at]) wrong = at;
             }
             total += got;
             if (got == 0) sleep_ms(2);
         }
-        CHECK(total == 16 * 4096);
-        CHECK(ok);
+        CHECK(total == (int)sizeof stream);
+        CHECK(wrong < 0);
+        if (total != (int)sizeof stream || wrong >= 0) {
+            printf("NOTE pair: %s was sent %d bytes and gave %d; ", srx_name(port), (int)sizeof stream, total);
+            if (wrong < 0) printf("each of those was in its place");
+            else printf("byte %d was the first that was not in its place", wrong);
+            printf("; the sender still had %d, and the reader counts %.0f lost\n", srx_write_pending(from), srx_status(port, 5));
+        }
     }
     CHECK(srx_status(a, 2) >= 16.0 * 4096.0);
     CHECK(srx_status(a, 5) == 0.0 && srx_status(b, 5) == 0.0); /* nothing was lost */
@@ -1412,6 +1419,7 @@ static void test_pair(const char *name, const char *peer_name)
 
     /* a small buffer at one end: it fills and says so, the rest wait in
      * the system, and every byte arrives in its place once there is room */
+    for (i = 0; i < (int)sizeof block; i++) block[i] = (unsigned char)(i * 7 + 3);
     CHECK(srx_set_buffers(b, 1024, 1024 * 1024) == 1);
     drop_events(b);
     CHECK(srx_write(a, block, 3000) == 1);
@@ -1917,6 +1925,63 @@ static void test_pty(void)
     CHECK(srx_open_count() == 0);
 }
 
+#if defined(__linux__)
+/* A port that has just come is root's, until the system has given it to
+ * those who may use it (udev does, a moment later), and a stack that opens a
+ * board as soon as it sees it comes in between. Here the port is a pseudo
+ * terminal that nobody may open. */
+static double g_given_ms;
+
+static void *give_it(void *name)
+{
+    sleep_ms(200);
+    chmod((const char *)name, 0600);
+    g_given_ms = now_ms();
+    return NULL;
+}
+
+static void test_just_come(void)
+{
+    const uid_t me = geteuid(), somebody = 65534;
+    char name[256];
+    pthread_t giver;
+    double began;
+    int far_end = pty_make(name, sizeof name), port = 0, tries;
+
+    if (far_end < 0) return; /* test_pty has said why */
+    /* root may open anything, so for this root is somebody else */
+    if (me == 0 && (chown(name, somebody, (gid_t)-1) != 0 || seteuid(somebody) != 0)) {
+        printf("NOTE pty: root could not be somebody else here, so a port that nobody may open yet was not tried\n");
+        close(far_end);
+        return;
+    }
+    /* given a moment later, it is waited for. (A computer so busy that the
+     * moment was the best part of a second proves nothing: again.) */
+    for (tries = 0; tries < 5 && port == 0; tries++) {
+        if (chmod(name, 0) != 0 || pthread_create(&giver, NULL, give_it, name) != 0) break;
+        began = now_ms();
+        port = srx_open(name, 9600);
+        pthread_join(giver, NULL);
+        if (port == 0 && g_given_ms - began < 800) break;
+    }
+    CHECK(port > 0);
+    CHECK(put(port, "mine\n") == 1);
+    srx_close(port);
+    /* never given, it is refused, and says what to do about it */
+    CHECK(chmod(name, 0) == 0);
+    REFUSED(srx_open(name, 9600), 0);
+    CHECK(error_has("this user may not open"));
+    /* and one that has been there for a while is not waited for */
+    sleep_ms(1100);
+    began = now_ms();
+    REFUSED(srx_open(name, 9600), 0);
+    CHECK(now_ms() - began < 800);
+    CHECK(error_has("this user may not open"));
+    CHECK(geteuid() == me || seteuid(me) == 0);
+    close(far_end);
+}
+#endif
+
 #endif /* !_WIN32 */
 
 /* One real port and nothing known of its far end (SERIALXT_TEST_PORT with
@@ -1985,6 +2050,9 @@ static void test_system(void)
     test_listing();
 #if !defined(_WIN32)
     test_pty();
+    #if defined(__linux__)
+    if (getenv("SERIALXT_TEST_NO_PTY") == NULL) test_just_come();
+    #endif
 #else
     REFUSED(srx_open("COM", 9600), 0);
     REFUSED(srx_open("C:\\not-a-port", 9600), 0);
