@@ -6,7 +6,9 @@ OBSERVED with a probe or a test on OXT-Beyond's Linux standalone engines run wit
 0.2.9 and 0.2.7-rc.6 (2026-12-25 and 26), against brokers on 127.0.0.1, unless it says
 otherwise. mqttxt's tests pass on 0.2.10 too (2026-12-26); findings 12 and 14 are what
 changed there. What is said of Windows was seen on Windows 11 with these three releases,
-unless it says otherwise. The engine source cited is OXT-Beyond's
+unless it says otherwise. The tests pass on the engines of LiveCode Community 9.6.3 and
+OpenXTalk Lite 9.7.1 too (Windows 11, 2026-12-26); findings 6 and 12 say which faults they
+showed there. The engine source cited is OXT-Beyond's
 `engine/src/opensslsocket.cpp` and `engine/src/mcssl.cpp`. Findings 1 to 6 were first
 recorded by mailxt, the suite's email library, on 0.2.8-dp.3; they are repeated here
 because mqttxt's tests hold each of them again, and the library's comments cite them by
@@ -96,8 +98,9 @@ it may be due when the handler ends, and then it comes before the engine looks a
 
 On 0.2.7-rc.6 a write on a secured socket is not sent while the engine believes a read is
 half done, and reading a TLS 1.3 broker's session tickets (which arrive right after the
-handshake and carry nothing for the script) sets that state. The code is LiveCode's, so
-HyperXTalk and LiveCode Community 9 are taken to have it; OXT-Beyond fixed it in 0.2.8.
+handshake and carry nothing for the script) sets that state. The code is LiveCode's:
+LiveCode Community 9.6.3 has it (seen on Windows, below), and HyperXTalk is taken to have
+it; OXT-Beyond fixed it in 0.2.8.
 mqttxt's first bytes (CONNECT, or the WebSocket request) are queued before the tickets can
 arrive, which usually wins the race (on 127.0.0.1 mailxt saw the tickets win it in one run
 in three). When the first write has not been reported done after a third of the `timeout`
@@ -111,9 +114,10 @@ on 0.2.7-rc.6 without a window, under Wine, 2026-12-26.)
 **On Windows, without a user interface (`-ui`), it is every write after a quiet moment.**
 There the engine tries each read as soon as the script asks for it, finds nothing yet, and
 takes that for a read half done (`dskw32.cpp`, `Poll`). From then on nothing is sent on a
-TLS connection until the broker has sent something. OBSERVED on 0.2.7-rc.6, Windows 11,
-2026-12-26: a message published on a quiet connection stayed in the engine, and went out
-the moment another client's message had come in. A script cannot reach that state, so
+TLS connection until the broker has sent something. OBSERVED on 0.2.7-rc.6, on LiveCode
+Community 9.6.3 and on OpenXTalk Lite 9.7.1, Windows 11, 2026-12-26: a message published on
+a quiet connection stayed in the engine, and went out the moment another client's message
+had come in. A script cannot reach that state, so
 mqttxt cannot clear it. What is held back at quality of service 1 or 2 is not lost: the
 ping is held back too, so mqttxt takes the line for dead, connects again and sends it. An
 engine with its user interface, as every app with a window has it, asks Windows first
@@ -195,9 +199,10 @@ names ONLY another host, and which has no common name, is ACCEPTED: the tests' `
 (for `other.example.test`, reached as `localhost`) connects on both. A certificate for
 another host that does have a common name is refused, as finding 2's test shows.
 OXT-Beyond 0.2.10 refuses it (its pull request 817; OBSERVED, 2026-12-26, on Linux and
-Windows), and mqttxt's lane holds that release to it (`--strict-names`). HyperXTalk and
-LiveCode Community 9 have not been run; their socket code has the same origin, so they are
-taken to have the fault (INFERRED).
+Windows), and mqttxt's lane holds that release to it (`--strict-names`). LiveCode Community
+9.6.3 accepts it, and so does OpenXTalk Lite 9.7.1 (OBSERVED, 2026-12-26, on Windows 11).
+HyperXTalk has not been run; its socket code has the same origin, so it is taken to have
+the fault (INFERRED).
 
 **mqttxt cannot close this.** Script never sees the broker's certificate, so the library
 cannot check a name the engine did not. Public authorities now issue certificates with no
@@ -232,6 +237,13 @@ refused".
   megabytes as written after a millisecond, for a broker that was not reading, and when
   the connection was cut afterwards the rest of the message was gone without a word
   (OBSERVED on 0.2.9, Windows Server 2025, 2026-12-26).
+- `write ... to socket` with no `with message` waits until the bytes are written. When the
+  other side hangs up in that time, the engine says so in `the result` ("socket closed") and
+  sends no `socketClosed`, neither then nor later (OBSERVED on 0.2.10 and 0.2.7-rc.6, Linux,
+  2026-12-26; the reason is READ IN THE ENGINE'S SOURCE: `MCSocket::doclose` in
+  `opensslsocket.cpp` sends the message only for a socket that no script waits for). mqttxt
+  always writes with a message. A script of your own that waits for its writes has to look
+  at the result of each.
 - `codepointOffset(needle, text, skip)` answers with a position counted from the start of
   the text, where `offset` with a skip answers from the skip. mqttxt gives no skip and cuts
   the text instead.
@@ -293,28 +305,34 @@ and puts the property back at once. So the limit does not come, its sockets send
 connection to that with the property at 300 ms. A socket of the app's own can still stop
 such an engine.
 
-## 15. In a Windows app with a window, timers stand still while TLS starts
+## 15. Under Wine, timers stand still while TLS starts
 
-A connection that is secured waits for the other side's part of the handshake. On a Windows
-engine with a window, the app's own timers come later and later in that time, by up to as
-long as the wait has lasted, and so does everything else that is a pending message: what the
-engine has to say about the connection can come twice as late as the other side's answer.
+A connection that is secured waits for the other side's part of the handshake. When a Windows
+engine runs under Wine, in an app with a window, the app's own timers come later and later in
+that time, by up to as long as the wait has lasted, and so does everything else that is a
+pending message: what the engine has to say about the connection can come twice as late as
+the other side's answer.
 
-OBSERVED on 0.2.7-rc.6 and 0.2.10 under Wine, 2026-12-26, with a broker that waited a second
-before it started TLS: a timer of 10 ms stood still for 80, 239, 697 and 984 ms in a row, and
-the first write was reported after 2.0 seconds. With a broker that starts at once it is 5 to
-11 ms, so nothing is seen of it on a good line. The same engines without a window, and Linux
-ones, keep their time. Not measured on a Windows computer: there, the tests say how long
-their own timer had to wait ("the longest this stack's own timer had to wait").
+OBSERVED on 0.2.7-rc.6 and 0.2.10 under Wine 9.0, 2026-12-26, with a broker that waited a
+second before it started TLS: a timer of 10 ms stood still for 80, 239, 697 and 984 ms in a
+row, and the first write was reported after 2.0 seconds. With a broker that starts at once it
+is 5 to 11 ms, so nothing is seen of it on a good line. Engines without a window, and Linux
+ones, keep their time.
 
-READ IN THE ENGINE'S SOURCE: while it waits, the engine asks Windows to be told when the
-socket can be written to (`MCSocket::sslconnect` in `opensslsocket.cpp`), which it always
-can. Windows says so at once with a window message, and handling that message
-(`WM_USER` in `w32dcw32.cpp`) asks again, more than once each time. So the messages multiply
-for as long as the wait lasts, and are all handled before a timer is looked at.
+**A Windows computer does not do this.** In the suite's lane (Windows Server 2025, the same
+day, the same engines with a window, a broker as slow), the tests' own timer never had to
+wait for more than 33 ms. The tests print that ("the longest this stack's own timer had to
+wait").
 
-mqttxt can only keep it from doing harm: a time limit that runs out while its own timer was
-kept waiting starts again, once (`__mqttMoreTime`).
+READ IN THE ENGINE'S SOURCE: while it waits, the engine asks to be told when the socket can
+be written to (`MCSocket::sslconnect` in `opensslsocket.cpp`), which it always can. The
+answer is a window message, and handling it (`WM_USER` in `w32dcw32.cpp`) asks again, more
+than once each time. INFERRED: under Wine each of these is answered at once, so the messages
+multiply for as long as the wait lasts, and are all handled before a timer is looked at. What
+Windows does otherwise has not been looked into.
+
+mqttxt keeps it from doing harm: a time limit that runs out while its own timer was kept
+waiting starts again, once (`__mqttMoreTime`).
 
 ## A busy app
 

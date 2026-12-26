@@ -981,7 +981,8 @@ def render(release, packages, sums_url, repo=REPO, members=None, sources=None):
 
     w('<section class="install" id="install">\n<h2>Installing an extension</h2>\n<ol class="steps">\n'
       '<li><span>Download its <code>.lce</code> file below. Leave it zipped.</span></li>\n'
-      '<li><span>In HyperXTalk or LiveCode Community 9, choose <b>Tools &gt; Extension Manager</b>.</span></li>\n'
+      '<li><span>In HyperXTalk or LiveCode Community 9, choose <b>Tools &gt; Extension Manager</b> (not the '
+      'Extension Builder: it opens source code, and does not recognise an <code>.lce</code>).</span></li>\n'
       '<li><span>Click <b>+</b> and choose the <code>.lce</code> file.</span></li>\n'
       '</ol>\n'
       '<p>Some extensions need another installed first: each one says which, '

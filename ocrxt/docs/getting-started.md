@@ -17,9 +17,9 @@ ocrxt (the address names a fixed commit of Tesseract's data repository), so it i
 ```livecodescript
 function ocrDataFolder
    local tFolder
-   put specialFolderPath("support") & "/MyStack/tessdata" into tFolder
+   put specialFolderPath("documents") & "/MyStack/tessdata" into tFolder
    if there is not a folder tFolder then
-      create folder (specialFolderPath("support") & "/MyStack")
+      create folder (specialFolderPath("documents") & "/MyStack")
       create folder tFolder
    end if
    return tFolder
@@ -32,6 +32,10 @@ command ocrFetchLanguage pCode
    put url ocrLanguageURL(pCode, 0) into url ("binfile:" & tFile)
 end ocrFetchLanguage
 ```
+
+The folder is in the person's documents because every platform has those:
+`specialFolderPath("support")` is empty on Linux, and a path that starts with it starts at
+the root of the disk, where a stack may not write.
 
 Kind `0` is Tesseract's "fast" model (English is about 4 MB): quick, and what most stacks want.
 Kind `1` is the "best" model (English is about 15 MB): slower, a little more accurate on

@@ -203,11 +203,15 @@ The gates whose reason is not in their name:
 - `check-lcb-call-types.py`: the script-to-`.lcb` boundary is TYPED and no public `.lcb` handler
   has an optional parameter, so an empty value into `in pX as Integer` is a hard runtime error
   (engine note 6.4). Check 4: event names and handler names share one namespace (6.7).
-- `check-timer-stack-pin.py`: an unqualified control in a delayed handler resolves against THE
-  DEFAULTSTACK (engine note 5.3). Entries are every delivery class: `send ... in`, engine socket and
-  URL callbacks, and library-dispatched callbacks (`oxSetStreamCallback`, `nxrSetCallback`,
-  `oxhRoute`, ...); reachability is a same-file closure plus the kit, stopping at a pin. Pin at the
-  timer entry point; the kit half lives in the ui-kit master.
+- `check-timer-stack-pin.py`: an unqualified control resolves against THE DEFAULTSTACK (engine note
+  5.3), and `this stack` is the defaultStack. After a `go` to another stack a script comes back by
+  name (`set the defaultStack to the short name of me`) before it takes a control of its own; the
+  gate follows the calls. Its older half wants a pin in every delayed handler, though the engine
+  delivers a message on its target's own stack (observed 2026-12-26). Entries are every delivery
+  class: `send ... in`, engine socket and URL callbacks, and library-dispatched callbacks
+  (`oxSetStreamCallback`, `nxrSetCallback`, `oxhRoute`, ...); reachability is a same-file closure
+  plus the kit, stopping at a pin. Pin at the timer entry point; the kit half lives in the ui-kit
+  master.
 - `check-lcb-signatures.py`: every foreign bind against its C definition (arity, return and
   parameter types); box2dxt runs its own, which adds the name bijection.
 - `check-binary-freshness.py`: rule 5's automated half (a shim export change without a rebuilt

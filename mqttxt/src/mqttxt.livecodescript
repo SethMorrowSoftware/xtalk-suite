@@ -62,14 +62,16 @@ script "mqttxt"
 -- 0.2.7-rc.6 (Linux and Windows 11, x86-64, 2026-12-26) by
 -- tools/run-engine-tests.py, against the test broker of
 -- tools/mqttbroker.py and, on Linux, against Mosquitto, over all four
--- transports; in the web Stack Player of 0.2.10 in headless Chromium, over
--- ws:// and wss://; and in 0.2.10's IDE on Linux. macOS runs it in the
--- suite's lane only. No run has been on Android or iOS, in an IDE on
--- Windows or macOS, in HyperXTalk or LiveCode Community 9, or against a
--- real Home Assistant or a board: verified statically; needs an OXT pass.
+-- transports; on the engines of LiveCode Community 9.6.3 and OpenXTalk
+-- Lite 9.7.1 (Windows 11), against the test broker; in the web Stack
+-- Player of 0.2.10 in headless Chromium, over ws:// and wss://; and in
+-- 0.2.10's IDE on Linux. macOS runs it in the suite's lane only. No run
+-- has been on Android or iOS, in an IDE on Windows or macOS or in LiveCode
+-- Community's, in HyperXTalk, or against a real Home Assistant or a board:
+-- verified statically; needs an OXT pass.
 -- docs/testing.md says what a green run proves and what it does not.
 
-constant kMqttVersion = "0.1.0"
+constant kMqttVersion = "0.1.1"
 -- How often the housekeeping runs: deadlines, keep-alive, reconnecting.
 constant kMqttTickMs = 200
 -- A round of it that comes this much later than it was due has found the
@@ -115,6 +117,10 @@ constant kMqttMaxPacket = 16777216
 -- The most an MQTT packet can carry after its fixed header.
 constant kMqttMaxRemaining = 268435455
 constant kMqttWsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+-- The most bytes one WebSocket frame of ours carries. A longer packet goes
+-- in several: MQTT allows it, and some brokers (ActiveMQ Artemis is one)
+-- hang up on a frame of more than 65536 bytes.
+constant kMqttFrameBytes = 65535
 -- What else can be behind a connection that ends while TLS starts.
 constant kMqttTlsEnds = "a broker whose certificate is not trusted ends this way too, and so does a port that does not speak TLS"
 -- How many of your handlers one pass of the delivery loop calls before it
@@ -1784,14 +1790,21 @@ private command __mqttRead pSocket
    end try
 end __mqttRead
 
--- One MQTT packet, as bytes, to the broker: in a WebSocket frame where the
--- connection is one.
+-- One MQTT packet, as bytes, to the broker: in WebSocket frames where the
+-- connection is one. (A web page cuts it up itself, __mqttWebSource.)
 private command __mqttSendBytes pId, pBytes
-   if sMqttC[pId]["ws"] and not sMqttC[pId]["web"] then
-      __mqttWrite pId, __mqttWsFrame(2, pBytes)
-   else
+   local tSize, tAt, tFrames
+   if not sMqttC[pId]["ws"] or sMqttC[pId]["web"] then
       __mqttWrite pId, pBytes
+      exit __mqttSendBytes
    end if
+   put the number of bytes of pBytes into tSize
+   put 1 into tAt
+   repeat while tAt <= tSize
+      put __mqttWsFrame(2, byte tAt to (tAt + kMqttFrameBytes - 1) of pBytes) after tFrames
+      add kMqttFrameBytes to tAt
+   end repeat
+   __mqttWrite pId, tFrames
 end __mqttSendBytes
 
 private command __mqttSendPacket pId, pPacket
@@ -2698,7 +2711,11 @@ private command __mqttPacketIn pId, pPacket
          __mqttPublishIn pId, pPacket
          break
       case "puback"
-         if sMqttC[pId]["inflight"][tId] is an array and sMqttC[pId]["inflight"][tId]["qos"] is 1 then
+         -- Also what a message at QoS 2 gets from a broker that does not do
+         -- 2 and takes it as one at 1 (RabbitMQ): it has arrived. To wait
+         -- for a PUBREC would be to wait for ever, and a few such messages
+         -- would hold up everything behind them.
+         if sMqttC[pId]["inflight"][tId] is an array and sMqttC[pId]["inflight"][tId]["phase"] is not "pubrel" then
             __mqttSettle pId, tId
          else
             __mqttNote pId, "--", "an acknowledgement for a message that is not on its way (" & tId & ")"
@@ -3072,7 +3089,7 @@ pTopic: The topic, such as "home/kitchen/light/set". It holds no + or #.
 
 pMessage: The text of the message. It is sent as UTF-8.
 
-pQos (optional integer): The quality of service. 0 (the default) sends the message once and does not wait for an answer; 1 makes sure it arrives, possibly more than once; 2 makes sure it arrives exactly once.
+pQos (optional integer): The quality of service. 0 (the default) sends the message once and does not wait for an answer; 1 makes sure it arrives, possibly more than once; 2 makes sure it arrives exactly once. A broker that does not do 2 (RabbitMQ is one) takes the message as at 1.
 
 pRetain (optional boolean): true to have the broker keep the message and give it to everyone who subscribes to the topic later. The default is false.
 
@@ -3257,7 +3274,7 @@ pClient: The client, from <mqttConnect>.
 
 pFilter: A topic, or a topic filter with wildcards: + stands for one level ("home/+/temperature"), # for everything below ("home/#").
 
-pQos (optional integer): The highest quality of service the broker should use for these messages: 0 (the default), 1 or 2.
+pQos (optional integer): The highest quality of service the broker should use for these messages: 0 (the default), 1 or 2. It can grant less: mqttSubscribed says what it granted.
 
 pHandler (optional string): The name of the message your object is sent for each message that arrives. The default is mqttMessage.
 
@@ -4009,11 +4026,12 @@ private command __mqttWsAnswer pId, pData
    if tRest is not empty and __mqttOn(pId, tSock) then __mqttWsIn pId, tRest
 end __mqttWsAnswer
 
--- One WebSocket frame from the client. A client's frames are always
--- masked (RFC 6455, 5.3): every byte of the payload is XORed with one of
--- four random bytes. In script that costs about half a second for each
--- megabyte (docs/engine-findings.md, finding 9), which a status message
--- never notices and a large file does.
+-- One WebSocket frame from the client, its payload no longer than
+-- kMqttFrameBytes. A client's frames are always masked (RFC 6455, 5.3):
+-- every byte of the payload is XORed with one of four random bytes. In
+-- script that costs about half a second for each megabyte
+-- (docs/engine-findings.md, finding 9), which a status message never
+-- notices and a large file does.
 private function __mqttWsFrame pCode, pPayload
    local tSize, tOut, tMask, tM, tI, tByte
    put __mqttBytes(pPayload) into pPayload
@@ -4021,11 +4039,8 @@ private function __mqttWsFrame pCode, pPayload
    put numToByte(128 + pCode) into tOut
    if tSize < 126 then
       put numToByte(128 + tSize) after tOut
-   else if tSize < 65536 then
-      put numToByte(254) & numToByte(tSize div 256) & numToByte(tSize mod 256) after tOut
    else
-      put numToByte(255) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) after tOut
-      put numToByte(tSize div 16777216) & numToByte((tSize div 65536) mod 256) & numToByte((tSize div 256) mod 256) & numToByte(tSize mod 256) after tOut
+      put numToByte(254) & numToByte(tSize div 256) & numToByte(tSize mod 256) after tOut
    end if
    put __mqttRandomBytes(4) into tMask
    put tMask after tOut
@@ -4185,7 +4200,7 @@ private function __mqttWebSource
          "return 'id:'+id;};" & \
          "M.send=function(id,x){var w=M.s[id];if(!w)return 'gone';" & \
          "try{var a=atob(x),u=new Uint8Array(a.length);for(var i=0;i<a.length;i++){u[i]=a.charCodeAt(i);}" & \
-         "w.send(u.buffer);return 'ok';}catch(e){return M.e(e);}};" & \
+         "for(i=0;i<u.length;i+=" & kMqttFrameBytes & "){w.send(u.subarray(i,i+" & kMqttFrameBytes & "));}return 'ok';}catch(e){return M.e(e);}};" & \
          "M.poll=function(){var r=M.q.join('\n');M.q=[];return r;};" & \
          "M.close=function(id){var w=M.s[id];if(!w)return 'gone';delete M.s[id];" & \
          "w.onopen=w.onmessage=w.onerror=w.onclose=null;" & \

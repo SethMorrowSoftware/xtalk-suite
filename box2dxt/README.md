@@ -38,16 +38,21 @@ Box2D v3.1.0 (fetched by CMake)
 
 ## Quick start
 
-1. **Install the extension:** open [`src/box2dxt.lcb`](src/box2dxt.lcb) in OXT's
-   Extension Builder, click **Package**, and install the resulting `box2dxt.lce`.
-   The native library is bundled inside (`src/code/<arch>-<platform>/`) and loads
-   automatically: no separate download, no rename, no `sudo`, no `/usr/lib`.
+1. **Install the extension:** download the `box2dxt` package, an `.lce` file, from
+   the [extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#box2dxt).
+   Leave it zipped, open **Tools > Extension Manager**, click **+** and choose it.
+   (An `.lce` goes to the Extension **Manager**. The Extension **Builder** opens an
+   extension's source, so it does not recognise one.) The native library is
+   bundled inside and loads automatically: no rename, no `sudo`, no `/usr/lib`.
+   OXT-Beyond has Box2Dxt built in; its Core download adds it in
+   **Tools > Components...**.
 2. **Sanity check:** `put b2Version()` in the Message Box should print `4`.
 3. **Run a demo:** paste all of
    [`examples/box2dxt-demo.livecodescript`](examples/box2dxt-demo.livecodescript)
    into a stack script and reopen the card.
 
-The step-by-step version (with troubleshooting) is
+The step-by-step version (with troubleshooting, and how to make the package
+yourself from this repository) is
 [docs/getting-started.md](docs/getting-started.md).
 
 ## Examples

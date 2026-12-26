@@ -21,10 +21,14 @@ sockets, so nothing here opens a socket, starts a thread or calls you back.
 ## 1. Install
 
 artnetxt is pure LiveCode Builder: there is no native library, so there is nothing to build
-and nothing that differs between Windows, macOS and Linux. In OXT open **Tools > Extension
-Builder**, open `src/artnet.lcb` and press **Package**; **Tools > Extension Manager**
-installs the `.lce` it makes. While developing, **Test** in the Extension Builder loads the
-`.lcb` in place.
+and nothing that differs between Windows, macOS and Linux. Download the `artnetxt` package,
+an `.lce` file, from the
+[extensions site](https://sethmorrowsoftware.github.io/xtalk-suite/#artnetxt), open **Tools >
+Extension Manager**, click **+** and choose it.
+
+To make the package yourself, open `src/artnet.lcb` in **Tools > Extension Builder** and
+press **Package**; the Extension Manager installs the `.lce` it makes. While developing,
+**Test** in the Extension Builder loads the `.lcb` in place.
 
 Most stacks also want the helpers: paste `examples/artnet-helpers.livecodescript` into the
 stack script (or a library stack you `start using`). Every example below that calls an

@@ -1279,9 +1279,17 @@ command slOpenSelected
          go invisible stack tName
       end if
    catch tErr
+      set the defaultStack to the short name of me
       uiStatus "Could not open" && tName & ":" && tErr, "bad"
       exit slOpenSelected
    end try
+   -- BACK TO THIS WINDOW. A go makes the stack it opens the defaultStack for
+   -- the rest of the handler, and `this stack` means the defaultStack: the
+   -- kit's pin in uiStatus is no help here, "Opened ..." went into the
+   -- demo's status line, and slSessRefresh asked the demo for its file and
+   -- said nothing. `me` is this stack whatever is in front (engine notes
+   -- 5.3; tools/check-timer-stack-pin.py holds it).
+   set the defaultStack to the short name of me
    -- the BELT: only if the real open above still left the card empty,
    -- run the open sequence by hand. Dispatched, never sent (a send to a
    -- handler that is not there ERRORS - how the games used to die
@@ -1305,6 +1313,7 @@ command slOpenSelected
          dispatch "openStack" to stack tName
          dispatch "openCard" to stack tName
       catch tErr
+         set the defaultStack to tOldDefault
          uiStatus "Opening" && tName && "hit an error in its own startup:" && tErr, "bad"
       end try
       set the defaultStack to tOldDefault

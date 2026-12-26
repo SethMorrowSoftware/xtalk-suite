@@ -96,7 +96,9 @@ mqttPublish sClient, "sensors/attic/temperature", "21.5", 1, true
 
 The fourth parameter is the **quality of service**: 0 sends the message once and does not
 ask whether it arrived (right for a reading that is replaced a moment later), 1 makes sure
-it arrives, possibly twice, 2 makes sure it arrives exactly once. The fifth is **retain**:
+it arrives, possibly twice, 2 makes sure it arrives exactly once. Not every broker does 2:
+RabbitMQ takes such a message as one at 1, and grants 1 to a subscription that asks for 2
+(`mqttSubscribed` says what was granted). The fifth is **retain**:
 the broker keeps the message and hands it to everybody who subscribes later, so a new
 subscriber learns the last state at once. To clear a retained message, publish an empty
 one to its topic with retain true.
@@ -234,15 +236,15 @@ as in its list of alternative names.
 out whether a certificate is the problem, never to leave it that way.
 
 **One thing no library can do for you.** The check is the engine's. Engines up to
-OXT-Beyond 0.2.9 accept a trusted certificate that has no common name for any host
-(docs/engine-findings.md, finding 12). With a `caFile` of your own authority, which signs
-nothing but your broker, that leaves nothing to exploit; for a public broker, use an
-engine that has the fix.
+OXT-Beyond 0.2.9, and those of LiveCode Community 9 and OpenXTalk Lite, accept a trusted
+certificate that has no common name for any host (docs/engine-findings.md, finding 12).
+With a `caFile` of your own authority, which signs nothing but your broker, that leaves
+nothing to exploit; for a public broker, use an engine that has the fix.
 
 **On Windows, for a script that runs without a window** (an engine started with `-ui`),
-use OXT-Beyond 0.2.8 or later with `mqtts://` and `wss://`: an older one keeps back what
-you publish on a quiet TLS connection until the broker sends something (finding 6). Apps
-with a window are not affected.
+use OXT-Beyond 0.2.8 or later with `mqtts://` and `wss://`: an older one, and LiveCode
+Community 9's, keeps back what you publish on a quiet TLS connection until the broker
+sends something (finding 6). Apps with a window are not affected.
 
 ## 7. WebSockets, and in a web page
 
@@ -336,6 +338,13 @@ put mqttLog() into field "Log"
 
 It notes every packet sent and received and every change of a connection, and never a
 password or a user name.
+
+**If your app uses libMQTTxt**, an older MQTT library, it goes on working when mqttxt is
+installed: the engine asks a stack's own script and the libraries it uses before an
+installed extension. But use one of the two in an app, not both. `mqttConnect`,
+`mqttPublish`, `mqttSubscribe`, `mqttUnsubscribe`, `mqttDisconnect`, `mqttReconnect` and
+`mqttIsConnected` are in both, with other parameters, and the library that is asked first
+answers for the two.
 
 ## What it does not do
 
