@@ -189,6 +189,13 @@ REGISTRY = {
         "midixt/examples/midi-helpers.livecodescript"],
     "artnetxt/examples/artnet-light-board.livecodescript": [
         "artnetxt/examples/artnet-helpers.livecodescript"],
+    # mqttxt's desk (2026-12-26) carries the library itself, so the stack
+    # is one paste with nothing to `start using`. No DROP_HANDLERS entry ON
+    # PURPOSE: the desk defines no socket handlers of its own, so mqttxt's
+    # `on socket*` wrappers must ride along or its sockets have nothing
+    # listening (the holde-em argument above).
+    "mqttxt/examples/mqtt-desk.livecodescript": [
+        "mqttxt/src/mqttxt.livecodescript"],
     # archivext's two demos (each carrying the library and its harness, the
     # nostrxt-demo shape) had rows here from 2026-09-15 until the member
     # left for its own repository on 2026-09-21. A member that leaves takes
