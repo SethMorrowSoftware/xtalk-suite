@@ -410,7 +410,8 @@ jobs:
           rm "$RUNNER_TEMP/oxt-archive"
           # one folder in the archive holds everything (Release on the Mac,
           # win-x86_64-bin on Windows)
-          mv "$RUNNER_TEMP/oxt/unpacked"/*/ "$RUNNER_TEMP/oxt/engine"
+          cd "$RUNNER_TEMP/oxt/unpacked"
+          mv ./*/ ../engine
       - name: The binding, the self-test and the demo on this platform's engine
         if: matrix.oxt
         shell: bash

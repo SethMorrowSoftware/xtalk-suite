@@ -1959,8 +1959,13 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows
   and macOS server engines; its first run (51918250728) passed the tests on all six desktop
   platforms, on both halves of the Mac library, 12,702 checks each, and failed on one Android
-  ABI (row 7). No IDE, no person at a real screen, and no engine on a real
-  Windows, macOS, Android or the web has loaded it: verified statically; needs an OXT pass.
+  ABI (row 7). 0.2.10's Linux IDE, on a virtual screen, installed a package of locally built
+  libraries, loaded it again by itself after a restart, showed its pages in the Dictionary,
+  and uninstalled it; in between, the demo, pasted into a stack, saved and opened there,
+  downloaded English by its button, underlined, suggested and put in the word chosen, and
+  still knew an added word when it was opened again. No person at a real screen, and no
+  engine on a real Windows, macOS, Android or the web has loaded it: verified statically;
+  needs an OXT pass.
 - Binaries: the web archive, placed by hand 2026-12-26 (three builds gave the same bytes).
   No desktop or Android library yet (row 1).
 - Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty
@@ -1974,7 +1979,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
 | 1 | The first release-binaries dispatch with `build: named`, `members: spellxt`, then the `ships` row beside the web archive's | dispatch | - | `spellxt/src/code/` holds every platform and the freshness gate demands them |
-| 2 | The first IDE pass: install the package from the site, `spellLibraryVersion()`, the demo pasted and opened, English downloaded by its button, a paragraph typed with the underlines following the keys, a suggestion taken, a word added and still known after a restart, a second language, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `spellxt/docs/getting-started.md` says, and the labels in `spellxt/README.md` narrowed to what ran |
+| 2 | The IDE pass with the package from the site: install it, `spellLibraryVersion()`, the demo pasted and opened, English downloaded by its button, a paragraph typed with the underlines following the keys, a suggestion taken, a word added and still known after a restart, a second language, by a person on Windows, Linux and a Mac (a script did it in 0.2.10's Linux IDE on 2026-12-26, with a package of local builds and English alone) | S1, after #1 | - | each answers as `spellxt/docs/getting-started.md` says, and the labels in `spellxt/README.md` narrowed to what ran |
 | 3 | The repository `SethMorrowSoftware/spellxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (a dictionary is a file: the harness writes a small one of its own, as the native tests do) | coding | - | the board's spellxt row has a pill and a Run |

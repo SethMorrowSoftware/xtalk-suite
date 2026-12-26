@@ -187,7 +187,7 @@ as the wasm32 archive under node (the same 12702/0), and on OXT-Beyond 0.2.7-rc.
 Linux server engine (`tests/engine-selftest.lc` 225/0 and `tests/engine-demo.lc` 75/0,
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
 release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
-same results. The web archive is committed (placed by hand that day); no desktop or Android
-library is yet, and no web engine has linked the archive. On every other platform and in any
-IDE, it is verified statically; needs an OXT pass. Open work is in the suite's
-`docs/WORK-PLAN.md`.
+same results; 0.2.10's Linux IDE installed a package of local builds there, ran the demo and
+uninstalled it. The web archive is committed (placed by hand that day); no desktop or Android
+library is yet, and no web engine has linked the archive. On every other platform, it is
+verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

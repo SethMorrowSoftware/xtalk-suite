@@ -56,9 +56,11 @@ script "spellxtDemo"
 -- screen (Linux, the same day): the underlines were seen in a picture of
 -- the window, and real key presses and a real pointer typed a line, got one
 -- check after the pause, clicked a misspelled word, put a suggestion in and
--- pressed Add this word to my words. No person has sat at it yet, and in
--- the IDE, on Windows and on macOS its look, the keys and the mouse are
--- verified statically; needs an OXT pass.
+-- pressed Add this word to my words. Release 0.2.10's Linux IDE has run it
+-- the same way (that day, on a virtual screen): pasted into a stack, saved
+-- and opened again. No person has sat at it yet, and on Windows and macOS
+-- its look, the keys and the mouse are verified statically; needs an OXT
+-- pass.
 --
 -- THE LOOK. This stack adopts the suite UI kit v2 verbatim (the marked
 -- block below); the kit block is never edited here - a look change edits
