@@ -1874,16 +1874,28 @@ delete, and so did setting the defaultStack to another stack before the
 delete.
 **Rule:** before deleting a stack, set the defaultStack to another one.
 **Does NOT mean:** a crash in the IDE (whose own scripts move the
-defaultStack; not tried), or on Windows or macOS (not tried); nor that a
-delete alone, or a create alone, is unsafe.
+defaultStack; not tried), or on macOS (not tried); nor that a delete alone, or
+a create alone, is unsafe.
 **Fixed in OXT-Beyond 0.2.8-dp.2** (its commit bb574ad7, 2026-11-13: with no
 top stack, the default stack falls back to the home stack). **OBSERVED
 2026-12-05** on OXT-Beyond 0.2.7 and 0.2.8-dp.4 (their Linux x86-64 release
 archives' desktop engines, run with `-ui`, both reporting 9.7.1-BeyondEngine
 build 25923): the same steps (`create stack`, `set the defaultStack` to it,
 `delete` it, `create stack`) ended 0.2.7 on signal 11, and on 0.2.8-dp.4 ran to
-the end, the default stack then the home stack. The rule stays for 0.2.7 and
-for HyperXTalk and LiveCode Community, which were not tried.
+the end, the default stack then the home stack. The rule stays for 0.2.7, for
+LiveCode Community and OpenXTalk (below), and for HyperXTalk, which was not
+tried.
+**A question is enough, and another stack saves it. OBSERVED 2026-12-26**
+(0.2.7-rc.6's Linux app engine, `standalone-community -ui`, 9.7.1-OXT): with
+the defaultStack deleted, `there is a stack "gone"` ended that engine on signal
+11 as `create stack` does. With one more stack open, an invisible one too, the
+engine made that one the defaultStack and went on, and so it did where the
+deleted stack had not been the defaultStack. 0.2.10's went on every time. An app
+has a stack of its own open, so this meets a test more than it meets an app.
+**On Windows too, OBSERVED the same day** (64-bit app engines on a real Windows
+11, run with `-ui`): the question ended LiveCode Community 9.6.3's engine and
+OpenXTalk Lite 1.15's (9.7.1-OXT) with an access violation (0xC0000005), and
+OXT-Beyond 0.2.9's went on.
 
 ### 5.21 A button that was clicked keeps the keyboard: Space presses it again
 
@@ -2660,6 +2672,37 @@ with `url "file:"` and prints which line end it found.
 **Does NOT mean:** a fault in reading: `url "file:"` takes all three line ends
 on every platform, so a stack that writes and reads its own file never sees
 this.
+
+### 6.26 Before OXT-Beyond 0.2.4 a caught conversion error comes back at the next call into an extension
+**Symptom:** `cannot convert value` (864) for a call with nothing wrong in it. An
+earlier call had a value that would not convert (6.4), a `try` caught that
+error, and this is the same error once more.
+**OBSERVED 2026-12-26** with spellxt: `spellCheck(empty, "hello")` threw and was
+caught, the next call, `spellCheck(0, "hello")`, threw too, and the one after it
+worked. So it was in LiveCode Community 9.6.3's app engines on Windows 11 (64-bit
+and 32-bit), in OpenXTalk Lite 1.15's (9.7.1-OXT, 64-bit) and in OXT-Beyond
+0.2.4-rc.6's Linux engines; 0.2.9 on Windows and 0.2.7-rc.6 and 0.2.10 on Linux
+went on. It ended spellxt's self-test at 151 of its 227 checks, and the message
+named a line that had no fault.
+**What it strikes** (0.2.4-rc.6, with a small module beside spellxt): the next
+handler of ANY extension that calls into a library, or only adds two numbers. A
+handler that just gave its parameter back went through and left the error
+waiting, and so did a `wait` and a new stack with a field. Two wrong values in a
+row came back as one error. An error that an extension throws itself does not
+come back, nor does one for a parameter left out.
+**Why:** DOCUMENTED, engine source: the conversion throws an LCB error, and the
+engine then threw its own and left LCB's pending; a foreign handler that finds
+one pending counts as failed (`MCErrorIsPending`,
+`libscript/src/script-execute.cpp`). OXT-Beyond drops it since its commit
+254ff2b65c (2026-10-09, first in 0.2.4-rc.7).
+**Rule:** check a value before it goes into a typed parameter. A `try` around the
+call is not enough in a stack that LiveCode Community 9 or OpenXTalk may run. A
+test that makes the error on purpose makes one more call after it, in a `try` of
+its own.
+**Gate:** none. `spellxt/tests/engine-selftest.lc` does so, and an INFO line says
+when the engine has this.
+**Does NOT mean:** that `try` fails there: it catches the first error, and the
+second as well. HyperXTalk was not tried.
 
 ## 7. How to add to this file
 

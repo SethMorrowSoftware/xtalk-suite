@@ -4,7 +4,8 @@
 # needs. The four tests that need a compiler or an engine are not this
 # list's: tests/smoke_test.c and tests/fuzz_test.c are the CMake build's
 # (ctest), and tests/engine-selftest.lc and tests/engine-demo.lc are run by
-# the native lane on a real engine over the library that build made. Any gate
+# the native lane on real engines over the library that build made (the
+# server's, and an app's through tools/run-app-engine-tests.py). Any gate
 # file added under tools/ or tests/ MUST be named here: the suite's
 # tools/check-member-standalone.py refuses a gate file this script never
 # names.

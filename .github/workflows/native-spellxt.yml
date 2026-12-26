@@ -12,12 +12,14 @@
 #                 tests/engine-selftest.lc RUN on its headless server engine
 #                 over the library this job built, the demo stack OPENED AND
 #                 DRIVEN on that engine by tests/engine-demo.lc (with the
-#                 extension, without it, and through its own download), then
-#                 the member's gates and the pins over the fetched source;
+#                 extension, without it, and through its own download), both
+#                 again on the engine that apps and IDEs run on
+#                 (tools/run-app-engine-tests.py), then the member's gates
+#                 and the pins over the fetched source;
 #   build-matrix  every desktop platform the release workflow builds, tested;
 #                 on 64-bit Windows and on macOS (both architectures) the
 #                 binding, its self-test and the demo stack then run on that
-#                 platform's own engine too, over the library just built;
+#                 platform's own engines too, over the library just built;
 #   web           the wasm32-emscripten archive, its tests run by node;
 #   android       the suite's tools/build-android.sh for all four ABIs, the
 #                 tests run on the Android 5.0 emulator for the two x86 ones.
@@ -163,7 +165,7 @@ jobs:
           tar -xJf "$RUNNER_TEMP/bin.tar.xz" -C "$oxt" --wildcards \
             'linux-x86_64-bin/lc-compile' 'linux-x86_64-bin/server-community' \
             'linux-x86_64-bin/server-revzip.so' 'linux-x86_64-bin/server-revxml.so' \
-            'linux-x86_64-bin/revsecurity.so' \
+            'linux-x86_64-bin/revsecurity.so' 'linux-x86_64-bin/standalone-community' \
             'linux-x86_64-bin/modules/lci/*'
           mv "$oxt/linux-x86_64-bin" "$oxt/engine"
           rm "$RUNNER_TEMP/bin.tar.xz"
@@ -213,6 +215,21 @@ jobs:
             examples/spellxt-demo.livecodescript | tee "$RUNNER_TEMP/demo-without.log"
           grep -E '^SUMMARY [1-9][0-9]* 0$' "$RUNNER_TEMP/demo-without.log"
           echo "Demo without the extension: $(grep '^SUMMARY ' "$RUNNER_TEMP/demo-without.log" | awk '{print $2 " passed, " $3 " failed"}')." >> "$GITHUB_STEP_SUMMARY"
+      # The same two tests in the engine that apps run on, which every IDE
+      # carries and the server engine is not (its header says why). Without a
+      # window first, then with one on a virtual screen.
+      - name: The self-test and the demo on the engine of an app
+        run: |
+          set -o pipefail
+          sudo apt-get install -y --no-install-recommends libgtk2.0-0t64 xvfb xauth
+          app="$RUNNER_TEMP/oxt/engine/standalone-community"
+          for how in "" "--window"; do
+            screen=""
+            if [ -n "$how" ]; then screen="xvfb-run -a"; fi
+            $screen python3 tools/run-app-engine-tests.py "$app" "$RUNNER_TEMP/lcb/spellxt.lcm" build/spellxt.so \
+              --dictionaries "$SPELLXT_TEST_DICTIONARIES" $how | tee "$RUNNER_TEMP/app.log"
+            echo "On the engine of an app${how:+, with a window}: $(grep '^SUMMARY ' "$RUNNER_TEMP/app.log" | awk '{print $2 " passed, " $3 " failed"}' | paste -sd ';' -)." >> "$GITHUB_STEP_SUMMARY"
+          done
       # Download and use, pressed in an empty folder: the dictionary comes
       # from the internet through the engine's own `url`, and must be the
       # catalog's before the stack keeps it. The internet is not this
@@ -476,6 +493,14 @@ jobs:
             run "Engine self-test, the Intel half" arch -x86_64 "$engine/server-community" \
               tests/engine-selftest.lc "$module" "$library"
           fi
+          # The engine that apps run on, which an IDE carries (the server
+          # engine is no part of one): a .exe here, an app bundle on the Mac.
+          app=$(find "$temp/oxt/engine" -type f \( -name standalone-community.exe \
+                -o -path "*Standalone-Community.app/Contents/MacOS/Standalone-Community" \) | head -n 1)
+          [ -n "$app" ] || { echo "::error::no app engine in ${{ matrix.oxt }}"; exit 1; }
+          python3 tools/run-app-engine-tests.py "$app" "$module" "$library" \
+            --dictionaries "$SPELLXT_TEST_DICTIONARIES" | tee "$temp/app.log"
+          echo "On the engine of an app: $(grep '^SUMMARY ' "$temp/app.log" | awk '{print $2 " passed, " $3 " failed"}' | paste -sd ';' -) (${{ matrix.name }})." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4

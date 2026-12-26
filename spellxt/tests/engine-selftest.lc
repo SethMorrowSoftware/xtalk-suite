@@ -543,6 +543,10 @@ end testCatalog
 
 -- The boundary is typed: what a script is likely to pass must convert, and
 -- what cannot convert is an xTalk error naming the parameter, not a crash.
+-- The engines of LiveCode Community 9 and OpenXTalk, and OXT-Beyond's before
+-- 0.2.4, give that error once more at the next call into an extension, right
+-- or wrong, though the script caught it (suite engine note 6.26). One call
+-- takes it here and the output says so; the next check would end the run.
 command testTypedBoundary pSpeller
    local tThrew
    check "a speller number as text", spellCheck(pSpeller & "", "hello"), spellLastError()
@@ -553,6 +557,11 @@ command testTypedBoundary pSpeller
       put true into tThrew
    end try
    check "an empty speller is an xTalk error (the typed boundary), not a crash", tThrew, "no error"
+   try
+      get spellOpenCount()
+   catch tError
+      put "INFO this engine gives a caught conversion error once more, at the next call into an extension" & return
+   end try
    check "a dead speller is harmless", not spellCheck(0, "hello") and spellLastError() contains "not an open speller" \
          and spellCheckText(-1, "helo") is empty and not spellIsOpen(123456), spellLastError()
 end testTypedBoundary

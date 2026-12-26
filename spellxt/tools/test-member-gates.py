@@ -36,6 +36,12 @@ here on purpose:
      download replaced, so the refusal of a file that is not the catalog's
      is seen to leave nothing on disk. No network is used.
 
+  5. tools/run-app-engine-tests.py, which reads a real engine's answer and
+     so has none here: a small program stands for the engine. What it
+     writes again from the two .lc files is held to them, and an engine
+     that fails a check, stops half way, writes nothing or never ends is no
+     pass.
+
 Exit status: 0 every break was refused, 1 one was not.
 """
 import hashlib
@@ -702,17 +708,109 @@ def test_fetch():
     return cases
 
 
+# What stands for an engine: it takes the script it is given, and for each
+# test writes the lines FAKE_SAYS holds for it ("hang": it never ends), and
+# then ends with the status FAKE_ENDS holds for it, or 0.
+FAKE_ENGINE = """#!/usr/bin/env python3
+import json, os, sys, time
+script = open(sys.argv[-1]).read()
+what = script.split('"')[1].split(" ")[1]
+says = json.loads(os.environ["FAKE_SAYS"])[what]
+if says == "hang":
+    time.sleep(60)
+if "-ui" not in sys.argv or "DISPLAY" in os.environ:
+    says = "SUMMARY 0 1"
+for name in ("SPELLXT_ARG_0", "SPELLXT_ARGS"):
+    if name not in os.environ:
+        says = "SUMMARY 0 1"
+with open(os.environ["SPELLXT_OUT"], "a") as f:
+    f.write(says + "\\n")
+print("the engine's own words")
+sys.exit(json.loads(os.environ["FAKE_ENDS"]).get(what, 0))
+"""
+
+
+def test_app_runner():
+    cases = 0
+    runner = load("run_app_engine_tests", "run-app-engine-tests.py")
+    for name in ("engine-selftest.lc", "engine-demo.lc"):
+        with open(os.path.join(HERE, "tests", name), encoding="ascii") as f:
+            source = f.read()
+        made = runner.app_script(source, "x")
+        # Every line that prints, by the word it prints: the tool finds them
+        # by what a `put` lacks, so this is another way to the same number.
+        said = len(re.findall(r'(?m)^\s*put "(?:PASS |FAIL |::error|INFO |SUMMARY )', source))
+        turned = len(re.findall(r"(?m)^\s*spxPrint\b", made))
+        cases += 1
+        if turned != said or said < 5:
+            fail("run-app-engine-tests, %s: %d lines print and %d were turned" % (name, said, turned))
+        handlers = re.findall(r"(?m)^(?:on|command|function) \w+.*$", source)
+        kept = re.findall(r"(?m)^(?:on|command|function) \w+.*$", made)
+        cases += 1
+        if kept != ["command spxPrint pText"] + handlers + ["on startup"]:
+            fail("run-app-engine-tests, %s: its handlers are not the ones of the file" % name)
+        for label, broken_source, why in (
+                ("no ?>", source.rstrip()[:-2], "does not start with"),
+                ("no <?lc", source[len("<?lc\n"):], "does not start with"),
+                ("no main part", source[:source.rindex("\nlocal t")] + "\n?>\n", "has no main part"),
+                ("no SUMMARY", source.replace('put "SUMMARY ', 'get "SUMMARY '), "prints in a way"),
+                ("a line printed after a then", source.replace("\n   if pOk then\n", '\n   if pOk then put "PASS " & pName\n   if pOk then\n', 1), "prints after a then")):
+            cases += 1
+            try:
+                runner.app_script(broken_source, "x")
+                fail("run-app-engine-tests, %s with %s was taken" % (name, label))
+            except runner.Refused as refused:
+                if why not in str(refused):
+                    fail("run-app-engine-tests, %s with %s: refused with %r" % (name, label, str(refused)))
+
+    floors = runner.FLOORS
+    good = {what: "SUMMARY %d 0" % floors[what][0] for what in floors}
+    good["demo"] = "PASS one\n" + good["demo"]
+    with tempfile.TemporaryDirectory(prefix="spellxt-app-gate-") as tmp:
+        engine = os.path.join(tmp, "engine")
+        with open(engine, "w") as f:
+            f.write(FAKE_ENGINE)
+        os.chmod(engine, 0o755)
+        for name in ("spellxt.lcm", "spellxt.so"):
+            open(os.path.join(tmp, name), "w").close()
+        for label, change, options, want_status, want_text in (
+                ("every test passes", {}, [], 0, "run-app-engine-tests: OK"),
+                ("the engine crashes as it closes", {"ends": {"demo": 139}}, [], 1, "the engine's own words\n\nrun-app-engine-tests: FAIL - demo: every check passed, and then the engine ended with 139"),
+                ("a check failed", {"demo": "FAIL it - so\nSUMMARY 900 1"}, [], 1, "demo: 1 of 901 checks failed"),
+                ("fewer checks than there are", {"selftest": "SUMMARY %d 0" % (floors["selftest"][0] - 1)}, [], 1, "only %d checks ran" % (floors["selftest"][0] - 1)),
+                ("no last line", {"without": "PASS one"}, [], 1, "without: no SUMMARY line"),
+                ("nothing written", {"without": ""}, [], 1, "without: no SUMMARY line"),
+                ("an engine that never ends", {"selftest": "hang"}, ["--only", "selftest", "--timeout", "1"], 1, "did not end in 1 s"),
+                ("the real dictionary's count is asked for with it", {}, ["--dictionaries", tmp], 1, "the floor is %d" % floors["selftest"][1]),
+                ("no engine", {}, ["no such engine"], 1, "no engine at")):
+            where = engine
+            if options == ["no such engine"]:
+                where, options = os.path.join(tmp, "none"), []
+            change = dict(change)
+            env = dict(os.environ, FAKE_ENDS=json.dumps(change.pop("ends", {})),
+                       FAKE_SAYS=json.dumps(dict(good, **change)), DISPLAY=":0")
+            ran = subprocess.run([sys.executable, os.path.join(HERE, "tools", "run-app-engine-tests.py"), where,
+                                  os.path.join(tmp, "spellxt.lcm"), os.path.join(tmp, "spellxt.so")] + options,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=60)
+            said = ran.stdout.decode("utf-8", "replace")
+            cases += 1
+            if ran.returncode != want_status or want_text not in said:
+                fail("run-app-engine-tests, %s: exit %d, said %r" % (label, ran.returncode, said[-300:]))
+    return cases
+
+
 def main():
     pins = test_pins()
     generators, note = test_generators()
     maker = test_maker()
     fetch = test_fetch()
+    app = test_app_runner()
     if FAILED:
         print("test-member-gates: FAILED (%d)" % len(FAILED))
         return 1
     print("test-member-gates: OK (%d cases of the pins, %d of the generated files, %d of how the catalog is made, "
-          "%d of the dictionary download; every break refused by name and the unbroken files pass. The Unicode "
-          "table: %s)" % (pins, generators, maker, fetch, note))
+          "%d of the dictionary download, %d of the runner for an app's engine; every break refused by name and "
+          "the unbroken files pass. The Unicode table: %s)" % (pins, generators, maker, fetch, app, note))
     return 0
 
 

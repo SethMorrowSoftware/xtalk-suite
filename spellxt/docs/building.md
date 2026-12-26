@@ -128,6 +128,20 @@ With only the demo's path it opens the stack WITHOUT the extension, which must s
 missing and throw nothing. With `SPELLXT_DEMO_DOWNLOAD=1` it also presses the stack's own
 Download and use in an empty folder, from the internet.
 
+No IDE carries the server engine. `tools/run-app-engine-tests.py` runs both tests in the
+engine that apps run on, which every IDE has a copy of, without a window or, with `--window`,
+with one:
+
+```sh
+python3 tools/run-app-engine-tests.py <engine>/standalone-community out/spellxt.lcm \
+   build/spellxt.so --dictionaries ~/dictionaries
+```
+
+That is also how to try spellxt on another IDE's engine. LiveCode Community 9 and OpenXTalk
+keep theirs below `Runtime`, in the folder of their platform, as a file called `Standalone`;
+on Windows copy it and the `revsecurity.dll` beside it into a folder of your own and add
+`.exe` to its name.
+
 ## The gates
 
 ```sh

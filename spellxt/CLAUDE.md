@@ -60,8 +60,9 @@ files hold the reasons behind the shared shape.
 9. **Done means:** a shim change is green in `spellxt_smoke` and `spellxt_fuzz` under
    `-DSPELLXT_SANITIZE=address -DCMAKE_BUILD_TYPE=Debug` WITH the real English dictionary
    (`SPELLXT_TEST_DICTIONARIES`, `SPELLXT_REQUIRE_DICTIONARIES=1`); a binding change passes
-   `lc-compile -Werror` and `tests/engine-selftest.lc` on the server engine; a change to the
-   demo passes `tests/engine-demo.lc`, with and without the extension; all pass
+   `lc-compile -Werror` and `tests/engine-selftest.lc` on the server engine; a change to
+   the demo passes `tests/engine-demo.lc`, with and without the extension (both tests also
+   pass in an app's engine: `tools/run-app-engine-tests.py`); all pass
    `bash tools/run-gates.sh`. An ABI change bumps `SPX_ABI_VERSION` and the literal in
    `checkABI()` together. Native-library changes refresh the committed binary through the
    suite's `release-binaries.yml`, and the web archive by hand (docs/building.md);
@@ -191,20 +192,30 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
     takes such a list, and everything here writes with `binfile:`. The server engine ends what
     it prints the same way there, so the native lane makes a CR a line's end; it used to drop
     CRs, and read 225 passing checks as one line.
+15. **A test that passes a wrong value on purpose makes one more call after it, in a `try` of
+    its own.** The engines of LiveCode Community 9 and OpenXTalk throw a caught conversion
+    error once more at the next call into an extension (the suite's engine note 6.26). The
+    self-test ended there at 151 of its 227 checks, on a check with nothing wrong in it, until
+    `testTypedBoundary` took the second error (2026-12-26).
 
 ## Status
 
 Verified natively on x86_64 Linux (the smoke test 14621/0 with the real English dictionary,
 and the fuzz test, both clean under ASan/UBSan; the same counts built as 32-bit x86 there),
-as the wasm32 archive under node (the same 14621/0), and on OXT-Beyond 0.2.7-rc.6's headless
-Linux server engine (`tests/engine-selftest.lc` 227/0 and `tests/engine-demo.lc` 159/0,
-2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
-release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
-same results; 0.2.10's Linux IDE installed a package of local builds there, ran the demo and
-uninstalled it. The native lane ran the self-test and the demo on 0.2.7-rc.6's Windows
-server engine, on a real Windows, over Visual C++'s build, and on its macOS one, on Apple
-silicon (227/0 and 76/0 on each; the self-test there as an Intel program too), and the
-native tests on all six desktop platforms and, for the two x86 ABIs, on an Android 5.0
-emulator. The web archive is committed (placed by hand that day); no desktop or Android
-library is yet, and no web engine has linked the archive. On every other platform, it is
-verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+as the wasm32 archive under node (the same 14621/0), and on OXT-Beyond 0.2.7-rc.6's
+headless Linux server engine (`tests/engine-selftest.lc` 227/0 and `tests/engine-demo.lc`
+159/0, 2026-12-26, locally built library). The demo was also drawn, typed into and clicked
+on that release's desktop engine on a virtual screen that day, and 0.2.10's two engines
+gave the same results; 0.2.10's Linux IDE installed a package of local builds there, ran
+the demo and uninstalled it. The native lane ran the self-test and the demo on 0.2.7-rc.6's
+Windows server engine, on a real Windows, over Visual C++'s build, and on its macOS one, on
+Apple silicon (227/0 and 76/0 on each; the self-test there as an Intel program too), and
+the native tests on all six desktop platforms and, for the two x86 ABIs, on an Android 5.0
+emulator. The desktop and Android libraries are the suite's release run 51964033903's, of
+that day, and both tests passed again over them on both releases' Linux engines, the
+server's and the app's, on 0.2.10's 32-bit Linux app engine, and on a Windows 11 PC on the
+app engines of OXT-Beyond 0.2.9 and LiveCode Community 9.6.3 (64-bit and 32-bit) and of
+OpenXTalk Lite 1.15; the lane runs both tests in an app's engine on Linux, Windows and macOS.
+The web archive was placed by hand, and no web engine has linked it. On every other
+platform, it is verified statically; needs an OXT pass. Open work is in the
+suite's `docs/WORK-PLAN.md`.

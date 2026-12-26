@@ -576,9 +576,9 @@ PACKAGES = [
       'serialLibraryVersion()', '^serialxt ABI [0-9]+; Linux$'),
     # spellxt (2026-12-26): spelling checked and words suggested through
     # Hunspell, compiled in. No dictionary is in a package: a stack
-    # downloads the ones it uses, each with its authors' own license. It
-    # joined with no desktop or Android library committed, so this row
-    # WAITS until its first release-binaries dispatch lands them.
+    # downloads the ones it uses, each with its authors' own license. Its
+    # desktop and Android libraries are its first release-binaries
+    # dispatch's (run 51964033903, the same day).
     # spellLibraryVersion() checks the ABI first and opens no dictionary.
     P('lcb', 'spellxt', 'org.openxtalk.library.spellxt', 'src/spellxt.lcb', 'spellxt',
       'spellLibraryVersion()', '^spellxt ABI [0-9]+; Hunspell [0-9]+\\.[0-9]+'),
