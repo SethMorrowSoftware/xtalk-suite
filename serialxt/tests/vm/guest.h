@@ -30,6 +30,7 @@
 #define LINE_DSR 2
 #define LINE_DCD 4
 #define LINE_RING 8
+#define LINE_BREAK 64
 #define EVT_CTS 1
 #define EVT_DSR 2
 #define EVT_DCD 3

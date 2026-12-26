@@ -182,7 +182,7 @@ Closes a serial port.
 
 - pPort: A port from `serialOpen`.
 
-What was written and has not gone out yet is still sent, for up to a second. What had arrived and was not read is thrown away. Closing a port twice, or one that was never opened, does nothing.
+What was written and has not gone out yet is still sent, for up to a second. (On Linux a USB adapter also sends what its driver has by then, which takes half a second at most, or longer below 4800 baud.) What had arrived and was not read is thrown away. Closing a port twice, or one that was never opened, does nothing.
 
 ```
 on closeStack
@@ -438,7 +438,7 @@ Throws away bytes that are waiting on a port.
 
 Returns: True if it was done.
 
-What the system itself still holds is thrown away too.
+What the system itself still holds is thrown away too, and so are breaks that have not begun (`serialSendBreak`). One part goes out all the same: what an adapter's chip has already, and on Linux what the driver of a USB adapter has, which cannot be taken back. That is half a second's worth at most, or 256 bytes at a speed below 4800 baud.
 
 ```
 get serialDiscard(sPort, "input")  -- forget the board's start-up chatter
@@ -537,9 +537,9 @@ Starts or ends a break on a port.
 - pPort: A port from `serialOpen`.
 - pOn: True to start a break, false to end it.
 
-Returns: True if it was done.
+Returns: True if it was done, or will be when its turn comes; false if the device sends no breaks.
 
-A break holds the sending wire in its zero state for longer than any byte takes, which some devices read as "attention" or "start again". Nothing can be sent while it lasts. `serialSendBreak` starts one that ends by itself.
+A break holds the sending wire in its zero state for longer than any byte takes, which some devices read as "attention" or "start again". It takes its turn: it begins when what was written before it has been sent, and what is written after it waits until it has ended. Ending one takes back those that have not begun. `serialSendBreak` sends one that ends by itself.
 
 ### `serialSendBreak`
 
@@ -550,12 +550,14 @@ Sends a break of a given length.
 - pPort: A port from `serialOpen`.
 - pMilliseconds: How long the break lasts, 1 to 10000.
 
-Returns: True if the break was started.
+Returns: True if the break will be sent; false if the device sends no breaks.
 
-This returns at once and the break ends by itself. The "break" key of `serialSignals` is true while it lasts. What is written meanwhile is sent after it.
+This returns at once, and the break takes its turn: it begins when what was written before it has been sent, and what is written after it waits until it has ended and the wire has rested for the time of one byte. So a frame, a break and the next frame can be given in one go. The "break" key of `serialSignals` is true until it is over. For a break that does not wait for what was written, throw that away first (`serialDiscard`). At most 64 can wait for their turn on one port.
 
 ```
-get serialSendBreak(sPort, 250)
+get serialWrite(sPort, tFrame)
+get serialSendBreak(sPort, 5)
+get serialWrite(sPort, tNextFrame)   -- goes out after the break
 ```
 
 ### `serialSignals`
@@ -568,7 +570,7 @@ Returns the state of a port's signal lines.
 
 Returns: An array with the keys "cts", "dsr", "dcd", "ring", "dtr", "rts" and "break", each true or false; an empty array if the port is not open.
 
-CTS, DSR, DCD and RING are set by the device at the other end. DTR, RTS and the break are what this end has set with `serialSetDTR`, `serialSetRTS` and `serialSetBreak`. Many USB devices have no real lines and leave the four that come in off. A change of one of those four is also reported as an event by `serialNextEvent`.
+CTS, DSR, DCD and RING are set by the device at the other end. DTR, RTS and the break are what this end has set with `serialSetDTR`, `serialSetRTS` and `serialSetBreak`; the break is true from then until it is over, also while it waits for its turn. Many USB devices have no real lines and leave the four that come in off. A change of one of those four is also reported as an event by `serialNextEvent`.
 
 ```
 put serialSignals(sPort) into tLines

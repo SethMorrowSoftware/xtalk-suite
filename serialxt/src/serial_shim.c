@@ -115,8 +115,14 @@
 /* Bytes in what ends a line. */
 #define SRX_MAX_ENDING 16
 
-/* A timed break, at most. */
+/* A timed break, at most; and how many breaks one port can have in its line
+ * (see "breaks" below). */
 #define SRX_MAX_BREAK_MS 10000
+#define SRX_MAX_BREAKS 64
+
+/* What an adapter's chip can still have to send when the system has nothing
+ * left: 640 bytes in a CP2102, and in most others fewer. */
+#define SRX_MOST_UNSEEN 640
 
 /* One srx_sim_step, at most (an hour), and the most a simulated port that
  * was left alone catches up on (ten minutes: past that, time is skipped). */
@@ -164,6 +170,18 @@ typedef struct {
     int value;      /* a signal: 1 on, 0 off; an error: how many */
     double seconds; /* seconds since 1970; a stepped simulated port: its own clock */
 } srx_event;
+
+/* A break that was asked for and has not ended. */
+typedef struct {
+    size_t ahead;     /* bytes in tx that go before it, and after the break before it */
+    int milliseconds; /* how long it lasts; 0 = until the stack ends it */
+} srx_break;
+
+/* How far the first of a port's breaks has come. */
+#define SRX_BREAK_NONE 0     /* none is on: if there is one, it waits for its turn */
+#define SRX_BREAK_STARTING 1 /* the port's thread is turning it on */
+#define SRX_BREAK_ON 2
+#define SRX_BREAK_STOPPING 3 /* one is over, and out of the line: the port's thread is to turn it off */
 
 /* The simulated board's own serial settings, as a sketch's Serial.begin(9600). */
 static const srx_settings g_board_settings = {9600, 8, SRX_PARITY_NONE, 1, SRX_FLOW_NONE};
@@ -229,7 +247,14 @@ struct srx_port {
     int has_current;
     /* signals */
     int in_signals;  /* SRX_SIGNALS_IN bits, as last reported */
-    int out_signals; /* DTR, RTS and BREAK as this end set them */
+    int lines_known; /* they have been reported: a device without lines never does */
+    int out_signals; /* DTR and RTS as this end set them */
+    /* breaks, on the port's clock (port_us) */
+    srx_break breaks[SRX_MAX_BREAKS]; /* the line of them; the first is the one that is on */
+    int break_count;
+    int break_stage;    /* SRX_BREAK_ */
+    double break_until; /* when the one that is on ends; 0 = when the stack ends it */
+    double rest_until;  /* nothing is sent before this, after one */
     /* counters */
     double n_read;
     double n_written;
@@ -241,12 +266,14 @@ struct srx_port {
     int sent_owed;     /* something was written since the last "sent" event */
     /* a real port */
     srx_native *native;
+    double wire_until;  /* when all that the device was given has gone, at the port's speed */
+    double empty_since; /* since when the system has nothing left of it; 0 = it has */
+    int unseen;         /* how many bytes of it the adapter's chip may still have then */
     /* a simulated port */
     srx_sim *sim;
     int sim_end;
     int sim_ring;
     double tx_busy_until; /* when the byte now on the wire ends; 0 = idle */
-    double break_until;   /* when a timed break ends; 0 = none */
     unsigned garble;
     int pend_framing; /* errors counted while advancing, not yet events */
     int pend_parity;
@@ -644,6 +671,142 @@ static void push_event(srx_port *p, int kind, int value)
 /* The port's clock, in microseconds: its own, if it is simulated. */
 static double port_us(const srx_port *p) { return p->sim != NULL ? p->sim->clock_us : srxi_monotonic_us(); }
 
+/* The time that one byte takes on the wire. */
+static double frame_us(const srx_settings *s)
+{
+    int bits = 1 + s->data_bits + (s->parity != SRX_PARITY_NONE ? 1 : 0) + s->stop_bits;
+    return (double)bits * 1e6 / (double)s->baud;
+}
+
+/* ------------------------------------------------------------------------- */
+/* breaks (lock held)                                                         */
+/* ------------------------------------------------------------------------- */
+
+/* A BREAK TAKES ITS TURN. It begins when all that was written before it has
+ * gone, and what is written after it goes when it has ended and the wire has
+ * been at rest for the time of one byte (which lets the other end find where
+ * the next byte begins, and is what an SDI-12 sensor asks for). So a stack
+ * can write a frame, a break and the next frame in one go, as DMX lights
+ * want them. One that is to go at once goes after srx_discard. Flow control
+ * holds bytes back, and with them a break that comes after some; a break is
+ * no byte, and with nothing before it none holds it back.
+ *
+ * A port's breaks stand in a line, each with the number of bytes that go
+ * before it. What srxi_tx_waiting and srxi_tx_peek tell of is what may go
+ * NOW, so that neither a port's thread nor the simulator has to know why it
+ * is not more. At a real device the thread turns a break on and off, when
+ * srxi_break_now says so: on Linux turning one on can take as long as the
+ * output before it, which the stack is not to wait for. */
+
+static int resting(const srx_port *p) { return p->rest_until > port_us(p); }
+
+/* Whether it is a break's turn. */
+static int break_is_next(const srx_port *p)
+{
+    return p->break_stage == SRX_BREAK_NONE && p->break_count > 0 && p->breaks[0].ahead == 0 && !resting(p);
+}
+
+/* The bytes in tx whose turn it is. */
+static size_t tx_free(const srx_port *p)
+{
+    if (p->break_stage != SRX_BREAK_NONE || resting(p)) return 0;
+    return p->break_count > 0 ? p->breaks[0].ahead : p->tx.len;
+}
+
+/* The first `count` bytes in tx have gone. */
+static void tx_took(srx_port *p, size_t count)
+{
+    buf_consume(&p->tx, count);
+    if (p->break_count > 0) p->breaks[0].ahead -= count < p->breaks[0].ahead ? count : p->breaks[0].ahead;
+}
+
+static int break_is_on(const srx_port *p) { return p->break_stage == SRX_BREAK_STARTING || p->break_stage == SRX_BREAK_ON; }
+
+static void break_ends_in(srx_port *p, int milliseconds)
+{
+    p->break_until = milliseconds > 0 ? port_us(p) + milliseconds * 1000.0 : 0.0;
+}
+
+/* The first of the line is on. */
+static void break_begun(srx_port *p)
+{
+    p->break_stage = SRX_BREAK_ON;
+    break_ends_in(p, p->breaks[0].milliseconds);
+}
+
+static void drop_first_break(srx_port *p)
+{
+    p->break_count--;
+    memmove(&p->breaks[0], &p->breaks[1], sizeof p->breaks[0] * (size_t)p->break_count);
+}
+
+/* The one that is on is over. (Nobody has to turn off a simulated one.) */
+static void break_over(srx_port *p)
+{
+    drop_first_break(p);
+    p->break_stage = SRX_BREAK_STOPPING;
+    if (p->sim != NULL) srxi_report_break_ended(p);
+}
+
+/* Those that wait for their turn are taken back. */
+static void drop_waiting_breaks(srx_port *p) { p->break_count = break_is_on(p) ? 1 : 0; }
+
+/* The port is being closed, and nobody is left to end a break that has no end
+ * of its own: one that is on is over, and one that waits does not begin. */
+static void drop_endless_breaks(srx_port *p)
+{
+    size_t ahead = 0;
+    int i, kept;
+    if (break_is_on(p) && p->breaks[0].milliseconds == 0) break_over(p);
+    for (i = kept = 0; i < p->break_count; i++) {
+        ahead += p->breaks[i].ahead;
+        if (p->breaks[i].milliseconds == 0) continue;
+        p->breaks[kept].milliseconds = p->breaks[i].milliseconds;
+        p->breaks[kept++].ahead = ahead;
+        ahead = 0;
+    }
+    p->break_count = kept;
+}
+
+/* One more, at the end of the line. 0 (and says why) if there is no room in
+ * it. Two with nothing written between them would be one on the wire, so the
+ * second takes the first one's place: the break ends when IT does. */
+static int add_break(srx_port *p, int milliseconds)
+{
+    size_t before = 0;
+    int i;
+    for (i = 0; i < p->break_count; i++) before += p->breaks[i].ahead;
+    if (p->break_count > 0 && before == p->tx.len) {
+        p->breaks[p->break_count - 1].milliseconds = milliseconds;
+        if (p->break_count == 1 && p->break_stage == SRX_BREAK_ON) break_ends_in(p, milliseconds);
+        return 1;
+    }
+    if (p->break_count == SRX_MAX_BREAKS)
+        return fail("too many breaks are waiting for their turn (%d at most)", SRX_MAX_BREAKS);
+    p->breaks[p->break_count].ahead = p->tx.len - before;
+    p->breaks[p->break_count].milliseconds = milliseconds;
+    p->break_count++;
+    return 1;
+}
+
+/* Whether the other end of a real port holds off what the chip has: by the
+ * line for that, if the device has lines to read. */
+static int held_off(const srx_port *p)
+{
+    return p->set.flow == SRX_FLOW_HARDWARE && p->lines_known && !(p->in_signals & SRX_SIGNAL_CTS);
+}
+
+/* When the wire is free of all that a real device was given. The system has
+ * nothing left, but the chip may have the last of it, and few drivers tell.
+ * At the port's speed it has gone in the time that so many bytes take, from
+ * now on; and by `wire_until` if nothing held it up on the way, which only
+ * flow control does. */
+static double wire_free_at(const srx_port *p)
+{
+    double latest = p->empty_since + p->unseen * frame_us(&p->set);
+    return p->set.flow == SRX_FLOW_NONE && p->wire_until < latest ? p->wire_until : latest;
+}
+
 /* ------------------------------------------------------------------------- */
 /* what a backend's thread calls (lock held)                                  */
 /* ------------------------------------------------------------------------- */
@@ -666,23 +829,66 @@ size_t srxi_rx_deliver(srx_port *port, const unsigned char *bytes, size_t count)
     return count;
 }
 
-size_t srxi_tx_waiting(srx_port *port) { return port->tx.len; }
+size_t srxi_tx_waiting(srx_port *port) { return tx_free(port); }
 
 size_t srxi_tx_peek(srx_port *port, unsigned char *into, size_t max, unsigned *generation)
 {
-    size_t count = port->tx.len < max ? port->tx.len : max;
+    size_t count = tx_free(port);
+    if (count > max) count = max;
     if (count > 0) memcpy(into, port->tx.data + port->tx.start, count);
     *generation = port->tx_gen;
     return count;
 }
 
-void srxi_tx_done(srx_port *port, size_t count, unsigned generation)
+void srxi_tx_done(srx_port *port, size_t count, unsigned generation, double given_at)
 {
     if (generation == port->tx_gen) {
         if (count > port->tx.len) count = port->tx.len;
-        buf_consume(&port->tx, count);
+        tx_took(port, count);
     }
     port->n_written += (double)count;
+    if (given_at > port->wire_until) port->wire_until = given_at;
+    port->wire_until += (double)count * frame_us(&port->set);
+    port->empty_since = 0.0;
+    port->unseen = count < (size_t)(SRX_MOST_UNSEEN - port->unseen) ? port->unseen + (int)count : SRX_MOST_UNSEEN;
+}
+
+int srxi_out_left(srx_port *port) { return port->tx.len > 0 || port->break_count > 0 || port->break_stage != SRX_BREAK_NONE; }
+
+int srxi_break_now(srx_port *port, size_t held)
+{
+    double now = srxi_monotonic_us();
+    if (port->break_stage == SRX_BREAK_ON && port->break_until > 0 && now >= port->break_until) break_over(port);
+    if (port->break_stage == SRX_BREAK_STOPPING) return -1;
+    if (held > 0) {
+        port->empty_since = 0.0;
+        return 0;
+    }
+    /* (the chip does not send either while the other end holds it off) */
+    if (port->empty_since == 0.0 || held_off(port)) port->empty_since = now;
+    if (now < wire_free_at(port)) return 0;
+    port->unseen = 0;
+    if (!break_is_next(port)) return 0;
+    port->break_stage = SRX_BREAK_STARTING;
+    return 1;
+}
+
+double srxi_break_wait(srx_port *port, double longest)
+{
+    double now = srxi_monotonic_us(), wait = longest;
+    if (port->break_stage == SRX_BREAK_STOPPING) wait = 0.0;
+    else if (port->break_stage == SRX_BREAK_ON && port->break_until > 0) wait = port->break_until - now;
+    else if (resting(port) && srxi_out_left(port)) wait = port->rest_until - now;
+    else if (break_is_next(port)) {
+        /* it waits for the wire. While the system still has something, it is
+         * asked again when that should have gone, and then more often; if it
+         * has it for much longer than that, something holds it up, and the
+         * thread's ordinary looks will do. */
+        if (port->empty_since > 0) wait = wire_free_at(port) - now;
+        else if (now < port->wire_until) wait = port->wire_until - now;
+        else if (now < port->wire_until + 100000.0) wait = 3000.0;
+    }
+    return wait < 0.0 ? 0.0 : wait < longest ? wait : longest;
 }
 
 void srxi_report_signals(srx_port *port, int in_signals)
@@ -691,6 +897,7 @@ void srxi_report_signals(srx_port *port, int in_signals)
     in_signals &= SRX_SIGNALS_IN;
     changed = in_signals ^ port->in_signals;
     port->in_signals = in_signals;
+    port->lines_known = 1;
     if (changed & SRX_SIGNAL_CTS) push_event(port, SRX_EVENT_CTS, (in_signals & SRX_SIGNAL_CTS) != 0);
     if (changed & SRX_SIGNAL_DSR) push_event(port, SRX_EVENT_DSR, (in_signals & SRX_SIGNAL_DSR) != 0);
     if (changed & SRX_SIGNAL_DCD) push_event(port, SRX_EVENT_DCD, (in_signals & SRX_SIGNAL_DCD) != 0);
@@ -731,7 +938,22 @@ void srxi_report_sent(srx_port *port)
     push_event(port, SRX_EVENT_SENT, 0);
 }
 
-void srxi_report_break_ended(srx_port *port) { port->out_signals &= ~SRX_SIGNAL_BREAK; }
+void srxi_report_break_began(srx_port *port, int ok)
+{
+    if (ok) {
+        /* (if the stack has ended it meanwhile, that is still to be done) */
+        if (port->break_stage == SRX_BREAK_STARTING) break_begun(port);
+        return;
+    }
+    if (port->break_stage == SRX_BREAK_STARTING) drop_first_break(port);
+    port->break_stage = SRX_BREAK_NONE;
+}
+
+void srxi_report_break_ended(srx_port *port)
+{
+    port->break_stage = SRX_BREAK_NONE;
+    port->rest_until = port_us(port) + frame_us(&port->set);
+}
 
 void srxi_report_lost(srx_port *port, const char *why)
 {
@@ -739,7 +961,8 @@ void srxi_report_lost(srx_port *port, const char *why)
     port->lost = 1;
     snprintf(port->lost_why, sizeof port->lost_why, "%s", why && why[0] ? why : "the device went away");
     port->in_signals = 0;
-    port->out_signals &= ~SRX_SIGNAL_BREAK;
+    port->break_count = 0;
+    port->break_stage = SRX_BREAK_NONE;
     push_event(port, SRX_EVENT_LOST, 0);
 }
 
@@ -787,11 +1010,9 @@ int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, si
     no_backend(why, why_size);
     return 0;
 }
-int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, size_t why_size)
+int srxi_native_has_breaks(srx_native *native, char *why, size_t why_size)
 {
     (void)native;
-    (void)on;
-    (void)milliseconds;
     no_backend(why, why_size);
     return 0;
 }
@@ -870,12 +1091,6 @@ static void rescan_lines(srx_port *p)
 /* the simulated ports (lock held)                                            */
 /* ------------------------------------------------------------------------- */
 
-static double frame_us(const srx_settings *s)
-{
-    int bits = 1 + s->data_bits + (s->parity != SRX_PARITY_NONE ? 1 : 0) + s->stop_bits;
-    return (double)bits * 1e6 / (double)s->baud;
-}
-
 static int rx_full(const srx_port *p) { return p->rx.len >= p->rx.limit; }
 
 /* A simulated port's RTS: its own to set, unless hardware flow control runs
@@ -951,19 +1166,35 @@ static int sim_blocked(const srx_port *p, srx_port **full)
     return 0;
 }
 
-/* Starts any transmitter that has something to send, is idle and may. */
+/* A break begins on a simulated port: the other end hears it. */
+static void sim_break_begins(srx_port *p)
+{
+    srx_port *q = NULL;
+    if (p->sim->kind == SRX_KIND_LOOP) q = p;
+    else if (p->sim->kind == SRX_KIND_LINK) q = sim_peer(p);
+    if (q != NULL && !q->lost) q->pend_break++;
+    break_begun(p);
+}
+
+/* What a simulated port does whose wire is free: it begins the break whose
+ * turn it is, or the next byte, if it has one and may. */
+static void sim_next(srx_port *p)
+{
+    srx_port *full;
+    if (p->lost || p->tx_busy_until > 0) return;
+    if (break_is_next(p)) {
+        sim_break_begins(p);
+    } else if (tx_free(p) > 0) {
+        if (!sim_blocked(p, &full)) p->tx_busy_until = p->sim->clock_us + frame_us(&p->set);
+        else if (full != NULL) srxi_report_full(full);
+    }
+}
+
 static void sim_kick(srx_sim *s)
 {
     int e;
     for (e = 0; e < 2; e++) {
-        srx_port *p = s->end[e];
-        srx_port *full;
-        if (p == NULL || p->lost || p->tx.len == 0 || p->tx_busy_until > 0) continue;
-        if (sim_blocked(p, &full)) {
-            if (full != NULL) srxi_report_full(full);
-            continue;
-        }
-        p->tx_busy_until = s->clock_us + frame_us(&p->set);
+        if (s->end[e] != NULL) sim_next(s->end[e]);
     }
 }
 
@@ -1132,15 +1363,6 @@ static void board_receive(srx_sim *s, unsigned char byte, const srx_settings *fr
     s->in[s->in_len++] = (char)byte;
 }
 
-/* A break begins on a simulated port: the other end hears it. */
-static void sim_break_begins(srx_port *p)
-{
-    srx_port *q = NULL;
-    if (p->sim->kind == SRX_KIND_LOOP) q = p;
-    else if (p->sim->kind == SRX_KIND_LINK) q = sim_peer(p);
-    if (q != NULL && !q->lost) q->pend_break++;
-}
-
 static void sim_flush_errors(srx_sim *s)
 {
     int e;
@@ -1154,7 +1376,7 @@ static void sim_flush_errors(srx_sim *s)
 
 /* Moves a simulated port's world on to `target`, one happening at a time:
  * a byte leaving a port, a byte leaving the board, the board starting up or
- * taking a reading, a timed break ending. */
+ * taking a reading, a timed break ending, and the rest after it. */
 static void sim_advance(srx_sim *s, double target)
 {
     if (target < s->clock_us) target = s->clock_us;
@@ -1169,9 +1391,13 @@ static void sim_advance(srx_sim *s, double target)
                 when = p->tx_busy_until;
                 who = e;
             }
-            if (p->break_until > 0 && p->break_until <= when) {
+            if (p->break_stage == SRX_BREAK_ON && p->break_until > 0 && p->break_until <= when) {
                 when = p->break_until;
                 who = 2 + e;
+            }
+            if (resting(p) && p->rest_until <= when) {
+                when = p->rest_until;
+                who = 7 + e;
             }
         }
         if (s->kind == SRX_KIND_BOARD) {
@@ -1196,27 +1422,21 @@ static void sim_advance(srx_sim *s, double target)
         if (when > s->clock_us) s->clock_us = when;
         if (who < 2) {
             srx_port *p = s->end[who];
-            srx_port *full;
             p->tx_busy_until = 0;
             if (p->tx.len > 0 && !p->lost) {
                 unsigned char byte = p->tx.data[p->tx.start];
-                buf_consume(&p->tx, 1);
+                tx_took(p, 1);
                 p->n_written += 1;
                 if (s->kind == SRX_KIND_LOOP) sim_receive(p, byte, &p->set);
                 else if (s->kind == SRX_KIND_BOARD) board_receive(s, byte, &p->set);
                 else sim_receive(sim_peer(p), byte, &p->set);
-                if (p->tx.len == 0) {
-                    srxi_report_sent(p);
-                } else if (sim_blocked(p, &full)) {
-                    if (full != NULL) srxi_report_full(full);
-                } else {
-                    p->tx_busy_until = s->clock_us + frame_us(&p->set);
-                }
+                srxi_report_sent(p); /* (it is only news when nothing is left) */
+                sim_next(p);
             }
         } else if (who < 4) {
-            srx_port *p = s->end[who - 2];
-            p->break_until = 0;
-            p->out_signals &= ~SRX_SIGNAL_BREAK;
+            break_over(s->end[who - 2]);
+        } else if (who > 6) {
+            sim_next(s->end[who - 7]);
         } else if (who == 4) {
             unsigned char byte = s->out[s->out_head];
             s->out_head = (s->out_head + 1) % (int)sizeof s->out;
@@ -1265,6 +1485,32 @@ static void sim_settle(srx_sim *s)
     sim_kick(s);
     sim_flush_errors(s);
     sim_signals_changed(s);
+}
+
+/* A simulated port is being closed: what it would send in the next second, its
+ * breaks in their turn, goes out at once. Only a cable has another end, where
+ * that is heard: the loopback plug and the board go with their port. */
+static void sim_goodbye(srx_port *p)
+{
+    double left = 1e6 + 1e-3; /* rounding must not cost the last byte of the second */
+    double byte_us = frame_us(&p->set);
+    srx_port *full;
+    if (p->sim->kind != SRX_KIND_LINK) return;
+    while (left > 0) {
+        if (p->break_stage == SRX_BREAK_ON) {
+            left -= p->break_until - p->sim->clock_us + byte_us;
+            break_over(p);
+        } else if (p->break_count > 0 && p->breaks[0].ahead == 0) {
+            sim_break_begins(p);
+        } else {
+            unsigned char byte;
+            if (p->tx.len == 0 || left < byte_us || sim_blocked(p, &full)) break;
+            left -= byte_us;
+            byte = p->tx.data[p->tx.start];
+            tx_took(p, 1);
+            sim_receive(sim_peer(p), byte, &p->set);
+        }
+    }
 }
 
 /* The parts of a simulated port's name, "sim:" kind [":" id]. The canonical
@@ -1760,8 +2006,7 @@ SRX_API int srx_open(const char *name, int baud)
 
 /* Closes one slot. Lock NOT held: a real port's thread is joined here, and
  * goes on sending what was written for up to a second first. A simulated
- * port does the same without the wait: what one second would have sent at
- * its speed goes out at once. */
+ * port does the same without the wait (sim_goodbye). */
 static void close_port(srx_port *p)
 {
     srx_native *native;
@@ -1769,20 +2014,9 @@ static void close_port(srx_port *p)
     native = p->native;
     p->native = NULL;
     p->kind = SRX_KIND_OPENING; /* no handle reaches it from here on */
-    if (p->sim != NULL && !p->lost) {
-        double most = 1e6 / frame_us(&p->set) + 1e-6; /* rounding must not cost the last byte of the second */
-        srx_port *full;
-        sim_catch_up(p->sim);
-        while (p->tx.len > 0 && most >= 1.0 && !sim_blocked(p, &full)) {
-            unsigned char byte = p->tx.data[p->tx.start];
-            buf_consume(&p->tx, 1);
-            if (p->sim->kind == SRX_KIND_LOOP) break; /* nobody is left to read it */
-            if (p->sim->kind == SRX_KIND_BOARD) board_receive(p->sim, byte, &p->set);
-            else sim_receive(sim_peer(p), byte, &p->set);
-            most -= 1.0;
-        }
-        sim_flush_errors(p->sim);
-    }
+    if (p->sim != NULL && !p->lost) sim_catch_up(p->sim);
+    drop_endless_breaks(p);
+    if (p->sim != NULL && !p->lost) sim_goodbye(p);
     srxi_unlock();
     if (native != NULL) srxi_native_close(native);
     srxi_lock();
@@ -2220,27 +2454,35 @@ SRX_API int srx_read_line(int handle, int as_bytes)
 SRX_API int srx_discard(int handle, int which)
 {
     srx_port *p = enter(handle);
+    size_t had = 0, has;
     if (p == NULL) return 0;
     if (which < 1 || which > 3) {
         srxi_unlock();
         return fail("discard input, output or both");
     }
     if (which & 2) {
-        if (p->native != NULL && !p->lost) {
-            /* counted as sent when the system took it, and not sent after all */
-            p->n_written -= (double)srxi_native_out_waiting(p->native);
-            if (p->n_written < 0) p->n_written = 0;
-        }
+        if (p->native != NULL && !p->lost) had = srxi_native_out_waiting(p->native);
         buf_consume(&p->tx, p->tx.len);
         p->tx_gen++;
         p->tx_busy_until = 0;
+        p->wire_until = 0;
+        p->unseen = 0;
         p->sent_owed = 0;
+        drop_waiting_breaks(p);
     }
     if (which & 1) {
         buf_consume(&p->rx, p->rx.len);
         rescan_lines(p);
     }
     if (p->native != NULL && !p->lost) srxi_native_discard(p->native, which & 1, which & 2);
+    if (had > 0) {
+        /* what the system had was counted as sent when it took it. What it has
+         * now thrown away of it was not sent after all; what it still has it
+         * cannot take back, and sends. */
+        has = srxi_native_out_waiting(p->native);
+        if (has < had) p->n_written -= (double)(had - has);
+        if (p->n_written < 0) p->n_written = 0;
+    }
     if (which & 1) made_room(p);
     else if (p->sim != NULL) sim_settle(p->sim);
     srxi_unlock();
@@ -2309,6 +2551,29 @@ SRX_API int srx_write_pending(int handle)
 /* the signal lines                                                           */
 /* ------------------------------------------------------------------------- */
 
+/* A break is asked for: `milliseconds` long, or (0) until the stack ends it. */
+static int ask_break(srx_port *p, int milliseconds)
+{
+    char why[400] = "";
+    /* a device that sends none says so now, and not when its turn comes */
+    if (p->native != NULL && p->break_count == 0 && p->break_stage == SRX_BREAK_NONE &&
+        !srxi_native_has_breaks(p->native, why, sizeof why))
+        return fail("%s", why[0] ? why : "the port refused that");
+    if (!add_break(p, milliseconds)) return 0;
+    if (p->native != NULL) srxi_native_wake(p->native);
+    if (p->sim != NULL) sim_settle(p->sim);
+    return 1;
+}
+
+/* No break is to be on, and none to come. */
+static void end_breaks(srx_port *p)
+{
+    drop_waiting_breaks(p);
+    if (break_is_on(p)) break_over(p);
+    if (p->native != NULL) srxi_native_wake(p->native);
+    if (p->sim != NULL) sim_settle(p->sim);
+}
+
 /* DTR (1), RTS (2) or a break (3), on or off. */
 SRX_API int srx_set_signal(int handle, int which, int on)
 {
@@ -2325,28 +2590,26 @@ SRX_API int srx_set_signal(int handle, int which, int on)
         srxi_unlock();
         return 0;
     }
+    if (which == 3) {
+        if (on) ok = ask_break(p, 0);
+        else end_breaks(p);
+        srxi_unlock();
+        return ok;
+    }
     if (which == 2 && p->set.flow == SRX_FLOW_HARDWARE) {
         srxi_unlock();
         return fail("RTS is run by hardware flow control while that is on");
     }
-    bit = which == 1 ? SRX_SIGNAL_DTR : (which == 2 ? SRX_SIGNAL_RTS : SRX_SIGNAL_BREAK);
+    bit = which == 1 ? SRX_SIGNAL_DTR : SRX_SIGNAL_RTS;
     on = on != 0;
     was = (p->out_signals & bit) != 0;
-    if (p->native != NULL) {
-        if (which == 3) ok = srxi_native_break(p->native, on, 0, why, sizeof why);
-        else ok = srxi_native_set_signal(p->native, bit, on, why, sizeof why);
-        if (!ok) {
-            srxi_unlock();
-            return fail("%s", why[0] ? why : "the port refused that");
-        }
+    if (p->native != NULL && !srxi_native_set_signal(p->native, bit, on, why, sizeof why)) {
+        srxi_unlock();
+        return fail("%s", why[0] ? why : "the port refused that");
     }
     if (on) p->out_signals |= bit;
     else p->out_signals &= ~bit;
     if (p->sim != NULL) {
-        if (which == 3) {
-            p->break_until = 0;
-            if (on && !was) sim_break_begins(p);
-        }
         /* DTR coming on is what restarts a board, as it does an Arduino */
         if (which == 1 && on && !was && p->sim->kind == SRX_KIND_BOARD) board_reset(p->sim);
         sim_settle(p->sim);
@@ -2356,11 +2619,11 @@ SRX_API int srx_set_signal(int handle, int which, int on)
 }
 
 /* Sends a break for a time (1 to 10000 milliseconds) without waiting for
- * it to end. */
+ * it to begin or to end. */
 SRX_API int srx_send_break(int handle, int milliseconds)
 {
-    char why[400] = "";
     srx_port *p = enter(handle);
+    int ok;
     if (p == NULL) return 0;
     if (milliseconds < 1 || milliseconds > SRX_MAX_BREAK_MS) {
         srxi_unlock();
@@ -2371,23 +2634,15 @@ SRX_API int srx_send_break(int handle, int milliseconds)
         srxi_unlock();
         return 0;
     }
-    if (p->native != NULL && !srxi_native_break(p->native, 1, milliseconds, why, sizeof why)) {
-        srxi_unlock();
-        return fail("%s", why[0] ? why : "the port refused that");
-    }
-    if (p->sim != NULL) {
-        if (!(p->out_signals & SRX_SIGNAL_BREAK)) sim_break_begins(p);
-        p->break_until = p->sim->clock_us + milliseconds * 1000.0;
-    }
-    p->out_signals |= SRX_SIGNAL_BREAK;
-    if (p->sim != NULL) sim_settle(p->sim);
+    ok = ask_break(p, milliseconds);
     srxi_unlock();
-    return 1;
+    return ok;
 }
 
 /* The lines now, as SRX_SIGNAL_ bits: CTS 1, DSR 2, DCD 4 and RING 8 come
- * in; DTR 16, RTS 32 and BREAK 64 are what this end has set. -1 for a
- * handle that is not open. */
+ * in; DTR 16, RTS 32 and BREAK 64 are what this end has set, a break from the
+ * moment it was asked for until it has ended. -1 for a handle that is not
+ * open. */
 SRX_API int srx_signals(int handle)
 {
     srx_port *p = enter(handle);
@@ -2397,7 +2652,7 @@ SRX_API int srx_signals(int handle)
         int in_signals = srxi_native_signals(p->native);
         if (in_signals >= 0) srxi_report_signals(p, in_signals);
     }
-    mask = p->in_signals | p->out_signals;
+    mask = p->in_signals | p->out_signals | (p->break_count > 0 ? SRX_SIGNAL_BREAK : 0);
     if (p->sim != NULL && p->set.flow == SRX_FLOW_HARDWARE) {
         mask &= ~SRX_SIGNAL_RTS;
         if (sim_rts(p)) mask |= SRX_SIGNAL_RTS;
@@ -2607,7 +2862,6 @@ SRX_API int srx_sim_inject(int handle, int what, int value)
         break;
     default:
         p->tx_busy_until = 0;
-        p->break_until = 0;
         srxi_report_lost(p, "the simulated device was unplugged");
         break;
     }

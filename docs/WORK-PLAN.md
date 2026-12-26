@@ -344,7 +344,7 @@ keeping the scaffold for its report.
 | 32 | **The dangling `else if`.** Check 20 refuses a bare `else` after a single-line `if`, but not an `else if ... then` there, which the engine binds to the single-line `if` just the same (engine note 3.6: `190` "if: missing 'end if'" at the handler's end; gamepadxt's demo had it twice, found only by compiling). The form is legal when that else is meant for the single-line `if`, so the rule is the indentation: refuse an `else` or `else if` written to the LEFT of the single-line `if` before it. Every carrier's copy, with `tools/test-checker.py` fixtures both ways | The checker passed a script the engine refused | S | none |
 | 34 | **Check the suite's script servers against engine note 6.20.** On Windows an accepted socket's id is its handle, which the next connection gets as soon as the engine closes the old one, so a `close socket` by id that can run after the client has closed (in a write's message, a timer, `socketClosed` or `socketError`) closes the NEXT connection. curlxt Live lost one request in four to it on 2026-11-21 and now lets the client close, forgets on `socketClosed` without closing, and closes a straggler only by a serial (`cdSrvTakeId`, `cdSrvReap`). Read each other server for the same shape: holde-em (`holde-em/src/holdem.livecodescript`), torrentxt's `torrent-dht-channels` and `torrent-quickshare`, coinxt's `coin-wallet`, onionxt (`onionxt/src/onionxt.livecodescript`, its demo, its tests and the `onion-httpd` spike), the suite closing pass, nocloud and riptide-social; fix each site that has it, with a headless check where the family interpreter can drive one | Found on the maintainer's Windows PC through curlxt Live's server (engine note 6.20); the other servers were not looked at, and most of them run on Windows | M | none |
 | 36 | **Typing dies after a click in the kit's table.** The UI kit's `uiTable` is a list with `traversalOn` false, so after a click on a row an EMPTY `uiInput` that has the focus takes no typing, clicked again or not (engine note 5.26; reproduced with the kit's own two on 2026-12-26). Five demos have both: `torrent-client`, `torrent-quickshare`, `torrent-dht-channels`, `coin-wallet` and `xlsxt-demo`. Put the caret back after a click on a row in each (`select after text of field ...`, in `mouseUp` and `mouseRelease`), or teach the kit one handler they call; look at the lists that are not the kit's too (`pdfxt-demo`, the chat demos). Serial Bench did it first, with a drive that clicks and types on a virtual display (`serialxt/tests/demo-drive.livecodescript`, `SB_MODE=screen`), whose recipe carries over. An engine that made the clicked line active again would mend every stack at once: OXT-Beyond's to decide | A person clicks a row, then the empty line, and nothing they type appears | S | none |
-| 37 | **The members' engine tests on LiveCode Community 9's and OpenXTalk's engines.** Every package is published for them too, and a member's `tests/engine-selftest.lc` has run on OXT-Beyond's engines only, bar mqttxt's tests and spellxt's, which ran on both on a Windows 11 PC on 2026-12-26. Fourteen end early there for one reason that is no fault of the member's (engine note 6.26): they pass a wrong value on purpose, catch the error, and the engine gives it again at the next call. Seen the same day with the packages as built from main, on OXT-Beyond 0.2.4-rc.6's Linux server engine, which has it too (`tools/run-published-selftests.py`): aixt, audioxt, barcodext, box3dxt, duckdbxt, gamepadxt, gpioxt, jsxt, lanxt, mssqlxt, ocrxt, pdfxt, webpxt and xlsxt stopped at that call, and camxt, curlxt, render3dxt and spellxt passed whole; serialxt, with no package yet, has such a test as well. Give each one more call after the error, in a `try` of its own, as `testTypedBoundary` of `spellxt/tests/engine-selftest.lc` has, and run the packages on that engine again: what else differs there is hidden behind the stop. Then run them on the two IDEs' own engines: `spellxt/tools/run-app-engine-tests.py` turns such a file into a stack for the engine an IDE installs (its `Standalone`), and would serve every member from `tools/` | The packages are for these engines too, and nothing tests them there | M | none; a Windows PC with both IDEs for the last step |
+| 37 | **The members' engine tests on LiveCode Community 9's and OpenXTalk's engines.** Every package is published for them too, and a member's `tests/engine-selftest.lc` has run on OXT-Beyond's engines only, bar mqttxt's tests, spellxt's and serialxt's, which ran on both on a Windows 11 PC on 2026-12-26. Fourteen end early there for one reason that is no fault of the member's (engine note 6.26): they pass a wrong value on purpose, catch the error, and the engine gives it again at the next call. Seen the same day with the packages as built from main, on OXT-Beyond 0.2.4-rc.6's Linux server engine, which has it too (`tools/run-published-selftests.py`): aixt, audioxt, barcodext, box3dxt, duckdbxt, gamepadxt, gpioxt, jsxt, lanxt, mssqlxt, ocrxt, pdfxt, webpxt and xlsxt stopped at that call, and camxt, curlxt, render3dxt and spellxt passed whole. Give each one more call after the error, in a `try` of its own, as `testTypedBoundary` of `spellxt/tests/engine-selftest.lc` has (and `dropLeftover` of serialxt's), and run the packages on that engine again: what else differs there is hidden behind the stop. Then run them on the two IDEs' own engines: `spellxt/tools/run-app-engine-tests.py` turns such a file into a stack for the engine an IDE installs (its `Standalone`), and would serve every member from `tools/` | The packages are for these engines too, and nothing tests them there | M | none; a Windows PC with both IDEs for the last step |
 
 ### 1.3 Engine work (suite-level)
 
@@ -1988,18 +1988,23 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
   plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
 - Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
-  with two linked pseudo terminals opened by name as ports, 2116 checks) and its random-input
+  with two linked pseudo terminals opened by name as ports, 2922 checks) and its random-input
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
-  under Wine 9.0, COM1 and COM2 the same linked pair (1943 checks), with OXT-Beyond's Windows
+  under Wine 9.0, COM1 and COM2 the same linked pair (2749 checks), with OXT-Beyond's Windows
   engines over it there (the binding on the server engine, the pair opened through the public
-  handlers, 201 checks; the demo on the desktop one), and built with Visual Studio 2022 for
+  handlers, 205 checks; the demo on the desktop one), and built with Visual Studio 2022 for
   x64 and Win32 and run on Windows 11 with no port opened (1116 checks
   each, and the two ports of a paired Bluetooth device told apart); every desktop platform
   built and tested by the native lane on GitHub's machines, macOS among them (arm64, and
   x86_64 under Rosetta, 1278 checks each), and the one port their Windows machines have
   opened, set and closed on Windows' own driver (1182 checks in each build);
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
-  x86_64) over a locally built library, 180 checks, none failed; the demo driven on the
+  x86_64) over a locally built library, 184 checks, none failed; that file, carried by a
+  stack (`tests/selftest-in-a-stack.livecodescript`), the guide's example and the demo on
+  LiveCode Community 9.6.3's own 64-bit engine for Windows and on OpenXTalk Lite 9.7.1's,
+  on Windows 11 (181 checks each, no port opened) and under Wine, which found that those
+  engines give a refused value's error to the next extension call too (engine note 6.26);
+  the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
   library missing) and on a virtual one with the engine's own pointer and keys, and 67
   broken copies of it each caught; the guide's worked example taken
@@ -2007,12 +2012,15 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   (simavr), held to the simulated board word for word through serialxt, 64 checks; and in a
   virtual machine (`serialxt/tests/vm/run.py`) a stock Ubuntu kernel's own `cdc_acm`,
   `ftdi_sio`, `8250` and `rfcomm` drivers with emulated devices behind them, by the C tests
-  (283 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
-  public handlers on that engine (34 checks), which found and closed three faults: what went
+  (356 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
+  public handlers on that engine (34 checks), which found and closed five faults: what went
   wrong in an open port's first 25 milliseconds was counted as old, a Bluetooth port
-  opened again right after closing was lost, and a stack that lists the ports when it is told
+  opened again right after closing was lost, a stack that lists the ports when it is told
   that they changed could miss a board for good, when its list fell between the kernel naming
-  the port and finishing it. What no test machine can show was read for in
+  the port and finishing it, a break fell among bytes that were written while it lasted, and
+  froze a stack for good when the board took nothing, and seconds of text that a stack had
+  thrown away still went out through an FTDI adapter, whose driver cannot take back what it
+  has. What no test machine can show was read for in
   the code and is held by tests over made-up systems, each of which fails on the code before
   it: a Mac listing that gave a clone of an Arduino the maker and the number of the hub it is
   plugged into, and took a paired Bluetooth device for the Mac's own radio

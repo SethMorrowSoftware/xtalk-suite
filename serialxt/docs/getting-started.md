@@ -30,7 +30,9 @@ something like `serialxt ABI 1; Windows`.
 - **A port is a number.** `serialOpen` returns it and every other call takes it. 0 is never
   a port, so start with `local sPort = 0`: a call given a number that is no port does
   nothing, but one given an empty variable, where a number or a true or false belongs, is
-  a script error.
+  a script error. Look at such a value first (`if tSpeed is an integer`) rather than
+  `try` the call: LiveCode Community 9 and OpenXTalk Lite give that error to the next
+  extension call as well, a good one too.
 - **`serialClose` is a command** (`serialClose sPort`). Everything else is a function, so
   call it with `get` or `put ... into`.
 - **No device?** Use a simulated port: everything below works with `"sim:board"` in place
@@ -309,6 +311,15 @@ DTR and RTS are this end's, and both are on from the moment a port opens. CTS, D
 RING belong to the device; many USB devices have no real lines and leave all four off.
 `serialSendBreak(sPort, 250)` sends a break, which some instruments read as "attention".
 
+A break takes its turn among the bytes: it begins when what you wrote before it has gone
+out, and what you write after it waits for its end. So a frame that begins with a break, as
+those for DMX lights do, is written in one go, and the next one right behind it:
+
+```livecodescript
+get serialSendBreak(sPort, 1)
+get serialWrite(sPort, numToByte(0) & tLevels)   -- one byte for each channel
+```
+
 ## Speed, shape and flow control
 
 ```livecodescript
@@ -421,6 +432,7 @@ known to do; it has not been checked at a bench.
 | Events kept unread | 4096 (the oldest are dropped past that, and counted) |
 | A line ending | 1 to 16 bytes |
 | A timed break | 1 to 10,000 milliseconds |
+| Breaks waiting for their turn | 64 |
 | One step of a simulated port's clock | up to 3,600,000 milliseconds (an hour) |
 
 [api-reference.md](api-reference.md) has every handler.

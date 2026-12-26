@@ -987,7 +987,8 @@ static void test_loopback(void)
     REFUSED(srx_set_signal(port, 4, 1), 0);
     drop_events(port);
 
-    /* a break: held, and timed */
+    /* a break: held, and timed (after each, the wire rests for the time of a
+     * byte: test_breaks_in_turn) */
     CHECK(srx_set_signal(port, 3, 1) == 1);
     CHECK((srx_signals(port) & LINE_BREAK) != 0);
     EVENT(port, EVT_BREAK, 1); /* the plug hears its own */
@@ -996,6 +997,7 @@ static void test_loopback(void)
     NO_EVENTS(port);
     CHECK(srx_set_signal(port, 3, 0) == 1);
     CHECK((srx_signals(port) & LINE_BREAK) == 0);
+    step(port, 2);
     REFUSED(srx_send_break(port, 0), 0);
     REFUSED(srx_send_break(port, 10001), 0);
     CHECK(srx_send_break(port, 250) == 1);
@@ -1007,14 +1009,17 @@ static void test_loopback(void)
     EVENT(port, EVT_BREAK, 1);
     CHECK(srx_status(port, 6) == 2.0);
     NO_EVENTS(port);
+    step(port, 2);
     CHECK(srx_send_break(port, 1) == 1); /* the shortest and the longest */
     step(port, 1);
     CHECK((srx_signals(port) & LINE_BREAK) == 0);
+    step(port, 2);
     CHECK(srx_send_break(port, 10000) == 1);
     step(port, 9999);
     CHECK((srx_signals(port) & LINE_BREAK) != 0);
     CHECK(srx_set_signal(port, 3, 0) == 1); /* cut short */
     CHECK((srx_signals(port) & LINE_BREAK) == 0);
+    step(port, 2);
     CHECK(srx_send_break(port, 100) == 1);
     CHECK(srx_set_signal(port, 3, 1) == 1); /* made one that is held: it does not end by itself */
     step(port, 200);
@@ -1141,6 +1146,16 @@ static void test_real_time(void)
     EVENT(port, EVT_SENT, 0);
     sent = srx_event_time(port) - 480.0 / 9600.0;
     CHECK(sent > before - 0.02 && sent < after + 0.02);
+    srx_close(port);
+
+    /* a break lasts its time, and what is written meanwhile comes after it */
+    port = srx_open("sim:loopback:real-time", 9600);
+    began = now_ms();
+    CHECK(srx_send_break(port, 60) == 1);
+    CHECK(put(port, "x") == 1);
+    while (srx_available(port) == 0 && now_ms() - began < 5000.0) sleep_ms(1);
+    CHECK(srx_available(port) == 1);
+    CHECK(now_ms() - began > 60.0 - 16.0); /* (as above) */
     srx_close(port);
 
     /* a far end that is plugged in later does not get what went before it */
@@ -1672,18 +1687,35 @@ static void test_link(void)
         CHECK(srx_close_all() == 3);
     }
 
-    /* closed with more to send than a second carries: 960 bytes go, at 9600
-     * baud; and with a far end that is full, as many as it has room for */
-    a = srx_open("sim:link-a:left", 9600);
-    b = srx_open("sim:link-b:left", 9600);
+    /* by the real clock: what had time to go before the port was closed has
+     * gone, and a second's worth goes then */
+    a = srx_open("sim:link-a:left", 115200);
+    b = srx_open("sim:link-b:left", 115200);
     CHECK(a > 0 && b > 0);
-    step(a, 0);
-    for (i = 0; i < 10; i++) CHECK(srx_write(a, block, 200) == 1);
+    for (i = 0; i < 60; i++) CHECK(srx_write(a, block, 200) == 1);
+    sleep_ms(100);
     srx_close(a);
-    CHECK(srx_available(b) == 960);
-    CHECK(srx_read(b, 0) == 960);
-    for (i = 0; i < 960 && srx_bytes()[i] == block[i % 200]; i++) {}
-    CHECK(i == 960);
+    CHECK(srx_available(b) == 12000);
+    srx_close(b);
+
+    /* closed with more to send than a second carries: 960 bytes go, at 9600
+     * baud (and at no speed is it one less by rounding); and with a far end
+     * that is full, as many as it has room for */
+    for (n = 0; n < 6; n++) {
+        static const int speeds[6] = {300, 14400, 19200, 57600, 115200, 9600};
+        const int most = speeds[n] / 10;
+        a = srx_open("sim:link-a:left", speeds[n]);
+        b = srx_open("sim:link-b:left", speeds[n]);
+        CHECK(a > 0 && b > 0);
+        step(a, 0);
+        for (i = 0; i <= most / 200; i++) CHECK(srx_write(a, block, 200) == 1);
+        srx_close(a);
+        CHECK(srx_available(b) == most);
+        CHECK(srx_read(b, 0) == most);
+        for (i = 0; i < most && srx_bytes()[i] == block[i % 200]; i++) {}
+        CHECK(i == most);
+        if (n < 5) srx_close(b);
+    }
     a = srx_open("sim:link-a:left", 9600);
     CHECK(srx_set_buffers(b, 64, 64) == 1);
     CHECK(srx_set_flow(a, SXF_HARDWARE) == 1);
@@ -1708,6 +1740,290 @@ static void test_link(void)
     CHECK(srx_write_pending(a) == 0); /* it went, to nobody */
     srx_close(a);
     srx_close(b);
+}
+
+/* ------------------------------------------------------------------------- */
+/* A BREAK TAKES ITS TURN: it begins when what was written before it has gone,
+ * and what is written after it goes when it has ended and the wire has been
+ * at rest for the time of one byte. At 10000 baud that time is a millisecond,
+ * so that all of this happens on whole ones. */
+
+static int g_near, g_far; /* a cable, and the two ports at its ends */
+
+static void new_cable(void)
+{
+    g_near = srx_open("sim:link-a:turns", 10000);
+    g_far = srx_open("sim:link-b:turns", 10000);
+    CHECK(g_near > 0 && g_far > 0);
+    step(g_near, 0);
+    drop_events(g_near);
+    drop_events(g_far);
+}
+
+static void no_cable(void)
+{
+    srx_close(g_near);
+    srx_close(g_far);
+    CHECK(srx_open_count() == 0);
+}
+
+static int breaks_heard(void)
+{
+    int count = 0;
+    while (srx_event_next(g_far)) {
+        if (srx_event_kind(g_far) == EVT_BREAK) count += srx_event_value(g_far);
+    }
+    return count;
+}
+
+/* What the far end hears in the next `ms` milliseconds, one after the other:
+ * the byte that came in it, or a dot; and an exclamation mark where a break
+ * began. */
+static int hears(int ms, const char *want)
+{
+    static char heard[1000];
+    int i, n = 0;
+    for (i = 0; i <= ms; i++) {
+        int count;
+        if (i > 0) {
+            step(g_near, 1);
+            count = srx_read(g_far, 0);
+            if (count == 0) heard[n++] = '.';
+            memcpy(heard + n, srx_bytes(), (size_t)count);
+            n += count;
+        }
+        for (count = breaks_heard(); count > 0; count--) heard[n++] = '!';
+    }
+    heard[n] = 0;
+    if (strcmp(heard, want) == 0) return 1;
+    printf("NOTE the far end heard [%s], not [%s]\n", heard, want);
+    return 0;
+}
+
+static int breaking(void) { return (srx_signals(g_near) & LINE_BREAK) != 0; }
+
+static void test_breaks_in_turn(void)
+{
+    static unsigned char many[1000];
+    char want[400] = "";
+    int i;
+    memset(many, 'm', sizeof many);
+
+    /* written while one is on: it waits, and goes a byte's time after it */
+    new_cable();
+    CHECK(srx_send_break(g_near, 3) == 1);
+    CHECK(put(g_near, "HI") == 1);
+    CHECK(hears(2, "!.."));
+    CHECK(breaking() && srx_write_pending(g_near) == 2);
+    CHECK(hears(1, ".") && !breaking());
+    CHECK(srx_write_pending(g_near) == 2);
+    CHECK(hears(3, ".HI"));
+
+    /* asked for while something is still to go: it waits for that, and is
+     * said to be on from the moment it was asked for */
+    CHECK(put(g_near, "AB") == 1);
+    CHECK(srx_send_break(g_near, 3) == 1);
+    CHECK(put(g_near, "CD") == 1);
+    CHECK(breaking());
+    CHECK(hears(1, "A") && breaking());
+    CHECK(hears(4, "B!...") && !breaking());
+    CHECK(hears(3, ".CD"));
+
+    /* so frames with a break between them can be written ahead */
+    for (i = 0; i < 3; i++) CHECK(put(g_near, "xyz") == 1 && srx_send_break(g_near, 1) == 1);
+    CHECK(hears(15, "xyz!..xyz!..xyz!.."));
+
+    /* "sent" is told when all that was written has gone, and not before a
+     * break that some of it waits for; but the break itself is not waited for */
+    drop_events(g_near);
+    CHECK(put(g_near, "A") == 1 && srx_send_break(g_near, 2) == 1 && put(g_near, "B") == 1);
+    CHECK(hears(4, "A!..."));
+    NO_EVENTS(g_near);
+    CHECK(hears(1, "B"));
+    EVENT(g_near, EVT_SENT, 0);
+    CHECK(put(g_near, "C") == 1 && srx_send_break(g_near, 2) == 1);
+    CHECK(hears(1, "C!"));
+    EVENT(g_near, EVT_SENT, 0);
+    CHECK(hears(4, "...."));
+    NO_EVENTS(g_near);
+
+    /* two with nothing written between them are one, and it ends when the
+     * second does: one that is on, one that still waits, one with no end of
+     * its own, and one that is given none */
+    CHECK(srx_send_break(g_near, 5) == 1 && hears(2, "!.."));
+    CHECK(srx_send_break(g_near, 5) == 1 && put(g_near, "A") == 1);
+    CHECK(hears(4, "....") && breaking());
+    CHECK(hears(3, "..A") && !breaking());
+    CHECK(put(g_near, "AB") == 1 && srx_send_break(g_near, 9) == 1 && srx_send_break(g_near, 1) == 1 && put(g_near, "C") == 1);
+    CHECK(hears(5, "AB!..C"));
+    CHECK(srx_set_signal(g_near, 3, 1) == 1 && hears(3, "!..."));
+    CHECK(srx_send_break(g_near, 2) == 1 && put(g_near, "A") == 1);
+    CHECK(hears(4, "...A"));
+    CHECK(srx_send_break(g_near, 1) == 1 && srx_set_signal(g_near, 3, 1) == 1);
+    CHECK(hears(5, "!.....") && breaking());
+    CHECK(put(g_near, "A") == 1 && hears(2, "..") && breaking());
+    CHECK(srx_set_signal(g_near, 3, 0) == 1 && hears(2, ".A"));
+    /* (one of two that wait takes the other's place, not that of the one that
+     * is on) */
+    CHECK(srx_send_break(g_near, 3) == 1 && hears(1, "!."));
+    CHECK(put(g_near, "A") == 1 && srx_send_break(g_near, 1) == 1 && srx_send_break(g_near, 9) == 1 && put(g_near, "B") == 1);
+    CHECK(hears(4, "...A!") && hears(11, "..........B"));
+
+    /* from either end of the cable, and in one step as in many */
+    for (i = 0; i < 2; i++) {
+        const int this_end = g_near;
+        CHECK(srx_send_break(g_near, 2) == 1 && put(g_near, "AB") == 1 && srx_send_break(g_near, 1) == 1 && put(g_near, "C") == 1);
+        CHECK(hears(8, "!...AB!..C"));
+        CHECK(srx_send_break(g_near, 2) == 1 && put(g_near, "AB") == 1 && srx_send_break(g_near, 1) == 1 && put(g_near, "C") == 1);
+        step(g_near, 7);
+        CHECK(arrived_is(g_far, "AB") && breaks_heard() == 2);
+        step(g_near, 1);
+        CHECK(arrived_is(g_far, "C") && breaks_heard() == 0);
+        g_near = g_far;
+        g_far = this_end;
+        drop_events(g_near);
+        drop_events(g_far);
+    }
+    CHECK(srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "A") == 1 && hears(2, "!.."));
+
+    /* ended by the stack: at once, and those that wait for their turn are
+     * taken back with it. Ending none is no fault. */
+    CHECK(srx_set_signal(g_near, 3, 0) == 1 && !breaking());
+    CHECK(hears(2, ".A"));
+    CHECK(srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "B") == 1 && srx_send_break(g_near, 4) == 1 && put(g_near, "C") == 1);
+    CHECK(hears(2, "!.."));
+    CHECK(srx_set_signal(g_near, 3, 0) == 1 && !breaking());
+    CHECK(hears(4, ".BC."));
+    CHECK(put(g_near, "A") == 1 && srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "B") == 1 && srx_send_break(g_near, 4) == 1);
+    CHECK(breaking());
+    CHECK(srx_set_signal(g_near, 3, 0) == 1 && !breaking());
+    CHECK(put(g_near, "C") == 1 && srx_set_signal(g_near, 3, 0) == 1);
+    CHECK(hears(4, "ABC."));
+    /* and one that is begun right after another was ended is another */
+    CHECK(srx_set_signal(g_near, 3, 1) == 1 && hears(1, "!."));
+    CHECK(srx_set_signal(g_near, 3, 0) == 1 && srx_set_signal(g_near, 3, 1) == 1 && breaking());
+    CHECK(hears(2, ".!."));
+    CHECK(srx_set_signal(g_near, 3, 0) == 1);
+    CHECK(hears(2, ".."));
+
+    /* output thrown away: the breaks that wait go with it, and one that is
+     * on lasts as long as it was meant to */
+    CHECK(srx_send_break(g_near, 3) == 1 && put(g_near, "B") == 1 && srx_send_break(g_near, 2) == 1 && put(g_near, "C") == 1);
+    CHECK(hears(1, "!."));
+    CHECK(srx_discard(g_near, 2) == 1);
+    CHECK(srx_write_pending(g_near) == 0 && breaking());
+    CHECK(put(g_near, "D") == 1);
+    CHECK(hears(2, "..") && !breaking());
+    CHECK(hears(4, ".D.."));
+    CHECK(put(g_near, "AB") == 1 && srx_send_break(g_near, 3) == 1);
+    CHECK(srx_discard(g_near, 2) == 1 && !breaking());
+    CHECK(hears(5, "....."));
+    /* (the input is another matter) */
+    CHECK(put(g_near, "AB") == 1 && srx_send_break(g_near, 1) == 1 && srx_discard(g_near, 1) == 1 && breaking());
+    CHECK(hears(4, "AB!.."));
+
+    /* there is an end to how many can wait */
+    for (i = 0; i < 64; i++) {
+        CHECK(put(g_near, "x") == 1 && srx_send_break(g_near, 1) == 1);
+        if (i < 63) strcat(want, "x!..");
+    }
+    CHECK(srx_send_break(g_near, 2) == 1); /* (in the last one's place) */
+    CHECK(put(g_near, "y") == 1);
+    REFUSED(srx_send_break(g_near, 1), 0);
+    CHECK(text_is(srx_last_error(), "too many breaks are waiting for their turn (64 at most)"));
+    REFUSED(srx_set_signal(g_near, 3, 1), 0);
+    CHECK(put(g_near, "z") == 1);
+    strcat(want, "x!...yz");
+    CHECK(hears(63 * 3 + 6, want) && !breaking());
+    CHECK(srx_send_break(g_near, 1) == 1 && hears(2, "!.."));
+
+    /* flow control holds text back, and with it a break that comes after
+     * some; one with nothing before it goes */
+    CHECK(srx_set_flow(g_near, SXF_HARDWARE) == 1);
+    CHECK(srx_set_signal(g_far, 2, 0) == 1);
+    CHECK(srx_send_break(g_near, 2) == 1 && put(g_near, "A") == 1 && srx_send_break(g_near, 1) == 1 && put(g_near, "B") == 1);
+    CHECK(hears(6, "!......") && breaking());
+    CHECK(srx_set_signal(g_far, 2, 1) == 1);
+    CHECK(hears(4, "A!..B"));
+    CHECK(srx_set_signal(g_far, 2, 0) == 1 && put(g_near, "C") == 1 && srx_send_break(g_near, 2) == 1);
+    CHECK(hears(3, "...") && breaking());
+    CHECK(srx_set_flow(g_near, SXF_NONE) == 1);
+    CHECK(hears(4, "C!..."));
+    no_cable();
+
+    /* a port that is pulled out sends none, and has none to end */
+    for (i = 0; i < 2; i++) {
+        new_cable();
+        if (i) CHECK(put(g_near, "A") == 1);
+        CHECK(srx_send_break(g_near, 5) == 1 && put(g_near, "B") == 1 && breaking());
+        CHECK(srx_sim_inject(g_near, 6, 0) == 1 && !breaking());
+        REFUSED(srx_send_break(g_near, 5), 0);
+        REFUSED(srx_set_signal(g_near, 3, 0), 0);
+        CHECK(hears(12, i ? "............" : "!............"));
+        no_cable();
+    }
+
+    /* closed: what waits goes in its turn, as far as a second goes. A break
+     * that only the stack could end is ended by that. */
+    new_cable();
+    CHECK(put(g_near, "AB") == 1 && srx_send_break(g_near, 3) == 1 && put(g_near, "CD") == 1);
+    srx_close(g_near);
+    CHECK(arrived_is(g_far, "ABCD") && breaks_heard() == 1);
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "E") == 1);
+    srx_close(g_near);
+    CHECK(arrived_is(g_far, "E") && breaks_heard() == 1);
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(put(g_near, "F") == 1 && srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "G") == 1 && srx_send_break(g_near, 1) == 1);
+    srx_close(g_near);
+    CHECK(arrived_is(g_far, "FG") && breaks_heard() == 1);
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(srx_send_break(g_near, 2000) == 1 && put(g_near, "H") == 1);
+    srx_close(g_near);
+    CHECK(srx_available(g_far) == 0 && breaks_heard() == 1);
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(srx_send_break(g_near, 500) == 1 && srx_write(g_near, many, 1000) == 1);
+    srx_close(g_near);
+    CHECK(srx_read(g_far, 0) == 1000 - 500 - 1 && breaks_heard() == 1);
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(srx_send_break(g_near, 800) == 1 && srx_write(g_near, many, 1000) == 1);
+    step(g_near, 700);
+    srx_close(g_near);
+    CHECK(srx_read(g_far, 0) == 1000 - 100 - 1 && breaks_heard() == 1);
+    /* (one without an end is left out from among those that have one, which
+     * keep their lengths and what goes before each) */
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(put(g_near, "A") == 1 && srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "B") == 1);
+    CHECK(srx_send_break(g_near, 400) == 1 && put(g_near, "CC") == 1);
+    CHECK(srx_send_break(g_near, 2000) == 1 && put(g_near, "DDD") == 1);
+    srx_close(g_near);
+    CHECK(arrived_is(g_far, "ABCC") && breaks_heard() == 2);
+    g_near = srx_open("sim:link-a:turns", 10000);
+    CHECK(put(g_near, "A") == 1 && srx_send_break(g_near, 5) == 1 && put(g_near, "B") == 1);
+    CHECK(srx_set_signal(g_near, 3, 1) == 1 && put(g_near, "C") == 1);
+    srx_close(g_near);
+    CHECK(arrived_is(g_far, "ABC") && breaks_heard() == 1);
+    /* and nothing that comes after what the flow control holds back */
+    for (i = 0; i < 2; i++) {
+        g_near = srx_open("sim:link-a:turns", 10000);
+        CHECK(srx_set_flow(g_near, SXF_HARDWARE) == 1 && srx_set_signal(g_far, 2, 0) == 1);
+        if (i) CHECK(srx_send_break(g_near, 5) == 1);
+        CHECK(put(g_near, "I") == 1 && srx_send_break(g_near, 5) == 1);
+        srx_close(g_near);
+        CHECK(srx_available(g_far) == 0 && breaks_heard() == i);
+    }
+    srx_close(g_far);
+
+    /* a board hears the command that comes after one */
+    i = srx_open("sim:board:turns", 9600);
+    step(i, 1100);
+    CHECK(srx_discard(i, 1) == 1);
+    CHECK(srx_send_break(i, 50) == 1 && put(i, "PING\n") == 1);
+    step(i, 50);
+    CHECK(srx_available(i) == 0);
+    step(i, 20);
+    LINE(i, "PONG");
+    srx_close(i);
 }
 
 static void test_handles(void)
@@ -2719,6 +3035,7 @@ int main(void)
     test_board();
     test_board_edges();
     test_link();
+    test_breaks_in_turn();
     test_handles();
     test_system();
     CHECK(srx_close_all() == 0);

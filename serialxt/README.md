@@ -148,34 +148,35 @@ Joined the suite on 2026-12-26. What has run, and where:
 
 - **Natively**, on x86_64 Linux: the smoke test calls every export of the shim. On the
   simulated ports, with their clocks stepped, it holds bytes to the microsecond they
-  arrive at, text to its characters, lines to their endings, flow control, a full buffer,
+  arrive at, text to its characters, lines to their endings, breaks to their turn among
+  what is written before, during and after them, flow control, a full buffer,
   every event in order, a device unplugged, every refusal and stale handles. Then it runs
   the system's own serial code over a pseudo terminal (open, lock, raw mode, the port's
   thread, both directions under load, a hang-up, a port that its user is given only a
   moment after it came), and over a pair of linked pseudo
-  terminals opened by name as two ports: 2116 checks with the pair, clean under ASan and
-  UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
-  calls with random arguments under the same sanitizers. Four more give the code a machine
-  that is made up: boards that come and go, also while they are being listed, and a device
-  that gives every answer one can
-  (`tests/backend_test.c`, 285 checks), a driver that refuses part of what it is asked and
-  leaves the port as it was (`tests/settings_test.c`, 668 checks), a device that does each
+  terminals opened by name as two ports: 2922 checks with the pair, clean under ASan and
+  UBSan with no leak, and under TSan, gcc's and clang's. A second test (`tests/fuzz_test.c`)
+  makes random calls with random arguments under the same sanitizers. Four more give the
+  code a machine that is made up: boards that come and go, also while they are being
+  listed, and a device that gives every answer one can, also to a break
+  (`tests/backend_test.c`, about 690 checks), a driver that refuses part of what it is asked
+  and leaves the port as it was (`tests/settings_test.c`, 668 checks), a device that does each
   thing one can do under the system's own code, slow drivers and pulled plugs among them, and
   at which the stack and the port's thread are together in one moment every time
-  (`tests/device_test.c`, 1209 checks), and the Linux listing over
+  (`tests/device_test.c`, 1711 checks), and the Linux listing over
   a `/sys/class/tty` laid out by the test, with an Uno, USB adapters and Bluetooth ports on
   it (`tests/sysfs_test.c`, 144 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
-  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1943
+  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 2749
   checks, the fuzz test, the settings test over a driver with Windows' rules (484 checks),
-  the made-up device answering Windows' calls (1877 checks), and the list of ports over a
+  the made-up device answering Windows' calls (2347 checks), and the list of ports over a
   registry and a setup database that the test makes up, with an Uno, a Leonardo, a clone
   behind a hub, FTDI adapters, a Bluetooth pair, a modem and a printer's port in them
   (`tests/winlist_test.c`, 544 checks). That is the Win32 code path running; it is not a
   Windows driver. OXT-Beyond's
   Windows engines ran there over the same library: the binding on the server engine
   (0.2.8's and 0.2.10's), COM1 and COM2 opened by name through the public handlers among it
-  (`tests/engine-selftest.lc`, 201 checks), and the demo on 0.2.10's desktop engine,
+  (`tests/engine-selftest.lc`, 205 checks), and the demo on 0.2.10's desktop engine,
   clicked and typed into (`tests/demo-drive.livecodescript`, all four runs).
 - **On Windows itself** (Windows 11, build 26300, x86_64), the same day, as Visual Studio
   2022 builds it for x64 and for Win32: the smoke test without a pair of ports (1116
@@ -189,7 +190,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   1113 checks each), macOS 15 on Apple silicon and, the same file, its x86_64 half under
   Rosetta (1278 checks each), and Linux on x86_64, x86 and ARM (1278 checks and more). On
   macOS and Linux that includes the system's own serial code over a pseudo terminal: opened,
-  locked, set, used both ways under load, and hung up.
+  locked, set, used both ways under load, and hung up. The lane has built and run the code
+  there on every change since, and runs the made-up device too, on the Mac and on Windows
+  also with their own compilers' address checker.
 - **Over Windows' own serial driver**, the same day, in the next run of that lane: those
   Windows machines have one port, COM2, an emulated 16550 with nothing known at its far end.
   Both builds listed it, opened it twice, set it to 9600, 57600 and 115200 baud and to 7E2,
@@ -198,12 +201,16 @@ Joined the suite on 2026-12-26. What has run, and where:
   `tests/vm/run.py` started a virtual machine (QEMU 8.2) with Ubuntu's 6.8.0-163 kernel as
   it ships and ran the tests in it. USB boards that are the test itself, behind the
   kernel's `cdc_acm`: an Arduino Uno listed, opened, set, used and pulled out, its lines, a
-  break and damaged bytes heard. QEMU's FTDI adapter behind `ftdi_sio` and its 16550 behind
-  `8250` (283 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
+  break and damaged bytes heard, a break held apart from the bytes around it, a board that
+  stops taking bytes, and one that takes them as fast as USB brings them. An FTDI adapter
+  that is the test too, behind `ftdi_sio`, and sends at the speed it is set to: what that
+  driver cannot take back once a stack has thrown it away or closed the port was held to
+  the last half second. QEMU's own FTDI adapter behind the same driver, and its 16550 behind
+  `8250` (356 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
   connected and out of range (64 checks). Then the smoke test over two such boards joined
-  (1951 checks), over the adapter joined to the 16550 (1942), over the 16550 alone (1878)
-  and with the adapter pulled out, and the public handlers on the engine below, over the
-  boards and the adapter
+  (2757 checks), over QEMU's adapter joined to the 16550 (2748), over the 16550 alone (2684)
+  and with the adapter pulled out (2648), and the public handlers on the engine below, over
+  the boards and the adapter
   (`tests/vm/engine-ports.lc`, 34 checks). The C tests ran again there under ASan and UBSan
   and under TSan. The drivers are the real ones. The devices are programs that answer as
   the devices do. One of those runs found a menu of ports that missed a board: the kernel
@@ -211,9 +218,23 @@ Joined the suite on 2026-12-26. What has run, and where:
   word. That is mended, for the Mac as well, and the machine is now kept busy on purpose
   while boards come and go.
 - **On an engine**: `tests/engine-selftest.lc` ran on OXT-Beyond's headless Linux server
-  engine (9.7.1-OXT, x86_64) over a locally built library: 180 checks, none failed. It
-  loaded the module, passed the ABI check, called every public handler, and carried every
-  byte value, a NUL inside a line and characters outside ASCII both ways.
+  engine (9.7.1-OXT, x86_64) over a locally built library: 184 checks, none failed. It
+  loaded the module, passed the ABI check, called every public handler, carried every
+  byte value, a NUL inside a line and characters outside ASCII both ways, and saw a break
+  take its turn.
+- **On LiveCode Community 9's engine**, the same day: 9.6.3's own for 64-bit Windows
+  (build 15543, as an older OpenXTalk Lite carries it) and OpenXTalk Lite 9.7.1's, over a
+  library built with MinGW-w64, on the Windows 11 machine above (no port opened) and under
+  Wine. The self-test, which `tests/selftest-in-a-stack.livecodescript` carries to an
+  engine that has no server one beside it: 181 checks on Windows on each; under Wine, with
+  the breaks' checks added since, 186, and 205 on 9.6.3 with COM1 and COM2. The guide's
+  example. The demo with serialxt, without it and with its library missing, and once in a
+  window under Wine, clicked and typed into. The self-test's first run stopped at a call
+  that was right: those engines give a refused value's error to the next extension call
+  too (the suite's engine note 6.26), and the test and the guide now say so. One of the
+  ten runs of the demo on 9.6.3 measured five paragraphs taller than their box; why is not
+  known, and neither the nine runs after it nor 2400 more measurements of the same
+  paragraphs on each engine showed it again.
 - **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux
   desktop engine: headless, every scene and every button, with serialxt, without it, and
   with its native library missing; and on a virtual display, clicked and typed into with
@@ -240,18 +261,19 @@ Joined the suite on 2026-12-26. What has run, and where:
   sketch on the emulated Uno.
 - **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device
   has been opened by this member on any system. On Linux the speeds, the lines, breaks,
-  error counts and a pulled plug have met the kernel's drivers with emulated devices behind
-  them. On Windows its own driver has been asked for speeds and shapes, over the one port
-  above; bytes, lines and breaks have met Wine's serial layer; and its listing has met that
-  port and a Bluetooth device's two, and USB boards only in tables a test makes up. On macOS
-  nothing has met
-  more than a pseudo terminal, and the Mac listing no port at all, since GitHub's Macs have
-  none: it is read over a registry the test makes up (`tests/maclist_test.c`: an Uno that
-  comes and goes, a clone behind a hub, Bluetooth devices). What no driver has met is tested on the simulated
-  ports and compiled, not observed. No library is committed under `src/code/` (the suite's
-  release dispatch builds them). No engine on Windows itself, on macOS or on ARM has loaded
-  it, and no IDE but the Linux one. Beyond the records above it is verified statically;
-  needs an OXT pass with a real device on each platform.
+  error counts and a pulled plug have met the kernel's drivers with emulated devices
+  behind them. On Windows its own driver has been asked for speeds and shapes, over the
+  one port above; bytes, lines and breaks have met Wine's serial layer; and its listing
+  has met that port and a Bluetooth device's two, and USB boards only in tables a test
+  makes up. On macOS nothing has met more than a pseudo terminal, and the Mac listing no
+  port at all, since GitHub's Macs have none: it is read over a registry the test makes up
+  (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth
+  devices). What no driver has met is tested on the simulated ports and compiled, not
+  observed. No library is committed under `src/code/` (the suite's release dispatch builds
+  them). OXT-Beyond's own engine has not loaded it on Windows itself, HyperXTalk's
+  nowhere, and no engine on macOS or on ARM; no IDE has but the Linux one. Beyond the
+  records above it is verified statically; needs an OXT pass with a real device on each
+  platform.
 
 ## Building and testing
 

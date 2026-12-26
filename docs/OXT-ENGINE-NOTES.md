@@ -2683,7 +2683,9 @@ worked. So it was in LiveCode Community 9.6.3's app engines on Windows 11 (64-bi
 and 32-bit), in OpenXTalk Lite 1.15's (9.7.1-OXT, 64-bit) and in OXT-Beyond
 0.2.4-rc.6's Linux engines; 0.2.9 on Windows and 0.2.7-rc.6 and 0.2.10 on Linux
 went on. It ended spellxt's self-test at 151 of its 227 checks, and the message
-named a line that had no fault.
+named a line that had no fault. serialxt's met it the same day on both IDEs'
+64-bit engines, on Windows 11 and under Wine: after `serialSetBaud(tPort,
+"fast")` the call that threw was `serialABIVersion()`, which takes nothing.
 **What it strikes** (0.2.4-rc.6, with a small module beside spellxt): the next
 handler of ANY extension that calls into a library, or only adds two numbers. A
 handler that just gave its parameter back went through and left the error
@@ -2700,9 +2702,10 @@ call is not enough in a stack that LiveCode Community 9 or OpenXTalk may run. A
 test that makes the error on purpose makes one more call after it, in a `try` of
 its own.
 **Gate:** none. `spellxt/tests/engine-selftest.lc` does so, and an INFO line says
-when the engine has this.
+when the engine has this; serialxt's does it in `dropLeftover`.
 **Does NOT mean:** that `try` fails there: it catches the first error, and the
-second as well. HyperXTalk was not tried.
+second as well. Nor that text is refused where a number belongs: `"19200"` is
+19200 on all of these engines. HyperXTalk was not tried.
 
 ## 7. How to add to this file
 

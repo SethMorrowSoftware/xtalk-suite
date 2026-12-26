@@ -23,6 +23,8 @@
  *   - what a real port's calls do with each answer a device can give, on
  *     every platform (the smoke test has a real tty only on Linux and
  *     macOS), and that the device is opened and closed without the lock
+ *   - when a port's thread is told to turn a break on and off, and how long
+ *     it is told to wait before it asks again
  *
  * Built and run by ctest beside the other tests; it opens nothing.
  */
@@ -125,12 +127,16 @@ static struct srx_native g_device;
 static int g_opens = 0, g_closes = 0, g_wakes = 0, g_discards = 0;
 static const char *g_open_fails = NULL;      /* not NULL: it will not open, and this is why */
 static const char *g_configure_fails = NULL; /* the same for new settings, */
-static const char *g_signal_fails = NULL;    /* for DTR, RTS and breaks */
+static const char *g_signal_fails = NULL;    /* for DTR and RTS, */
+static const char *g_break_fails = NULL;     /* and for breaks */
 static int g_signal = 0, g_signal_on = -1;   /* the last line set, and to what */
-static int g_break_ms = -1;
+static int g_break_asked = 0;  /* how often it was asked whether it has breaks */
+static int g_close_break = 0;  /* what was to be done about a break when it was closed, */
+static size_t g_close_free = 0; /* and how much was to be sent then */
 static int g_discarded = 0;     /* what it was last told to throw away: 1 what came in, 2 what goes out */
 static int g_lines_in = 0;     /* what the device answers when it is asked for its lines; -1 = it cannot say */
-static size_t g_system_has = 0; /* bytes the system has taken and not sent */
+static size_t g_system_has = 0; /* bytes the system has taken and not sent, */
+static size_t g_system_keeps = 0; /* and how many of them it cannot throw away */
 
 const char *srxi_native_name(void) { return "a made-up system"; }
 
@@ -168,6 +174,8 @@ void srxi_native_close(srx_native *native)
 {
     /* the thread is joined in here, and may want the lock to finish */
     srxi_lock();
+    g_close_break = srxi_break_now(native->port, 0);
+    g_close_free = srxi_tx_waiting(native->port);
     srxi_unlock();
     if (native == &g_device) g_closes++;
 }
@@ -200,11 +208,12 @@ int srxi_native_set_signal(srx_native *native, int signal, int on, char *why, si
     return 1;
 }
 
-int srxi_native_break(srx_native *native, int on, int milliseconds, char *why, size_t why_size)
+int srxi_native_has_breaks(srx_native *native, char *why, size_t why_size)
 {
-    if (!srxi_native_set_signal(native, SRX_SIGNAL_BREAK, on, why, why_size)) return 0;
-    g_break_ms = milliseconds;
-    return 1;
+    (void)native;
+    g_break_asked++;
+    if (g_break_fails != NULL) snprintf(why, why_size, "%s", g_break_fails);
+    return g_break_fails == NULL;
 }
 
 int srxi_native_signals(srx_native *native)
@@ -218,7 +227,7 @@ void srxi_native_discard(srx_native *native, int input, int output)
     (void)native;
     if (input || output) g_discards++;
     g_discarded = (input ? 1 : 0) + (output ? 2 : 0);
-    if (output) g_system_has = 0;
+    if (output && g_system_has > g_system_keeps) g_system_has = g_system_keeps;
 }
 
 size_t srxi_native_out_waiting(srx_native *native)
@@ -259,18 +268,21 @@ static size_t arrive(const char *text)
     return taken;
 }
 
-/* And when the device takes what was written: up to `max` bytes of it. */
-static size_t take(char *into, size_t max)
+/* And when the device takes what was written: up to `max` bytes of it, which
+ * it was given at `when`. */
+static size_t take_at(char *into, size_t max, double when)
 {
     unsigned generation = 0;
     size_t count;
     srxi_lock();
     count = srxi_tx_peek(g_device.port, (unsigned char *)into, max, &generation);
-    srxi_tx_done(g_device.port, count, generation);
+    srxi_tx_done(g_device.port, count, generation, when);
     srxi_unlock();
     into[count] = 0;
     return count;
 }
+
+static size_t take(char *into, size_t max) { return take_at(into, max, srxi_monotonic_us()); }
 
 /* ------------------------------------------------------------------------- */
 /* the list                                                                   */
@@ -633,24 +645,10 @@ static void test_device(void)
     CHECK(error_is("the driver has no DTR"));
     CHECK((srx_signals(port) & SRX_SIGNAL_DTR) != 0);
     g_signal_fails = "";
-    CHECK(srx_set_signal(port, 3, 1) == 0);
+    CHECK(srx_set_signal(port, 2, 0) == 0);
     CHECK(error_is("the port refused that"));
-    CHECK(srx_send_break(port, 100) == 0);
-    CHECK(error_is("the port refused that"));
-    CHECK((srx_signals(port) & SRX_SIGNAL_BREAK) == 0);
+    CHECK((srx_signals(port) & SRX_SIGNAL_RTS) != 0);
     g_signal_fails = NULL;
-    CHECK(srx_set_signal(port, 3, 1) == 1); /* held: no time is given with it */
-    CHECK(g_signal == SRX_SIGNAL_BREAK && g_signal_on == 1 && g_break_ms == 0);
-    g_break_ms = -1;
-    CHECK(srx_set_signal(port, 3, 0) == 1);
-    CHECK(g_signal == SRX_SIGNAL_BREAK && g_signal_on == 0 && g_break_ms == 0);
-    CHECK(srx_send_break(port, 100) == 1);
-    CHECK(g_signal_on == 1 && g_break_ms == 100);
-    CHECK((srx_signals(port) & SRX_SIGNAL_BREAK) != 0);
-    srxi_lock();
-    srxi_report_break_ended(g_device.port);
-    srxi_unlock();
-    CHECK((srx_signals(port) & SRX_SIGNAL_BREAK) == 0);
 
     /* bytes out: queued, taken in pieces, and told of once they have gone */
     while (srx_event_next(port)) {}
@@ -683,7 +681,19 @@ static void test_device(void)
     CHECK(g_discards == 1 && g_discarded == 2);
     CHECK(srx_write_pending(port) == 0);
     CHECK(srx_status(port, 2) == 3.0);
-    g_system_has = 9; /* more than was ever written: a system that does not count well */
+    /* (and what it cannot take back of that goes out, so it was) */
+    for (i = 0; i < 2; i++) {
+        CHECK(put(port, "12345") == 1 && take(got, 60) == 5);
+        g_system_has = 4;
+        g_system_keeps = i ? 9 : 3;
+        CHECK(srx_discard(port, 2) == 1);
+        CHECK(srx_write_pending(port) == (i ? 4 : 3));
+        CHECK(srx_status(port, 2) == (i ? 12.0 : 7.0));
+        g_system_has = g_system_keeps = 0;
+        CHECK(srx_discard(port, 2) == 1);
+        CHECK(srx_status(port, 2) == (i ? 12.0 : 7.0));
+    }
+    g_system_has = 90; /* more than was ever written: a system that does not count well */
     CHECK(srx_discard(port, 2) == 1);
     CHECK(srx_status(port, 2) == 0.0);
     srxi_lock();
@@ -704,14 +714,14 @@ static void test_device(void)
         CHECK(srx_discard(port, 2) == 1);
         CHECK(put(port, "newer") == 1);
         srxi_lock();
-        srxi_tx_done(g_device.port, 3, generation);
+        srxi_tx_done(g_device.port, 3, generation, srxi_monotonic_us());
         srxi_unlock();
         CHECK(srx_write_pending(port) == 5);
         CHECK(srx_status(port, 2) == 3.0);
         /* and it cannot have sent more than there was */
         srxi_lock();
         CHECK(srxi_tx_peek(g_device.port, (unsigned char *)got, 60, &generation) == 5 && memcmp(got, "newer", 5) == 0);
-        srxi_tx_done(g_device.port, 9, generation);
+        srxi_tx_done(g_device.port, 9, generation, srxi_monotonic_us());
         srxi_unlock();
         CHECK(srx_write_pending(port) == 0);
         CHECK(srx_status(port, 2) == 8.0);
@@ -818,6 +828,396 @@ static void test_device(void)
     CHECK(srx_open_count() == 0);
 }
 
+/* ------------------------------------------------------------------------- */
+/* breaks: what the thread of a real port is told of them                     */
+/* ------------------------------------------------------------------------- */
+
+static int break_now(size_t held)
+{
+    int what;
+    srxi_lock();
+    what = srxi_break_now(g_device.port, held);
+    srxi_unlock();
+    return what;
+}
+
+static double break_wait(double longest)
+{
+    double wait;
+    srxi_lock();
+    wait = srxi_break_wait(g_device.port, longest);
+    srxi_unlock();
+    return wait;
+}
+
+/* The thread has turned one on (or could not), or off: when, for the clock. */
+static double began(int ok)
+{
+    srxi_lock();
+    srxi_report_break_began(g_device.port, ok);
+    srxi_unlock();
+    return srxi_monotonic_us();
+}
+
+static double ended(void)
+{
+    srxi_lock();
+    srxi_report_break_ended(g_device.port);
+    srxi_unlock();
+    return srxi_monotonic_us();
+}
+
+static size_t may_go(void)
+{
+    size_t count;
+    srxi_lock();
+    count = srxi_tx_waiting(g_device.port);
+    srxi_unlock();
+    return count;
+}
+
+static int out_left(void)
+{
+    int left;
+    srxi_lock();
+    left = srxi_out_left(g_device.port);
+    srxi_unlock();
+    return left;
+}
+
+/* The thread is told to wait until a moment that lies between these two (or
+ * not at all, if that has gone by). */
+static int waits_until(double from, double to)
+{
+    double before = srxi_monotonic_us(), wait = break_wait(1e12), after = srxi_monotonic_us();
+    from = from > after ? from - after : 0.0;
+    to = to > before ? to - before : 0.0;
+    if (wait > from - 2.0 && wait < to + 2.0) return 1;
+    printf("NOTE it is to wait %.0f microseconds, and not %.0f to %.0f\n", wait, from, to);
+    return 0;
+}
+
+static int g_port;
+static int has_break(void) { return (srx_signals(g_port) & SRX_SIGNAL_BREAK) != 0; }
+
+/* A break is asked for, and the thread told to turn it on at once. */
+static int begins(int milliseconds) { return srx_send_break(g_port, milliseconds) == 1 && break_now(0) == 1; }
+
+#define A_REST 40 /* longer than the wire rests after a break at 300 baud */
+
+/* The one that is on is ended, and all is quiet again. */
+static void quiet(void)
+{
+    CHECK(srx_set_signal(g_port, 3, 0) == 1 && break_now(0) == -1);
+    ended();
+    sleep_ms(A_REST);
+    CHECK(srx_discard(g_port, 2) == 1 && !out_left() && break_now(0) == 0);
+}
+
+static void test_breaks(void)
+{
+    static unsigned char many[5000];
+    static char got[5001];
+    const double byte_us = 10e6 / 300.0; /* at 300 baud */
+    double before, after, wait;
+    int i, what;
+
+    g_port = srx_open("COM3", 300);
+    CHECK(break_now(0) == 0 && break_wait(5000.0) == 5000.0);
+    CHECK(!out_left() && !has_break());
+    CHECK(put(g_port, "x") == 1 && out_left());
+    CHECK(srx_discard(g_port, 2) == 1 && !out_left());
+
+    /* a device that has none says so when one is asked for, and then none waits */
+    g_break_fails = "the driver has no breaks";
+    CHECK(srx_send_break(g_port, 100) == 0 && error_is("the driver has no breaks"));
+    CHECK(srx_set_signal(g_port, 3, 1) == 0 && error_is("the driver has no breaks"));
+    CHECK(srx_set_signal(g_port, 3, 0) == 1); /* (and none is on) */
+    g_break_fails = "";
+    CHECK(srx_send_break(g_port, 100) == 0 && error_is("the port refused that"));
+    CHECK(break_now(0) == 0 && !out_left() && !has_break());
+    g_break_fails = NULL;
+
+    /* one with nothing before it: on now, for as long as was asked from when
+     * it is on, and then off, whatever the system holds */
+    g_wakes = g_break_asked = 0;
+    CHECK(srx_send_break(g_port, 100) == 1);
+    CHECK(g_wakes == 1 && g_break_asked == 1);
+    CHECK(has_break() && out_left());
+    CHECK(break_wait(5000.0) == 0.0);
+    CHECK(break_now(0) == 1);
+    CHECK(has_break() && out_left());
+    CHECK(put(g_port, "HI") == 1);
+    CHECK(may_go() == 0);
+    sleep_ms(20);
+    before = srxi_monotonic_us();
+    after = began(1);
+    CHECK(waits_until(before + 100000.0, after + 100000.0));
+    CHECK(break_wait(0.0) == 0.0);
+    while ((what = break_now(0)) == 0) {
+        CHECK(may_go() == 0 && has_break());
+        sleep_ms(1);
+    }
+    CHECK(what == -1 && srxi_monotonic_us() - before >= 100000.0);
+    CHECK(!has_break() && out_left() && may_go() == 0);
+    CHECK(break_wait(5000.0) == 0.0); /* it is to be turned off now */
+    /* and then the wire rests for the time of a byte */
+    before = srxi_monotonic_us();
+    after = ended();
+    CHECK(waits_until(before + byte_us, after + byte_us));
+    while (may_go() == 0) {
+        CHECK(break_now(0) == 0);
+        sleep_ms(1);
+    }
+    CHECK(srxi_monotonic_us() - before >= byte_us);
+    CHECK(may_go() == 2 && break_wait(5000.0) == 5000.0);
+
+    /* one that comes after bytes waits until the device has taken them, and
+     * then until they have gone at the port's speed */
+    CHECK(srx_send_break(g_port, 10000) == 1 && put(g_port, "JKL") == 1);
+    CHECK(may_go() == 2 && break_now(0) == 0 && break_wait(5000.0) == 5000.0);
+    before = srxi_monotonic_us();
+    CHECK(take(got, 60) == 2 && strcmp(got, "HI") == 0);
+    after = srxi_monotonic_us();
+    CHECK(may_go() == 0);
+    CHECK(waits_until(before + 2 * byte_us, after + 2 * byte_us)); /* the system has them still, or has not been asked */
+    while ((what = break_now(0)) == 0) {
+        CHECK(waits_until(before + 2 * byte_us, after + 2 * byte_us));
+        sleep_ms(1);
+    }
+    CHECK(what == 1 && srxi_monotonic_us() - before >= 2 * byte_us);
+    began(1);
+    quiet();
+
+    /* a device that says yes and then refuses: there was no break, and what
+     * was written after it goes at once */
+    CHECK(begins(10000) && put(g_port, "x") == 1);
+    began(0);
+    CHECK(!has_break() && may_go() == 1 && break_now(0) == 0);
+    CHECK(srx_discard(g_port, 2) == 1);
+
+    /* asked for in the middle of another, or right after it: the device is
+     * not asked again whether it has them */
+    g_break_asked = 0;
+    CHECK(begins(10000) && srx_send_break(g_port, 9000) == 1);
+    before = srxi_monotonic_us();
+    after = began(1);
+    CHECK(waits_until(before + 9000000.0, after + 9000000.0));
+    before = srxi_monotonic_us();
+    CHECK(srx_send_break(g_port, 8000) == 1);
+    after = srxi_monotonic_us();
+    CHECK(waits_until(before + 8000000.0, after + 8000000.0));
+    CHECK(srx_set_signal(g_port, 3, 1) == 1); /* no end */
+    CHECK(break_now(0) == 0 && break_wait(1e12) == 1e12);
+    CHECK(put(g_port, "x") == 1 && srx_send_break(g_port, 7000) == 1);
+    CHECK(break_wait(1e12) == 1e12);
+    CHECK(srx_set_signal(g_port, 3, 0) == 1 && srx_send_break(g_port, 6000) == 1);
+    CHECK(g_break_asked == 1);
+    CHECK(break_now(0) == -1 && has_break());
+    ended();
+    while (may_go() == 0) sleep_ms(1);
+    CHECK(may_go() == 1 && take_at(got, 60, srxi_monotonic_us() - 1e6) == 1);
+    CHECK(break_now(0) == 1);
+
+    /* ended by the stack while the thread is still turning it on: it is
+     * turned off next, if the device did it, and is no matter if not */
+    g_wakes = 0;
+    CHECK(srx_set_signal(g_port, 3, 0) == 1 && !has_break() && out_left());
+    CHECK(g_wakes == 1);
+    began(1);
+    CHECK(!has_break() && may_go() == 0);
+    CHECK(break_now(0) == -1);
+    ended();
+    sleep_ms(A_REST);
+    CHECK(begins(10000) && srx_set_signal(g_port, 3, 0) == 1);
+    began(0);
+    CHECK(!out_left() && break_now(0) == 0 && put(g_port, "x") == 1 && may_go() == 1);
+    CHECK(srx_discard(g_port, 2) == 1);
+    /* another that was asked for in that moment comes after it */
+    CHECK(begins(10000) && srx_set_signal(g_port, 3, 0) == 1 && srx_send_break(g_port, 5000) == 1);
+    began(1);
+    CHECK(break_now(0) == -1 && has_break());
+    before = srxi_monotonic_us();
+    after = ended();
+    CHECK(waits_until(before + byte_us, after + byte_us));
+    while ((what = break_now(0)) == 0) sleep_ms(1);
+    CHECK(what == 1 && srxi_monotonic_us() - before >= byte_us);
+    before = srxi_monotonic_us();
+    after = began(1);
+    CHECK(waits_until(before + 5000000.0, after + 5000000.0));
+    /* thrown away output does not end it, nor bring on one that waits */
+    CHECK(put(g_port, "x") == 1 && srx_send_break(g_port, 7000) == 1);
+    CHECK(srx_discard(g_port, 2) == 1 && has_break() && break_now(0) == 0);
+    CHECK(waits_until(before + 5000000.0, after + 5000000.0));
+    quiet();
+    CHECK(begins(9999) && srx_discard(g_port, 2) == 1 && has_break());
+    began(1);
+    CHECK(has_break() && break_now(0) == 0);
+    quiet();
+
+    /* THE WIRE. Bytes that the device was given a while ago have gone, */
+    CHECK(put(g_port, "0123456789") == 1 && srx_send_break(g_port, 5000) == 1);
+    before = srxi_monotonic_us();
+    CHECK(take_at(got, 60, before - 8 * byte_us) == 10);
+    CHECK(waits_until(before + 2 * byte_us, before + 2 * byte_us));
+    CHECK(srx_discard(g_port, 2) == 1);
+    CHECK(put(g_port, "0123456789") == 1 && srx_send_break(g_port, 5000) == 1);
+    CHECK(take_at(got, 60, srxi_monotonic_us() - 10 * byte_us - 1.0) == 10);
+    /* unless the system says that it still has some: then it is asked
+     * again soon, and after a tenth of a second as ever */
+    before = srxi_monotonic_us();
+    wait = break_wait(25000.0);
+    CHECK(wait == 3000.0 || (wait == 25000.0 && srxi_monotonic_us() - before > 90000.0));
+    CHECK(break_now(1) == 0);
+    wait = break_wait(25000.0);
+    CHECK(wait == 3000.0 || (wait == 25000.0 && srxi_monotonic_us() - before > 90000.0));
+    CHECK(break_wait(2000.0) == 2000.0);
+    sleep_ms(110);
+    CHECK(break_now(1) == 0 && break_wait(25000.0) == 25000.0);
+    CHECK(break_now(0) == 1);
+    began(1);
+    quiet();
+    /* two lots one after the other take the time of both */
+    before = srxi_monotonic_us();
+    CHECK(put(g_port, "0123456789") == 1 && take_at(got, 60, before) == 10);
+    CHECK(put(g_port, "01234") == 1 && take_at(got, 60, before + 3 * byte_us) == 5);
+    CHECK(srx_send_break(g_port, 5000) == 1);
+    CHECK(waits_until(before + 15 * byte_us, before + 15 * byte_us));
+    /* one that is to go at once goes when the output has been thrown away */
+    CHECK(srx_discard(g_port, 2) == 1 && !has_break());
+    CHECK(begins(5000));
+    began(1);
+    quiet();
+    /* A board that is a USB device itself takes them as fast as it likes. It
+     * is not waited for any longer than a chip can have something left: 640
+     * bytes, or as many as it was given since the wire was last free. */
+    before = srxi_monotonic_us();
+    CHECK(srx_write(g_port, many, 5000) == 1 && take_at(got, 5000, before) == 5000);
+    CHECK(srx_send_break(g_port, 5000) == 1);
+    CHECK(waits_until(before + 5000 * byte_us, before + 5000 * byte_us));
+    before = srxi_monotonic_us();
+    CHECK(break_now(0) == 0);
+    after = srxi_monotonic_us();
+    CHECK(waits_until(before + 640 * byte_us, after + 640 * byte_us));
+    CHECK(srx_discard(g_port, 2) == 1 && break_now(0) == 0);
+    before = srxi_monotonic_us();
+    for (i = 0; i < 2; i++) CHECK(srx_write(g_port, many, 500) == 1 && take_at(got, 5000, before) == 500);
+    CHECK(srx_send_break(g_port, 5000) == 1);
+    before = srxi_monotonic_us();
+    CHECK(break_now(0) == 0);
+    after = srxi_monotonic_us();
+    CHECK(waits_until(before + 640 * byte_us, after + 640 * byte_us));
+    CHECK(srx_discard(g_port, 2) == 1);
+
+    /* FLOW CONTROL can hold bytes up on the way, and nobody says for how
+     * long: then only what a chip can have left counts, from when the system
+     * has nothing. By the line for that it is known while it lasts. */
+    CHECK(srx_set_flow(g_port, SRX_FLOW_SOFTWARE) == 1);
+    for (i = 0; i < 4; i++) {
+        static const int flows[4] = {SRX_FLOW_SOFTWARE, SRX_FLOW_HARDWARE, SRX_FLOW_HARDWARE, SRX_FLOW_HARDWARE};
+        CHECK(srx_set_flow(g_port, flows[i]) == 1);
+        g_lines_in = i < 2 ? -1 : (i == 2 ? 0 : SRX_SIGNAL_CTS);
+        srx_signals(g_port); /* (the thread asks for them and tells of them) */
+        CHECK(put(g_port, "0123456789") == 1 && take_at(got, 60, srxi_monotonic_us() - 1e6) == 10);
+        CHECK(srx_send_break(g_port, 5000) == 1);
+        before = srxi_monotonic_us();
+        CHECK(break_now(0) == 0);
+        after = srxi_monotonic_us();
+        CHECK(waits_until(before + 10 * byte_us, after + 10 * byte_us));
+        sleep_ms(20);
+        if (i == 2) before = srxi_monotonic_us();
+        what = break_now(0);
+        CHECK(what == 0 || srxi_monotonic_us() - before > 10 * byte_us);
+        if (i == 2) after = srxi_monotonic_us();
+        if (what == 0) CHECK(waits_until(before + 10 * byte_us, after + 10 * byte_us));
+        /* a system that has something again was not done yet: from when it is */
+        CHECK(srx_discard(g_port, 2) == 1 && break_now(0) == 0);
+        CHECK(put(g_port, "0123456789") == 1 && take_at(got, 60, srxi_monotonic_us() - 1e6) == 10);
+        CHECK(srx_send_break(g_port, 5000) == 1 && break_now(0) == 0);
+        sleep_ms(2);
+        CHECK(break_now(4) == 0);
+        before = srxi_monotonic_us();
+        CHECK(break_now(0) == 0);
+        after = srxi_monotonic_us();
+        CHECK(waits_until(before + 10 * byte_us, after + 10 * byte_us));
+        CHECK(srx_discard(g_port, 2) == 1);
+        /* (with nothing before it, none is held up) */
+        CHECK(begins(5000));
+        began(1);
+        quiet();
+    }
+    /* once the wire was free, what went before is not counted again */
+    CHECK(srx_write(g_port, many, 600) == 1 && take(got, 5000) == 600);
+    CHECK(break_now(0) == 0);
+    CHECK(srx_discard(g_port, 2) == 1 && break_now(0) == 0);
+    CHECK(put(g_port, "012") == 1 && take(got, 60) == 3 && srx_send_break(g_port, 5000) == 1);
+    before = srxi_monotonic_us();
+    CHECK(break_now(0) == 0);
+    after = srxi_monotonic_us();
+    CHECK(waits_until(before + 3 * byte_us, after + 3 * byte_us));
+    while (break_now(0) == 0) sleep_ms(1);
+    began(1);
+    quiet();
+    CHECK(put(g_port, "0") == 1 && take(got, 60) == 1);
+    CHECK(break_now(0) == 0);
+    sleep_ms(A_REST);
+    CHECK(break_now(0) == 0); /* (it has been seen to be free) */
+    CHECK(put(g_port, "01") == 1 && take(got, 60) == 2 && srx_send_break(g_port, 5000) == 1);
+    before = srxi_monotonic_us();
+    CHECK(break_now(0) == 0);
+    after = srxi_monotonic_us();
+    CHECK(waits_until(before + 2 * byte_us, after + 2 * byte_us));
+    CHECK(srx_discard(g_port, 2) == 1);
+    CHECK(srx_set_flow(g_port, SRX_FLOW_NONE) == 1);
+
+    /* a thread that says it sent more than was before the break */
+    {
+        unsigned generation = 0;
+        CHECK(put(g_port, "abc") == 1 && srx_send_break(g_port, 5000) == 1 && put(g_port, "def") == 1);
+        srxi_lock();
+        CHECK(srxi_tx_peek(g_device.port, (unsigned char *)got, 60, &generation) == 3);
+        srxi_tx_done(g_device.port, 5, generation, srxi_monotonic_us() - 1e6);
+        srxi_unlock();
+        CHECK(may_go() == 0 && break_now(0) == 1);
+        began(1);
+        CHECK(srx_set_signal(g_port, 3, 0) == 1 && break_now(0) == -1);
+        ended();
+        while (may_go() == 0) sleep_ms(1);
+        CHECK(may_go() == 1);
+        CHECK(take(got, 60) == 1 && strcmp(got, "f") == 0);
+        CHECK(srx_discard(g_port, 2) == 1);
+    }
+
+    /* CLOSED. One that only the stack could have ended is over, and one of
+     * those that has not begun does not; one with a time is let go on. */
+    for (i = 0; i < 4; i++) {
+        CHECK(i & 1 ? srx_send_break(g_port, 5000) == 1 : srx_set_signal(g_port, 3, 1) == 1);
+        CHECK(put(g_port, "ab") == 1);
+        CHECK(srx_set_signal(g_port, 3, 1) == 1 && put(g_port, "cd") == 1 && srx_send_break(g_port, 5) == 1);
+        if (i < 2) {
+            CHECK(break_now(0) == 1);
+            began(1);
+        }
+        srx_close(g_port);
+        CHECK(g_close_break == (i == 0 ? -1 : (i == 1 ? 0 : (i == 2 ? 0 : 1))));
+        CHECK(g_close_free == (i == 2 ? 4 : 0));
+        g_port = srx_open("COM3", 300);
+    }
+
+    /* the device goes, and with it the break and those that wait */
+    CHECK(begins(5000));
+    began(1);
+    CHECK(put(g_port, "x") == 1 && srx_send_break(g_port, 5000) == 1);
+    srxi_lock();
+    srxi_report_lost(g_device.port, "it was unplugged");
+    srxi_unlock();
+    CHECK(!has_break() && break_now(0) == 0 && break_wait(5000.0) == 5000.0);
+    CHECK(srx_send_break(g_port, 5) == 0 && error_is("the port is gone (it was unplugged); close it"));
+    CHECK(srx_set_signal(g_port, 3, 0) == 0);
+    srx_close(g_port);
+    CHECK(srx_open_count() == 0);
+}
+
 int main(void)
 {
     /* what was printed survives a crash (not _IOLBF: Microsoft's runtime has
@@ -829,6 +1229,7 @@ int main(void)
     test_comings_and_goings();
     test_while_listing();
     test_device();
+    test_breaks();
     if (g_failures) {
         printf("serialxt backend test: %d of %d checks FAILED\n", g_failures, g_checks);
         return 1;

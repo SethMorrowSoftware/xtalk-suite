@@ -342,6 +342,14 @@ jobs:
             echo "Engine self-test: $(grep '^SUMMARY ' "$RUNNER_TEMP/engine.log" | awk '{print $2 " passed, " $3 " failed"}') on OXT-Beyond $OXT_BEYOND_TAG (Linux x86-64)."
             grep '^INFO ' "$RUNNER_TEMP/engine.log" | sed 's/^INFO /- /'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The same file on the desktop engine, by the stack that carries it to
+      # engines with no server one beside them (LiveCode Community 9's).
+      - name: Run it once more from a stack, on the desktop engine
+        run: |
+          SX_MODULE="$RUNNER_TEMP/lcb/serialxt.lcm" SX_LIBRARY="$PWD/build/serialxt" SX_OUT="$RUNNER_TEMP/stack.log" \
+            timeout 300 "$RUNNER_TEMP/oxt/engine/LiveCode-Community" -ui tests/selftest-in-a-stack.livecodescript
+          cat "$RUNNER_TEMP/stack.log"
+          [ "$(tail -n 1 "$RUNNER_TEMP/stack.log")" = "$(tail -n 1 "$RUNNER_TEMP/engine.log")" ]
       # The demo window, driven on the desktop engine with no display (-ui):
       # it must open playing, play its five scenes through, take every
       # button, a typed line and a port chosen from its list, and close its

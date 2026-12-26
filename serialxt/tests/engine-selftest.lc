@@ -35,15 +35,23 @@
 -- 64-bit desktop system over the package people install.
 
 local sPassed, sFailed
+local sLeftovers      -- how many refused values were told to the next call too
+
+-- Every line this test prints. tests/selftest-in-a-stack.livecodescript,
+-- which runs this file on an engine that has no server one beside it, puts
+-- its own way out in the place of this one's.
+command say pLine
+   put pLine & return
+end say
 
 on check pName, pOk, pDetail
    if pOk then
       add 1 to sPassed
-      put "PASS " & pName & return
+      say "PASS " & pName
    else
       add 1 to sFailed
-      put "FAIL " & pName & " - " & pDetail & return
-      put "::error title=serialxt engine self-test::" & pName & " - " & pDetail & return
+      say "FAIL " & pName & " - " & pDetail
+      say "::error title=serialxt engine self-test::" & pName & " - " & pDetail
    end if
 end check
 
@@ -130,7 +138,7 @@ command testListing
    set the caseSensitive to true
    put serialPorts() into tPorts
    check "the machine's ports are listed without a refusal", serialLastError() is empty, serialLastError()
-   put "INFO this machine has" && the number of lines of tPorts && "serial ports" & return
+   say "INFO this machine has" && the number of lines of tPorts && "serial ports"
    repeat for each line tName in tPorts
       put serialPortInfo(tName) into tInfo
       check "a listed port is known by its name: " & tName, tInfo["name"] is tName, tInfo["name"]
@@ -140,7 +148,7 @@ command testListing
          if tellsWhose(tLine, tInfo["transport"]) then put ";" && tLine && "(" & the number of chars of tInfo[tLine] && "characters)" after tTold
          else put ";" && tLine && tInfo[tLine] after tTold
       end repeat
-      put tTold & return
+      say tTold
    end repeat
    check "nothing came or went since that listing", serialPortsChanged() is false
    check "looking for nothing finds every port", serialFindPorts(empty) is tPorts, oneLine(serialFindPorts(empty))
@@ -329,6 +337,7 @@ command testLoopback
    check "a break is held", serialSetBreak(tPort, true) and elementOf(serialSignals(tPort), "break") is true, serialLastError()
    check "...and heard by the plug", nextEvent(tPort) is "break 1" and elementOf(serialStatus(tPort), "breaks") is 1
    check "...and let go", serialSetBreak(tPort, false) and elementOf(serialSignals(tPort), "break") is false, serialLastError()
+   get serialSimStep(tPort, 2) -- the next one begins when the wire has rested for the time of a byte
    dropEvents tPort
    check "a timed break", serialSendBreak(tPort, 50) and elementOf(serialSignals(tPort), "break") is true, serialLastError()
    get serialSimStep(tPort, 49)
@@ -468,6 +477,15 @@ command testLink
    get serialSetRTS(tA, true)
    dropEvents tB
    check "a break at one end is heard at the other", serialSendBreak(tA, 20) and serialSimStep(tA, 30) and nextEvent(tB) is "break 1", serialLastError()
+   -- a break takes its turn among the bytes
+   dropEvents tB
+   check "bytes, a break and bytes are taken in one go", serialWriteText(tA, "one") and serialSendBreak(tA, 20) and serialWriteText(tA, "two") and elementOf(serialSignals(tA), "break") is true, serialLastError()
+   get serialSimStep(tA, 1)
+   check "...the break waits for the bytes before it", nextEvent(tB) is "none" and serialAvailable(tB) is 1
+   get serialSimStep(tA, 15)
+   check "...the bytes after it wait for its end", nextEvent(tB) is "break 1" and serialReadText(tB) is "one" and serialWritePending(tA) is 3
+   get serialSimStep(tA, 15)
+   check "...and then they go", serialReadText(tB) is "two" and elementOf(serialSignals(tA), "break") is false and serialWritePending(tA) is 0
    -- one end at another speed reads rubbish
    get serialDiscard(tA, "both")
    get serialDiscard(tB, "both")
@@ -594,10 +612,24 @@ command testPair pOne, pTwo
    check "pair: both close", serialCloseAll() is 2 and serialOpenCount() is 0, serialOpenCount()
 end testPair
 
+-- An engine without OXT-Beyond's fix of 0.2.4 (LiveCode Community 9.6.3's and
+-- OpenXTalk Lite 9.7.1's are two) keeps the error of a value it refused after
+-- giving it to the script, and the next extension call fails with it, whatever
+-- that call is (engine note 6.26). This is that next call, so that no check
+-- fails for the one before it.
+command dropLeftover
+   try
+      get serialABIVersion()
+   catch tError
+      add 1 to sLeftovers
+   end try
+end dropLeftover
+
 -- Values of the wrong shape at the typed boundary: a refusal or an LCB
 -- error the script can catch, never a crash.
 command testTypedBoundary
    local tPort, tCaught
+   put 0 into sLeftovers
    put serialOpen("sim:loopback", 9600) into tPort
    put false into tCaught
    try
@@ -605,6 +637,7 @@ command testTypedBoundary
    catch tError
       put true into tCaught
    end try
+   dropLeftover
    check "a word where a speed goes is an error the script can catch", tCaught
    put false into tCaught
    try
@@ -612,6 +645,7 @@ command testTypedBoundary
    catch tError
       put true into tCaught
    end try
+   dropLeftover
    check "an empty port is an error the script can catch", tCaught
    put false into tCaught
    try
@@ -619,7 +653,9 @@ command testTypedBoundary
    catch tError
       put true into tCaught
    end try
+   dropLeftover
    check "a word that is neither true nor false is an error the script can catch", tCaught
+   if sLeftovers > 0 then say "INFO this engine gives a refused value's error to the next extension call too (" & sLeftovers && "of 3; engine note 6.26)"
    check "a number given as text is taken as the number", serialSetBaud(tPort, "19200") and elementOf(serialSettings(tPort), "baud") is 19200, serialLastError()
    check "true and false given as text are taken", serialSetDTR(tPort, "false") and elementOf(serialSignals(tPort), "dtr") is false and serialSetDTR(tPort, "true"), serialLastError()
    check "a number where a name goes is taken as its text, and refused as a name", serialOpen(42, 9600) is 0 and serialLastError() is not empty, serialLastError()
@@ -722,31 +758,38 @@ command sweepEveryHandler
 end sweepEveryHandler
 
 -- ---------------------------------------------------------------------
-put 0 into sPassed
-put 0 into sFailed
-put "INFO engine " & the version && the platform && the processor & return
-try
-   set the revLibraryMapping["serialxt"] to $1
-   load extension from file $0
-   check "the extension loads", the result is empty and "org.openxtalk.library.serialxt" is among the lines of the loadedExtensions, \
-         "result '" & oneLine(the result) & "'"
-   if sFailed is 0 then
-      put "INFO " & serialLibraryVersion() & return
-      testLibrary
-      testListing
-      testLoopback
-      testBoard
-      testLink
-      testRealTime
-      if $3 is not empty then testPair $2, $3
-      else put "INFO no PORT and PEER, so no port of the machine was opened" & return
-      testTypedBoundary
-      sweepEveryHandler
-      check "nothing is left open", serialOpenCount() is 0, serialOpenCount()
-   end if
-catch tError
-   check "the run finished", false, oneLine(tError)
-end try
-put "SUMMARY " & sPassed && sFailed & return
-quit sFailed
+-- The whole run. It returns the number of failures.
+command runSelftest pModule, pLibrary, pPort, pPeer
+   local tError
+   put 0 into sPassed
+   put 0 into sFailed
+   say "INFO engine " & the version && the platform && the processor
+   try
+      set the revLibraryMapping["serialxt"] to pLibrary
+      load extension from file pModule
+      check "the extension loads", the result is empty and "org.openxtalk.library.serialxt" is among the lines of the loadedExtensions, \
+            "result '" & oneLine(the result) & "'"
+      if sFailed is 0 then
+         say "INFO " & serialLibraryVersion()
+         testLibrary
+         testListing
+         testLoopback
+         testBoard
+         testLink
+         testRealTime
+         if pPeer is not empty then testPair pPort, pPeer
+         else say "INFO no PORT and PEER, so no port of the machine was opened"
+         testTypedBoundary
+         sweepEveryHandler
+         check "nothing is left open", serialOpenCount() is 0, serialOpenCount()
+      end if
+   catch tError
+      check "the run finished", false, oneLine(tError)
+   end try
+   say "SUMMARY " & sPassed && sFailed
+   return sFailed
+end runSelftest
+
+runSelftest $0, $1, $2, $3
+quit the result
 ?>

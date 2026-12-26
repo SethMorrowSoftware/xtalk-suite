@@ -1046,9 +1046,12 @@ end drPause
 -- The window's look
 
 -- What each scene shows, and the words before any, each put in the box as
--- a scene puts it and measured: none may run below it
+-- a scene puts it and measured: none may run below it. Where one does, the
+-- lines it was broken into are told too: on 2026-12-26 one run of ten on
+-- LiveCode Community 9.6.3's engine (Windows 11, -ui) measured scenes 1 to 5
+-- three to seven times too tall in the engine's own font, and told no more.
 command drAboutsFit
-   local tWas, tWasFont, tFont, tScene, tBox, tRect, tOver
+   local tWas, tWasFont, tFont, tScene, tBox, tRect, tOver, tBroken
    put drText("sbAbout") into tWas
    put the textFont of stack kStack into tWasFont
    put the rect of field "sbAbout" of card 1 of stack kStack into tRect
@@ -1059,7 +1062,9 @@ command drAboutsFit
          set the text of field "sbAbout" of card 1 of stack kStack to value("sbAbout(" & tScene & ")", stack kStack)
          put the formattedRect of line 1 to -1 of field "sbAbout" of card 1 of stack kStack into tBox
          if item 4 of tBox > item 4 of tRect or item 2 of tBox < item 2 of tRect then
-            put "scene" && tScene && tFont & ": its lines" && item 2 of tBox & "-" & item 4 of tBox & ", the box" && item 2 of tRect & "-" & item 4 of tRect & "; " after tOver
+            put the formattedText of field "sbAbout" of card 1 of stack kStack into tBroken
+            replace return with "/" in tBroken
+            put "scene" && tScene && tFont & ": its lines" && item 2 of tBox & "-" & item 4 of tBox & ", the box" && item 2 of tRect & "-" & item 4 of tRect & ", broken as" && tBroken & "; " after tOver
          end if
       end repeat
    end repeat
