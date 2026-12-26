@@ -115,6 +115,9 @@ def app_script(source, name):
                 whole = whole.rstrip()[:-1] + strip_literals(lines[at])
             if not re.search(r"\b(?:into|after|before)\b", whole):
                 line = re.sub(r"^(\s*)put\b", r"\1spxPrint", line)
+        elif re.search(r"\b(?:then|else)\s+put\b(?!.*\b(?:into|after|before)\b)", code):
+            # What such a line says would be lost, a failed check included.
+            raise Refused("prints after a then or an else (%s): give the put a line of its own" % line.strip())
         inside = code.rstrip().endswith("\\")
         line = re.sub(r"\$([0-9])", r"$SPELLXT_ARG_\1", line)
         line = line.replace("$#", "$SPELLXT_ARGS")

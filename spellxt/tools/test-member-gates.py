@@ -750,7 +750,8 @@ def test_app_runner():
                 ("no ?>", source.rstrip()[:-2], "does not start with"),
                 ("no <?lc", source[len("<?lc\n"):], "does not start with"),
                 ("no main part", source[:source.rindex("\nlocal t")] + "\n?>\n", "has no main part"),
-                ("no SUMMARY", source.replace('put "SUMMARY ', 'get "SUMMARY '), "prints in a way")):
+                ("no SUMMARY", source.replace('put "SUMMARY ', 'get "SUMMARY '), "prints in a way"),
+                ("a line printed after a then", source.replace("\n   if pOk then\n", '\n   if pOk then put "PASS " & pName\n   if pOk then\n', 1), "prints after a then")):
             cases += 1
             try:
                 runner.app_script(broken_source, "x")
