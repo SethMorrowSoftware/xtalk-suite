@@ -18,7 +18,10 @@ purpose:
      is refused;
   5. each table's own staleness is refused: a mark no library holds, an
      EXCUSED, UNMARKED or WRITTEN row nothing needs, a member with no licence
-     row, a member with no mark and no reason.
+     row, a member with no mark and no reason;
+  6. a member whose first libraries are still to come: its rows may wait, one
+     that brought none is refused, and which members those are is read from
+     the package builder's own rows.
 
 The real libraries are read by the gate itself, which runs right after this.
 """
@@ -157,13 +160,44 @@ def main():
         none, written={"q": ["Ada"]})), "WRITTEN names q")
     expect("a member that commits libraries and ships no licence", GATE.judge(held, {}, **none), "has no row for it")
 
+    # 6. a member whose first libraries are still to come
+    both = dict(named, new="MIT Ada")
+    first = dict(none, to_come={"new"})
+    spare = marks + [("Nobody's", [b"nobody"], "Nobody")]
+    expect("a member to come that brought nothing", GATE.judge(held, both, **first), "new: its first libraries")
+    expect("one that brought its mark", GATE.judge(held, both, **dict(first, marks=spare)))
+    expect("one that brought its reason", GATE.judge(held, both, **dict(first, unmarked={"new": "the fixture"})))
+    expect("one that brought a written name", GATE.judge(held, both, **dict(
+        first, marks=spare, written={"new": ["Ada"]})))
+    expect("a written name its licence files lack", GATE.judge(held, both, **dict(
+        first, marks=spare, written={"new": ["Grace"]})), '"Grace"')
+    expect("a row for another member that commits nothing", GATE.judge(held, both, **dict(
+        first, unmarked={"new": "the fixture", "q": "the fixture"})), "UNMARKED names q")
+    expect("the same reason once its libraries hold a mark", GATE.judge(
+        dict(held, new={"Tesseract": ["new/src/code/x/new.so"]}), dict(both, new="Tesseract"),
+        **dict(none, unmarked={"new": "the fixture"})), "UNMARKED says")
+
+    class Waits:
+        PACKAGES = [{"id": "org.x.new", "member": "new"}, {"id": "org.x.p", "member": "p"},
+                    {"id": "org.x.helper", "member": "p"}, {"id": "org.x.pure", "member": "pure"}]
+
+        @staticmethod
+        def waiting():
+            return {"org.x.new": "the fixture", "org.x.helper": "the fixture"}
+
+    if GATE.coming(held, Waits) != {"new"}:
+        problems.append("the members to come were read as %s" % sorted(GATE.coming(held, Waits)))
+    if GATE.coming(dict(held, new={}), Waits):
+        problems.append("a member with a library was read as one whose first is still to come")
+
     if problems:
         for p in problems:
             print("FAIL " + p)
         print("test-bundled-notices: FAILED (%d)" % len(problems))
         return 1
     print("test-bundled-notices: OK (%d marks each found and refused by name, %d written names each missed when cut, "
-          "and every stale row refused)" % (sum(len(m) for _, m, _ in GATE.MARKS), cut))
+          "every stale row refused, and a member to come held to a row)"
+          % (sum(len(m) for _, m, _ in GATE.MARKS), cut))
     return 0
 
 

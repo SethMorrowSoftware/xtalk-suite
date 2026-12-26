@@ -29,6 +29,14 @@ WHAT IT CHECKS, over every library under <member>/src/code/<platform>/
      and give no reason: each is a failure, so a mark that stopped working
      and a new member that brought none are both noticed.
 
+A MEMBER WHOSE FIRST LIBRARIES ARE STILL TO COME joins with a row here, its
+mark or its reason, before a release has built anything for it: the release
+runs this gate over what it built, and a member that brought no row would
+fail there, after every build. So while the package builder says that a
+member waits for its libraries, its rows may wait too, a mark that no
+library holds is taken for its own, and a member that brought nothing is
+refused at once.
+
 The licence files are the ones tools/build-lce-packages.py puts in the
 member's package (its LICENCES table), read as that builder reads them: a
 notice in a file that does not ship is not a notice.
@@ -219,8 +227,16 @@ def shipped(root, builder):
     return out
 
 
-def judge(found, texts, marks=None, excused=None, unmarked=None, written=None):
-    """Problems. Pure: the fixture test drives it on what it makes up."""
+def coming(found, builder):
+    """The members whose first libraries are still to come: the package
+    builder's row for them waits, and none is committed."""
+    waits = builder.waiting()
+    return {row["member"] for row in builder.PACKAGES if row["id"] in waits} - set(found)
+
+
+def judge(found, texts, marks=None, excused=None, unmarked=None, written=None, to_come=()):
+    """Problems. Pure: the fixture test drives it on what it makes up.
+    `to_come` is what coming() gives."""
     marks = MARKS if marks is None else marks
     excused = EXCUSED if excused is None else excused
     unmarked = UNMARKED if unmarked is None else unmarked
@@ -248,7 +264,9 @@ def judge(found, texts, marks=None, excused=None, unmarked=None, written=None):
             problems.append("%s: UNMARKED says its libraries hold no mark, and they hold %s"
                             % (member, ", ".join(sorted(found[member]))))
     for member, names in sorted(written.items()):
-        if member not in found or member not in texts:
+        if member not in found and member in to_come and member in texts:
+            pass    # its licence files are there before its libraries are
+        elif member not in found or member not in texts:
             problems.append("WRITTEN names %s, which commits no library" % member)
             continue
         for name in names:
@@ -256,13 +274,19 @@ def judge(found, texts, marks=None, excused=None, unmarked=None, written=None):
                 problems.append('%s: the licence files its package ships no longer say "%s", the holder of a file '
                                 "compiled into its libraries" % (member, name))
     held = {name for by_name in found.values() for name in by_name}
-    for name, _, _ in marks:
-        if name not in held:
+    spare = [name for name, _, _ in marks if name not in held]
+    if not to_come:
+        for name in spare:
             problems.append("MARKS: no committed library holds the mark of %s, so it can no longer notice one"
                             % name)
+    for member in sorted(to_come):
+        if member not in unmarked and not spare:
+            problems.append("%s: its first libraries are still to come and nothing here is ready for them, so this "
+                            "gate would stop their release. Give MARKS the mark of what it bundles, or UNMARKED the "
+                            "reason there is none" % member)
     for member, name in sorted(set(excused) - used):
         problems.append("EXCUSED: (%s, %s) excuses nothing" % (member, name))
-    for member in sorted(set(unmarked) - set(found)):
+    for member in sorted(set(unmarked) - set(found) - set(to_come)):
         problems.append("UNMARKED names %s, which commits no library" % member)
     return problems
 
@@ -279,7 +303,9 @@ def main():
     if not found:
         print("check-bundled-notices: no committed library under */src/code/")
         return 2
-    problems = judge(found, shipped(ROOT, load_builder()))
+    builder = load_builder()
+    to_come = coming(found, builder)
+    problems = judge(found, shipped(ROOT, builder), to_come=to_come)
     if "-v" in sys.argv[1:]:
         for member in sorted(found):
             print("  %-14s %s" % (member, ", ".join(sorted(found[member])) or "(no mark)"))
@@ -289,8 +315,9 @@ def main():
         print("check-bundled-notices: FAILED (%d problems)" % len(problems))
         return 1
     print("check-bundled-notices: OK (%d libraries of %d members read; every project found in one is named in the "
-          "licence files that ship with it)"
-          % (sum(len(f) for f in libraries(ROOT).values()), len(found)))
+          "licence files that ship with it)%s"
+          % (sum(len(f) for f in libraries(ROOT).values()), len(found),
+             "; still to commit a first library: " + ", ".join(sorted(to_come)) if to_come else ""))
     return 0
 
 
