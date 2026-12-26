@@ -136,6 +136,7 @@ static int s_failed = 0;
 #define THAI_THI "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88"     /* U+0E17 U+0E35 U+0E48: a Thai letter under two marks */
 #define REPLACEMENT "\xEF\xBF\xBD"                          /* U+FFFD, for what is not text */
 #define LONE_HALF "\xED\xA0\x80"                            /* U+D800 as three bytes: half a pair, alone */
+#define LAST_HALF "\xED\xBF\xBF"                            /* U+DFFF: the last half there is */
 #define DESERET_FIRST "\xF0\x90\x90\x80"                    /* U+10400 */
 #define DESERET_LAST "\xF0\x90\x90\xA7"                     /* U+10427 */
 #define DESERET_SMALL_FIRST "\xF0\x90\x90\xA8"              /* U+10428 */
@@ -166,6 +167,9 @@ static int s_failed = 0;
 #define RU_PRIVET_CAPS "\xD0\x9F\xD0\xA0\xD0\x98\xD0\x92\xD0\x95\xD0\xA2"
 #define RU_PREVET "\xD0\xBF\xD1\x80\xD0\xB5\xD0\xB2\xD0\xB5\xD1\x82"       /* privet, misspelled */
 #define RU_MIR "\xD0\xBC\xD0\xB8\xD1\x80"
+/* A Serbian name, whose first letter (U+0402) is byte 0x80 in CP1251, and the rest of it. */
+#define SR_URA "\xD1\x83\xD1\x80\xD0\xB0"
+#define SR_DJURA "\xD0\x82" SR_URA
 
 /* One letter in all its ways. Vietnamese's o with a circumflex and a dot
  * below: one character; the o with either accent and then the other one
@@ -285,12 +289,13 @@ static const char k_breton_dic[] = "2\n" "c" LETTER_APOS "hoar/S\n" "ha\n";
 static const char k_mixed_dic[] = "2\n" "c" QUOTE_CLOSE E_GRAVE "\n" "c" LETTER_APOS "hoar\n";
 static const char k_both_dic[] = "2\n" "aujourd" QUOTE_CLOSE "hui\n" "c'" E_GRAVE "\n";
 static const char k_cp1251_aff[] = "SET microsoft-cp1251\n" "TRY \xEE\xE1\xBA\xEA\xF2\n";
-static const char k_cp1251_dic[] = "1\n" "\xEE\xE1\x92\xBA\xEA\xF2\n";
+static const char k_cp1251_dic[] = "2\n" "\xEE\xE1\x92\xBA\xEA\xF2\n" "\x80\xF3\xF0\xE0\n";
 
 /* "bare": no word of it has an apostrophe, though one stands in a comment,
- * is a flag, and is in a word's description. "endings": no word has one and
- * an ending does. */
-static const char k_bare_aff[] = "SET UTF-8\n" "# here is it's comment\n" "TRY es'\n" "SFX ' Y 1\n" "SFX ' 0 s .\n";
+ * is a flag, is in what an ending is put after, and is in a word's
+ * description. "endings": no word has one and an ending does. */
+static const char k_bare_aff[] = "SET UTF-8\n" "# here is it's comment\n" "TRY es'\n" "SFX ' Y 1\n" "SFX ' 0 s .\n"
+                                 "SFX Q Y 1\n" "SFX Q 0 t [^']\n";
 static const char k_bare_dic[] = "4\n" "ganz/'\n" "haus\tph:hau's\n" "und\n" "O\n";
 static const char k_endings_aff[] = "SET UTF-8\n" "SFX P Y 1\n" "SFX P 0 's/P .\n";
 static const char k_endings_dic[] = "2\n" "ganz/P\n" "haus\n";
@@ -305,6 +310,10 @@ static const char k_apart_dic[] = "3\n" "h" VI_O_APART "i\n" "cafe" ACUTE "\n" "
 static const char k_joined_dic[] = "2\n" BN_BA BN_R BN_I "\n" EL_GNO EL_U_OXIA EL_S "\n";
 static const char k_split_dic[] = "3\n" BN_BA BN_R_TWO BN_I "\n" BN_BA BN_R_TWO "\n" BN_I BN_R BN_BA "\n";
 static const char k_few_dic[] = "4\n" EL_GNO EL_U_OXIA EL_S "\n" EL_KAL EL_A "\n" EL_A EL_KAL "\n" EL_KAL EL_KAL EL_A "\n";
+
+/* "dots": WORDCHARS that name the full stop, the hyphen and the apostrophes,
+ * none of which is taken from there, and the middle dot, which is. */
+static const char k_dots_aff[] = "SET UTF-8\n" "WORDCHARS .-'" QUOTE_CLOSE MIDDLE_DOT "\n";
 
 /* An .aff that names no encoding: Hunspell's default is ISO 8859-1. */
 static const char k_noset_aff[] = "TRY abc\n";
@@ -693,7 +702,7 @@ static void test_open_refusals(void)
 {
     static char long_path[5000];
     static char edge[4096 + 64];
-    const char *empty, *binary, *nocount, *nine, *oldmac, *bom, *broken, *noset, *iscii, *unknown;
+    const char *empty, *binary, *nocount, *blanks, *nine, *oldmac, *bom, *broken, *noset, *iscii, *unknown;
     int h;
 
     CHECK(spx_open(NULL, NULL) == 0 && error_has("no .aff file"), "no paths at all");
@@ -708,17 +717,21 @@ static void test_open_refusals(void)
     CHECK(spx_open("bad-\xFF\xFE.aff", s_plain_dic) == 0 && error_has("not text"), "a path that is not UTF-8");
 
     empty = write_text("empty.dic", "");
-    CHECK(empty && spx_open(s_plain_aff, empty) == 0 && error_has("empty"), "an empty .dic");
+    CHECK(empty && spx_open(s_plain_aff, empty) == 0 && error_has("is empty or could not be read"), "an empty .dic");
     binary = write_file("binary.dic", "5\nab\0cd\n", 8);
     CHECK(binary && spx_open(s_plain_aff, binary) == 0 && error_has("not a text file"), "a .dic with a NUL in it");
     nocount = write_text("nocount.dic", "hello\nworld\n");
     CHECK(nocount && spx_open(s_plain_aff, nocount) == 0 && error_has("number of words"), "a .dic with no count");
+    blanks = write_text("blanks.dic", " \t ");
+    CHECK(blanks && spx_open(s_plain_aff, blanks) == 0 && error_has("number of words"), "a .dic of nothing but blanks");
     /* the two files the wrong way round: an .aff does not begin with a count */
     CHECK(spx_open(s_plain_dic, s_plain_aff) == 0 && error_has("number of words"), "the two files swapped");
     /* lines that end with a CR alone, as `url "file:"` writes them on a Mac: Hunspell would read
      * such a file as ONE line, know no words, and not say so */
     oldmac = write_text("oldmac.dic", "2\rhello\rworld\r");
     CHECK(oldmac && spx_open(s_plain_aff, oldmac) == 0 && error_has("the .dic file end with a CR alone"), "a .dic whose lines end with a CR alone");
+    oldmac = write_text("oldmac3.dic", "1\ra");
+    CHECK(oldmac && spx_open(s_plain_aff, oldmac) == 0 && error_has("a CR alone"), "one letter after the CR is enough to tell");
     oldmac = write_text("oldmac.aff", "SET UTF-8\rTRY abc\r");
     CHECK(oldmac && spx_open(oldmac, s_plain_dic) == 0 && error_has("the .aff file end with a CR alone"), "an .aff whose lines do");
     CHECK(spx_open_count() == 0, "a refused open leaves nothing open");
@@ -733,6 +746,11 @@ static void test_open_refusals(void)
     nine = write_text("nine.dic", "9\nhello\none\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n");
     h = nine ? spx_open(s_plain_aff, nine) : 0;
     CHECK(h != 0 && spx_check(h, "eight") == 1, "a .dic of nine words");
+    spx_close(h);
+
+    blanks = write_text("blanks2.dic", " \t 2\nhello\nworld\n");
+    h = blanks ? spx_open(s_plain_aff, blanks) : 0;
+    CHECK(h != 0 && spx_check(h, "hello") == 1 && spx_check(h, "world") == 1, "a .dic with blanks before its count, which Hunspell reads past");
     spx_close(h);
 
     bom = write_text("bom.dic", "\xEF\xBB\xBF" "1\nhello\n");
@@ -885,6 +903,8 @@ static void test_words(void)
           spx_check(h, "\xF0\x80\x80\xAF") == -1 && spx_check(h, LONE_HALF) == -1 && spx_check(h, "\xF4\x90\x80\x80") == -1 &&
           spx_check(h, "\x80") == -1 && spx_check(h, "a\xBF") == -1,
           "cut, overlong in two, three and four bytes, half a pair, past the last code point, a stray tail");
+    CHECK(spx_check(h, LAST_HALF) == -1 && spx_check(h, "\xE0\xA0\x80") == 0 && spx_check(h, "\xEE\x80\x80") == 0 && spx_check(h, "\xED\x9F\xBF") == 0,
+          "the last half of a pair is refused; the first character of three bytes, and those on either side of the halves, are characters");
     {
         /* every place a sequence can end early, or have a byte that is no part of it */
         static const char *const broken[] = {
@@ -923,7 +943,7 @@ static void test_words(void)
     CHECK(spx_add_word_like(h, "zump", "jump") == 1 && spx_check(h, "zump") == 1 && spx_check(h, "zumps") == 1 &&
           spx_check(h, "zumped") == 1 && spx_check(h, "zumping") == 1, "a word added with another's endings");
     CHECK(spx_add_word_like(h, "zork", "nosuchmodel") == 0 && error_has("model"), "a model that is not a word");
-    CHECK(spx_remove_word(h, "hello") == 1 && spx_check(h, "hello") == 0, "a word made wrong");
+    CHECK(spx_remove_word(h, "hello") == 1 && !spx_last_error()[0] && spx_check(h, "hello") == 0, "a word made wrong");
     CHECK(spx_add_word(h, "hello") == 1 && spx_check(h, "hello") == 1, "and made right again");
     CHECK(spx_add_word(h, "") == 0 && spx_add_word(h, NULL) == 0 && spx_add_word(h, "a\xFF") == 0 &&
           spx_remove_word(h, "") == 0 && spx_add_word_like(h, "x", "") == 0, "the word calls refuse what check refuses");
@@ -938,6 +958,11 @@ static void test_words(void)
     CHECK(spx_check(h, "alpha") == 1 && spx_check(h, "betas") == 1 && spx_check(h, "world") == 0 && spx_check(h, "gamma") == 1,
           "the list's words, its model and its forbidden word");
     CHECK(spx_add_words(h, NULL) == 0 && spx_add_words(h, "") == 0 && !spx_last_error()[0], "an empty list is nothing to do");
+    memset(long_word, 'x', 257);
+    strcpy(long_word + 257, "\ndelta\n");
+    CHECK(spx_add_words(h, long_word) == 1 && error_has("not taken: xxxxxxxx") && strlen(spx_last_error()) == strlen("a line of the list was not taken: ") + 80 &&
+          spx_check(h, "delta") == 1, "a word of 257 bytes in a list is not taken, and 80 of them are shown");
+    CHECK(spx_add_words(h, "*\n/jump\nzork/\n") == 0 && error_has("not taken: *"), "nor is a line with no word in it, or no model");
     CHECK(spx_add_words(h, "nai" DIAERESIS "f\n") == 1 && spx_check(h, "na" I_DIAERESIS "f") == 1, "a list's words are kept composed too");
     CHECK(spx_add_words(h, "ok\n\xFF\n") == -1 && error_has("UTF-8"), "a list that is not UTF-8 is refused whole");
     /* a list as Notepad saves it: a byte order mark, and lines that end CR LF */
@@ -1046,6 +1071,7 @@ static void test_options(void)
     expect_text(h, "(mailto:bob@wrold.org) <HTTP://WROLD.ORG/> \"www.wrold.org\" and a@b.c", "", "in brackets, in capitals, short");
     expect_text(h, "the {wrold}@ and @{helo} and a {bq}@ dog and {helo}://", "", "an at sign or a scheme alone makes no address");
     expect_text(h, "the {www}. dog", "", "nor does www. alone");
+    expect_text(h, "MAILTO:wrold Mailto:wrold WWW.wrold and {wrold}:a/{helo}", "", "the two beginnings in capitals; a colon, a letter and a slash are none");
     addresses(h);
     CHECK(spx_set_option(h, "ignoreAddresses", 0) == 1, "ignoreAddresses off");
     expect_text(h, "Visit {https}://{example}.{com}/{helo} or mail {bob}@{example}.{com} and {www}.{wrold}.{org}.", "",
@@ -1081,6 +1107,8 @@ static void test_texts(void)
     expect_text(h, "don't and don" QUOTE_CLOSE "t and it" QUOTE_CLOSE "s the dogs' fox", "", "apostrophes inside a word, and one after");
     expect_text(h, "the " QUOTE_OPEN "quick" QUOTE_CLOSE " 'brown' \"fox\" and " QUOTE_OPEN "{helo}" QUOTE_CLOSE, NULL, "quotes are not part of a word");
     expect_text(h, "{dont't} the {dog's}", "", "an apostrophe does not make a wrong word right");
+    expect_text(h, "the '{helo}', the '{helo}'; ('{wrold}') '{wrold}'. the 'dog', ('{dgo}')", "",
+                "the quotes round a word are not marked with it, whatever follows them");
 
     /* hyphens */
     expect_text(h, "a well-known fox, a well-{knwon} dog, the Wi-Fi and {wel}-{knwon}", "", "only the wrong part of a hyphenated word is marked");
@@ -1117,6 +1145,7 @@ static void test_texts(void)
     expect_text(h, GRIN " {wrold} " FAMILY " {helo} the" GRIN "{tset}" GRIN, "W", "emoji before the words");
     expect_text(h, "the {helo} " GRIN, "W", "an emoji after the last word: the line is still the engine's to walk");
     expect_text(h, "{helo} " LONE_HALF " {wrold}", "W", "half a pair, alone, is one code unit");
+    expect_text(h, "{helo} " LAST_HALF " {wrold}", "W", "the other half too");
     expect_text(h, LONE_HALF "{helo}" LONE_HALF " the" LONE_HALF "{wrold}", "W", "and stops no word beside it from being asked");
     expect_text_n(h, "{helo} \0 {wrold}", 16, "W", "a NUL in the text is a character like another");
 
@@ -1151,6 +1180,14 @@ static void test_texts(void)
         expect_text(nb, "a {well-known} fox, the Wi-Fi and well-{knwon}", "", "both parts right and the whole wrong: the whole is marked");
         spx_close(nb);
     }
+    {
+        const char *dots = write_text("dots.aff", k_dots_aff);
+        int d = dots ? spx_open(dots, s_plain_dic) : 0;
+        CHECK(d > 0, "a dictionary whose WORDCHARS name the full stop opens");
+        expect_text(d, "the dog.the fox.{helo}.and well-{knwon} 'dog' col" MIDDLE_DOT "legi", "",
+                    "the stop, the hyphen and the apostrophe keep their own rules, and the middle dot joins");
+        spx_close(d);
+    }
     spx_close(h);
 }
 
@@ -1167,6 +1204,7 @@ static void test_ways(void)
     expect_text(h, "schul- und kinder, schul" HYPHEN " und schul" NB_HYPHEN " und", NULL, "a word the dictionary lists with its hyphen");
     expect_text(h, "der {schul} und {schul}" EN_DASH " und {schul} - garten" EN_DASH "kinder", "", "and not without it; a dash is no hyphen");
     expect_text(h, "der -ausgang und der {ausgang}", "", "a hyphen before the word");
+    expect_text(h, "der (-ausgang) und (" HYPHEN "ausgang) und -({ausgang})", NULL, "inside a bracket too, and only where it touches the word");
     expect_text(h, "garten- und {gerten}- und -{gerten} und '{gerten}'", "", "neither makes a wrong word right, and neither is marked");
     expect_text(h, "co' und co" QUOTE_CLOSE " und 'co' und {co}", "", "an apostrophe after the word");
     expect_text(h, "'nd' und " QUOTE_CLOSE "nd" QUOTE_CLOSE " und {nd}' und '{nd}", "", "one on each side");
@@ -1225,10 +1263,15 @@ static void test_ways(void)
     CHECK(spx_remove_word(h, "B") == 1 && spx_remove_word(h, "XXI") == 1 && spx_remove_word(h, "x-garten") == 1 &&
           spx_remove_word(h, "ph.d.") == 1, "a letter, a number, a joined and a dotted word removed");
     expect_text(h, "der {B} und C, {XXI} und XX, {x-garten} und q-garten, {ph.d}.", "", "are marked, and no others");
+    CHECK(spx_remove_word(h, "gerten-garten") == 1, "a joined word with a wrong part removed");
+    expect_text(h, "der {gerten}-garten", "", "is marked once, at that part: no two marks lie over each other");
     CHECK(spx_remove_word(h, "v.2x") == 1, "a dotted word with a number in it removed");
     expect_text(h, "der v.2x und {ph.d}.", "", "is passed over as the number is");
     CHECK(spx_add_word(h, "ph.d.") == 1, "one is added again");
     expect_text(h, "ph.d. und {ph}.{dx}.", "", "and is right again, as the dictionary's own word was");
+    expect_text(h, "ph.d. und ({ph}.d) und {ph}.d; und {ph}.d", "", "with its last stop, and not without it");
+    CHECK(spx_add_word(h, "abt.x") == 1, "a dotted word that ends in one letter added");
+    expect_text(h, "der abt.x und (abt.x) und {abt}.{xy}", "", "is found where a space follows it at once");
 
     /* a word added or removed with one apostrophe is so with the other */
     CHECK(spx_remove_word(h, "dell" QUOTE_CLOSE "acqua") == 1 && spx_check(h, "dell" QUOTE_CLOSE "acqua") == 0 && spx_check(h, "dell'acqua") == 0 &&
@@ -1297,6 +1340,8 @@ static void test_ways(void)
         CHECK(spx_check(k, UK_OB "'" UK_YEKT) == 1 && spx_check(k, UK_OB QUOTE_CLOSE UK_YEKT) == 1, "its word typed either way");
         t = spx_suggest(k, UK_OB UK_OB "'" UK_YEKT);
         CHECK(has_line(t, UK_OB "'" UK_YEKT), "and suggested as typed: \"%s\"", t);
+        CHECK(spx_check(k, SR_DJURA) == 1 && text_is(spx_stem(k, SR_DJURA), SR_DJURA), "a letter that is byte 0x80 there goes in and comes out: \"%s\"", spx_stem(k, SR_DJURA));
+        CHECK(spx_check(k, "\xC2\x80" SR_URA) == 0, "and U+0080 is not that letter");
         expect_text(k, UK_OB "'" UK_YEKT " {" UK_OB "'" UK_OB "}", "", "it has apostrophes too");
         spx_close(k);
     }
@@ -1308,6 +1353,8 @@ static void test_ways(void)
         CHECK(spx_check(k, "ganzs") == 1 && spx_check(k, "haus's") == 0, "its words, and one with an apostrophe asked alone");
         expect_text(k, "haus's und ganz" QUOTE_CLOSE "s und O'haus und {gans}'s und haus'{xy} und'n'haus und haus" LETTER_APOS "s", "",
                     "what stands between the apostrophes is judged instead");
+        CHECK(spx_remove_word(k, "ganz's-haus") == 1, "a joined word with one in it removed");
+        expect_text(k, "{ganz's-haus} und ganz's-ganz", "", "is marked whole, and no other");
         CHECK(spx_remove_word(k, "haus's") == 1, "one removed");
         expect_text(k, "{haus's} und {haus" QUOTE_CLOSE "s} und ganz's", "", "is marked whole");
         CHECK(spx_add_word(k, "gans's") == 1, "one added");
@@ -1481,6 +1528,29 @@ static void test_encodings(void)
         CHECK(spx_add_word(h, RU_PRIVET) == 0 && error_has("cannot write that word"), "nor can it be added");
         CHECK(spx_add_word(h, "Gr" U_UMLAUT SHARP_S "e") == 1 && spx_check(h, "Gr" U_UMLAUT SHARP_S "e") == 1, "a word it can write is added");
         CHECK(spx_check(h, "u" DIAERESIS "ber") == 1, "an accent typed as its own character is composed here too");
+        CHECK(spx_remove_word(h, RU_PRIVET) == 0 && error_has("cannot write that word"), "nor removed");
+
+        /* No word of this dictionary has an apostrophe, and its encoding has no byte for the
+         * typographic one, which a phone and a word processor type by themselves: the word is
+         * kept, and asked about, with the plain one. */
+        CHECK(spx_check(h, "geht's") == 0 && spx_add_word(h, "geht" QUOTE_CLOSE "s") == 1 && spx_check(h, "geht" QUOTE_CLOSE "s") == 1 &&
+              spx_check(h, "geht's") == 1 && spx_check(h, "geht" LETTER_APOS "s") == 1, "a word typed with a typographic apostrophe is added (%s)", spx_last_error());
+        CHECK(spx_add_words(h, "gib" QUOTE_CLOSE "s\nhab" LETTER_APOS "s\n") == 2 && spx_check(h, "gib's") == 1 && spx_check(h, "hab" QUOTE_CLOSE "s") == 1,
+              "from a list too (%s)", spx_last_error());
+        CHECK(spx_add_word_like(h, "d" QUOTE_CLOSE "Stra" SHARP_S "e", "Stra" SHARP_S "e") == 1 && spx_check(h, "d'Stra" SHARP_S "en") == 1,
+              "and with another's endings (%s)", spx_last_error());
+        t = spx_suggest(h, "Stra" QUOTE_CLOSE SHARP_S "e");
+        CHECK(has_line(t, "Stra" SHARP_S "e"), "one with a stray apostrophe has suggestions: \"%s\"", t);
+        t = spx_suggest(h, "get" QUOTE_CLOSE "s");
+        CHECK(has_line(t, "geht" QUOTE_CLOSE "s") && !strchr(t, '\''), "which have the apostrophe that was typed: \"%s\"", t);
+        CHECK(text_is(spx_stem(h, "geht" QUOTE_CLOSE "s"), "geht's"), "a stem is the word as it is kept");
+        CHECK(spx_remove_word(h, "geht" QUOTE_CLOSE "s") == 1 && !spx_last_error()[0] && spx_check(h, "geht's") == 0 && spx_check(h, "geht" QUOTE_CLOSE "s") == 0,
+              "and it is removed typed so (%s)", spx_last_error());
+        /* a joiner between two letters keeps them from being drawn as one: no part of the word */
+        CHECK(spx_add_word(h, "Auf" ZWNJ "lage") == 1 && spx_check(h, "Auflage") == 1 && spx_check(h, "Auf" ZWNJ "lage") == 1 && spx_check(h, "Auf" ZWJ "lage") == 1,
+              "a word typed with a joiner is added without it (%s)", spx_last_error());
+        t = spx_suggest(h, "Stra" ZWNJ "sse");
+        CHECK(has_line(t, "Stra" SHARP_S "e"), "and one has suggestions: \"%s\"", t);
         expect_text(h, "Die Stra" SHARP_S "e und die M" A_UMLAUT "dchen " U_UMLAUT "ber {grun} {Strase} {" RU_PRIVET "}", "",
                     "a text against an 8-bit dictionary");
         spx_close(h);
@@ -1720,7 +1790,9 @@ static void test_catalog(void)
     CHECK(spx_dictionary_verify("xx", "aff", "x", 1) == -1 && spx_dictionary_verify("en", "zip", "x", 1) == -1, "nothing to verify against");
     CHECK(spx_dictionary_verify("en", "license", zeros, bytes - 1) == 0 && error_has("bytes"), "a download of the wrong size");
     CHECK(spx_dictionary_verify("en", "license", zeros, bytes) == 0 && error_has("SHA-256"), "the right size and the wrong bytes");
-    CHECK(spx_dictionary_verify("en", "license", NULL, bytes) == 0 && spx_dictionary_verify("en", "license", zeros, -1) == 0, "no data");
+    CHECK(spx_dictionary_verify("en", "license", NULL, bytes) == 0 && error_has("no data") && spx_dictionary_verify("en", "license", zeros, -1) == 0 && error_has("no data"), "no data");
+    CHECK(spx_dictionary_verify("en", "license", NULL, 0) == 0 && error_has("the file is 0 bytes") && spx_dictionary_verify("en", "license", zeros, 0) == 0 && error_has("the file is 0 bytes"),
+          "a download of nothing");
 }
 
 static void test_digests(void)
@@ -1733,7 +1805,18 @@ static void test_digests(void)
     CHECK(spx_data_matches("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 56,
                            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1") == 1, "of 56 bytes, which pad into a second block");
     if (million) {
+        /* on either side of where the padding needs a second block, and of a block's end */
+        static const struct { int n; const char *digest; } k_edges[] = {
+            { 55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318" },
+            { 63, "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34" },
+            { 64, "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb" },
+            { 119, "31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb" },
+            { 120, "2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c" },
+        };
+        size_t k;
         memset(million, 'a', 1000000);
+        for (k = 0; k < sizeof k_edges / sizeof k_edges[0]; k++)
+            CHECK(spx_data_matches(million, k_edges[k].n, k_edges[k].digest) == 1, "of %d bytes", k_edges[k].n);
         CHECK(spx_data_matches(million, 1000000, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0") == 1, "of a million bytes");
         CHECK(spx_data_matches(million, 999999, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0") == 0, "one byte short");
         free(million);

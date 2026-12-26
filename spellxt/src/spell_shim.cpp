@@ -2,7 +2,7 @@
  * spell_shim.cpp - the flat C ABI that src/spellxt.lcb binds, over
  * Hunspell's C++ API. Part of spellxt for OpenXTalk (OXT).
  *
- * Hunspell (MPL 1.1 / GPL 2.0+ / LGPL 2.1+, used here under the MPL) is
+ * Hunspell (MPL 1.1 / GPL 2.0+ / LGPL 2.1+, the choice left open) is
  * built from source at a pinned commit (CMakeLists.txt) and linked
  * STATICALLY into this one library: spellxt.{so,dll,dylib}, exporting spx_*
  * and nothing else (src/spellxt.map, the derived ld64 list, MSVC's
@@ -1187,16 +1187,13 @@ int ask(Speller &sp, const std::string &word)
     return answer;
 }
 
-bool replace_all(std::string &s, const std::string &from, const std::string &to)
+void replace_all(std::string &s, const std::string &from, const std::string &to)
 {
-    bool any = false;
     size_t at = 0;
     while ((at = s.find(from, at)) != std::string::npos) {
         s.replace(at, from.size(), to);
         at += to.size();
-        any = true;
     }
-    return any;
 }
 
 /* A word as typed, made the word a dictionary lists: the soft hyphen is
@@ -1296,13 +1293,22 @@ bool word_forbidden(Speller &sp, const std::string &raw, bool dot_after)
 
 /* The word as the dictionary would write it, for what Hunspell must be
  * asked about ONE spelling (its suggestions: those for "dell'acqa" are good
- * only where the apostrophe is the dictionary's own). */
+ * only where the apostrophe is the dictionary's own). A dictionary in an
+ * 8-bit encoding cannot write every word as it was typed: there a joiner,
+ * which none of those encodings has, is left out, and where no word of the
+ * dictionary has an apostrophe the word gets the one they all have. */
 std::string dictionary_form(const Speller &sp, const std::string &raw)
 {
     std::string w = rewritten(plain_word(raw), sp.ways.most());
     plain_hebrew_marks(w);
+    if (!sp.utf8) {
+        replace_all(w, U_ZWNJ, "");
+        replace_all(w, U_ZWJ, "");
+    }
     if (sp.apostrophe)
         set_apostrophes(w, sp.apostrophe);
+    else if (!sp.utf8)
+        set_apostrophes(w, "'");
     return w;
 }
 
