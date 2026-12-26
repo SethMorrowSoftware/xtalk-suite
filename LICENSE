@@ -98,6 +98,8 @@ licenses, reproduced with their sources:
   gpioxt          joan2937/lg 0.2.2             Public domain (Unlicense)
   camxt           openpnp-capture 0.0.30        MIT
                   libjpeg-turbo 3.1.4.1         IJG License + BSD-3-Clause (Linux library)
+  serialxt        (no bundled code — C over each system's own serial
+                  calls)
   aixt            llama.cpp b12868 (with ggml)  MIT
                   whisper.cpp 1.9.6             MIT
                   miniaudio (the copy llama.cpp MIT No Attribution

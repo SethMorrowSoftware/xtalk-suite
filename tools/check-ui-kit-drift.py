@@ -183,6 +183,13 @@ EXEMPT = {
         "OXT-Beyond's dark showcase look, by the owner's request (2026-11-21)",
     os.path.join("artnetxt", "examples", "artnet-light-board.livecodescript"):
         "OXT-Beyond's dark showcase look, by the owner's request (2026-11-21)",
+    # serialxt's Serial Bench is a showcase to the same bar: OXT-Beyond's
+    # dark stage, playing the moment it opens, every colour of every field
+    # and button its own. Its drive test holds that (serialxt/tests/
+    # demo-drive.livecodescript: a colour set on each, 4.5 to 1 or better
+    # against what is behind it, no words cut off, no system-drawn control).
+    os.path.join("serialxt", "examples", "serial-bench.livecodescript"):
+        "a dark showcase in OXT-Beyond's look (the 2026-11-21 demo bar); its colours held by its drive test",
 }
 
 # The three spellings that mean "this file builds a window". Until the

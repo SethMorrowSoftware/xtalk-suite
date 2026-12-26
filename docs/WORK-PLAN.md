@@ -1816,7 +1816,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
-| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second and camxt's the twenty-third), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
+| 8 | The band of members with no harness went to four columns on 2026-12-06 (room for twenty-seven names; gpioxt's is the twenty-second, camxt's the twenty-third and serialxt's, 2026-12-26, the twenty-fourth), a long name taking two cells: drawn by no engine yet | S1 | 48 | the board shows every name whole, above the caption, on an engine |
 
 ### 2.28 lanxt
 
@@ -1885,7 +1885,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 7 | A demo stack: a board drawn on the card over the simulator (LEDs, a button, a servo dial), the same script running on a board, with the kit's look | coding | - | a paste-and-run example in `gpioxt/examples/` |
 | 8 | An in-engine harness folded into the suite paste (the simulator needs no board), replacing its NO_HARNESS entry | coding | - | the board's gpioxt row has a pill and a Run |
-| 9 | Serial (UART), which lg's library half also offers | coding | - | serial ports behind a simulated one and the shim's tests |
+| 9 | COVERED by serialxt since 2026-12-26 (2.32): a board's UART is a serial port like any other there, listed and opened by name, with simulated ones for tests. Serial (UART), which lg's library half also offers | - | - | - |
 
 ### 2.30 camxt
 
@@ -1923,6 +1923,54 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
 | 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
 | 10 | Cameras plugged in and unplugged noticed without `camRefresh`, and an open camera that is unplugged reported | coding | - | an event or an answer a stack can poll, on the three systems |
+
+### 2.32 serialxt
+
+- Joined 2026-12-26: serial ports through each system's own calls behind the `srx_*` C shim
+  (ABI 1) and the `serial*` binding: termios on Linux (and `termios2` for any speed), termios,
+  `IOSSIOSPEED` and IOKit's list on macOS, overlapped I/O and SetupAPI's list on Windows.
+  Ports listed with what they are, opened for one owner at any speed and shape, read as
+  whole lines, text or bytes without waiting, written in the background; the signal lines
+  set and watched; errors counted; an unplugged device told as an event. One thread to an
+  open port, which only moves bytes and queues events. New names only: the engine's own
+  serial ports (`open driver`) are untouched.
+- Nothing is vendored. The library first picked for it (2026-12-06), wjwwood/serial (MIT),
+  has had no commit since 2022-03-08 and no tag since 2015; its maintained fork,
+  gbionics/serial_cpp, has the same gaps on Windows (blocking I/O without overlapped calls,
+  no way to wait for data, no break) and takes no lock on an open port; libserialport is
+  LGPL. The systems' own calls are few and documented, so the shim makes them itself.
+- Simulated ports answer the same calls with the same refusals on every desktop platform: a
+  loopback plug, a linked pair, and a board that talks as a small Arduino sketch does. The
+  demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
+  plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
+- Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
+  with two linked pseudo terminals opened by name as ports, 1375 checks) and its random-input
+  test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
+  under Wine 9.0, COM1 and COM2 the same linked pair (1213 checks);
+  `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
+  x86_64) over a locally built library, 176 checks, none failed; the demo driven on the
+  desktop engine without a display in three states (with the extension, without it, with its
+  library missing), and 59 broken copies of it each caught; the guide's worked example taken
+  out of the page and run; the sketch compiled for an Uno and run on an emulated one
+  (simavr), held to the simulated board word for word through serialxt, 57 checks. Its
+  native lane repeats all of it. **No real serial device has been opened by it on any
+  system**, and no IDE has loaded it: verified statically there; needs an OXT pass with a
+  board.
+- Binaries: none committed yet (row 1). Desktop only, by design (`serialxt/CLAUDE.md`).
+- Publishing: `SethMorrowSoftware/serialxt` does not exist yet; the owner creates it empty
+  and a publish-members dispatch adopts it (row 4).
+
+| # | What | Needs | Runbook | Done when |
+|---|---|---|---|---|
+| 1 | The first release-binaries dispatch with `build: named`, `members: serialxt`, then the `ships` row | dispatch | - | `serialxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | The first pass with a REAL board, on Windows: the sketch `serialxt-board` on an Arduino, the board in the list with its maker and numbers, opened from Serial Bench at 9600, its readings drawn and its lamp switched, DTR restarting it, another speed, unplugged and plugged in while open, and refused while the Arduino IDE's monitor holds the port | S1 + an Arduino, after #1 | - | each on the record with the board's name and its USB chip; the labels in `serialxt/README.md` narrowed to what ran |
+| 3 | The same on Linux (the `dialout` group's refusal read too) and on a Mac (the `cu.` name), and a USB adapter with its TX and RX joined at 921600 and at 250000 | S1 + the devices, after #1 | - | each on the record |
+| 4 | The repository `SethMorrowSoftware/serialxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
+| 5 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 6 | The web: the browser's Web Serial (Chromium only) behind the same handlers, in the web archive | coding + OXT-Beyond | - | Serial Bench opens a board from a web page |
+| 7 | An in-engine harness folded into the suite paste (the simulated ports need no device), replacing its NO_HARNESS entry | coding | - | the board's serialxt row has a pill and a Run |
+| 8 | Windows' own serial code on a real Windows in CI: a runner has no port to open, so the lane reaches it under Wine alone; a virtual pair of COM ports there, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
+| 9 | The simulated board drops a whole line when its 2048 bytes of output are full (a `RATE` below about 35 ms at 9600 baud); a real board waits instead, so the two part there | coding | - | the sketch's test runs at `RATE 10` on both |
 
 ## 3. The apps
 

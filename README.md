@@ -18,10 +18,11 @@ capabilities app authors reach for: cryptography, BitTorrent, reliable-UDP realt
 Bitcoin and Ethereum primitives, 2-D physics with a game kit, Nostr, show control (OSC, MIDI
 and Art-Net lighting), and local AI (language models and speech recognition that run on the
 computer itself).** Each is a small, friendly set of xTalk handlers, and each native member
-bundles its library inside the extension, so there is nothing else to install. Twenty-six
+bundles its library inside the extension, so there is nothing else to install. Thirty-one
 extensions, plus three apps built on them.
 
-Every member is a thin binding over a proven C/C++ library (or pure LiveCodeScript for OnionXT,
+Every member is a thin binding over a proven C/C++ library (or, for serialxt, over the operating
+system's own serial calls; or pure LiveCodeScript for OnionXT,
 NostrXT, docxt and mailxt, and pure LiveCode Builder for artnetxt), built to one set of engineering rules so
 they read as one system and compose: identity, transport and storage can come from different
 members. The apps are the proof. All of it is developed here, and each member is also published
@@ -61,6 +62,7 @@ into its own repository ([docs/MEMBER-REPO-SPLIT.md](docs/MEMBER-REPO-SPLIT.md))
 | [lanxt](lanxt/) | `lan*` | mjansson/mdns 1.4.3 (public domain, one header) | Local network discovery with mDNS and DNS-SD (Bonjour, zeroconf): a stack announces a service with a name, a type, a port and TXT entries, and finds the services other machines announce (other copies of itself, printers, speakers, anything) as found, updated and lost events with each one's host, port and addresses; service types listed, `.local` names resolved; a loopback mode that needs no network. Desktop only |
 | [gpioxt](gpioxt/) | `gpio*` | joan2937/lg 0.2.2 (public domain; its library half, on Linux) | The pins of a Raspberry Pi, or of any Linux board with a GPIO character device: outputs and inputs with pull resistors, every change of a watched pin as a queued event with its time, debounce and a watchdog, software PWM, servo pulses and pulse trains, I2C and SPI devices. A simulator of all three on every desktop platform, with the same calls and refusals, so a stack is written on a laptop and carried to the board. Desktop only; real pins on Linux only |
 | [camxt](camxt/) | `cam*` | openpnp-capture 0.0.30 (MIT); libjpeg-turbo 3.1.4.1 inside the Linux library | Webcams: the computer's cameras listed with their picture sizes and frame rates, one opened, each new frame read as an image's imageData (or RGB, RGBA or grey bytes), mirrored, flipped or shrunk on the way; exposure, focus, brightness and the other settings with their ranges and automatics; the macOS permission question asked first. A simulated camera on every desktop platform, with the same calls and refusals, that shows a test picture or one the stack feeds it. Desktop only |
+| [serialxt](serialxt/) | `serial*` | each system's own serial calls (nothing bundled) | Serial ports, for an Arduino, a USB adapter, a GPS receiver or anything else with a COM port: every port listed with what it is and who made it, opened at any speed and shape, whole lines read without waiting, text and bytes written in the background, the signal lines set and watched, errors counted, and an unplugged device told as an event. A simulated board, a loopback plug and a linked pair on every desktop platform, with the same calls and refusals. It adds handlers beside the engine's own `open driver`, which stays as it was. Desktop only |
 
 Design facts that decide how you use them (each member's own docs have the rest):
 
@@ -166,6 +168,12 @@ Design facts that decide how you use them (each member's own docs have the rest)
   that reads an imageData (barcodext, ocrxt). On a Mac it asks the system's permission
   question before it so much as lists the cameras, and finds none rather than let macOS
   close an application that never said why it wants one (`camxt/docs/getting-started.md`).
+- **serialxt** gives each open port one thread that only moves bytes and queues events; the
+  stack takes lines and events from its own timer, so a slow device never holds the stack up
+  and nothing calls script. It opens a port for itself alone, and never one it was not told
+  to: the list is read without opening anything. Its simulated board talks as a small Arduino
+  sketch does, and `serialxt/examples/serialxt-board` is that sketch, for a real one
+  (`serialxt/docs/getting-started.md`).
 - **coinxt** signs only a digest the app hands it: the app owns custody. Secrets are wiped before
   free. `coinxt/examples/coin-wallet.livecodescript` is a full wallet over Esplora, Electrum or
   Bitcoin Core, clearnet or Tor.
@@ -244,6 +252,7 @@ holds every dated record); open work is in [docs/WORK-PLAN.md](docs/WORK-PLAN.md
 | lanxt | none yet (ABI 1; the first release dispatch is owed) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 57 checks, none failed (the module loaded, services announced and found between loopback contexts with names beyond ASCII and TXT entries as text and bytes, a late joiner, a change, goodbyes, events as arrays, every public handler called; `lanxt/tests/engine-selftest.lc`); the same day its smoke and random-packet tests clean under ASan/UBSan, and a service announced and found over real multicast between two sockets on one machine | two machines finding each other; another mDNS program (Avahi, Bonjour, a printer) on the record; committed libraries on any engine; any desktop IDE; Windows and macOS outside CI; a row in the suite paste |
 | gpioxt | none yet (ABI 1; the first release dispatch is owed) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 90 checks, none failed, all on the simulator (the module loaded, pins claimed, driven and read, events as arrays with their times, debounce and the watchdog, PWM, servo and pulse trains on the simulator's clock, I2C and SPI bytes both ways whole, every public handler called; `gpioxt/tests/engine-selftest.lc`); the same day its smoke test (438 checks) and random-call test clean under ASan/UBSan, on the simulator and with lg compiled in | **any real pin**: no Raspberry Pi and no GPIO, I2C or SPI device has met it, and the machine it was built on has no `/dev/gpiochip0`; an arm64 Linux library (none is built yet); committed libraries on any engine; any desktop IDE; Windows and macOS outside CI; a row in the suite paste |
 | camxt | 2026-12-06 (ABI 1; the six desktop platforms) | 2026-12-06 in OXT-Beyond's IDE on Windows (engine 9.7.1-BeyondEngine, x86_64), the committed `x86_64-win32` library installed from its `.lce`, with a Logitech C920: listed with its 35 formats, opened at three sizes, a live picture in an image (20 frames a second on screen), mirror, flip, shrink, brightness read and changed, a snapshot exported; and its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-06, over a locally built library: 69 checks, none failed, all on the simulated camera (the module loaded, frames read as binary data and compared byte for byte with the test picture in each layout, mirror, flip and shrink, settings and camera information as arrays, a picture fed in and read back, every public handler called; `camxt/tests/engine-selftest.lc`); the same day its smoke test (491 checks) and random-call test clean under ASan/UBSan, with openpnp-capture compiled in and without | **a real camera on macOS or Linux**, and the macOS permission question; on Windows two cameras at once, a camera another program holds, and any setting but brightness; the 32-bit Windows library on any engine; a row in the suite paste |
+| serialxt | none yet (ABI 1; the first release dispatch is owed) | its engine self-test on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64), 2026-12-26, over a locally built library: 176 checks, none failed, on the simulated ports (the module loaded, the machine's ports listed and left alone, bytes both ways whole, lines, speeds, shapes, signal lines, events as arrays, an unplugged port, every public handler called; `serialxt/tests/engine-selftest.lc`); its demo window driven on the desktop engine without a display, with the extension, without it and with its library missing (`serialxt/tests/demo-drive.livecodescript`); the same day its smoke test (1375 checks, two linked pseudo terminals opened by name among them) and random-input test clean under ASan/UBSan and TSan, its Windows code run under Wine over the same pair (1213 checks), and its Arduino sketch, compiled for an Uno and run on an emulated one, held to the simulated board word for word through serialxt (57 checks) | **any real serial device**: no Arduino, USB adapter or built-in port has been opened through it on any system; its code on Windows itself and on macOS outside CI; committed libraries on any engine; any desktop IDE; a row in the suite paste |
 | mailxt | pure script | the library in OXT-Beyond's standalone engine (`-ui`), 0.2.8-dp.3 and 0.2.7-rc.6, Linux x86-64, 2026-11-30, against local SMTP, IMAP, OAuth2 and HTTPS servers: every SMTP mode and mechanism, every IMAP call, the sign-in end to end and the refusals, with Python's email package re-reading every message sent (`mailxt/tools/run-engine-tests.py`; its native lane runs it on Linux, Windows and macOS on every change) | Gmail, Microsoft 365 or any real server; an IDE; HyperXTalk and LiveCode Community; mobile; a row in the suite paste |
 | onionxt | pure script | live-Tor core and `oxh*` hosting at bring-up (pre-suite, undated); offline self-test 74/0/1 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26; Esplora and Electrum over Tor from the coin wallet, 2026-09-02 and 09-03 | launching tor from the library (Mode B); four inline probes; an OnionXT-to-OnionXT round trip; live negative paths |
 | nostrxt | pure script | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (the NIP-44 cipher round trip included); relay connect, publish and ok-confirm live against wss://nos.lol, 2026-08-24 | the relay receive leg; NIP-42; `ws://`; bad-certificate TLS (engine note 6.8) |
@@ -325,6 +334,8 @@ gpioxt joined the same day with no Android build either (an app there cannot ope
 character device; `tools/build-android.sh` names it desktop-only too).
 camxt joined the same day with no Android build either (openpnp-capture has no camera code
 for it; `tools/build-android.sh` names it desktop-only as well).
+serialxt joined on 2026-12-26 with no Android build (an app there has no serial device file to
+open: USB serial goes through Java; `tools/build-android.sh` names it desktop-only too).
 [docs/ANDROID.md](docs/ANDROID.md) has the method and what differs per member (curlxt reads
 Android's system certificate store; onionxt, nostrxt and the three apps are not examined there).
 
@@ -423,6 +434,7 @@ put jsLibraryVersion()   -- jsxt
 put lanLibraryVersion()  -- lanxt
 put gpioLibraryVersion() -- gpioxt
 put camLibraryVersion()  -- camxt
+put serialLibraryVersion() -- serialxt
 ```
 
 ## The suite self-test

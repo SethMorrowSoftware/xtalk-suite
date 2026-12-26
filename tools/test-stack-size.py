@@ -116,8 +116,11 @@ def main():
     # 70 since 2026-12-24: nocloud left the kit, so its one uiChrome call
     # became a width line and a height line at kQsWinWidth x kQsWinHeight
     # (1040 x 640).
-    if "70 stack window dimension" not in out:
-        print("test-stack-size: expected 70 measured dimensions, got:\n" + out)
+    # 72 since 2026-12-26: serialxt/examples/serial-bench.livecodescript,
+    # Serial Bench, a width line and a height line at kSbW x kSbH
+    # (1100 x 620).
+    if "72 stack window dimension" not in out:
+        print("test-stack-size: expected 72 measured dimensions, got:\n" + out)
         return 1
 
     original = open(HOST, encoding="utf-8").read()

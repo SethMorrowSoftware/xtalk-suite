@@ -252,6 +252,14 @@ MEMBERS = [
            native=True, siblings=[],
            mirror_note="born in the suite (2026-12-06); its repository is "
                        "created empty for the suite to publish into"),
+    # serialxt (2026-12-26): serial ports (an Arduino, a USB adapter, a GPS
+    # receiver, a modem) through the operating system's own calls, with no
+    # library vendored, and simulated ports that work on every platform.
+    # Its gates read its own files only.
+    Member("serialxt", "serialxt", "extension", OWNER + "/serialxt",
+           native=True, siblings=[],
+           mirror_note="born in the suite (2026-12-26); its repository is "
+                       "created empty for the suite to publish into"),
     # mailxt is one pure-LiveCodeScript library, but it has a
     # native-<name>.yml lane (as artnetxt does): its tests run on an engine,
     # against local mail servers. Its gates read its own files only.

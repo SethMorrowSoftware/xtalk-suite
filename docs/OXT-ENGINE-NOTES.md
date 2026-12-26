@@ -2443,6 +2443,29 @@ the showcases listen on their own fixed ports, whatever `--port-base` says
 `SO_REUSEPORT` is shared: there, by Linux's rule for the option, the second
 `bind` fails and `the result` says so (6.12; not run here).
 
+### 6.23 The server engine's `wait` keeps a processor core busy when its standard input is at its end
+**OBSERVED 2026-12-26** (Linux x86_64, OXT-Beyond 0.2.7-rc.6's
+`server-community`, 9.7.1-OXT): a `.lc` file whose one statement of note was
+`wait 2 seconds` used 2.0 seconds of processor time (0.7 user, 1.3 system)
+with its standard input `/dev/null`, a regular file or a pipe whose writer had
+gone, and 0.04 seconds with an open pipe or with standard input closed.
+`wait ... with messages` did the same. Under `strace` the busy one made 11,826
+calls of `pselect6`, each returning at once with descriptor 0 readable. The
+wait still ended on time. It put serialxt's own port thread under suspicion,
+which had made 2,384 polls in 17 seconds of the same kind of run.
+**Why:** DOCUMENTED, engine source `engine/src/dsklnx.cpp`, `Poll`: unless
+the engine was started with `-ui` it adds the descriptor it is given to the
+set it selects on, which with no display is 0, and nothing reads from it
+there. At its end, standard input is always ready to read, so the select
+never sleeps.
+**Rule:** do not read a busy core in a server-engine run as the extension's:
+start the same script with `sleep 60 |` in front of it, or with `<&-` after
+it, and measure again. **Gate:** none.
+**Does NOT mean:** that a wait there is wrong or late, nor that the desktop
+engine does it: started with `-ui` (6.16) it used 0.03 seconds with the same
+`/dev/null`. A web server gives a script its own standard input, and what one
+gives was not examined here.
+
 ## 7. How to add to this file
 
 Add an entry with the next free number in its section (never reuse or

@@ -173,6 +173,10 @@ LCB_LIBS = {
     # camxt joined 2026-12-06. No other prefix begins with "cam" or begins
     # it (curlxt's is "curl", coinxt's "cx").
     "camxt/src/camxt.lcb": ("cam",),
+    # serialxt joined 2026-12-26. No other prefix begins with "serial" or
+    # begins it (sodiumxt's is "sx", and the demos' boot self-check block
+    # is "sc").
+    "serialxt/src/serialxt.lcb": ("serial",),
 }
 
 ENGINE_MESSAGES = ("socketError", "socketClosed", "socketTimeout")

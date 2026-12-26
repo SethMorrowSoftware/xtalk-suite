@@ -17,6 +17,9 @@
 #
 # WHAT A GREEN ROW MEANS: on that platform every self-test loaded its
 # module, bound every foreign handler in the packaged library and passed.
+# A member that has committed no library yet (a new one, before its first
+# release dispatch) has no package: the runner says WAITS for it, which is
+# neither green nor a failure.
 # The server engine has no window, sound card, camera or GPU to offer:
 # what a self-test could not reach it says in its INFO lines, which the
 # job summary carries. macOS x86-64 runs under Rosetta on an arm64 runner
@@ -103,7 +106,7 @@ jobs:
             sha256: b3ecc6d2e1798a65458d0e5c5ba3f4d621e512b79b98be0009ccc36faa7e3488
             engine: livecode-community-server
             wrap: 'arch -x86_64'
-            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,webpxt,xlsxt'
+            only: 'aixt,audioxt,barcodext,box3dxt,camxt,duckdbxt,gamepadxt,gpioxt,jsxt,lanxt,mssqlxt,ocrxt,pdfxt,render3dxt,serialxt,webpxt,xlsxt'
     steps:
       - uses: actions/checkout@v4
         with:
