@@ -70,6 +70,7 @@
  * no more: kernel32, setupapi and advapi32. */
 static const GUID k_class_ports = {0x4D36E978, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
 static const GUID k_class_modem = {0x4D36E96D, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
+static const GUID k_class_bluetooth = {0xE0CBF06C, 0xCD8B, 0x4647, {0xBB, 0x8A, 0x26, 0x3B, 0x43, 0xF0, 0xF9, 0x74}};
 static const DEVPROPKEY k_bus_reported_name = {
     {0x540B947E, 0x8B40, 0x45BC, {0xA8, 0xA2, 0x6A, 0x0B, 0x89, 0x4C, 0xBD, 0xA2}}, 4};
 static const DEVPROPKEY k_parent = {{0x4340A6C5, 0x93FA, 0x4706, {0x97, 0x2C, 0x7B, 0x64, 0x80, 0x08, 0xA5, 0xA7}}, 8};
@@ -802,7 +803,8 @@ static srx_listed_port *one_more(srx_listed_port **list, int *count, int *room)
 /* The serial number of a USB device from its instance id: the part after
  * the last backslash, when Windows did not make that part up itself (a
  * made-up one has an ampersand in it). An FTDI chip's is the third part of
- * VID_0403+PID_6001+A50285BIA, less the letter of its port. */
+ * VID_0403+PID_6001+A50285BIA, less the letter of its port, and made up in
+ * the same way for a chip that has none (VID_0403+PID_6001+5&2E1B8CF2&0&1). */
 static void serial_from_instance(const char *instance, char *into, size_t size)
 {
     const char *last = strrchr(instance, '\\');
@@ -813,8 +815,8 @@ static void serial_from_instance(const char *instance, char *into, size_t size)
         if (plus != NULL) {
             size_t n = 0;
             plus++;
-            while (plus[n] && plus[n] != '\\' && n + 1 < size) n++;
-            if (n > 1) {
+            while (plus[n] && plus[n] != '\\' && plus[n] != '&' && n + 1 < size) n++;
+            if (n > 1 && plus[n] != '&') {
                 memcpy(into, plus, n - 1);
                 into[n - 1] = 0;
             }
@@ -823,6 +825,37 @@ static void serial_from_instance(const char *instance, char *into, size_t size)
     }
     if (last == NULL || strchr(last, '&') != NULL) return;
     snprintf(into, size, "%s", last + 1);
+}
+
+/* The device at the other end of a Bluetooth port, from the port's
+ * instance id: the twelve hex digits between its last ampersand and its
+ * last underline, as in
+ *   BTHENUM\{00001101-...}_LOCALMFG&0000\7&2A4F5D3C&0&98D331F51A2B_C00000000
+ * 1 and the address, written 98:D3:31:F5:1A:2B; 0 if the twelve are zeros,
+ * which is the port Windows keeps for devices that connect to this PC; -1
+ * if the id has no such part. */
+static int address_from_instance(const char *instance, char *into, size_t size)
+{
+    const char *at = strrchr(instance, '&');
+    size_t i, o = 0;
+    int zeros = 1;
+    into[0] = 0;
+    if (at == NULL || size < 18) return -1;
+    at++;
+    for (i = 0; i < 12; i++) {
+        char c = upper_of(at[i]);
+        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))) {
+            into[0] = 0;
+            return -1;
+        }
+        if (c != '0') zeros = 0;
+        if (i > 0 && i % 2 == 0) into[o++] = ':';
+        into[o++] = c;
+        into[o] = 0;
+    }
+    if (zeros || at[12] != '_') into[0] = 0;
+    if (at[12] != '_') return -1;
+    return zeros ? 0 : 1;
 }
 
 /* A text property of a device, as UTF-8; empty if it has none. */
@@ -836,6 +869,60 @@ static void device_text(HDEVINFO set, SP_DEVINFO_DATA *device, DWORD property, c
         return;
     if (type != REG_SZ && type != REG_MULTI_SZ) return;
     utf8_from_wide(wide, into, size); /* of a list, the first */
+}
+
+/* A device's instance id, as UTF-8; empty if the system will not say. */
+static void instance_text(HDEVINFO set, SP_DEVINFO_DATA *device, char *into, size_t size)
+{
+    wchar_t wide[512];
+    into[0] = 0;
+    memset(wide, 0, sizeof wide);
+    if (SetupDiGetDeviceInstanceIdW(set, device, wide, (DWORD)(sizeof wide / sizeof wide[0]) - 1, NULL))
+        utf8_from_wide(wide, into, size);
+}
+
+/* The name of a paired Bluetooth device ("HC-05"), by its address: the
+ * device has an entry of its own in the setup database, beside those of
+ * its ports, whose instance id begins BTHENUM\DEV_98D331F51A2B. */
+static void bluetooth_name(const char *address, char *into, size_t size)
+{
+    HDEVINFO set = SetupDiGetClassDevsW(&k_class_bluetooth, NULL, NULL, 0);
+    SP_DEVINFO_DATA device;
+    char want[32] = "\\DEV_", instance[512];
+    size_t n = strlen(want);
+    DWORD index;
+    into[0] = 0;
+    if (set == INVALID_HANDLE_VALUE) return;
+    for (; *address && n + 1 < sizeof want; address++) {
+        if (*address != ':') want[n++] = *address;
+    }
+    want[n] = 0;
+    for (index = 0; into[0] == 0; index++) {
+        memset(&device, 0, sizeof device);
+        device.cbSize = sizeof device;
+        if (!SetupDiEnumDeviceInfo(set, index, &device)) break;
+        instance_text(set, &device, instance, sizeof instance);
+        if (has_nocase(instance, want)) device_text(set, &device, SPDRP_FRIENDLYNAME, into, size);
+    }
+    SetupDiDestroyDeviceInfoList(set);
+}
+
+/* Which of a Bluetooth device's two ports this is. Windows gives both the
+ * same words ("Standard Serial over Bluetooth link"), and only one of them
+ * reaches the device. That one says whose it is; the other says what it is
+ * for. */
+static void describe_bluetooth(const char *instance, srx_listed_port *p)
+{
+    char words[200];
+    int other_end = address_from_instance(instance, p->location, sizeof p->location);
+    if (other_end < 0) return;
+    if (other_end == 0) {
+        snprintf(words, sizeof words, "%.180s", p->description);
+        snprintf(p->description, sizeof p->description, "%s (for incoming connections)", words[0] ? words : "Bluetooth");
+        return;
+    }
+    bluetooth_name(p->location, p->product, sizeof p->product);
+    if (p->product[0]) snprintf(p->description, sizeof p->description, "%s (Bluetooth)", p->product);
 }
 
 /* What the setup database knows of the device behind one COM port. What it
@@ -868,6 +955,8 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
              strcmp(enumerator, "MF") == 0 || strcmp(enumerator, "PCMCIA") == 0)
         snprintf(p->transport, sizeof p->transport, "native");
     else if (enumerator[0]) snprintf(p->transport, sizeof p->transport, "virtual");
+    instance_text(set, device, instance, sizeof instance);
+    if (strcmp(p->transport, "bluetooth") == 0) describe_bluetooth(instance, p);
     /* a Bluetooth port's "VID&0001..." is the radio's, not a USB device's */
     if (strcmp(p->transport, "usb") != 0) return;
 
@@ -877,10 +966,6 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
         kind == DEVPROP_TYPE_STRING)
         utf8_from_wide(wide, p->product, sizeof p->product);
 
-    instance[0] = 0;
-    memset(wide, 0, sizeof wide);
-    if (SetupDiGetDeviceInstanceIdW(set, device, wide, (DWORD)(sizeof wide / sizeof wide[0]) - 1, NULL))
-        utf8_from_wide(wide, instance, sizeof instance);
     device_text(set, device, SPDRP_HARDWAREID, text, sizeof text);
     hex4_after(text, "VID", p->vendor_id, sizeof p->vendor_id);
     hex4_after(text, "PID", p->product_id, sizeof p->product_id);

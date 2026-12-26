@@ -75,6 +75,20 @@ library is this member's own C11, in three layers.
     stack script of the guide's Arduino section and its `checkEvents` out of the page and
     runs them. An edit to either block is an edit to tested code; a second worked stack
     in the guide earns the same.
+13. **What a port IS is asked of the system now, never remembered.** `look_up` in the shim
+    trusts the last listing only while the set of ports has the stamp it had then, so a
+    board that was pulled out is not described from memory. `srx_ports_changed` compares
+    with what the STACK was last told, which is another stamp: looking one port up must
+    not hide a change from a stack that watches for one. A backend's stamp covers more
+    than the names where the system offers it (Linux and macOS: the node's number), since
+    one board can take another's name between two looks.
+14. **A listing is tested on devices no test machine has.** `tests/backend_test.c` compiles
+    the shim over a made-up system; `tests/sysfs_test.c` compiles the Linux listing over a
+    `/sys/class/tty` laid out by the test; `tests/winlist_test.c` gives the Windows one an
+    instance id of each kind. A new kind of port, or a new way to tell one, goes into those
+    first, from the kernel's source, Microsoft's documentation or a real device, and the
+    test must fail without the change. No serial number, address or name of anybody's own
+    device goes into one.
 
 ## The demo
 
@@ -97,7 +111,8 @@ drive's environment.
 
 - `bash tools/run-gates.sh` passes (the static gate, shim coverage, the generated API
   reference and its fixture, the manifest).
-- `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`.
+- `ctest` passes in builds with `-DSERIALXT_SANITIZE=address` and `-DSERIALXT_SANITIZE=thread`
+  (the smoke, random-input and made-up-system tests, and the system's own listing's).
   A change to a backend also passes the smoke test over a pair of ports
   (`SERIALXT_TEST_PORT`, `SERIALXT_TEST_PEER`; docs/building.md has the recipe), and a
   change to `src/serial_win.c` passes it built with MinGW under Wine as well.

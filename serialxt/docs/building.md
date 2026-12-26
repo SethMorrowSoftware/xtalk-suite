@@ -51,6 +51,9 @@ no report. gcc or clang.
 |---|---|---|
 | `tests/smoke_test.c` | a compiler | Every export. On the simulated ports, whose clock it steps: bytes whole and in order at the speed set, lines, flow control, the signal lines, every event with its time, an unplugged device, every refusal, stale handles. Then the system's own serial code where there is something to run it on (below). |
 | `tests/fuzz_test.c` | a compiler | Random calls with random arguments, 40 seeds: no crash, no out-of-bounds read, no leak. `serialxt_fuzz 17` runs seed 17 again. |
+| `tests/backend_test.c` | a compiler | The shim over a made-up system, on every platform: a list with an Arduino on it, a port found by each thing known of it, boards that come and go under one name, a listing that fails, and a device that gives every answer a device can. |
+| `tests/sysfs_test.c` | a compiler, Linux | How the Linux listing reads the kernel, over a `/sys/class/tty` the test lays out itself: an Uno, adapters behind a hub and with two ports, UARTs that are there and are not, Bluetooth ports connected and not. |
+| `tests/winlist_test.c` | a compiler, Windows (or MinGW and Wine) | How the Windows listing reads an instance id, on one of each kind: an Uno, a CH340 with no serial number, FTDI's own ids, and the two ports of a Bluetooth device. |
 | `tests/engine-selftest.lc` | an engine | The binding, on a real engine: every public handler, the words a script passes, events as arrays, bytes and text across the boundary. |
 | `tests/demo-drive.livecodescript` | an engine | The demo: builds it, plays every scene, presses every button; in three modes. |
 | `tests/demo-drive-mutants.py` | an engine | That the drive can fail: breaks a copy of the demo one way at a time. |
@@ -58,7 +61,7 @@ no report. gcc or clang.
 | `tests/board-sketch/run.sh` | an engine, an AVR compiler, simavr | The Arduino sketch, built for an Uno and run on an emulated one, answers as the simulated board does. |
 | `tests/board-sketch/mutants.py` | the same | That the sketch test can fail. |
 
-The first two are `ctest`'s. The rest are run by the suite's native lane, and by hand as
+The C tests are `ctest`'s. The rest are run by the suite's native lane, and by hand as
 below.
 
 ### The system's serial code without a serial device
@@ -107,6 +110,7 @@ wine reg add 'HKLM\Software\Wine\Ports' /v COM1 /t REG_SZ /d /tmp/vcom0 /f
 wine reg add 'HKLM\Software\Wine\Ports' /v COM2 /t REG_SZ /d /tmp/vcom1 /f
 wineserver -k                    # the names are read when Wine next starts
 (cd build-win && SERIALXT_TEST_PORT=COM1 SERIALXT_TEST_PEER=COM2 wine ./serialxt_smoke.exe)
+(cd build-win && wine ./serialxt_fuzz.exe && wine ./serialxt_backend.exe && wine ./serialxt_winlist.exe)
 ```
 
 Wine wants a runtime directory (`XDG_RUNTIME_DIR`, such as `/run/user/<uid>`). **Name the

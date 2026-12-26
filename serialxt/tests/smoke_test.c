@@ -360,12 +360,28 @@ static void test_loopback(void)
     CHECK(srx_read_text(port) == 2);
     CHECK(text_is(srx_text(), "\xC3\xA9"));
     CHECK(srx_text_size() == 2);
-    /* ...but only once: with nothing new, the second ask takes it as it is */
+    /* ...for a quarter of a second after it came, however often it is asked
+     * for; then nothing is coming, and it is taken as it is */
     CHECK(srx_write(port, lead_only, 1) == 1);
     step(port, 2);
     CHECK(srx_read_text(port) == 0);
+    CHECK(srx_read_text(port) == 0);
+    step(port, 249); /* it came at 1.04: 249.96 ago */
+    CHECK(srx_read_text(port) == 0);
+    CHECK(srx_available(port) == 1);
+    step(port, 0.1); /* 250.06 */
     CHECK(srx_read_text(port) == 1);
     CHECK(text_is(srx_text(), "\xC3\x83")); /* byte C3 as the character of that number */
+    /* ...and what is whole before it does not wait with it */
+    CHECK(put(port, "ab\xC3") == 1);
+    step(port, 4);
+    CHECK(srx_read_text(port) == 2);
+    CHECK(text_is(srx_text(), "ab"));
+    CHECK(srx_available(port) == 1);
+    CHECK(put(port, "\xA9z") == 1);
+    step(port, 3);
+    CHECK(srx_read_text(port) == 3);
+    CHECK(text_is(srx_text(), "\xC3\xA9z"));
     /* bytes that are not UTF-8 are not dropped and not refused */
     CHECK(srx_write(port, not_utf8, 2) == 1);
     step(port, 3);
@@ -1875,7 +1891,9 @@ static void test_system(void)
 
 int main(void)
 {
-    setvbuf(stdout, NULL, _IOLBF, 0);
+    /* what was printed survives a crash (not _IOLBF: Microsoft's runtime has
+     * no line buffering, and ends a program that asks for it with size 0) */
+    setvbuf(stdout, NULL, _IONBF, 0);
     test_library();
     test_names();
     test_loopback();

@@ -78,6 +78,10 @@ What the system does not know is empty. "vendorID" and "productID" are the four 
 
 The serial number is the one to remember a particular board by, since the name of its port can change when it is plugged in somewhere else.
 
+The answer is how things are now: once a board is pulled out, its port is an empty array.
+
+The "location" of a Bluetooth port is the address of the device at the other end, such as 98:D3:31:F5:1A:2B. Windows gives such a device two ports, and only one of them reaches it: that one has the address, and the device's name in "product" and "description". The other has no address, and its description ends "(for incoming connections)". On Linux a Bluetooth port is listed once it has been set up with rfcomm, connected or not. On macOS the name of the port is made from the device's name.
+
 ```
 repeat for each line tName in serialPorts()
    put serialPortInfo(tName) into tInfo
@@ -91,9 +95,9 @@ end repeat
 
 Returns whether the machine's serial ports have changed since they were last listed.
 
-Returns: True if a port has come or gone since the last `serialPorts`, `serialFindPorts` or `serialPortInfo`.
+Returns: True if a port has come or gone since the last `serialPorts` or `serialFindPorts`.
 
-This is cheap, and meant to be asked from a timer, so that a menu of ports follows a board being plugged in or pulled out. It is true before the first listing.
+This is cheap, and meant to be asked from a timer, so that a menu of ports follows a board being plugged in or pulled out. It is true before the first listing. Asking about one port with `serialPortInfo` does not count as a listing, and hides no change from it.
 
 ```
 on watchPorts
@@ -347,7 +351,7 @@ Reads everything that has arrived, as text.
 
 Returns: The text; empty if nothing has arrived.
 
-The bytes are read as UTF-8, which is also right for plain ASCII. Bytes that are not UTF-8 are read as ISO 8859-1 (Latin 1), so nothing is ever dropped. A character whose last bytes have not arrived yet is left for the next call. This never waits. Line endings are left as the device sent them; `serialReadLine` takes them off.
+The bytes are read as UTF-8, which is also right for plain ASCII. Bytes that are not UTF-8 are read as ISO 8859-1 (Latin 1), so nothing is ever dropped. A character whose last bytes have not arrived yet is left for a later call, however often you ask; if a quarter of a second passes with nothing after it, it is read as it is. This never waits. Line endings are left as the device sent them; `serialReadLine` takes them off.
 
 ```
 put serialReadText(sPort) after field "terminal"

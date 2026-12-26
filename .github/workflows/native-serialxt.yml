@@ -209,10 +209,16 @@ jobs:
           grep -q '^NOTE system: no SERIALXT_TEST_PORT' "$RUNNER_TEMP/wine-smoke.log" && exit 1
           timeout 600 wine ./serialxt_fuzz.exe | tee "$RUNNER_TEMP/wine-fuzz.log"
           tail -n 1 "$RUNNER_TEMP/wine-fuzz.log" | grep -q '^serialxt fuzz test: OK'
+          timeout 600 wine ./serialxt_backend.exe | tee "$RUNNER_TEMP/wine-backend.log"
+          tail -n 1 "$RUNNER_TEMP/wine-backend.log" | grep -q '^serialxt backend test: OK'
+          timeout 600 wine ./serialxt_winlist.exe | tee "$RUNNER_TEMP/wine-winlist.log"
+          tail -n 1 "$RUNNER_TEMP/wine-winlist.log" | grep -q '^serialxt Windows listing test: OK'
           {
             echo "The Windows code (MinGW-w64) under $(wine --version), COM1 and COM2 a pair of pseudo terminals:"
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-smoke.log")"
             echo "- $(tail -n 1 "$RUNNER_TEMP/wine-fuzz.log")"
+            echo "- $(tail -n 1 "$RUNNER_TEMP/wine-backend.log")"
+            echo "- $(tail -n 1 "$RUNNER_TEMP/wine-winlist.log")"
             grep '^NOTE pair' "$RUNNER_TEMP/wine-smoke.log" | sort -u | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -463,6 +469,7 @@ jobs:
           lipo -archs build/serialxt.dylib | grep -q arm64
           arch -x86_64 build/serialxt_smoke | tail -n 1
           arch -x86_64 build/serialxt_fuzz | tail -n 1
+          arch -x86_64 build/serialxt_backend | tail -n 1
 
       - name: Stage the library
         shell: bash

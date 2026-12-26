@@ -383,6 +383,9 @@ what these systems are known to do; it has not been checked at a bench.
   after it. Close the port; open it again when the device is back.
 - **A Bluetooth port takes seconds to open**: the system connects to the device first, and
   `serialOpen` returns when it has.
+- **A Bluetooth board has two ports on Windows**, and one of them never answers. The one to
+  open has the board's name in its description, so `serialFindPorts("HC-05")` finds it. The
+  other says "(for incoming connections)": it waits for devices that call this PC.
 - **On macOS** every port has two names. Use the ones `serialPorts()` lists, which begin
   `/dev/cu.`; the `/dev/tty.` twins are for programs that wait to be called by a modem.
 

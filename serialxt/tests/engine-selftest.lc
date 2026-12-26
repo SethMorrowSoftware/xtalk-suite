@@ -206,9 +206,15 @@ command testLoopback
    get serialWrite(tPort, numToByte(195))
    get serialSimStep(tPort, 5)
    check "the first half of a character is kept back", serialReadText(tPort) is empty and serialAvailable(tPort) is 1
+   check "...however often it is asked for", serialReadText(tPort) is empty and serialReadText(tPort) is empty and serialAvailable(tPort) is 1
    get serialWrite(tPort, numToByte(169))
    get serialSimStep(tPort, 5)
    check "...until its second half comes", serialReadText(tPort) is numToCodepoint(233) and serialAvailable(tPort) is 0
+   get serialWrite(tPort, numToByte(195))
+   get serialSimStep(tPort, 5)
+   check "a half that nothing follows is kept back too", serialReadText(tPort) is empty and serialAvailable(tPort) is 1
+   get serialSimStep(tPort, 250)
+   check "...for a quarter of a second, and then read as it is", serialReadText(tPort) is numToCodepoint(195) and serialAvailable(tPort) is 0
    -- bytes that are not UTF-8 are read as Latin 1, never dropped
    get serialWrite(tPort, numToByte(233) & numToByte(65) & numToByte(255))
    get serialSimStep(tPort, 10)

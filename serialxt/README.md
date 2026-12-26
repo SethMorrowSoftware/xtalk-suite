@@ -28,7 +28,7 @@ termios (Linux, macOS)   the Win32 communications API (Windows)   the simulated 
 - **Read without waiting.** Every call returns at once with what has arrived.
   `serialReadLine` hands over one whole line at a time, however the bytes were chunked on
   the way; `serialRead` gives bytes as binary data, every value intact; `serialReadText`
-  reads UTF-8 and never splits a character.
+  reads UTF-8 and waits for the rest of a character that has only half arrived.
 - **Write in the background.** `serialWrite` and `serialWriteText` queue and return;
   `serialWritePending` and a "sent" event say when it has all gone.
 - **Any speed and shape.** 50 to 20,000,000 baud (250000 for DMX, 31250 for MIDI, 74880

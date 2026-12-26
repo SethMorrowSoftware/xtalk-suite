@@ -336,7 +336,9 @@ static void run(uint64_t seed, int steps)
 int main(int argc, char **argv)
 {
     int i, seeds = 0;
-    setvbuf(stdout, NULL, _IOLBF, 0);
+    /* what was printed survives a crash (not _IOLBF: Microsoft's runtime has
+     * no line buffering, and ends a program that asks for it with size 0) */
+    setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1) {
         for (i = 1; i < argc; i++) {
             run(strtoull(argv[i], NULL, 10), 20000);

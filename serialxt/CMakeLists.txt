@@ -111,8 +111,8 @@ elseif(UNIX)
 endif()
 
 # ---------------------------------------------------------------------------
-# The runtime tests. Both link the built library and call it through the
-# same C entry points the binding uses.
+# The runtime tests. The first two link the built library and call it
+# through the same C entry points the binding uses.
 #   smoke   every export: the simulated ports to the microsecond (their
 #           clock is stepped), every refusal, and then the system's own
 #           serial code for real, over a pseudo terminal on Linux and macOS
@@ -121,15 +121,45 @@ endif()
 #           SERIALXT_TEST_PEER, is its other end)
 #   fuzz    random calls with random arguments; must end without a crash or
 #           a leak
+# The others compile the sources they test into themselves, with the system
+# around them made up: the ports of a machine that no test machine is.
+#   backend the shim over a backend of the test's own: a list with an
+#           Arduino on it, boards that come and go, a device that gives
+#           every answer a device can
+#   sysfs   Linux only: the listing over a /sys/class/tty of the test's own,
+#           laid out as the kernel lays out USB, Bluetooth and built-in ports
+#   winlist Windows only: the listing's reading of a device's instance id,
+#           on ids of each kind
 # ---------------------------------------------------------------------------
 if(SERIALXT_BUILD_TESTS)
     enable_testing()
+    set(_srx_tests smoke fuzz backend)
     foreach(_test smoke fuzz)
         add_executable(serialxt_${_test} tests/${_test}_test.c)
-        set_target_properties(serialxt_${_test} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
         target_link_libraries(serialxt_${_test} PRIVATE serialxt)
+    endforeach()
+    add_executable(serialxt_backend tests/backend_test.c src/serial_shim.c)
+    target_include_directories(serialxt_backend PRIVATE src)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND _srx_tests sysfs)
+        add_executable(serialxt_sysfs tests/sysfs_test.c
+            src/serial_shim.c src/serial_posix.c src/serial_linux_termios2.c)
+        # folders of the test's own, below the one it runs in
+        target_compile_definitions(serialxt_sysfs PRIVATE
+            "SRX_SYSFS_TTY=\"sys/class/tty\"" "SRX_DEV_NODES=\"dev\"")
+    endif()
+    if(WIN32)
+        list(APPEND _srx_tests winlist)
+        # this one is serial_win.c too: the test includes it
+        add_executable(serialxt_winlist tests/winlist_test.c src/serial_shim.c)
+        target_include_directories(serialxt_winlist PRIVATE src)
+        target_link_libraries(serialxt_winlist PRIVATE setupapi advapi32)
+    endif()
+    foreach(_test IN LISTS _srx_tests)
+        set_target_properties(serialxt_${_test} PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
         if(NOT WIN32)
-            # the smoke test reads a pseudo terminal's far end on a thread
+            # the smoke test reads a pseudo terminal's far end on a thread,
+            # and the shim's lock is a pthread one
             target_link_libraries(serialxt_${_test} PRIVATE Threads::Threads)
         endif()
         if(MSVC)

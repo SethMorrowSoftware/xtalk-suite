@@ -123,6 +123,13 @@
 #define SRX_MAX_STEP_MS 3600000.0
 #define SRX_MAX_CATCH_UP_US 600e6
 
+/* How long the first bytes of a character wait for the rest of it before
+ * srx_read_text hands them over as they are. The next byte is right behind
+ * on the wire (a fifth of a second behind at 50 baud, the slowest), but a
+ * USB adapter passes bytes on in batches and a stack may ask every few
+ * milliseconds, so how often it asked says nothing. */
+#define SRX_SPLIT_WAIT_US 250000.0
+
 #define SRX_NAME_MAX 256
 
 #define SRX_KIND_FREE 0
@@ -205,8 +212,7 @@ struct srx_port {
     size_t ending_len;
     size_t scan;  /* how far into rx (from its first byte) lines have been counted */
     size_t lines; /* whole lines within that */
-    size_t held;  /* bytes of an unfinished character srx_read_text last left behind */
-    double held_mark;
+    double rx_at; /* when the newest byte came, on the port's clock (port_us) */
     /* events */
     srx_event *events;
     int event_head;
@@ -257,11 +263,17 @@ static unsigned char *g_bytes = NULL;
 static size_t g_bytes_cap = 0;
 static int g_bytes_length = 0;
 
-/* The last listing. */
+/* The last listing, and the stamp of the set of ports it saw. */
 static srx_listed_port *g_list = NULL;
 static int g_list_count = 0;
 static int g_list_known = 0;
 static unsigned g_list_stamp = 0;
+
+/* The set of ports the stack was last given the names of, which is what
+ * srx_ports_changed compares with. Not always the one above: asking about
+ * one port may have listed them again without telling the stack so. */
+static int g_told = 0;
+static unsigned g_told_stamp = 0;
 
 /* ------------------------------------------------------------------------- */
 /* clocks                                                                     */
@@ -598,6 +610,9 @@ static void push_event(srx_port *p, int kind, int value)
     p->event_count++;
 }
 
+/* The port's clock, in microseconds: its own, if it is simulated. */
+static double port_us(const srx_port *p) { return p->sim != NULL ? p->sim->clock_us : srxi_monotonic_us(); }
+
 /* ------------------------------------------------------------------------- */
 /* what a backend's thread calls (lock held)                                  */
 /* ------------------------------------------------------------------------- */
@@ -616,6 +631,7 @@ size_t srxi_rx_deliver(srx_port *port, const unsigned char *bytes, size_t count)
         return count;
     }
     port->n_read += (double)count;
+    port->rx_at = port_us(port);
     return count;
 }
 
@@ -1397,13 +1413,42 @@ static const srx_listed_port *listed(const char *canonical)
     return NULL;
 }
 
+/* What is known NOW of one port of the machine, or NULL (and says why).
+ * The last listing answers while the set of ports is still the one it saw,
+ * so asking about each port of a list costs one listing and not one for
+ * each. Once a port has come or gone, or for a name that is not in it, the
+ * system is asked again: a port that was pulled out is not described from
+ * memory. */
+static const srx_listed_port *look_up(const char *canonical)
+{
+    const srx_listed_port *info = NULL;
+    if (g_list_known && srxi_native_list_stamp() == g_list_stamp) info = listed(canonical);
+    if (info == NULL) {
+        if (refresh_list() < 0) return NULL;
+        info = listed(canonical);
+    }
+    if (info == NULL) fail("there is no serial port named %s", canonical);
+    return info;
+}
+
+/* A new listing, for the stack to have the names of. */
+static int list_for_stack(void)
+{
+    int count = refresh_list();
+    if (count >= 0) {
+        g_told = 1;
+        g_told_stamp = g_list_stamp;
+    }
+    return count;
+}
+
 /* The names of the machine's serial ports now, one to a line. */
 SRX_API const char *srx_ports_text(void)
 {
     size_t size = 0, at = 0;
     int i;
     clear_error();
-    if (refresh_list() < 0) return no_text();
+    if (list_for_stack() < 0) return no_text();
     for (i = 0; i < g_list_count; i++) size += strlen(g_list[i].name) + 1;
     if (!want_text(size)) return g_none;
     for (i = 0; i < g_list_count; i++) {
@@ -1425,7 +1470,7 @@ SRX_API const char *srx_ports_find(const char *part)
     int i, found = 0;
     clear_error();
     if (part == NULL) part = "";
-    if (refresh_list() < 0) return no_text();
+    if (list_for_stack() < 0) return no_text();
     for (i = 0; i < g_list_count; i++) size += strlen(g_list[i].name) + 1;
     if (!want_text(size)) return g_none;
     for (i = 0; i < g_list_count; i++) {
@@ -1448,13 +1493,14 @@ SRX_API const char *srx_ports_find(const char *part)
     return g_text;
 }
 
-/* 1 if the set of ports is not the one the last listing saw (a device was
- * plugged in or pulled out). Cheap: meant to be asked from a timer. */
+/* 1 if the set of ports is not the one the stack last had the names of (a
+ * device was plugged in or pulled out). Cheap: meant to be asked from a
+ * timer. */
 SRX_API int srx_ports_changed(void)
 {
     clear_error();
-    if (!g_list_known) return 1;
-    return srxi_native_list_stamp() != g_list_stamp;
+    if (!g_told) return 1;
+    return srxi_native_list_stamp() != g_told_stamp;
 }
 
 /* The simulated ports a stack can offer beside the real ones. */
@@ -1515,10 +1561,7 @@ SRX_API int srx_port_known(const char *name)
     sort = canonical_name(name, canonical, sizeof canonical, &kind, &end, id, sizeof id);
     if (sort == 0) return 0;
     if (sort == 2) return 1;
-    if (g_list_known && listed(canonical) != NULL) return 1;
-    if (refresh_list() < 0) return 0;
-    if (listed(canonical) != NULL) return 1;
-    return fail("there is no serial port named %s", canonical);
+    return look_up(canonical) != NULL;
 }
 
 /* One thing known about a port: 0 its name, 1 a description, 2 the
@@ -1534,15 +1577,8 @@ SRX_API const char *srx_port_info(const char *name, int which)
     sort = canonical_name(name, canonical, sizeof canonical, &kind, &end, id, sizeof id);
     if (sort == 0) return no_text();
     if (sort == 2) return set_text(sim_info(kind, end, canonical, which));
-    info = g_list_known ? listed(canonical) : NULL;
-    if (info == NULL) {
-        if (refresh_list() < 0) return no_text();
-        info = listed(canonical);
-    }
-    if (info == NULL) {
-        fail("there is no serial port named %s", canonical);
-        return no_text();
-    }
+    info = look_up(canonical);
+    if (info == NULL) return no_text();
     switch (which) {
     case 0:
         return set_text(info->name);
@@ -1759,6 +1795,7 @@ SRX_API int srx_open_count(void)
 SRX_API const char *srx_open_text(void)
 {
     char *text;
+    const char *kept;
     size_t at = 0, size = (size_t)SRX_MAX_HANDLES * (SRX_NAME_MAX + 16);
     int i;
     clear_error();
@@ -1774,9 +1811,9 @@ SRX_API const char *srx_open_text(void)
             at += (size_t)snprintf(text + at, size - at, "%s%d,%s", at > 0 ? "\n" : "", handle_of(i), g_port[i].name);
     }
     srxi_unlock();
-    set_text(text);
+    kept = set_text(text);
     free(text);
-    return g_text ? g_text : g_none;
+    return kept;
 }
 
 /* The name a port was opened under. */
@@ -1999,7 +2036,6 @@ SRX_API int srx_read(int handle, int max)
         memcpy(g_bytes, p->rx.data + p->rx.start, count);
         buf_consume(&p->rx, count);
         rescan_lines(p);
-        p->held = 0;
         made_room(p);
     }
     g_bytes_length = (int)count;
@@ -2009,8 +2045,8 @@ SRX_API int srx_read(int handle, int max)
 
 /* Takes everything that has arrived, as text, into the text buffer. The
  * first bytes of a character whose last bytes have not come yet are left
- * for the next call (once: a second call with nothing new takes them as
- * they are). How many bytes were taken. */
+ * for a later call, until they have waited SRX_SPLIT_WAIT_US with nothing
+ * after them: then they are taken as they are. How many bytes were taken. */
 SRX_API int srx_read_text(int handle)
 {
     srx_port *p = enter(handle);
@@ -2022,7 +2058,7 @@ SRX_API int srx_read_text(int handle)
     }
     count = p->rx.len;
     d = p->rx.data != NULL ? p->rx.data + p->rx.start : (const unsigned char *)g_none;
-    if (count > 0 && !p->lost) {
+    if (count > 0 && !p->lost && port_us(p) - p->rx_at < SRX_SPLIT_WAIT_US) {
         for (j = count; j > 0 && count - j < 3; j--) {
             unsigned char c = d[j - 1];
             if (c < 0x80) break;
@@ -2031,10 +2067,7 @@ SRX_API int srx_read_text(int handle)
                 break;
             }
         }
-        if (hold > 0 && p->held == hold && p->held_mark == p->n_read) hold = 0;
     }
-    p->held = hold;
-    p->held_mark = p->n_read;
     count -= hold;
     if (!text_from_bytes(d, count)) {
         srxi_unlock();
@@ -2123,7 +2156,6 @@ SRX_API int srx_read_line(int handle, int as_bytes)
     buf_consume(&p->rx, taken);
     p->lines--;
     p->scan = p->scan >= taken ? p->scan - taken : 0;
-    p->held = 0;
     made_room(p);
     srxi_unlock();
     return 1;
@@ -2148,7 +2180,6 @@ SRX_API int srx_discard(int handle, int which)
     if (which & 1) {
         buf_consume(&p->rx, p->rx.len);
         rescan_lines(p);
-        p->held = 0;
     }
     if (p->native != NULL && !p->lost) srxi_native_discard(p->native, which & 1, which & 2);
     if (which & 1) made_room(p);

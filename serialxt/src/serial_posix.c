@@ -1011,15 +1011,31 @@ static srx_listed_port *one_more(srx_listed_port **list, int *count, int *room)
     return entry;
 }
 
-static unsigned hash_more(unsigned hash, const char *text)
+/* One more port in a stamp: its name, and the number of its node, which is
+ * a new one when a device goes and another comes under the same name. */
+static unsigned hash_more(unsigned hash, const struct dirent *entry)
 {
+    const char *text = entry->d_name;
+    unsigned long long node = (unsigned long long)entry->d_ino;
     unsigned h = 2166136261u;
+    int i;
     for (; *text; text++) h = (h ^ (unsigned char)*text) * 16777619u;
+    for (i = 0; i < 8; i++) h = (h ^ (unsigned)((node >> (8 * i)) & 0xFFu)) * 16777619u;
     /* summed, so the order the system lists them in does not matter */
     return hash + h;
 }
 
 #if defined(__linux__)
+
+/* Where the kernel says what ttys there are, and where their nodes are.
+ * tests/sysfs_test.c compiles this file with two folders of its own here,
+ * laid out as the kernel lays them out for devices no test machine has. */
+#ifndef SRX_SYSFS_TTY
+    #define SRX_SYSFS_TTY "/sys/class/tty"
+#endif
+#ifndef SRX_DEV_NODES
+    #define SRX_DEV_NODES "/dev"
+#endif
 
 /* The first line of a small file, without its newline. 0 if unreadable. */
 static int file_text(const char *path, char *into, size_t size)
@@ -1048,15 +1064,38 @@ static void upper_hex4(const char *from, char *into, size_t size)
     into[i] = 0;
 }
 
-/* What sysfs knows of one tty that has a device behind it. */
+/* A Bluetooth serial port, and the serial port of a machine that is itself
+ * a USB device (a Raspberry Pi Zero on a PC's USB socket). Both are listed
+ * by their names: they have no device behind them in sysfs, a Bluetooth
+ * one until it is connected, which opening it does, the other ever. */
+static int is_bluetooth_name(const char *tty) { return strncmp(tty, "rfcomm", 6) == 0; }
+static int is_gadget_name(const char *tty) { return strncmp(tty, "ttyGS", 5) == 0; }
+
+/* What sysfs knows of one serial port. */
 static void describe_linux(const char *tty, srx_listed_port *p)
 {
     char path[PATH_MAX], real[PATH_MAX], dir[PATH_MAX], text[256];
     int is_usb = 0;
     char *slash;
 
-    snprintf(path, sizeof path, "/sys/class/tty/%s/device", tty);
+    snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/device", tty);
     if (realpath(path, real) == NULL) real[0] = 0;
+
+    /* Bluetooth first: what is above a connected port is the machine's own
+     * radio, which is a USB device in most laptops and is not what the port
+     * is. Its place is the address of the device at the other end. */
+    if (is_bluetooth_name(tty) || strstr(real, "/bluetooth/") != NULL) {
+        snprintf(p->transport, sizeof p->transport, "bluetooth");
+        snprintf(p->description, sizeof p->description, "Bluetooth serial port");
+        snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/address", tty);
+        if (file_text(path, text, sizeof text)) snprintf(p->location, sizeof p->location, "%.100s", text);
+        return;
+    }
+    if (is_gadget_name(tty)) {
+        snprintf(p->transport, sizeof p->transport, "usb");
+        snprintf(p->description, sizeof p->description, "USB gadget serial port");
+        return;
+    }
 
     /* A USB port's device sits under its USB interface, which sits under
      * the USB device: walk up to the folder that has idVendor. */
@@ -1090,37 +1129,34 @@ static void describe_linux(const char *tty, srx_listed_port *p)
         else snprintf(p->description, sizeof p->description, "USB serial device %s:%s", p->vendor_id, p->product_id);
         return;
     }
-    p->location[0] = 0;
-    if (strncmp(tty, "rfcomm", 6) == 0 || strstr(real, "/bluetooth") != NULL) {
-        snprintf(p->transport, sizeof p->transport, "bluetooth");
-        snprintf(p->description, sizeof p->description, "Bluetooth serial port");
-    } else {
-        snprintf(p->transport, sizeof p->transport, "native");
-        snprintf(p->description, sizeof p->description, "Serial port");
-    }
-    if (real[0]) snprintf(p->location, sizeof p->location, "%s", last_part(real));
+    snprintf(p->transport, sizeof p->transport, "native");
+    snprintf(p->description, sizeof p->description, "Serial port");
+    snprintf(p->location, sizeof p->location, "%s", real[0] ? last_part(real) : "");
 }
 
 /* Whether a name under /sys/class/tty is a serial port: it has a device
- * behind it (a console and a pseudo terminal have none), a node in /dev,
- * and is not one of the 8250 driver's places for a UART that is not there
- * (the kernel makes ttyS0 to ttyS31 whatever the machine has; `type` reads
- * 0 for the ones with nothing behind them). */
+ * behind it (a console and a pseudo terminal have none) or is one of the
+ * two kinds that never need one, it has a node in /dev, and it is not one
+ * of the 8250 driver's places for a UART that is not there (the kernel
+ * makes ttyS0 to ttyS31 whatever the machine has; `type` reads 0 for the
+ * ones with nothing behind them). */
 static int is_port(const char *tty)
 {
     char path[PATH_MAX], text[32];
     if (tty[0] == '.') return 0;
-    snprintf(path, sizeof path, "/sys/class/tty/%.200s/device", tty);
-    if (access(path, F_OK) != 0) return 0;
-    snprintf(path, sizeof path, "/sys/class/tty/%.200s/type", tty);
+    if (!is_bluetooth_name(tty) && !is_gadget_name(tty)) {
+        snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/device", tty);
+        if (access(path, F_OK) != 0) return 0;
+    }
+    snprintf(path, sizeof path, SRX_SYSFS_TTY "/%.200s/type", tty);
     if (file_text(path, text, sizeof text) && strcmp(text, "0") == 0) return 0;
-    snprintf(path, sizeof path, "/dev/%.200s", tty);
+    snprintf(path, sizeof path, SRX_DEV_NODES "/%.200s", tty);
     return access(path, F_OK) == 0;
 }
 
 int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
 {
-    DIR *d = opendir("/sys/class/tty");
+    DIR *d = opendir(SRX_SYSFS_TTY);
     struct dirent *e;
     int count = 0, room = 0;
     *list = NULL;
@@ -1146,12 +1182,12 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
 
 unsigned srxi_native_list_stamp(void)
 {
-    DIR *d = opendir("/sys/class/tty");
+    DIR *d = opendir(SRX_SYSFS_TTY);
     struct dirent *e;
     unsigned hash = 1;
     if (d == NULL) return 0;
     while ((e = readdir(d)) != NULL) {
-        if (e->d_name[0] != '.') hash = hash_more(hash, e->d_name);
+        if (e->d_name[0] != '.') hash = hash_more(hash, e);
     }
     closedir(d);
     return hash;
@@ -1236,6 +1272,14 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
         }
         snprintf(p->name, sizeof p->name, "%s", path);
 
+        /* Bluetooth first, by its name: a USB device above such a port
+         * would be the Mac's own radio, which is not what the port is */
+        if (strstr(path, "Bluetooth") != NULL || strstr(path, "BLTH") != NULL) {
+            snprintf(p->transport, sizeof p->transport, "bluetooth");
+            snprintf(p->description, sizeof p->description, "%s", tty);
+            IOObjectRelease(service);
+            continue;
+        }
         value = above(service, CFSTR("idVendor"));
         if (cf_number(value, &number)) {
             snprintf(p->vendor_id, sizeof p->vendor_id, "%04X", (unsigned)(number & 0xFFFF));
@@ -1254,8 +1298,6 @@ int srxi_native_list(srx_listed_port **list, char *why, size_t why_size)
             value = above(service, CFSTR("locationID"));
             if (cf_number(value, &number)) snprintf(p->location, sizeof p->location, "0x%08X", (unsigned)(number & 0xFFFFFFFF));
             if (value != NULL) CFRelease(value);
-        } else if (strstr(path, "Bluetooth") != NULL || strstr(path, "BLTH") != NULL) {
-            snprintf(p->transport, sizeof p->transport, "bluetooth");
         }
         if (p->product[0]) snprintf(p->description, sizeof p->description, "%s", p->product);
         else if (p->vendor_id[0])
@@ -1274,7 +1316,7 @@ unsigned srxi_native_list_stamp(void)
     unsigned hash = 1;
     if (d == NULL) return 0;
     while ((e = readdir(d)) != NULL) {
-        if (strncmp(e->d_name, "cu.", 3) == 0) hash = hash_more(hash, e->d_name);
+        if (strncmp(e->d_name, "cu.", 3) == 0) hash = hash_more(hash, e);
     }
     closedir(d);
     return hash;
