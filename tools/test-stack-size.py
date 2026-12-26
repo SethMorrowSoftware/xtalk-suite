@@ -118,8 +118,11 @@ def main():
     # (1040 x 640).
     # 71 since 2026-12-26: mqttxt/examples/mqtt-desk.livecodescript, MQTT
     # Desk, one uiChrome call at 900 x 600.
-    if "71 stack window dimension" not in out:
-        print("test-stack-size: expected 71 measured dimensions, got:\n" + out)
+    # 73 since the same day: serialxt/examples/serial-bench.livecodescript,
+    # Serial Bench, a width line and a height line at kSbW x kSbH
+    # (1100 x 620).
+    if "73 stack window dimension" not in out:
+        print("test-stack-size: expected 73 measured dimensions, got:\n" + out)
         return 1
 
     original = open(HOST, encoding="utf-8").read()

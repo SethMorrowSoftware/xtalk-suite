@@ -137,6 +137,20 @@ CASES = [
     (["othermember/src/x.c"], False),
 ]
 
+# A lane may start on ONE page of its docs when the lane RUNS that page.
+# serialxt's engine job takes the guide's worked example out of
+# docs/getting-started.md and runs it on an engine, so an edit to the guide
+# is an edit to tested code. The publisher's awk does not know the page (to
+# it a docs change starts nothing) and need not: its block takes a commit
+# that HAS a lane run as it is, which the scratch repository below holds
+# ("a docs-only push head WITH a lane run"). So for a lane named here the
+# filter must say yes and the awk no; every other lane must still say no to
+# the same page, and CASES hold every lane, these too, to its other docs.
+RUN_DOCS = {
+    "serialxt": "docs/getting-started.md",
+}
+GUIDE = "docs/getting-started.md"
+
 # Fixture: the patterns before 2026-11-16 started on every change to the
 # member, docs included; the evaluator must say so.
 old = ["<m>/**", ".github/workflows/native-<m>.yml"]
@@ -151,6 +165,7 @@ awk = publisher_awk() if shutil.which("awk") else None
 if awk is None:
     print("SKIP: no awk here; the publisher's half is not run")
 
+seen = set()
 for path in lanes:
     member = re.search(r"native-(\w+)\.yml$", path).group(1)
     with open(path, encoding="utf-8") as f:
@@ -170,6 +185,22 @@ for path in lanes:
         if awk is not None and awk_starts(awk, member, files) != want:
             fail("%s: the publisher reads %s as %s, the lane as %s"
                  % (member, files, not want, want))
+    page = RUN_DOCS.get(member)
+    if page is None:
+        if starts(blocks[0], ["%s/%s" % (member, GUIDE)]):
+            fail("%s: a change to %s alone starts the lane, and RUN_DOCS does "
+                 "not say the lane runs that page" % (member, GUIDE))
+        continue
+    seen.add(member)
+    if not starts(blocks[0], ["%s/%s" % (member, page)]):
+        fail("%s: the lane runs %s, and a change to that page alone does not "
+             "start it" % (member, page))
+    if awk is not None and awk_starts(awk, member, ["%s/%s" % (member, page)]):
+        fail("%s: the publisher's awk now starts on %s; RUN_DOCS' note that it "
+             "does not is stale" % (member, page))
+
+for member in sorted(set(RUN_DOCS) - seen):
+    fail("RUN_DOCS names %s, which has no native-%s.yml" % (member, member))
 
 def publisher_block():
     with open(os.path.join(WF, "publish-members.yml"), encoding="utf-8") as f:
