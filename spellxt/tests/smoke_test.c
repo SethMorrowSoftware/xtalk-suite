@@ -134,7 +134,14 @@ static int s_failed = 0;
 #define NIHONGO "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E"      /* U+65E5 U+672C U+8A9E: three Han characters */
 #define KANA_NO "\xE3\x81\xAE"                              /* U+306E */
 #define THAI_THI "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88"     /* U+0E17 U+0E35 U+0E48: a Thai letter under two marks */
+#define REPLACEMENT "\xEF\xBF\xBD"                          /* U+FFFD, for what is not text */
 #define LONE_HALF "\xED\xA0\x80"                            /* U+D800 as three bytes: half a pair, alone */
+#define DESERET_FIRST "\xF0\x90\x90\x80"                    /* U+10400 */
+#define DESERET_LAST "\xF0\x90\x90\xA7"                     /* U+10427 */
+#define DESERET_SMALL_FIRST "\xF0\x90\x90\xA8"              /* U+10428 */
+#define DESERET_SMALL_LAST "\xF0\x90\x91\x8F"               /* U+1044F */
+#define LINEAR_B_FIRST "\xF0\x90\x80\x80"                   /* U+10000, the first there is */
+#define LINEAR_B_LAST "\xF0\x90\x80\x8B"                    /* U+1000B */
 
 /* Hebrew: the letters of prof' ("professor"), of tsah"l (an abbreviation),
  * of g'irafa ("giraffe"), and a final mem to misspell the second with. */
@@ -686,7 +693,7 @@ static void test_open_refusals(void)
 {
     static char long_path[5000];
     static char edge[4096 + 64];
-    const char *empty, *binary, *nocount, *oldmac, *bom, *noset, *iscii, *unknown;
+    const char *empty, *binary, *nocount, *nine, *oldmac, *bom, *broken, *noset, *iscii, *unknown;
     int h;
 
     CHECK(spx_open(NULL, NULL) == 0 && error_has("no .aff file"), "no paths at all");
@@ -723,9 +730,21 @@ static void test_open_refusals(void)
     CHECK(h != 0 && text_is(spx_encoding(h), "UTF-8") && spx_check(h, "hello") == 1, "a first line as long as what is looked at, that ends CR LF (%s)", spx_last_error());
     spx_close(h);
 
+    nine = write_text("nine.dic", "9\nhello\none\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n");
+    h = nine ? spx_open(s_plain_aff, nine) : 0;
+    CHECK(h != 0 && spx_check(h, "eight") == 1, "a .dic of nine words");
+    spx_close(h);
+
     bom = write_text("bom.dic", "\xEF\xBB\xBF" "1\nhello\n");
     h = bom ? spx_open(s_plain_aff, bom) : 0;
     CHECK(h != 0 && spx_check(h, "hello") == 1, "a .dic that begins with a byte order mark");
+    spx_close(h);
+
+    /* a byte that is not UTF-8 in what the dictionary says of a word: the answer is text all the same */
+    broken = write_text("broken.dic", "2\nhello\tst:caf\xE9\nworld\tst:\xE9t\xE9\n");
+    h = broken ? spx_open(s_plain_aff, broken) : 0;
+    CHECK(h != 0 && text_is(spx_stem(h, "hello"), "caf" REPLACEMENT) && text_is(spx_stem(h, "world"), REPLACEMENT "t" REPLACEMENT),
+          "a dictionary with a byte that is not UTF-8: \"%s\", \"%s\"", spx_stem(h, "hello"), spx_stem(h, "world"));
     spx_close(h);
 
     noset = write_text("noset.aff", k_noset_aff);
@@ -780,7 +799,14 @@ static void test_handles(void)
         CHECK(spx_check_text(s, "helo", 4, 4) == -1 && error_has("not an open speller"), "handle %d: check_text", s);
         CHECK(spx_check_jobs() == 0 && text_is(spx_check_ranges(), ""), "handle %d: a refused check leaves no old answer", s);
     }
+    for (i = 0, made = 0; i < 100; i++)
+        made += spx_is_open(0x10010001 + i);   /* the first generation of a hundred slots, most of which do not exist */
+    CHECK(made <= 1, "a handle made up is not open (%d were)", made);
     CHECK(spx_is_open(h2) == 1 && spx_check(h2, "hello") == 1, "and the open one is untouched");
+    CHECK(spx_check_text(h2, "helo", 4, 4) == 1 && !spx_last_error()[0] && spx_check_text(h2, "hello", 5, -1) == 0 && !spx_last_error()[0],
+          "a check that went well leaves no error");
+    CHECK(spx_check_text(h2, "helo", 4, 0) == -1 && error_has("0 code units") && spx_check_text(h2, "", 0, 0) == 0,
+          "a text of no code units for the engine is an empty one");
 
     /* a slot is used again under a new generation: the old handle stays dead */
     for (i = 0; i < 300; i++) {
@@ -801,14 +827,15 @@ static void test_handles(void)
     CHECK(spx_close_all() == 0, "and has nothing to do the second time");
 
     /* a slot has 4,095 generations. When they are used up it is left alone, so no old handle can
-     * come back, and another takes its place: with 63 kept open, the 64th goes on being there */
+     * come back, and another takes its place: with 63 kept open, the 64th goes on being there, in
+     * a slot that is used until then (the low half of a handle is its slot's number) */
     for (i = 0; i < 63; i++)
         many[i] = spx_open(s_bare_aff, s_bare_dic);
     CHECK(spx_open_count() == 63, "63 spellers are open");
     h = 0;
     for (i = 0; i < 4200; i++) {
         int again = spx_open(s_bare_aff, s_bare_dic);
-        if (!again || again == h || spx_close(again) != 1) break;
+        if (!again || again == h || (again & 0xFFFF) > 66 || spx_close(again) != 1) break;
         if (!h) h = again;
     }
     CHECK(i == 4200 && spx_is_open(h) == 0, "a 64th opened and closed 4200 times (stopped at %d: %s)", i, spx_last_error());
@@ -858,6 +885,18 @@ static void test_words(void)
           spx_check(h, "\xF0\x80\x80\xAF") == -1 && spx_check(h, LONE_HALF) == -1 && spx_check(h, "\xF4\x90\x80\x80") == -1 &&
           spx_check(h, "\x80") == -1 && spx_check(h, "a\xBF") == -1,
           "cut, overlong in two, three and four bytes, half a pair, past the last code point, a stray tail");
+    {
+        /* every place a sequence can end early, or have a byte that is no part of it */
+        static const char *const broken[] = {
+            "a\xC3" "a", "a\xE2\x80", "a\xE2" "a\x99", "a\xE2\x80" "a", "a\xF0\x9F\x98", "a\xF0" "a\x98\x80", "a\xF0\x9F" "a\x80",
+            "a\xF0\x9F\x98" "a", "a\xF5\x80\x80\x80", "a\xC1\xBF", "a\xE0\x9F\xBF", "a\xF0\x8F\xBF\xBF", "a\xC3\xC3\xA9",
+        };
+        size_t k;
+        for (k = 0; k < sizeof broken / sizeof broken[0]; k++) {
+            CHECK(spx_check(h, broken[k]) == -1 && error_has("UTF-8"), "broken sequence %d as a word", (int)k);
+            CHECK(spx_check_text(h, broken[k], (int)strlen(broken[k]), -1) == -1 && error_has("UTF-8"), "broken sequence %d in a text", (int)k);
+        }
+    }
     CHECK(text_is(spx_suggest(h, "hel\xFFlo"), "") && error_has("UTF-8"), "suggest refuses the same");
     CHECK(text_is(spx_suggest(h, NULL), "") && text_is(spx_stem(h, ""), "") && text_is(spx_analyze(h, NULL), ""), "no word, no answer");
 
@@ -923,6 +962,63 @@ static void test_words(void)
     CHECK(spx_close(h) == 1, "closed");
 }
 
+/* One code point as UTF-8 (a half of a pair in three bytes, as an engine
+ * sends one that stands alone). Its length. */
+static int put_point(char *out, uint32_t cp)
+{
+    if (cp < 0x80) {
+        out[0] = (char)cp;
+        return 1;
+    }
+    if (cp < 0x800) {
+        out[0] = (char)(0xC0 | (cp >> 6));
+        out[1] = (char)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        out[0] = (char)(0xE0 | (cp >> 12));
+        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+    out[0] = (char)(0xF0 | (cp >> 18));
+    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+    out[3] = (char)(0x80 | (cp & 0x3F));
+    return 4;
+}
+
+/* Where an address begins and ends, a character at a time: the brackets
+ * and quotes that may open one, the characters that may stand beside its
+ * at sign, and every kind of space there is, which ends it. */
+static void addresses(int h)
+{
+    static const char *const opened[] = { "(www.wrold.org)", "<www.wrold.org>", "[www.wrold.org]", "\"www.wrold.org\"", "'www.wrold.org'",
+                                          "<\"[('bob@wrold.org" };
+    static const uint32_t spaces[] = { 0x09, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000, 0x2005, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000 };
+    size_t k;
+    int c;
+    char text[64];
+    for (k = 0; k < sizeof opened / sizeof opened[0]; k++)
+        CHECK(spx_check_text(h, opened[k], (int)strlen(opened[k]), -1) == 0, "an address in %s", opened[k]);
+    for (c = '!'; c <= '~'; c++) {
+        int alnum = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        snprintf(text, sizeof text, "wrold%c@wrold.org", c);
+        CHECK(spx_check_text(h, text, (int)strlen(text), -1) == (alnum ? 0 : 3), "%s: %d words marked", text, spx_check_text(h, text, (int)strlen(text), -1));
+        snprintf(text, sizeof text, "wrold@%cwrold.org", c);
+        CHECK(spx_check_text(h, text, (int)strlen(text), -1) == (alnum ? 0 : 3), "%s: %d words marked", text, spx_check_text(h, text, (int)strlen(text), -1));
+    }
+    expect_text(h, "wrold\xC3\x80@wrold.org \xC3\x80" "bob@\xC3\x80wrold.org", "", "a letter past ASCII beside the at sign");
+    for (k = 0; k < sizeof spaces / sizeof spaces[0]; k++) {
+        int n = (int)strlen(strcpy(text, "{wrold}"));
+        n += put_point(text + n, spaces[k]);
+        n += (int)strlen(strcpy(text + n, "www.wrold.org"));
+        n += put_point(text + n, spaces[k]);
+        n += (int)strlen(strcpy(text + n, "{wrold}"));
+        expect_text_n(h, text, n, NULL, "a space of any kind ends an address, and the word after it is asked");
+    }
+}
+
 static void test_options(void)
 {
     int h = spx_open(s_plain_aff, s_plain_dic);
@@ -937,6 +1033,7 @@ static void test_options(void)
     expect_text(h, "the 3rd dog and mp3 of 42 dogs", "", "numbers are passed over");
     CHECK(spx_set_option(h, "ignoreNumbers", 0) == 1 && spx_option(h, "ignoreNumbers") == 0, "ignoreNumbers off");
     expect_text(h, "the {3rd} dog and {mp3} of 42 dogs", "", "words with digits are asked; a number alone never is");
+    expect_text(h, "the \xD9\xA3\xD9\xA4 dogs and \xE0\xA5\xA7\xE0\xA5\xA8 dogs", NULL, "nor is one in another script's digits");
     CHECK(spx_set_option(h, "ignoreNumbers", 7) == 1 && spx_option(h, "ignoreNumbers") == 1, "any value but 0 is on");
 
     expect_text(h, "the NASA dog and the {QWXZ} fox, HELLO WORLD", "", "capitals are asked");
@@ -948,6 +1045,8 @@ static void test_options(void)
                 "addresses are passed over");
     expect_text(h, "(mailto:bob@wrold.org) <HTTP://WROLD.ORG/> \"www.wrold.org\" and a@b.c", "", "in brackets, in capitals, short");
     expect_text(h, "the {wrold}@ and @{helo} and a {bq}@ dog and {helo}://", "", "an at sign or a scheme alone makes no address");
+    expect_text(h, "the {www}. dog", "", "nor does www. alone");
+    addresses(h);
     CHECK(spx_set_option(h, "ignoreAddresses", 0) == 1, "ignoreAddresses off");
     expect_text(h, "Visit {https}://{example}.{com}/{helo} or mail {bob}@{example}.{com} and {www}.{wrold}.{org}.", "",
                 "an address is words like any other");
@@ -957,7 +1056,7 @@ static void test_options(void)
 
 static void test_texts(void)
 {
-    int h = spx_open(s_plain_aff, s_plain_dic), nb;
+    int h = spx_open(s_plain_aff, s_plain_dic), nb, n;
     static char big[1200];
     if (!h) return;
 
@@ -973,6 +1072,7 @@ static void test_texts(void)
     /* abbreviations and dots */
     expect_text(h, "The dog etc. and e.g. the fox.", "", "abbreviations the dictionary lists with their stops");
     expect_text(h, "The dog {etc} and {qv}.{ie}. the fox", "", "and ones it does not");
+    expect_text(h, "the {etc}, the ({etc}) and the etc., the (etc.)", "", "the stop is the word's only where there is one");
     expect_text(h, "the dog.the fox.{helo}.and", "", "words run together by stops are still asked one by one");
     expect_text(h, "the dog... and the {fx}...", "", "an ellipsis");
     expect_text(h, "E.G. the dog", "", "an abbreviation in capitals");
@@ -987,6 +1087,9 @@ static void test_texts(void)
     expect_text(h, "well" NB_HYPHEN "known and well" HYPHEN "{knwon}", NULL, "the typographic hyphens divide a word too");
     expect_text(h, "the -dog- and - {helo} -- the--{wrold}", "", "hyphens at a word's edges and in pairs are not in it");
     expect_text(h, "the 3rd-{partie} mp3-dog", "", "a part with a digit is passed over, the others asked");
+    for (n = 0, big[0] = 0; n < 70; n++) strcat(big, "dog-");
+    strcat(big, "dog");
+    expect_text(h, big, "", "right words joined by hyphens into one longer than any word are not marked");
 
     /* what cannot be seen */
     expect_text(h, "hel" SOFT_HYPHEN "lo wor" ZWNJ "ld the {hel" SOFT_HYPHEN "o} dog", "W", "a soft hyphen and a joiner stay inside the word they are in");
@@ -1006,10 +1109,15 @@ static void test_texts(void)
     expect_text(h, NIHONGO KANA_NO " the {wrold} " NIHONGO "{helo}" NIHONGO, "", "Han and kana are not words to check, and divide them");
     expect_text(h, THAI_THI " the {wrold} " THAI_THI "{helo}", "W", "Thai is not checked either; its marks make the line the engine's");
 
+    /* letters of two code units: the first and the last of a stretch are letters like the others */
+    expect_text(h, "the {" DESERET_FIRST DESERET_LAST "} {" DESERET_SMALL_FIRST DESERET_SMALL_LAST "} {" LINEAR_B_FIRST LINEAR_B_LAST "} dog",
+                "W", "words in letters past U+FFFF");
+
     /* chars of more than one code unit */
     expect_text(h, GRIN " {wrold} " FAMILY " {helo} the" GRIN "{tset}" GRIN, "W", "emoji before the words");
     expect_text(h, "the {helo} " GRIN, "W", "an emoji after the last word: the line is still the engine's to walk");
     expect_text(h, "{helo} " LONE_HALF " {wrold}", "W", "half a pair, alone, is one code unit");
+    expect_text(h, LONE_HALF "{helo}" LONE_HALF " the" LONE_HALF "{wrold}", "W", "and stops no word beside it from being asked");
     expect_text_n(h, "{helo} \0 {wrold}", 16, "W", "a NUL in the text is a character like another");
 
     /* many lines: what the engine is asked, and what it is not */
@@ -1117,6 +1225,8 @@ static void test_ways(void)
     CHECK(spx_remove_word(h, "B") == 1 && spx_remove_word(h, "XXI") == 1 && spx_remove_word(h, "x-garten") == 1 &&
           spx_remove_word(h, "ph.d.") == 1, "a letter, a number, a joined and a dotted word removed");
     expect_text(h, "der {B} und C, {XXI} und XX, {x-garten} und q-garten, {ph.d}.", "", "are marked, and no others");
+    CHECK(spx_remove_word(h, "v.2x") == 1, "a dotted word with a number in it removed");
+    expect_text(h, "der v.2x und {ph.d}.", "", "is passed over as the number is");
     CHECK(spx_add_word(h, "ph.d.") == 1, "one is added again");
     expect_text(h, "ph.d. und {ph}.{dx}.", "", "and is right again, as the dictionary's own word was");
 
@@ -1210,32 +1320,6 @@ static void test_ways(void)
         expect_text(k, "ganz's ganz" QUOTE_CLOSE "s {haus's} haus", "", "it knows words with one, and marks the others");
         spx_close(k);
     }
-}
-
-/* One code point as UTF-8 (a half of a pair in three bytes, as an engine
- * sends one that stands alone). Its length. */
-static int put_point(char *out, uint32_t cp)
-{
-    if (cp < 0x80) {
-        out[0] = (char)cp;
-        return 1;
-    }
-    if (cp < 0x800) {
-        out[0] = (char)(0xC0 | (cp >> 6));
-        out[1] = (char)(0x80 | (cp & 0x3F));
-        return 2;
-    }
-    if (cp < 0x10000) {
-        out[0] = (char)(0xE0 | (cp >> 12));
-        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-        out[2] = (char)(0x80 | (cp & 0x3F));
-        return 3;
-    }
-    out[0] = (char)(0xF0 | (cp >> 18));
-    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
-    out[3] = (char)(0x80 | (cp & 0x3F));
-    return 4;
 }
 
 /* Which characters the shim holds to be one code unit and one char in
@@ -1503,6 +1587,48 @@ static void test_accents(void)
 
 /* A dictionary whose files are named in three alphabets: on Windows this
  * is the path Hunspell would open in the system code page and not find. */
+/* The marks of one letter. Unicode gives each mark a place, by number: two
+ * in different places are the same text either way round, two in the same
+ * place are not. Said here a second time for the marks of U+0300 to U+036F
+ * (Unicode never changes a mark's number), each beside a dot below the
+ * letter (220) and an accent above it (230). */
+static void test_mark_orders(void)
+{
+    static const struct { uint32_t last; int order; } marks[] = {
+        { 0x0314, 230 }, { 0x0315, 232 }, { 0x0319, 220 }, { 0x031A, 232 }, { 0x031B, 216 }, { 0x0320, 220 }, { 0x0322, 202 },
+        { 0x0326, 220 }, { 0x0328, 202 }, { 0x0333, 220 }, { 0x0338, 1 }, { 0x033C, 220 }, { 0x0344, 230 }, { 0x0345, 240 },
+        { 0x0346, 230 }, { 0x0349, 220 }, { 0x034C, 230 }, { 0x034E, 220 }, { 0x034F, 0 }, { 0x0352, 230 }, { 0x0356, 220 },
+        { 0x0357, 230 }, { 0x0358, 232 }, { 0x035A, 220 }, { 0x035B, 230 }, { 0x035C, 233 }, { 0x035E, 234 }, { 0x035F, 233 },
+        { 0x0361, 234 }, { 0x0362, 233 }, { 0x036F, 230 },
+    };
+    static const struct { const char *mark; int order; } beside[] = { { DOT_BELOW, 220 }, { ACUTE, 230 } };
+    int h = spx_open(s_plain_aff, s_plain_dic);
+    uint32_t cp = 0x0300;
+    size_t k, b;
+    if (!h) return;
+    for (k = 0; k < sizeof marks / sizeof marks[0]; k++) {
+        for (; cp <= marks[k].last; cp++) {
+            char mark[8], one[32], two[32];
+            mark[put_point(mark, cp)] = 0;
+            for (b = 0; b < 2; b++) {
+                int same = marks[k].order != 0 && marks[k].order != beside[b].order;
+                if (cp == 0x0341 && beside[b].order == 230) same = 1;   /* a second copy of that very accent */
+                snprintf(one, sizeof one, "to%s%st", mark, beside[b].mark);
+                snprintf(two, sizeof two, "to%s%st", beside[b].mark, mark);
+                if (strcmp(one, two) == 0) continue;
+                CHECK(spx_add_word(h, one) == 1 && spx_check(h, one) == 1 && spx_check(h, two) == same,
+                      "U+%04X beside a mark of order %d: the other way round it is %s", (unsigned)cp, beside[b].order,
+                      same ? "the same word" : "another word");
+            }
+        }
+    }
+    CHECK(cp == 0x0370, "every mark of the block was asked");
+    /* and one in three characters: alpha, the iota below it, the accent above */
+    CHECK(spx_add_word(h, "\xE1\xBE\xB4") == 1 && spx_check(h, "\xCE\xB1\xCD\x85" ACUTE) == 1 && spx_check(h, "\xCE\xB1" ACUTE "\xCD\x85") == 1 &&
+          spx_check(h, "\xE1\xBE\xB3" ACUTE) == 1, "a letter under an accent and over an iota, typed in any order");
+    spx_close(h);
+}
+
 static void test_paths(void)
 {
     const char *aff = write_text("caf" E_ACUTE "-" RU_MIR "-" NIHONGO ".aff", k_plain_aff);
@@ -1734,6 +1860,7 @@ int main(void)
     test_many();
     test_encodings();
     test_accents();
+    test_mark_orders();
     test_paths();
     test_file_size();
     test_catalog();

@@ -115,7 +115,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   the shim: dictionaries in UTF-8 and in 8-bit encodings, words, suggestions, a person's
   words, the options, texts of every kind with a test playing the engine's part in counting
   chars, the catalog, refusals of every kind, stale handles. With the real English dictionary
-  it passes 12711/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
+  it passes 14225/0, clean under ASan/UBSan. The fuzz test (`tests/fuzz_test.c`: random
   calls on live and dead spellers, with words and texts glued from fragments, random bytes
   and wrong lengths, and dictionaries opened after a few random wounds) is clean under
   ASan/UBSan too. Built as 32-bit x86 on the same machine (`-m32`), both tests passed with
@@ -169,7 +169,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   opened once more.
 - **For the web**, the same day: the archive OXT-Beyond's web engine would link
   (`src/code/wasm32-emscripten/spellxt.a`, built with Emscripten 6.0.12) passed the same two
-  tests under node, the smoke test 12711/0 with the real English dictionary. Three builds of
+  tests under node, the smoke test 14225/0 with the real English dictionary. Three builds of
   it, in different folders and from a fresh download of Hunspell, gave the same bytes.
 - **Not yet:** no desktop or Android library is committed (`src/code/` holds the web archive
   alone until the suite's release dispatch builds them). No desktop engine on a real Windows

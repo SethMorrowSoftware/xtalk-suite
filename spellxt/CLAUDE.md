@@ -188,9 +188,9 @@ to refuse it); `--source <build>/_deps` checks the fetched Hunspell.
 
 ## Status
 
-Verified natively on x86_64 Linux (the smoke test 12711/0 with the real English dictionary,
+Verified natively on x86_64 Linux (the smoke test 14225/0 with the real English dictionary,
 and the fuzz test, both clean under ASan/UBSan; the same counts built as 32-bit x86 there),
-as the wasm32 archive under node (the same 12711/0), and on OXT-Beyond 0.2.7-rc.6's headless
+as the wasm32 archive under node (the same 14225/0), and on OXT-Beyond 0.2.7-rc.6's headless
 Linux server engine (`tests/engine-selftest.lc` 227/0 and `tests/engine-demo.lc` 76/0,
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
 release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the

@@ -2052,7 +2052,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   misspelled words as chars of the FIELD, the form the engine's `flaggedRanges` takes,
   whatever the text holds (the shim sums the lines it is sure of and asks the engine to count
   the others). Dictionaries in 8-bit encodings are asked in their own bytes through generated
-  tables. Records, all 2026-12-26: the shim's smoke test over every export, 12,711 checks with
+  tables. Records, all 2026-12-26: the shim's smoke test over every export, 14,225 checks with
   the real English dictionary, and its random-input test (200 seeds, damaged dictionaries
   among them), both clean under ASan/UBSan with the leak check, and so were 81,020 damaged
   copies of 268 dictionaries opened and asked things in a run of their own;
@@ -2068,7 +2068,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   are), which found a fault of the self-test's own: `textEncode` knows "ISO-8859-1" on Linux
   alone; the demo typed into and clicked on 0.2.7-rc.6's Windows desktop engine there, with
   the results it had on Linux; the web archive built with Emscripten 6.0.12, its tests run by
-  node (the same 12,711). Its native lane builds and tests six desktop platforms and four
+  node (the same 14,225). Its native lane builds and tests six desktop platforms and four
   Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows and
   macOS server engines; its first run (51918250728) passed the tests on all six desktop
   platforms, on both halves of the Mac library, 12,702 checks each, and failed on Android 5.0
