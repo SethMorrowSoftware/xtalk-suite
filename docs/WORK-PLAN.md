@@ -1959,14 +1959,17 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   by node (the same 12,702). Its native lane builds and tests six desktop platforms and four
   Android ABIs on every change, and runs the self-test and the demo on the Linux, Windows
   and macOS server engines; its first run (51918250728) passed the tests on all six desktop
-  platforms, on both halves of the Mac library, 12,702 checks each, and failed on one Android
-  ABI (row 7). 0.2.10's Linux IDE, on a virtual screen, installed a package of locally built
+  platforms, on both halves of the Mac library, 12,702 checks each, and failed on Android 5.0
+  for x86_64 on a fault of that Android's own `memchr`; the second (51925070005) passed on the
+  emulator for both x86 ABIs (12,585 checks each: no real dictionary is put there), and its
+  Windows machine ran the self-test (225) and the demo (75) on 0.2.7-rc.6's server engine over
+  Visual C++'s build, none failed. 0.2.10's Linux IDE, on a virtual screen, installed a package of locally built
   libraries, loaded it again by itself after a restart, showed its pages in the Dictionary,
   and uninstalled it; in between, the demo, pasted into a stack, saved and opened there,
   downloaded English by its button, underlined, suggested and put in the word chosen, and
-  still knew an added word when it was opened again. No person at a real screen, and no
-  engine on a real Windows, macOS, Android or the web has loaded it: verified statically;
-  needs an OXT pass.
+  still knew an added word when it was opened again. No person at a real screen, no desktop
+  engine on a real Windows, and no engine on macOS, Android or the web has loaded it: verified
+  statically; needs an OXT pass.
 - Binaries: the web archive, placed by hand 2026-12-26 (three builds gave the same bytes).
   No desktop or Android library yet (row 1).
 - Publishing: `SethMorrowSoftware/spellxt` does not exist yet; the owner creates it empty
@@ -1985,7 +1988,6 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (a dictionary is a file: the harness writes a small one of its own, as the native tests do) | coding | - | the board's spellxt row has a pill and a Run |
 | 6 | The web archive (`wasm32-emscripten/spellxt.a`) linked into OXT-Beyond's web engine, and a way for a web stack to put a dictionary's two files into the engine's own file system | OXT-Beyond | - | `spellLibraryVersion()` answers in the web IDE and a field is checked there |
-| 7 | Android: a green run of the native lane's `android` job. Its first (51918250728, 2026-12-26) built all four ABIs and passed the tests on the emulator for the 32-bit x86 one; the x86_64 one failed there on Android 5.0's own `memchr`, worked around since | the native lane | - | all four built, the x86 two tested on the emulator |
 | 9 | The engine ends on a `flaggedRanges` range that runs backwards (engine note 5.23): its field could drop or refuse one | OXT-Beyond | - | a release whose engine takes `5,2` without ending, or the note kept |
 | 10 | A field with thousands of underlines: the check of 96,000 words took 17 to 22 ms, and the engine took about two seconds to take 12,000 ranges as `flaggedRanges` (`spellxt/docs/getting-started.md` section 3; the server engine, Linux, 2026-12-26). The demo flags the whole field | coding, or OXT-Beyond | - | the demo flags what is in view, or the engine takes many ranges in a time that grows with their number |
 | 12 | Armenian (`hy`) is not in the catalog and South African English is an older version, because the collection's `.aff` files have a mistake at which Hunspell stops, and it then refuses most words with an ending (measured on the Universal Declaration of Human Rights: 517 of 1,560 Armenian words marked as published, 52 with the one number corrected). `tools/build-dictionary-catalog.py` refuses such a file, so a new version is seen when `COMMIT` moves | upstream (the collection, or where it takes the two from) | - | a commit where both are read whole, and `OLDER` empty and `hy` out of `LEFT_OUT` (Kinyarwanda, `rw`, is out for another reason: it is a beginning of 62 verbs) |

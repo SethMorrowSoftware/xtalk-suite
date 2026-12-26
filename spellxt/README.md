@@ -121,7 +121,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   ASan/UBSan too. Built as 32-bit x86 on the same machine (`-m32`), both tests passed with
   the same counts, and so they did in the native lane's first run that day on every desktop
   platform: Linux on x86_64, x86 and ARM, Windows on x64 and x86, and macOS on both of its
-  architectures.
+  architectures. On Android they passed in the lane's second run, for both x86 ABIs on an
+  Android 5.0 emulator (12585/0: no real dictionary is put on the device); the two ARM ABIs
+  are built and not run.
 - **On an engine**, the same day: `tests/engine-selftest.lc` ran on OXT-Beyond 0.2.7-rc.6's
   headless Linux server engine (9.7.1-OXT, x86_64) over a locally built library and passed
   225/0: the module loaded, every range `spellCheckText` gave was set as a real field's
@@ -141,6 +143,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   also found a fault, on both releases, that no message sent by a script shows: after a
   click in the list of languages an EMPTY text took no more keys. The stack now puts the
   caret back after every click in a list.
+- **The Windows engine**, the same day, in the native lane (run 51925070005): OXT-Beyond
+  0.2.7-rc.6's 64-bit Windows server engine, on GitHub's Windows machine and over the library
+  as Visual C++ builds it, passed the self-test 225/0, the folder named in three alphabets
+  included, and the demo 75/0. A server engine draws no window, so nobody has seen one there.
 - **The Windows engine, under Wine**, the same day: the 64-bit Windows server engines of both
   releases ran on Linux over a MinGW build of the library. The demo passed 75/0, and pressed
   its own download. The self-test passed 224 of 225: Hunspell opens a path as UTF-8 only
@@ -162,9 +168,9 @@ Joined the suite on 2026-12-26. What has run, and where:
   tests under node, the smoke test 12702/0 with the real English dictionary. Three builds of
   it, in different folders and from a fresh download of Hunspell, gave the same bytes.
 - **Not yet:** no desktop or Android library is committed (`src/code/` holds the web archive
-  alone until the suite's release dispatch builds them). No engine on a real Windows, macOS,
-  32-bit Linux, ARM, Android or the web has loaded it, and no person has used it at a real
-  screen: there, it is verified statically; needs an OXT pass.
+  alone until the suite's release dispatch builds them). No desktop engine on a real Windows
+  has loaded it, no engine on macOS, 32-bit Windows or Linux, ARM, Android or the web has, and
+  no person has used it at a real screen: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

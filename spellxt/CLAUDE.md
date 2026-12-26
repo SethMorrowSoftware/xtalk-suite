@@ -188,6 +188,8 @@ Linux server engine (`tests/engine-selftest.lc` 225/0 and `tests/engine-demo.lc`
 2026-12-26, locally built library). The demo was also drawn, typed into and clicked on that
 release's desktop engine on a virtual screen that day, and 0.2.10's two engines gave the
 same results; 0.2.10's Linux IDE installed a package of local builds there, ran the demo and
-uninstalled it. The web archive is committed (placed by hand that day); no desktop or Android
+uninstalled it. The native lane ran the self-test and the demo on 0.2.7-rc.6's Windows server
+engine, on a real Windows, over Visual C++'s build (225/0 and 75/0), and the native tests on
+all six desktop platforms and, for the two x86 ABIs, on an Android 5.0 emulator. The web archive is committed (placed by hand that day); no desktop or Android
 library is yet, and no web engine has linked the archive. On every other platform, it is
 verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
