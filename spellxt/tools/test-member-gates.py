@@ -211,7 +211,8 @@ def copy_tree(tmp):
         shutil.copy(os.path.join(HERE, "tools", name), os.path.join(tmp, "tools", name))
     for name in ("spell_unicode.inc", "spell_encodings.inc", "spell_catalog.inc"):
         shutil.copy(os.path.join(HERE, "src", name), os.path.join(tmp, "src", name))
-    shutil.copy(os.path.join(HERE, "docs", "dictionaries.md"), os.path.join(tmp, "docs", "dictionaries.md"))
+    for rel in ("README.md", os.path.join("docs", "dictionaries.md"), os.path.join("docs", "getting-started.md")):
+        shutil.copy(os.path.join(HERE, rel), os.path.join(tmp, rel))
 
 
 def run_tool(tmp, tool, *args):
@@ -439,6 +440,12 @@ def test_generators():
         ("a license file's checksum cut short", inc,
          lambda t: re.sub(r'(\d+, ")([0-9a-f]{63})[0-9a-f](" \},)', r"\1\2\3", t, count=1), 1,
          "%s: its license file's size and SHA-256 disagree" % tag),
+        ("the README's number of dictionaries", "README.md", swap("where to download 90 of", "where to download 92 of"),
+         1, "README.md says there are 92 dictionaries, and the table has 90"),
+        ("the guide's number of dictionaries", "docs/getting-started.md", swap("where 90 of them", "where 91 of them"),
+         1, "docs/getting-started.md says there are 91 dictionaries, and the table has 90"),
+        ("a page that says it in other words", "README.md", swap("where to download 90 of", "where to find 90 of"),
+         1, "README.md does not say how many dictionaries there are"),
         ("most of the table gone", inc, keep_rows(10), 2, "only 10 rows read"),
         ("a hand edit that does not read back", inc, swap(head, '{ "%s",  "%s", ' % (tag, name)), 2,
          "does not read back as itself"),

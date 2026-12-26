@@ -92,6 +92,10 @@ tree was identical), which confirms the verbatim copy-in.
    space-separated (`holde-em`, `datachannelxt`, not `hold-em`/`dataChannelXT`),
    and `dry_run` unticked. **Re-run** replays the old run's inputs, and automatic
    runs have none, so it never adopts. An unknown name is refused up front.
+6. **The extensions page** links a member's own repository once GitHub shows a
+   README in it, and until then the member's README in the suite: after an
+   adoption run `extensions site` by hand, or leave it to the next release of
+   packages.
 
 **Two repository settings stop publishing:** a branch protection rule or
 ruleset requiring pull requests (let the token's owner bypass it), and "Require

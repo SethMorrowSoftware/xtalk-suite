@@ -27,6 +27,11 @@ WHY THIS EXISTS
       size, download link                    the release asset
       SHA-256                                the release's SHA256SUMS
 
+    One link is asked about first: a member's own repository, which GitHub
+    is asked for a README (has_readme), because a member is on this page
+    before that repository is made. Until it holds one, the link is the
+    member's README in the suite.
+
     It fails closed: a package whose bytes do not match SHA256SUMS (or the
     digest GitHub recorded for the asset), a package without a readable
     manifest, or a release with no .lce at all is an error and no page is
@@ -51,6 +56,7 @@ USAGE
 import argparse
 import hashlib
 import html
+import http.client
 import importlib.util
 import io
 import json
@@ -58,6 +64,7 @@ import os
 import re
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -508,6 +515,36 @@ def tree_facts():
     for row in getattr(lce, 'PACKAGES', []) or []:
         sources[row['file']] = (row['member'], row['main'])
     return members, sources
+
+
+def has_readme(url, get=None):
+    """Whether the repository at url shows visitors a README.
+
+    A member joins the suite, and this page, before it has a repository of
+    its own: its owner creates one, empty, and the publisher fills it when a
+    person says so (docs/MEMBER-REPO-SPLIT.md section 2). Until then GitHub
+    answers 404 here, as it does for a private one, which a visitor cannot
+    see either, and a link to it leads nowhere: spellxt's and mqttxt's did on
+    2026-12-26. Whatever else goes wrong in asking counts as no README too,
+    because the link the page then has instead is never a broken one."""
+    path = urllib.parse.urlparse(url).path.strip('/')
+    try:
+        (get or http_get)('%s/repos/%s/readme' % (API, path))
+    except (OSError, http.client.HTTPException):  # urllib's own errors are OSErrors
+        return False
+    return True
+
+
+def note_repositories(members, families, get=None):
+    """Mark the families whose own repository has no README to show yet
+    ('readme' becomes False: render links the suite's), and return them."""
+    without = []
+    for f in sorted(families):
+        info = members.get(f, {})
+        if info.get('url') and not has_readme(info['url'], get):
+            info['readme'] = False
+            without.append(f)
+    return without
 
 
 # --- writing the page --------------------------------------------------------
@@ -1008,8 +1045,11 @@ def render(release, packages, sums_url, repo=REPO, members=None, sources=None):
           '<h2>%s</h2>\n<p>%s</p>\n' % (esc(f), i, esc(fam_title(f)),
                                      'One package' if n == 1 else '%d packages, in install order' % n))
         links = []
-        if info.get('url'):
+        if info.get('url') and info.get('readme', True):
             links.append('<a href="%s">Repository and README</a>' % esc(info['url']))
+        elif info.get('url'):
+            # no repository of its own to show yet (has_readme)
+            links.append('<a href="%s/blob/%s/%s/README.md">README</a>' % (esc(suite), esc(tag), esc(f)))
         if info.get('docs'):
             links.append('<a href="%s/tree/%s/%s/docs">Documentation</a>' % (esc(suite), esc(tag), esc(f)))
         if info.get('examples'):
@@ -1162,7 +1202,13 @@ def main(argv=None):
 
         release = pick_release(releases, args.tag)
         packages, sums_url = collect(release, fetch)
-        write_site(args.out, render(release, packages, sums_url, args.repo), args.repo)
+        members, sources = tree_facts()
+        if not args.release_json:
+            without = note_repositories(members, {p['family'] for p in packages})
+            if without:
+                print('build-extensions-site: no README in their own repositories yet, so linked in the suite: %s'
+                      % ', '.join(without))
+        write_site(args.out, render(release, packages, sums_url, args.repo, members, sources), args.repo)
     except Problem as e:
         print('build-extensions-site: ' + str(e), file=sys.stderr)
         return 1

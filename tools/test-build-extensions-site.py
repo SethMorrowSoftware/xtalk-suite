@@ -14,6 +14,7 @@ leaves the last good one in place. Offline: no network, no engine.
 
 import contextlib
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -21,6 +22,7 @@ import os
 import re
 import shutil
 import tempfile
+import urllib.error
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -397,6 +399,75 @@ def test_links(tmp):
     expect('apps are not extension families', 'riptide' not in members)
 
 
+def test_repositories(tmp):
+    """A member's own repository is linked only where GitHub shows a README
+    in it: a member is on this page before its repository is made, and
+    until then the link is its README in the suite, at the release."""
+    asked = []
+
+    def answer(what):
+        def get(url, accept=None):
+            asked.append(url)
+            if isinstance(what, int):
+                raise urllib.error.HTTPError(url, what, 'refused', {}, None)
+            if isinstance(what, Exception):
+                raise what
+            return what
+        return get
+
+    alpha = 'https://github.com/example/AlphaXT'
+    expect('a repository with a README is linked', site.has_readme(alpha, answer(b'{"name": "README.md"}')))
+    expect('GitHub is asked for that repository\'s README',
+           asked == ['https://api.github.com/repos/example/AlphaXT/readme'], repr(asked))
+    for label, what in (('no repository there, an empty one or a private one', 404), ('a refusal', 403),
+                        ('a server in trouble', 502), ('no connection', urllib.error.URLError('down')),
+                        ('no answer in time', TimeoutError('timed out')),
+                        ('an answer cut short', http.client.IncompleteRead(b'{'))):
+        expect('not linked: %s' % label, not site.has_readme(alpha, answer(what)))
+
+    # the whole run, with a GitHub that has AlphaXT's repository and not yet
+    # BetaXT's
+    rel = release()
+    _, lce_dir = write_release(tmp, rel)
+    own = '<a href="https://github.com/example/%s">Repository and README</a>'
+    in_suite = '<a href="https://github.com/example/suite/blob/v9/%s/README.md">README</a>'
+
+    def github(url, accept=None):
+        if url.endswith('/readme'):
+            return answer(b'{}' if url.endswith('/example/AlphaXT/readme') else 404)(url)
+        if '/releases?' in url:
+            return json.dumps([rel]).encode()
+        with open(os.path.join(lce_dir, os.path.basename(url)), 'rb') as f:
+            return f.read()
+
+    def facts():
+        return ({'alphaxt': {'title': 'AlphaXT', 'url': alpha}, 'gammaxt': {'title': 'Gamma', 'url': alpha + '-gamma'},
+                 'betaxt': {'title': 'BetaXT', 'url': 'https://github.com/example/BetaXT'}}, {})
+
+    kept = site.http_get, site.tree_facts
+    del asked[:]
+    try:
+        site.http_get, site.tree_facts = github, facts
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = site.main(['--out', os.path.join(tmp, 'online'), '--repo', 'example/suite'])
+        with open(os.path.join(tmp, 'online', 'index.html'), encoding='utf-8') as f:
+            page = f.read()
+        expect('a run over the network writes the page', code == 0, err.getvalue())
+        expect('the member with a repository links it', own % 'AlphaXT' in page and in_suite % 'alphaxt' not in page)
+        expect('the member without one links its README in the suite, and nothing links the missing one',
+               in_suite % 'betaxt' in page and 'github.com/example/BetaXT' not in page)
+        expect('the run names the member without one', re.search(r'linked in the suite: betaxt$', out.getvalue(), re.M),
+               out.getvalue())
+        expect('only the families on the page are asked about', len(asked) == 2, repr(asked))
+        del asked[:]
+        code, page, _ = build(tmp, rel, out='offline', extra=['--repo', 'example/suite'])
+        expect('a run without the network asks nobody and links the repositories',
+               code == 0 and not asked and page and own % 'AlphaXT' in page and own % 'BetaXT' in page, repr(asked))
+    finally:
+        site.http_get, site.tree_facts = kept
+
+
 def test_family(tmp):
     """The OpenXTalk family bar (2026-11-26): the strip of links that
     OXT-Beyond's site and the community stacks gallery carry too, at the
@@ -440,6 +511,7 @@ def main():
         test_pure_lcb(tmp)
         test_refusals(tmp)
         test_links(tmp)
+        test_repositories(tmp)
         test_family(tmp)
         test_pick_release()
         test_description()

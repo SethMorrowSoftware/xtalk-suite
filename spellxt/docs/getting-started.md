@@ -89,8 +89,8 @@ Any other Hunspell dictionary works as well: `spellOpen` takes the paths of an `
 (`spellEncoding` says which a speller's is). Where a publisher states a file's SHA-256,
 `spellDataMatches` checks a download against it. One warning: Hunspell reads an `.aff` as far
 as its first mistake and says nothing about it, so a dictionary that accepts "member" and
-marks "members" probably has one. The 90 have none ([dictionaries.md](dictionaries.md) tells
-of two that did).
+marks "members" probably has one. The ones spellxt downloads have none
+([dictionaries.md](dictionaries.md) tells of two that did).
 
 A stack can make a `.dic` of its own, the names of a club or the terms of a trade, and add it
 to an open speller. The first line is the number of words, then one word a line:

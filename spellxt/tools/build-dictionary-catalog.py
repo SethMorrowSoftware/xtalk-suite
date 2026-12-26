@@ -16,8 +16,8 @@ stack can refuse a download that is not the file (spellDictionaryVerify).
     python3 tools/build-dictionary-catalog.py --source ~/dictionaries
     # anyone: docs/dictionaries.md again from the committed table
     python3 tools/build-dictionary-catalog.py
-    # the gate (no clone, no network): the table is well formed and the page
-    # is what the table gives
+    # the gate (no clone, no network): the table is well formed, the page is
+    # what the table gives, and the pages that say how many there are are right
     python3 tools/build-dictionary-catalog.py --check
     # the same, and the table is what the clone gives (when bumping COMMIT)
     python3 tools/build-dictionary-catalog.py --check --source ~/dictionaries
@@ -40,6 +40,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INC = os.path.join(ROOT, "src", "spell_catalog.inc")
 PAGE = os.path.join(ROOT, "docs", "dictionaries.md")
+# The hand-written pages that say how many dictionaries there are, and the
+# words around the number. It went from 92 to 90 when two were left out, and
+# the suite's launcher still said 92 (2026-12-26; it names no number now).
+COUNTED = (("README.md", r"knows where to download (\d+) of them"),
+           ("docs/getting-started.md", r"knows where (\d+) of them are"))
 
 REPOSITORY = "wooorm/dictionaries"
 COMMIT = "8cfea406b505e4d7df52d5a19bce525df98c54ab"
@@ -402,6 +407,20 @@ def shape_problems(commit, repository, rows):
     return problems
 
 
+def count_problems(count):
+    """What the hand-written pages say of the table's number of rows."""
+    problems = []
+    for page, words in COUNTED:
+        with open(os.path.join(ROOT, *page.split("/")), encoding="utf-8") as f:
+            said = re.findall(words, " ".join(f.read().split()))
+        if not said:
+            problems.append("%s does not say how many dictionaries there are, in the words COUNTED looks for" % page)
+        elif said != [str(count)]:
+            problems.append("%s says there are %s dictionaries, and the table has %d"
+                            % (page, " and ".join(said), count))
+    return problems
+
+
 def main():
     args = sys.argv[1:]
     check = "--check" in args
@@ -439,6 +458,7 @@ def main():
                     problems.append("docs/dictionaries.md is not what the table gives: run this tool")
         except OSError:
             problems.append("docs/dictionaries.md is missing: run this tool")
+        problems += count_problems(len(rows))
         if source:
             if read_source(source) != rows:
                 problems.append("src/spell_catalog.inc is not what %s gives: run this tool with --source" % source)

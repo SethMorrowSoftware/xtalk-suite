@@ -381,6 +381,19 @@ if [ -f tools/check-launcher-registry.py ]; then
   echo "== suite: tools/check-launcher-registry.py =="
   python3 tools/check-launcher-registry.py
 fi
+# What a window's build put into a script local is there again when the stack is
+# opened from its file: a build runs once, its controls are saved, and a script
+# local ends with the session. start-here itself, saved with its list and
+# opened another day, listed every stack and did nothing when one was clicked
+# (2026-12-26). Every other gate reads a fresh paste.
+if [ -f tools/test-saved-stack-state.py ]; then
+  echo "== suite: tools/test-saved-stack-state.py =="
+  python3 tools/test-saved-stack-state.py
+fi
+if [ -f tools/check-saved-stack-state.py ]; then
+  echo "== suite: tools/check-saved-stack-state.py =="
+  python3 tools/check-saved-stack-state.py
+fi
 # The anchored citations in docs/ still resolve. This gate's own docstring
 # records the failure it was built for: docs/OPEN-DECISIONS.md opened by
 # attesting that every one of its `file:line` citations had been "re-verified
