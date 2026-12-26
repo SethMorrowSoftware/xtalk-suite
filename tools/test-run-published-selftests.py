@@ -9,11 +9,15 @@ failure, and a missing package or a package without the platform's library
 is a failure, not a skip. The one member that WAITS is the one that has
 no package and commits no library in its tree at all (a web archive is not
 one); it is neither green nor a failure, and a run of nothing but such
-members is refused. It needs no engine and no compiler.
+members is refused. It also runs the lines of published-selftests.yml that
+unpack the engine, on a machine with an unzip and on one without. It needs
+no engine and no compiler.
 """
 
 import importlib.util
 import os
+import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -22,6 +26,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "run-published-selftests.py")
+WORKFLOW = os.path.join(os.path.dirname(HERE), ".github", "workflows", "published-selftests.yml")
 
 # The stand-in engine: its "script" file is lines of text to print, and a
 # line "EXIT n" sets the exit status. It also says what it was given.
@@ -111,6 +116,37 @@ def build(root):
     return suite, lce, engine
 
 
+def unpack(root, name, tools):
+    """The workflow's own unpacking lines, with nothing on PATH but `tools`
+    ({name: a script or the path of a real program}): (exit status, what it
+    said, the text of the file that was in the archive or None)."""
+    blocks = re.findall(r"^( *)# >>> unpack\n(.*?)^ *# <<< unpack\n",
+                        open(WORKFLOW, encoding="utf-8").read(), re.S | re.M)
+    if len(blocks) != 1:
+        return -1, "%d '# >>> unpack' blocks, not 1" % len(blocks), None
+    indent, body = blocks[0]
+    script = "".join(line[len(indent):] for line in body.splitlines(True))
+    temp = os.path.join(root, name)
+    path = os.path.join(temp, "path")
+    os.makedirs(path)
+    os.makedirs(os.path.join(temp, "oxt"))
+    with zipfile.ZipFile(os.path.join(temp, "server.zip"), "w") as z:
+        z.writestr("Externals/inside.txt", "from the archive")
+    for tool, what in tools.items():
+        place = os.path.join(path, tool)
+        if os.path.isabs(what):
+            os.symlink(what, place)
+        else:
+            with open(place, "w") as f:
+                f.write(what)
+            os.chmod(place, 0o755)
+    done = subprocess.run([shutil.which("bash"), "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                          env={"PATH": path, "RUNNER_TEMP": temp}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    inside = os.path.join(temp, "oxt", "Externals", "inside.txt")
+    return (done.returncode, done.stdout.decode(),
+            open(inside).read() if os.path.isfile(inside) else None)
+
+
 def main():
     failures = []
 
@@ -138,6 +174,14 @@ def main():
                 expect("%s: %s exists" % (member, x), os.path.exists(path))
 
     with tempfile.TemporaryDirectory() as root:
+        code, said, inside = unpack(root, "without", {"python": sys.executable})
+        expect("the workflow unpacks the engine where there is no unzip",
+               code == 0 and inside == "from the archive", "exit %d: %s" % (code, said))
+        code, said, inside = unpack(root, "with", {
+            "python": "#!/bin/sh\necho python was asked\nexit 9\n",
+            "unzip": "#!/bin/sh\necho UNZIP \"$@\"\n"})
+        expect("...and with unzip where there is one",
+               code == 0 and "UNZIP -q " in said and "python was asked" not in said, "exit %d: %s" % (code, said))
         suite, lce, engine = build(root)
         run = subprocess.run(
             [sys.executable, TOOL, engine, lce, "--suite", suite,

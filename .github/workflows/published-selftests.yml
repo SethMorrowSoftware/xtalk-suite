@@ -135,7 +135,18 @@ jobs:
               sys.exit("the server archive is %s, not the pinned %s" % (got, sys.argv[2]))
           PY
           mkdir -p "$RUNNER_TEMP/oxt"
-          unzip -q "$RUNNER_TEMP/server.zip" -d "$RUNNER_TEMP/oxt"
+          # GitHub's Windows image lost its unzip in December 2026 (every run
+          # from 2026-12-24 ended here). Python's unpacker stands in where
+          # there is none, and only there: it keeps neither a link nor the
+          # right to run a file, which the macOS and Linux archives may need.
+          # tools/test-run-published-selftests.py runs these lines both ways.
+          # >>> unpack
+          if command -v unzip > /dev/null; then
+            unzip -q "$RUNNER_TEMP/server.zip" -d "$RUNNER_TEMP/oxt"
+          else
+            python -m zipfile -e "$RUNNER_TEMP/server.zip" "$RUNNER_TEMP/oxt"
+          fi
+          # <<< unpack
           chmod +x "$RUNNER_TEMP/oxt/${{ matrix.engine }}" || true
 
       # The newest PUBLISHED release that holds .lce packages (a draft and a
