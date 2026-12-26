@@ -58,7 +58,7 @@ add_library(serialxt SHARED src/serial_shim.c)
 if(WIN32)
     target_sources(serialxt PRIVATE src/serial_win.c)
     # the list of ports with their descriptions is SetupAPI's
-    target_link_libraries(serialxt PRIVATE setupapi cfgmgr32 advapi32)
+    target_link_libraries(serialxt PRIVATE setupapi advapi32)
 elseif(APPLE)
     target_sources(serialxt PRIVATE src/serial_posix.c)
     # the list of ports is IOKit's

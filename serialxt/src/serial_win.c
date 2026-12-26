@@ -37,7 +37,6 @@
 #endif
 #include <windows.h>
 
-#include <cfgmgr32.h>
 #include <devpropdef.h>
 #include <process.h>
 #include <setupapi.h>
@@ -59,13 +58,21 @@
  * keep it from its other work. */
 #define SRX_WRITES_A_TURN 16
 
-/* The setup classes a COM port's device is in, and the property that holds
- * the name a USB device gives itself. Spelled out here, so that this file
- * needs neither <devguid.h> nor <initguid.h> in any order. */
+/* The setup classes a COM port's device is in, and the properties that hold
+ * the name a USB device gives itself and the instance id of the device it
+ * is a part of. Spelled out here, so that this file needs neither
+ * <devguid.h> nor <initguid.h> in any order.
+ *
+ * The parent is asked of the setup database as a property, not of the
+ * configuration manager (CM_Get_Parent, CM_Get_Device_ID): those two are in
+ * setupapi.dll AND cfgmgr32.dll, and which one a build imports them from is
+ * the linker's choice. Asked this way the library imports what it names and
+ * no more: kernel32, setupapi and advapi32. */
 static const GUID k_class_ports = {0x4D36E978, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
 static const GUID k_class_modem = {0x4D36E96D, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
 static const DEVPROPKEY k_bus_reported_name = {
     {0x540B947E, 0x8B40, 0x45BC, {0xA8, 0xA2, 0x6A, 0x0B, 0x89, 0x4C, 0xBD, 0xA2}}, 4};
+static const DEVPROPKEY k_parent = {{0x4340A6C5, 0x93FA, 0x4706, {0x97, 0x2C, 0x7B, 0x64, 0x80, 0x08, 0xA5, 0xA7}}, 8};
 
 struct srx_native {
     HANDLE h;
@@ -838,7 +845,6 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
     char text[512], instance[512], enumerator[64];
     wchar_t wide[512];
     DEVPROPTYPE kind = 0;
-    DEVINST parent = 0;
     size_t n;
 
     device_text(set, device, SPDRP_FRIENDLYNAME, text, sizeof text);
@@ -883,10 +889,12 @@ static void describe(HDEVINFO set, SP_DEVINFO_DATA *device, srx_listed_port *p)
         hex4_after(instance, "PID", p->product_id, sizeof p->product_id);
     }
     serial_from_instance(instance, p->serial_number, sizeof p->serial_number);
-    if (p->serial_number[0] == 0 && CM_Get_Parent(&parent, device->DevInst, 0) == CR_SUCCESS) {
+    if (p->serial_number[0] == 0) {
         /* one function of a device with several (MI_00): the number is its parent's */
+        kind = 0;
         memset(wide, 0, sizeof wide);
-        if (CM_Get_Device_IDW(parent, wide, (ULONG)(sizeof wide / sizeof wide[0]) - 1, 0) == CR_SUCCESS) {
+        if (SetupDiGetDevicePropertyW(set, device, &k_parent, &kind, (PBYTE)wide, sizeof wide - sizeof(wchar_t), NULL, 0) &&
+            kind == DEVPROP_TYPE_STRING) {
             utf8_from_wide(wide, instance, sizeof instance);
             if (has_nocase(instance, "USB\\VID_")) serial_from_instance(instance, p->serial_number, sizeof p->serial_number);
         }

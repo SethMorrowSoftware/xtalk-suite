@@ -19,7 +19,7 @@ nothing else.
 |---|---|---|
 | Linux | `serial_posix.c`, `serial_linux_termios2.c` (any speed, through `BOTHER`) | pthreads |
 | macOS | `serial_posix.c` (any speed through `IOSSIOSPEED`; the list of ports from IOKit) | IOKit, CoreFoundation |
-| Windows | `serial_win.c` (overlapped I/O; the list of ports from SetupAPI) | setupapi, cfgmgr32, advapi32 |
+| Windows | `serial_win.c` (overlapped I/O; the list of ports from SetupAPI) | setupapi, advapi32 |
 | anything else | none: `SRX_NO_BACKEND`, the simulated ports alone | |
 
 The Windows library carries its C runtime, so a PC without the Visual C++ Redistributable
