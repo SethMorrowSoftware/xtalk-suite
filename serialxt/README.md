@@ -152,7 +152,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   checks, and the fuzz test. That is the Win32 code path running; it is not Windows, a
   Windows driver or MSVC.
 - **On an engine**: `tests/engine-selftest.lc` ran on OXT-Beyond's headless Linux server
-  engine (9.7.1-OXT, x86_64) over a locally built library: 176 checks, none failed. It
+  engine (9.7.1-OXT, x86_64) over a locally built library: 177 checks, none failed. It
   loaded the module, passed the ABI check, called every public handler, and carried every
   byte value, a NUL inside a line and characters outside ASCII both ways.
 - **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux

@@ -599,7 +599,9 @@ These four are the system's to notice. macOS does not count them, so there none 
 
 "full" means the port's receive buffer filled and it has stopped taking bytes until some are read. "sent" means everything written has gone out. "lost" means the device is gone, for instance pulled out of its USB socket; the port then refuses everything until it is closed.
 
-"time" is when it happened, in seconds since the port was opened, with fractions. Events wait until they are read, up to 4096 of them (`serialEventsDropped` counts any beyond that). A port that has just been opened reports the lines that are already on.
+"time" is when it happened, in seconds since the start of 1970 with fractions, so the time between two events is one subtracted from the other. (Once `serialSimStep` has been called on a simulated port, its events are timed by its own clock, which started at 0 when it was opened.)
+
+Events wait until they are read, up to 4096 of them (`serialEventsDropped` counts any beyond that). A port that has just been opened reports the lines that are already on.
 
 ```
 on checkPort

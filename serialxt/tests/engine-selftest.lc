@@ -150,7 +150,7 @@ end testListing
 
 -- The loopback plug: what is written comes back, at the port's speed.
 command testLoopback
-   local tPort, tSet, tText, tBytes, tStatus, tLines
+   local tPort, tSet, tText, tBytes, tStatus, tLines, tTime
    set the caseSensitive to true
    put serialOpen("sim:loopback", 9600) into tPort
    check "a simulated port opens", tPort > 0 and serialIsOpen(tPort) and serialOpenCount() is 1 and serialLastError() is empty, serialLastError()
@@ -331,7 +331,9 @@ command testLoopback
          tStatus["framingErrors"] && tStatus["parityErrors"] && tStatus["bytesLost"] && tStatus["breaks"]
    check "bytes sent and bytes arrived are counted, and on a plug they are the same", tStatus["bytesRead"] > 400 and tStatus["bytesWritten"] is tStatus["bytesRead"], \
          tStatus["bytesRead"] && tStatus["bytesWritten"]
-   check "an event's time is the port's clock, in seconds", serialSimInject(tPort, "framing") and elementOf(serialNextEvent(tPort), "time") > 0.9, serialLastError()
+   get serialSimInject(tPort, "framing")
+   put elementOf(serialNextEvent(tPort), "time") into tTime
+   check "a stepped port's event is timed by the port's own clock, from when it was opened", tTime > 0.9 and tTime < 60, tTime
    check "no events were dropped", serialEventsDropped(tPort) is 0, serialEventsDropped(tPort)
    check "a step backwards is refused", serialSimStep(tPort, -1) is false and serialLastError() contains "a step is 0 to", serialLastError()
 
@@ -462,7 +464,8 @@ end testLink
 
 -- With its clock left alone, a simulated port keeps time with the real one.
 command testRealTime
-   local tPort, tUntil
+   local tPort, tUntil, tBefore, tAfter, tEvent, tTimes, tOdd
+   put the milliseconds / 1000 into tBefore
    put serialOpen("sim:loopback:live", 115200) into tPort
    get serialWriteText(tPort, "in real time" & return)
    put the milliseconds + 3000 into tUntil
@@ -470,6 +473,19 @@ command testRealTime
       wait 5 milliseconds
    end repeat
    check "a port that is not stepped keeps time by itself", serialReadLine(tPort) is "in real time", serialAvailable(tPort)
+   -- its events are timed as script times things: seconds since 1970 (a
+   -- hundredth either way for two clocks read one after the other)
+   put 0 into tTimes
+   put empty into tOdd
+   repeat while serialEventCount(tPort) > 0
+      put serialNextEvent(tPort) into tEvent
+      put the milliseconds / 1000 into tAfter
+      add 1 to tTimes
+      if tEvent["time"] < tBefore - 0.01 or tEvent["time"] > tAfter + 0.01 then
+         put tEvent["kind"] && tEvent["time"] & "; " after tOdd
+      end if
+   end repeat
+   check "...and says when each thing happened, in the seconds since 1970", tTimes > 2 and tOdd is empty, tTimes && tOdd
    serialClose tPort
 end testRealTime
 

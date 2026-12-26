@@ -1948,7 +1948,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
   under Wine 9.0, COM1 and COM2 the same linked pair (1213 checks);
   `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine (9.7.1-OXT,
-  x86_64) over a locally built library, 176 checks, none failed; the demo driven on the
+  x86_64) over a locally built library, 177 checks, none failed; the demo driven on the
   desktop engine without a display in three states (with the extension, without it, with its
   library missing), and 59 broken copies of it each caught; the guide's worked example taken
   out of the page and run; the sketch compiled for an Uno and run on an emulated one
