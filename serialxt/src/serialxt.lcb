@@ -483,8 +483,10 @@ itself or to another stack in the same program.
 
 Bytes arrive at the speed the port is set to, and a port set to the
 wrong speed or shape reads rubbish and reports errors, as a real one
-does. Add a colon and a name of your own, as in "sim:board:two", to have
-more than one of a kind.
+does. What such a port sends, the board does not hear: it answers
+nothing, and the next line sent at its own speed is heard whole. Add a
+colon and a name of your own, as in "sim:board:two", to have more than
+one of a kind.
 */
 public handler serialSimulatedPorts() returns String
    variable tP as Pointer

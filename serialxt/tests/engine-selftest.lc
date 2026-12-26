@@ -412,6 +412,13 @@ command testBoard
    get serialSimStep(tPort, 1100)
    check "at the wrong speed the bytes come as rubbish", serialAvailable(tPort) is 31 and not (serialRead(tPort, 0) begins with "n=2 temp="), serialAvailable(tPort)
    check "...with a framing error for each", nextEvent(tPort) is "framing 31" and elementOf(serialStatus(tPort), "framingErrors") is 31, elementOf(serialStatus(tPort), "framingErrors")
+   -- and what is sent at the wrong speed the board does not hear
+   check "a command sent at the wrong speed", serialWriteText(tPort, "LED ON" & return & "PI") and serialSimStep(tPort, 50), serialLastError()
+   check "...is answered with nothing", serialAvailable(tPort) is 0, serialAvailable(tPort)
+   get serialSetBaud(tPort, 9600)
+   get serialDiscard(tPort, "both")
+   check "...and the next line at the board's speed is heard whole", serialWriteText(tPort, "NG" & return) and serialSimStep(tPort, 60) and serialReadLine(tPort) is "ERR unknown command: NG", serialLastError()
+   check "...by a board whose lamp was never lit", serialWriteText(tPort, "LED?" & return) and serialSimStep(tPort, 30) and serialReadLine(tPort) is "LED OFF", serialLastError()
    serialClose tPort
    check "the board is closed", serialOpenCount() is 0, serialOpenCount()
 end testBoard

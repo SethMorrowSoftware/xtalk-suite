@@ -182,7 +182,6 @@ typedef struct srx_sim {
     int rate_ms;
     int led;
     double readings;
-    unsigned garble;
     char in[SRX_BOARD_LINE + 1];
     int in_len;
     unsigned char out[2048]; /* what the board has printed and not yet sent, a ring */
@@ -1057,8 +1056,14 @@ static void board_command(srx_sim *s)
 static void board_receive(srx_sim *s, unsigned char byte, const srx_settings *from)
 {
     if (!s->booted) return;
-    if (from->data_bits < 8) byte &= (unsigned char)((1u << from->data_bits) - 1u);
-    if (sim_mismatch(from, &g_board_settings) == 2) byte = sim_garbled(&s->garble, byte);
+    if (sim_mismatch(from, &g_board_settings) == 2) {
+        /* Sent at another speed or width, a byte is a framing error at the
+         * board's end as well. The board makes nothing of it and drops the
+         * line it was part of, so that the next line sent at its own speed
+         * is heard whole and not with rubbish before it. */
+        s->in_len = 0;
+        return;
+    }
     if (byte == '\r' || byte == '\n') {
         if (s->in_len > 0) {
             s->in[s->in_len] = 0;

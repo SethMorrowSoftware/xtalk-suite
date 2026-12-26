@@ -833,9 +833,23 @@ static void test_board(void)
     EVENT(port, EVT_FRAMING, 31);
     CHECK(srx_read(port, 0) == 31);
     CHECK(memcmp(srx_bytes(), "n=2 temp=", 9) != 0);
+    /* and what is SENT at the wrong speed the board does not hear: a whole
+     * command, and half of one. It answers nothing, not even as rubbish. */
+    CHECK(put(port, "LED ON\n") == 1);
+    CHECK(put(port, "PI") == 1);
+    step(port, 50);
+    CHECK(srx_available(port) == 0);
     CHECK(srx_set_baud(port, 9600) == 1);
     CHECK(srx_discard(port, 3) == 1);
     drop_events(port);
+    /* the next line at its own speed is heard whole: the half line was
+     * dropped (or this would be PING), and the lamp was never lit */
+    CHECK(put(port, "NG\n") == 1);
+    step(port, 60);
+    LINE(port, "ERR unknown command: NG");
+    CHECK(put(port, "LED?\n") == 1);
+    step(port, 30);
+    LINE(port, "LED OFF");
 
     /* the wrong parity: the bytes, and a parity error for each */
     CHECK(srx_set_format(port, 8, SXP_EVEN, 1) == 1);
