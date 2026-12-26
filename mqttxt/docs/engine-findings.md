@@ -74,17 +74,23 @@ in 10 of 10 on the Windows engines 0.2.7-rc.6 and 0.2.10 with a window, run unde
 Without a window the Windows engines kept it every time. Not run on macOS.
 
 mqttxt opens no socket in the handler that asks for one, because the same handler may have
-closed one, of mqttxt's or of the app's. Its housekeeping timer opens it, 50 ms later
-(`kMqttSettleMs`, `__mqttOpenSoon`), and later still when mqttxt has closed a socket in the
-meantime or the app was busy, so the engine's own loop has had its say by then. The tests
-make a client in the handler that dropped another one whose broker had hung up, ten times
-over, and look in the log for a first socket that got through.
+closed one, of mqttxt's or of the app's. Its housekeeping timer opens it (`__mqttOpenSoon`),
+when 50 ms have gone by (`kMqttSettleMs`) and the timer has come round twice, both counted
+from when the socket was asked for and from when mqttxt last closed one. The clock alone
+will not do: after a handler that took a while, the next timer message is due already, and
+is sent before the engine looks at a socket. The one after it comes when the engine has had
+its say. (A first version judged that by how late the timer came. On a slow or busy
+computer it always comes late, and a socket was then opened up to a second after it was
+asked for: seen in the suite's lane on macOS.) The tests make a client in the handler
+that dropped another one whose broker had hung up, ten times over, with the app busy right
+afterwards in every second round, and look in the log for a first socket that got through.
 
 What mqttxt cannot see is a socket that something else in the app closed just before that
 moment. For it, a try that fails before it has connected is made once more, without telling
 the app. The other way round there is nothing to be done here: a socket that an app opens
 itself, in the handler that closed one or called `mqttDrop`, can be cut like this. Open it
-from a `send ... in 50 milliseconds`.
+from a `send ... in 50 milliseconds` that is the last thing the handler does. (Sent earlier,
+it may be due when the handler ends, and then it comes before the engine looks at a socket.)
 
 ## 6. Before OXT-Beyond 0.2.8, the first TLS write can be held back for good
 
@@ -96,7 +102,11 @@ mqttxt's first bytes (CONNECT, or the WebSocket request) are queued before the t
 arrive, which usually wins the race (on 127.0.0.1 mailxt saw the tickets win it in one run
 in three). When the first write has not been reported done after a third of the `timeout`
 option, the socket is dropped and the same try goes on with a new one, up to three sockets
-a try. The full run is green on 0.2.7-rc.6.
+a try. A broker that is slow at starting TLS looks just the same from a script, so after two
+tries in a row that got no further, one stays with its first socket for all of its time. The
+full run is green on 0.2.7-rc.6. (A socket that was given up this way stays open in such an
+engine until the app quits: `close socket` waits for the write that never goes out. OBSERVED
+on 0.2.7-rc.6 without a window, under Wine, 2026-12-26.)
 
 **On Windows, without a user interface (`-ui`), it is every write after a quiet moment.**
 There the engine tries each read as soon as the script asks for it, finds nothing yet, and
@@ -282,6 +292,47 @@ and puts the property back at once. So the limit does not come, its sockets send
 `socketTimeout`, and the property is what the app made it. The tests hold a quiet
 connection to that with the property at 300 ms. A socket of the app's own can still stop
 such an engine.
+
+## 15. In a Windows app with a window, timers stand still while TLS starts
+
+A connection that is secured waits for the other side's part of the handshake. On a Windows
+engine with a window, the app's own timers come later and later in that time, by up to as
+long as the wait has lasted, and so does everything else that is a pending message: what the
+engine has to say about the connection can come twice as late as the other side's answer.
+
+OBSERVED on 0.2.7-rc.6 and 0.2.10 under Wine, 2026-12-26, with a broker that waited a second
+before it started TLS: a timer of 10 ms stood still for 80, 239, 697 and 984 ms in a row, and
+the first write was reported after 2.0 seconds. With a broker that starts at once it is 5 to
+11 ms, so nothing is seen of it on a good line. The same engines without a window, and Linux
+ones, keep their time. Not measured on a Windows computer: there, the tests say how long
+their own timer had to wait ("the longest this stack's own timer had to wait").
+
+READ IN THE ENGINE'S SOURCE: while it waits, the engine asks Windows to be told when the
+socket can be written to (`MCSocket::sslconnect` in `opensslsocket.cpp`), which it always
+can. Windows says so at once with a window message, and handling that message
+(`WM_USER` in `w32dcw32.cpp`) asks again, more than once each time. So the messages multiply
+for as long as the wait lasts, and are all handled before a timer is looked at.
+
+mqttxt can only keep it from doing harm: a time limit that runs out while its own timer was
+kept waiting starts again, once (`__mqttMoreTime`).
+
+## A busy app
+
+Not a fault, but what every library over sockets has to live with. While a handler of the
+app's runs, the engine looks at no socket. What the other side said in that time is still to
+be read when the handler ends, and a timer that is overdue comes before it. So a time limit
+that ran out meanwhile says nothing about the broker. mqttxt's timer knows how late it came
+(`kMqttBusyMs`), and gives such a limit once more: to a try at connecting, to a ping's answer,
+to the wait of `mqttDisconnect`, and to a goodbye. The time of a try is counted from its first
+socket, not from `mqttConnect`, for the same reason: a stack that connects in `openStack` is
+often busy for a while after it.
+
+An app can also cancel the library's timer. Going through `the pendingMessages` and
+cancelling each one is a common way to stop one's own timers, and it stops everybody's.
+mqttxt looks whether its message is still to come when something arrives, when something is
+to be sent, and when it has called a handler of the app's, and starts again. In a web page
+nothing arrives without the timer, so there it is only the last two. What a cancelled
+message of the engine's own carried is lost, and the keep-alive finds that out.
 
 ## In a web page
 

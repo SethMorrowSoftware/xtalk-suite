@@ -132,7 +132,8 @@ each get some of its bytes.
 anything on its USB).
 
 - On Linux a user must be allowed to open the device: in the `dialout` group on Debian,
-  Ubuntu and Raspberry Pi OS, `uucp` on Arch.
+  Ubuntu and Raspberry Pi OS, `uucp` on Arch. The system gives a board to that group a
+  moment after it was plugged in; `serialOpen` waits for that, up to a second.
 - macOS does not count framing errors, parity errors, breaks or overruns, so those four
   events are not reported there, and it takes neither "mark" nor "space" parity. Windows
   says that one happened and not how many bytes it hit, so there each report counts one.
@@ -150,17 +151,19 @@ Joined the suite on 2026-12-26. What has run, and where:
   arrive at, text to its characters, lines to their endings, flow control, a full buffer,
   every event in order, a device unplugged, every refusal and stale handles. Then it runs
   the system's own serial code over a pseudo terminal (open, lock, raw mode, the port's
-  thread, both directions under load, a hang-up), and over a pair of linked pseudo
-  terminals opened by name as two ports: 1410 checks with the pair, clean under ASan and
+  thread, both directions under load, a hang-up, a port that its user is given only a
+  moment after it came), and over a pair of linked pseudo
+  terminals opened by name as two ports: 2116 checks with the pair, clean under ASan and
   UBSan with no leak, and under TSan. A second test (`tests/fuzz_test.c`) makes random
   calls with random arguments under the same sanitizers. Three more give the code a machine
-  that is made up: boards that come and go and a device that gives every answer one can
-  (`tests/backend_test.c`, 220 checks), a driver that refuses part of what it is asked and
+  that is made up: boards that come and go, also while they are being listed, and a device
+  that gives every answer one can
+  (`tests/backend_test.c`, 282 checks), a driver that refuses part of what it is asked and
   leaves the port as it was (`tests/settings_test.c`, 99 checks), and the Linux listing over
   a `/sys/class/tty` laid out by the test, with an Uno, USB adapters and Bluetooth ports on
-  it (`tests/sysfs_test.c`, 113 checks).
+  it (`tests/sysfs_test.c`, 124 checks).
 - **The Windows code**, the same day, built with MinGW-w64 and run under Wine 9.0, whose
-  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1248
+  COM ports were mapped to the same pair of pseudo terminals: the same smoke test, 1943
   checks, the fuzz test, the settings test over a driver with Windows' rules (122 checks),
   and how a Windows instance id is read, on one of each kind (`tests/winlist_test.c`, 81
   checks). That is the Win32 code path running; it is not a Windows driver. OXT-Beyond's
@@ -188,14 +191,17 @@ Joined the suite on 2026-12-26. What has run, and where:
   it ships and ran the tests in it. USB boards that are the test itself, behind the
   kernel's `cdc_acm`: an Arduino Uno listed, opened, set, used and pulled out, its lines, a
   break and damaged bytes heard. QEMU's FTDI adapter behind `ftdi_sio` and its 16550 behind
-  `8250` (265 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
+  `8250` (283 checks with the boards). A Bluetooth HC-05 behind `rfcomm`, switched off,
   connected and out of range (64 checks). Then the smoke test over two such boards joined
   (1256 checks), over the adapter joined to the 16550 (1247), over the 16550 alone (1183)
   and with the adapter pulled out, and the public handlers on the engine below, over the
   boards and the adapter
   (`tests/vm/engine-ports.lc`, 34 checks). The C tests ran again there under ASan and UBSan
   and under TSan. The drivers are the real ones. The devices are programs that answer as
-  the devices do.
+  the devices do. One of those runs found a menu of ports that missed a board: the kernel
+  names a port before it has finished it, and a list made in between was taken for the last
+  word. That is mended, for the Mac as well, and the machine is now kept busy on purpose
+  while boards come and go.
 - **On an engine**: `tests/engine-selftest.lc` ran on OXT-Beyond's headless Linux server
   engine (9.7.1-OXT, x86_64) over a locally built library: 180 checks, none failed. It
   loaded the module, passed the ABI check, called every public handler, and carried every
@@ -230,8 +236,8 @@ Joined the suite on 2026-12-26. What has run, and where:
   them. On Windows its own driver has been asked for speeds and shapes, over the one port
   above; bytes, lines and breaks have met Wine's serial layer. On macOS nothing has met
   more than a pseudo terminal, and the Mac listing no port at all, since GitHub's Macs have
-  none: it is read over a registry the test makes up (`tests/maclist_test.c`: an Uno, a
-  clone behind a hub, Bluetooth devices). What no driver has met is tested on the simulated
+  none: it is read over a registry the test makes up (`tests/maclist_test.c`: an Uno that
+  comes and goes, a clone behind a hub, Bluetooth devices). What no driver has met is tested on the simulated
   ports and compiled, not observed. No library is committed under `src/code/` (the suite's
   release dispatch builds them). No engine on Windows itself, on macOS or on ARM has loaded
   it, and no IDE but the Linux one. Beyond the records above it is verified statically;

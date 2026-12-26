@@ -334,6 +334,26 @@ class Modes(BrokerCase):
         self.assertEqual(a.acks, [])
         a.publish("still/alive", "m", qos=1)       # everything else is answered
 
+    def test_late(self):
+        """Only the two answers are late, and by no less than is said."""
+        port = self.broker.listen("late")
+        started = time.time()
+        a = self.client("a", port=port)
+        self.assertGreaterEqual(time.time() - started, mb.LATE)
+        started = time.time()
+        self.assertTrue(a.ping())
+        self.assertGreaterEqual(time.time() - started, mb.LATE)
+        a.publish("still/alive", "m", qos=1)
+
+    def test_mute_ends_nothing(self):
+        # with keepAlive 1 a silent client is dropped after 1.5 seconds
+        # (test_keepalive); a muted connection is the client's to end
+        a = self.client("a", port=self.broker.listen("inject"), keepalive=1)
+        a.publish("$test/mute", b"")
+        self.until(lambda: self.broker.events("muted"))
+        self.assertFalse(a.wait_closed(2.5))
+        self.assertEqual(self.broker.events("keepalive-timeout"), [])
+
     def test_inject_and_drop(self):
         port = self.broker.listen("inject")
         a = self.client("a", port=port)
@@ -360,6 +380,20 @@ class Modes(BrokerCase):
         self.assertEqual([len(p["data"]) for p in got], [len(data)])
         self.assertEqual(got[0]["data"], data)
         self.assertGreater(time.time() - started, 0.6)
+
+    def test_cut(self):
+        # What comes next is cut off in its middle, however late it comes:
+        # the order waits for its beginning, and not for a time.
+        a = self.client("a", port=self.broker.listen("inject"))
+        a.publish("$test/cut", "100")
+        time.sleep(0.5)
+        self.assertFalse(a.closed)
+        with self.assertRaises(OSError):
+            for _ in range(20):
+                a.publish("s/large", b"x" * 8000000)
+        self.assertTrue(a.wait_closed(10))
+        self.assertEqual([p["topic"] for p in self.broker.packets(client="a", kind="publish")], ["$test/cut"])
+        self.assertEqual(len(self.broker.events("dropped")), 1)
 
     def test_wsclose(self):
         port = self.broker.listen("inject", "ws")
@@ -459,6 +493,12 @@ class Tls(BrokerCase):
         port = self.broker.listen(transport="tls", ctx=self.certs["good"])
         a = self.client("a", port=port, ctx=mb.client_context(self.certs["ca"]))
         a.publish("t/x", "m", qos=1)
+
+    def test_late_tls(self):
+        port = self.broker.listen("late-tls:0.4", "tls", self.certs["good"])
+        started = time.time()
+        self.client("a", port=port, ctx=mb.client_context(self.certs["ca"]))
+        self.assertGreaterEqual(time.time() - started, 0.4)
 
     def test_wss(self):
         port = self.broker.listen(transport="wss", ctx=self.certs["good"])

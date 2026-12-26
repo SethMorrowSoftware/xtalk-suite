@@ -190,7 +190,9 @@ size_t srxi_native_out_waiting(srx_native *native);
 int srxi_native_list(srx_listed_port **list, char *why, size_t why_size);
 
 /* A number that changes when the set of ports does: cheap enough to ask
- * once a second. No lock. */
+ * once a second. The set is the one srxi_native_list names: a port that the
+ * listing leaves out because the system has not finished it is not in the
+ * number yet, so that the number changes when it is. No lock. */
 unsigned srxi_native_list_stamp(void);
 
 #endif

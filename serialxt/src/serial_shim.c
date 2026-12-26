@@ -270,11 +270,15 @@ static unsigned char *g_bytes = NULL;
 static size_t g_bytes_cap = 0;
 static int g_bytes_length = 0;
 
-/* The last listing, and the stamp of the set of ports it saw. */
+/* The last listing, and the stamp of the set of ports it saw. Known: the set
+ * held still while it was listed, so the two belong together. */
 static srx_listed_port *g_list = NULL;
 static int g_list_count = 0;
 static int g_list_known = 0;
 static unsigned g_list_stamp = 0;
+
+/* How often the ports are listed again when they will not hold still. */
+#define LISTING_TRIES 5
 
 /* The set of ports the stack was last given the names of, which is what
  * srx_ports_changed compares with. Not always the one above: asking about
@@ -1405,23 +1409,36 @@ static int compare_ports(const void *a, const void *b)
     return natural_compare(((const srx_listed_port *)a)->name, ((const srx_listed_port *)b)->name);
 }
 
-/* Asks the system again. The count, or -1 (and says why). */
+/* Asks the system again. The count, or -1 (and says why).
+ * The stamp that is kept has to be the stamp of the list that is kept. A port
+ * that comes or goes while the system is being asked can be in one and not in
+ * the other, and then a later change can bring the machine to the stamp the
+ * stack was told with, and hide from it that its list is wrong. So the stamp
+ * is taken on both sides, and the ports are listed again until the two agree.
+ * If they will not, the list is the best there is and is not taken for known. */
 static int refresh_list(void)
 {
     srx_listed_port *list = NULL;
     char why[256] = "";
-    unsigned stamp = srxi_native_list_stamp();
-    int count = srxi_native_list(&list, why, sizeof why);
-    if (count < 0) {
-        fail("%s", why[0] ? why : "the system could not list its serial ports");
-        return -1;
-    }
+    unsigned before, after = srxi_native_list_stamp();
+    int count, tries = 0;
+    do {
+        free(list);
+        list = NULL;
+        before = after;
+        count = srxi_native_list(&list, why, sizeof why);
+        if (count < 0) {
+            fail("%s", why[0] ? why : "the system could not list its serial ports");
+            return -1;
+        }
+        after = srxi_native_list_stamp();
+    } while (after != before && ++tries < LISTING_TRIES);
     if (count > 1) qsort(list, (size_t)count, sizeof *list, compare_ports);
     free(g_list);
     g_list = list;
     g_list_count = count;
-    g_list_known = 1;
-    g_list_stamp = stamp;
+    g_list_known = after == before;
+    g_list_stamp = after;
     return count;
 }
 
@@ -1452,12 +1469,14 @@ static const srx_listed_port *look_up(const char *canonical)
     return info;
 }
 
-/* A new listing, for the stack to have the names of. */
+/* A new listing, for the stack to have the names of. One that is not known to
+ * be right is told all the same, and srx_ports_changed goes on saying that
+ * there is another to be had. */
 static int list_for_stack(void)
 {
     int count = refresh_list();
     if (count >= 0) {
-        g_told = 1;
+        g_told = g_list_known;
         g_told_stamp = g_list_stamp;
     }
     return count;
@@ -1737,7 +1756,7 @@ static void close_port(srx_port *p)
     p->native = NULL;
     p->kind = SRX_KIND_OPENING; /* no handle reaches it from here on */
     if (p->sim != NULL && !p->lost) {
-        double most = 1e6 / frame_us(&p->set);
+        double most = 1e6 / frame_us(&p->set) + 1e-6; /* rounding must not cost the last byte of the second */
         srx_port *full;
         sim_catch_up(p->sim);
         while (p->tx.len > 0 && most >= 1.0 && !sim_blocked(p, &full)) {

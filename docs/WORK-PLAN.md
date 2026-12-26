@@ -1985,9 +1985,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   demo, `serialxt/examples/serial-bench.livecodescript`, plays on that board with nothing
   plugged in; `serialxt/examples/serialxt-board` is the same board as a sketch.
 - Records, all 2026-12-26 and none with a real device: the shim's smoke test (every export;
-  with two linked pseudo terminals opened by name as ports, 1410 checks) and its random-input
+  with two linked pseudo terminals opened by name as ports, 2116 checks) and its random-input
   test, clean under ASan/UBSan and under TSan; the Windows code built with MinGW-w64 and run
-  under Wine 9.0, COM1 and COM2 the same linked pair (1248 checks), with OXT-Beyond's Windows
+  under Wine 9.0, COM1 and COM2 the same linked pair (1943 checks), with OXT-Beyond's Windows
   engines over it there (the binding on the server engine, the pair opened through the public
   handlers, 201 checks; the demo on the desktop one), and built with Visual Studio 2022 for
   x64 and Win32 and run on Windows 11 with no port opened (1116 checks
@@ -2004,10 +2004,12 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   (simavr), held to the simulated board word for word through serialxt, 64 checks; and in a
   virtual machine (`serialxt/tests/vm/run.py`) a stock Ubuntu kernel's own `cdc_acm`,
   `ftdi_sio`, `8250` and `rfcomm` drivers with emulated devices behind them, by the C tests
-  (265 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
-  public handlers on that engine (34 checks), which found and closed two faults: what went
-  wrong in an open port's first 25 milliseconds was counted as old, and a Bluetooth port
-  opened again right after closing was lost. What no test machine can show was read for in
+  (283 checks, 64 over Bluetooth, and the smoke test over two joined boards) and by the
+  public handlers on that engine (34 checks), which found and closed three faults: what went
+  wrong in an open port's first 25 milliseconds was counted as old, a Bluetooth port
+  opened again right after closing was lost, and a stack that lists the ports when it is told
+  that they changed could miss a board for good, when its list fell between the kernel naming
+  the port and finishing it. What no test machine can show was read for in
   the code and is held by tests over made-up systems, each of which fails on the code before
   it: a Mac listing that gave a clone of an Arduino the maker and the number of the hub it is
   plugged into, and took a paired Bluetooth device for the Mac's own radio

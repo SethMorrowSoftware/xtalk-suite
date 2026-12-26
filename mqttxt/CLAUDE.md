@@ -30,7 +30,9 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
    broker.
 2. **Nothing blocks, and every wait has an end.** Reads and writes are the message forms.
    Every try has a deadline, kept by one housekeeping timer (`mqttOnTick`); the two waiting
-   commands are `wait until ... with messages` against a deadline. Every read and write of
+   commands are `wait until ... with messages` against a deadline. Only that timer says that
+   a limit has run out: it knows when the app was busy, which is no silence of the broker's
+   (`__mqttMoreTime`; docs/engine-findings.md, "A busy app"). Every read and write of
    a socket goes through `__mqttRead` and `__mqttWrite`, which take the engine's own time
    limit off it: at that limit a Windows engine without a window can stop for good
    (docs/engine-findings.md, finding 14).
@@ -41,8 +43,9 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
    first bytes drive the handshake; arm no read before that write is reported done**
    (docs/engine-findings.md, findings 1, 2, 4 and 6). `caFile` is set as `the
    sslCertificates` only around that first write and put back. No handler opens a socket
-   at once, `mqttConnect` included: `__mqttOpenSoon` has the timer do it a moment later,
-   when the engine has had its say about the ones that were closed (finding 5).
+   at once, `mqttConnect` included: `__mqttOpenSoon` has the timer do it two rounds later,
+   when the engine has had its say about the ones that were closed (finding 5). Count
+   rounds for that, not lateness: on a slow computer every round is late.
 5. **Secrets stay secret.** The log never holds a password, a user name (some services
    put a token there) or what follows a `?` in a WebSocket address (some put a key there).
    A refusal never repeats the address, which may hold any of them, and `mqttInfo` shows
@@ -111,8 +114,11 @@ not reach for. MQTT 5 is in the suite's `docs/WORK-PLAN.md`.
   waits uses `arrivesAfterQuiet`, which makes the broker speak there, and says so.
 - In a test, a new client's socket is not in `the openSockets` yet when `mqttConnect` has
   returned (finding 5): ask `openedOne()`, which has it opened. A test that has to be
-  faster than the engine fails on a slow computer: run a new one on a core that it shares
-  with a few busy loops.
+  faster than the engine fails on a slow computer: wait for the event or the line of the
+  log, not for a time, and run a new test on a core that it shares with ten busy loops.
+- An app that cancels every pending message cancels the library's clock with its own. It is
+  looked for (`__mqttWatch`, `__mqttToCome`): a new place that arms or needs it has to ask
+  whether the message is still to come, not whether there is an id.
 - macOS answers a connection to a port that is bound and not listened on with silence, not
   with a refusal: `dead_port` in the runner picks a port nobody has.
 - `this stack` is the defaultStack, not the stack whose script is running. To name that
@@ -125,7 +131,8 @@ Linux x86-64 and Windows 11 x86-64, with a window and without, also with
 `explicitVariables` and loaded as an installed extension is, against the test broker and,
 on Linux, Mosquitto 2.0.18; in the web Stack Player of 0.2.10 in headless Chromium; and in
 0.2.10's IDE on Linux, on a virtual screen (the package installed, the demo used with the
-mouse: docs/testing.md). macOS runs it only in the suite's lane. No mobile engine, no IDE
-on Windows or macOS, no HyperXTalk or LiveCode Community, no real Home Assistant, board or
-public broker has run it: verified statically; needs an OXT pass and a live pass. Open
-work is in the suite's `docs/WORK-PLAN.md`.
+mouse: docs/testing.md). macOS has run it only in the suite's lane, and Windows the last
+changes of that day (a busy app, a slow TLS start) only there and under Wine. No mobile
+engine, no IDE on Windows or macOS, no HyperXTalk or LiveCode Community, no real Home
+Assistant, board or public broker has run it: verified statically; needs an OXT pass and a
+live pass. Open work is in the suite's `docs/WORK-PLAN.md`.

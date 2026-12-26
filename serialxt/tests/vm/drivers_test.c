@@ -48,7 +48,9 @@
  */
 #include "guest.h"
 
+#include <dirent.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 
 /* ------------------------------------------------------------------------- */
@@ -846,6 +848,96 @@ static void test_another_board(const char *name)
     CHECK(srx_ports_changed() == 1);
 }
 
+/* What a stack that keeps a menu of ports does (docs/getting-started.md):
+ * lists them when it is told that they changed, and only then. 1 once the
+ * menu has `name` in it (or, for `there` 0, has not) and nothing more has
+ * been said for a while; 0 if it has not come to that in time. */
+static int menu_settles(const char *name, int there, char *menu, size_t size)
+{
+    double until = now_ms() + 15000, quiet = 0;
+    while (now_ms() < until) {
+        if (srx_ports_changed()) {
+            snprintf(menu, size, "%s", srx_ports_text());
+            quiet = 0;
+        } else if ((access(name, F_OK) == 0) == there) {
+            /* the system is done; what the menu says from now on, it keeps */
+            if (quiet == 0) quiet = now_ms();
+            else if (now_ms() - quiet > 200) return (strstr(menu, name) != NULL) == there;
+        }
+    }
+    return 0;
+}
+
+/* A computer with other things to do: threads that keep every processor busy,
+ * and the kernel's own thread that makes the nodes in /dev (kdevtmpfs) last
+ * in the queue behind them. What takes it microseconds takes it long enough
+ * to be seen. */
+static int g_busy = 0;
+static pthread_t g_busy_threads[16];
+static int g_busy_count = 0;
+
+static void *keep_busy(void *unused)
+{
+    (void)unused;
+    while (__atomic_load_n(&g_busy, __ATOMIC_RELAXED)) continue;
+    return NULL;
+}
+
+static int kernel_thread_policy(const char *name, int policy)
+{
+    static const struct sched_param none = {0};
+    DIR *d = opendir("/proc");
+    struct dirent *e;
+    int found = 0;
+    if (d == NULL) return 0;
+    while (!found && (e = readdir(d)) != NULL) {
+        char path[300], comm[64] = "";
+        FILE *f;
+        snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);
+        if (atoi(e->d_name) <= 0 || (f = fopen(path, "r")) == NULL) continue;
+        if (fgets(comm, sizeof comm, f) != NULL) comm[strcspn(comm, "\n")] = 0;
+        fclose(f);
+        if (strcmp(comm, name) == 0) found = sched_setscheduler(atoi(e->d_name), policy, &none) == 0;
+    }
+    closedir(d);
+    return found;
+}
+
+static void busy(int on)
+{
+    long processors = sysconf(_SC_NPROCESSORS_ONLN);
+    CHECK(kernel_thread_policy("kdevtmpfs", on ? SCHED_IDLE : SCHED_OTHER));
+    __atomic_store_n(&g_busy, on, __ATOMIC_RELAXED);
+    while (on && g_busy_count < processors && g_busy_count < 16) {
+        if (pthread_create(&g_busy_threads[g_busy_count], NULL, keep_busy, NULL) != 0) break;
+        g_busy_count++;
+    }
+    while (!on && g_busy_count > 0) pthread_join(g_busy_threads[--g_busy_count], NULL);
+}
+
+/* However often such a stack asks, and whenever it does, its menu ends up
+ * right. The moments that matter are the ones in which the system has not
+ * finished: a port is named among the kernel's ttys before it has a node in
+ * /dev and can be opened, and it can come or go while it is being listed. A
+ * listing that falls there must not be taken for the last word. */
+static void test_a_menu_of_ports(const char *name)
+{
+    char menu[4096];
+    int round;
+
+    snprintf(menu, sizeof menu, "%s", srx_ports_text());
+    CHECK(strstr(menu, name) == NULL);
+    busy(1);
+    for (round = 0; round < 5; round++) {
+        board b = uno(SERIAL_A);
+        CHECK(plug_in(&b));
+        CHECK(menu_settles(name, 1, menu, sizeof menu));
+        pull_out(&b);
+        CHECK(menu_settles(name, 0, menu, sizeof menu));
+    }
+    busy(0);
+}
+
 /* The virtual machine's own two ports: an FTDI adapter on USB (whose driver
  * makes any speed up to 3 million) and a UART on the board (whose clock
  * ends at 115200). A speed that is refused leaves the port as it was. */
@@ -969,6 +1061,7 @@ int main(int argc, char **argv)
     CHECK(plug_in(&first) && port_of(SERIAL_A, name, sizeof name));
     test_pulled_out(&first, name, 1);
     test_another_board(name);
+    test_a_menu_of_ports(name);
     test_two_boards();
     test_speeds();
     test_gadget();

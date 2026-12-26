@@ -162,6 +162,8 @@ The port belongs to this program until it is closed with `serialClose`, and anot
 
 Opening does not wait for the device to say something. Read from a timer with `serialReadLine` or `serialRead`.
 
+On Linux a port that was plugged in a moment ago still belongs to root: the system gives it to the group that may use it shortly after. This waits for that, up to a second, so a stack can open a board as soon as `serialPortsChanged` says that something came.
+
 A Bluetooth port is a connection. Windows and macOS make it before this returns, which takes seconds. Linux makes it behind the open port, so what is written meanwhile is sent once it is made, and a device that does not answer gives a "lost" event (`serialNextEvent`) some seconds later. A Bluetooth port needs a second between closing and opening it again: on Linux this waits for what is left of it.
 
 ```

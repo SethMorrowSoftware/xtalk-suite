@@ -123,7 +123,7 @@ Joined the suite on 2026-12-26. What has run, and where:
   0.2.8 or later for `mqtts://` and `wss://` (finding 6). And on every engine so far, a
   socket that your own script opens in the handler that has just closed another one, or
   dropped a client, can be cut at once (finding 5): open it from a
-  `send ... in 50 milliseconds`, as mqttxt does with its own.
+  `send ... in 50 milliseconds` that is the last thing your handler does.
 
 ## Building and testing
 

@@ -18,6 +18,8 @@ is one way a broker or a network goes wrong.
     garbage     answers CONNECT with bytes that are not MQTT
     fragment    behaves, but sends every byte in a segment of its own
     noping      behaves, but never answers a PINGREQ
+    late        behaves, but takes its time over a CONNACK and a PINGRESP
+    late-tls:N  behaves, but waits N seconds before it starts TLS
     inject      behaves, and takes orders on three topics (below)
     ws-404      (WebSocket listeners) answers the upgrade with 404
     ws-badaccept    answers with the wrong Sec-WebSocket-Accept
@@ -31,9 +33,14 @@ so a test can make ONE connection go wrong at the moment it chooses:
 
     $test/inject   the payload is sent back to that client, as it is
     $test/drop     the connection is cut, with no goodbye
-    $test/mute     from now on nothing is sent to that connection at all
+    $test/mute     from now on nothing is sent to that connection at all,
+                   and the broker does not end it by itself either
     $test/sleep    nothing is read for as many milliseconds as the payload
                    says, so what the client sends meanwhile has to wait
+    $test/cut      the beginning of the next packet is read, then nothing
+                   for as many milliseconds as the payload says, and then
+                   the connection is cut: a large packet is cut off while
+                   its client is still writing it
     $test/wsclose  (WebSocket) the server closes, with the payload as the
                    close frame's body
 
@@ -60,6 +67,8 @@ import threading
 import time
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+# How long, in seconds, a listener in mode "late" takes over an answer.
+LATE = 0.6
 
 TYPES = {1: "connect", 2: "connack", 3: "publish", 4: "puback", 5: "pubrec",
          6: "pubrel", 7: "pubcomp", 8: "subscribe", 9: "suback",
@@ -591,6 +600,8 @@ class Conn(object):
     def send(self, p):
         if self.muted or not self.alive:
             return
+        if self.listener.mode == "late" and p["type"] in ("connack", "pingresp"):
+            time.sleep(LATE)
         data = encode(p)
         self.note("out", packet=p, raw=data)
         try:
@@ -606,6 +617,14 @@ class Conn(object):
         except (OSError, ValueError):
             self.alive = False
 
+    def small_window(self):
+        """A small receive buffer, so that a large message really stays
+        with the client that is sending it."""
+        try:
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+        except OSError:
+            pass
+
     # ---- the connection's life
 
     def run(self):
@@ -614,6 +633,8 @@ class Conn(object):
         try:
             sock = self.raw
             if self.listener.ctx is not None:
+                if mode.startswith("late-tls:"):
+                    time.sleep(float(mode.split(":")[1]))
                 try:
                     sock = self.listener.ctx.wrap_socket(sock, server_side=True)
                 except (ssl.SSLError, OSError) as e:
@@ -776,15 +797,19 @@ class Conn(object):
                         return False
                     elif p["topic"] == "$test/mute":
                         self.muted = True
+                        # who ends it now is the client: its keep-alive
+                        # time is not held against it any more
+                        self.sock.settimeout(None)
                         self.note("muted")
                     elif p["topic"] == "$test/sleep":
-                        # a small window, so that a large message really
-                        # stays with the client that is sending it
-                        try:
-                            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
-                        except OSError:
-                            pass
+                        self.small_window()
                         time.sleep(int(p["data"]) / 1000.0)
+                    elif p["topic"] == "$test/cut":
+                        self.small_window()
+                        self.stream.read(1000)
+                        time.sleep(int(p["data"]) / 1000.0)
+                        self.note("dropped")
+                        return False
                     elif p["topic"] == "$test/wsclose" and isinstance(self.stream, WsStream):
                         self.note("closing", raw=p["data"])
                         self.stream.write_close(p["data"])

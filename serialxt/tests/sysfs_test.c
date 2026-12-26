@@ -271,6 +271,28 @@ static void test_comings_and_goings(void)
     CHECK(srx_ports_changed() == 1);
     IS(srx_port_info("ttyUSB0", 5), "067B");
     IS(srx_port_info("ttyUSB0", 3), "USB-Serial Controller");
+
+    /* the Arduino again. The kernel names a tty first and makes its node
+     * after that, and a stack that watches may ask for the list in between:
+     * no port yet, and nothing to be told of; and once there is a node,
+     * there is */
+    if (rename("dev/ttyACM0", "dev/later") != 0) stop("rename", "dev/ttyACM0");
+    link_to("sys/class/tty/ttyACM0", "../../devices/" USB_BUS "/1-2/1-2:1.0/tty/ttyACM0");
+    IS(srx_ports_find("Arduino"), "");
+    CHECK(srx_port_known("/dev/ttyACM0") == 0);
+    CHECK(srx_ports_changed() == 0);
+    if (rename("dev/later", "dev/ttyACM0") != 0) stop("rename", "dev/later");
+    CHECK(srx_ports_changed() == 1);
+    IS(srx_ports_find("Arduino"), "/dev/ttyACM0");
+    CHECK(srx_ports_changed() == 0);
+    /* when a device goes, its node goes first */
+    if (unlink("dev/ttyACM0") != 0) stop("unlink", "dev/ttyACM0");
+    CHECK(srx_ports_changed() == 1);
+    IS(srx_ports_find("Arduino"), "");
+    CHECK(srx_ports_changed() == 0);
+    if (unlink("sys/class/tty/ttyACM0") != 0) stop("unlink", "ttyACM0");
+    CHECK(srx_ports_changed() == 0);
+    IS(srx_ports_find("Arduino"), "");
 }
 
 /* A machine that shows no such folder (some containers): no ports, and that
