@@ -149,6 +149,7 @@ static struct {
     int pends;      /* Windows: a write ends when its bytes are sent, not when they are taken */
     int reads_pend; /* Windows: a read ends a moment after it was asked for */
     int keeps_reads; /* Windows: it does not, until it is called off */
+    int no_abort;   /* Windows: a write on its way does not end when it is thrown away, until it is called off */
     int never_ends; /* Windows: a read or a write on its way cannot be called off, */
     int never_tells; /* and neither can the wait for an event */
     int tells_nothing; /* Windows: the wait for an event ends at once, with none */
@@ -714,7 +715,7 @@ static BOOL dev_purge(HANDLE h, DWORD what)
         d.kept_count = 0;
         d.flushes++;
     }
-    if ((what & PURGE_TXABORT) && g_write != NULL && !d.never_ends) {
+    if ((what & PURGE_TXABORT) && g_write != NULL && !d.no_abort && !d.never_ends) {
         end_call(g_write, ERROR_OPERATION_ABORTED, g_writing_sent);
         g_write = NULL;
     }
@@ -3634,6 +3635,7 @@ static void test_failing(int late)
 /* What only Windows has. */
 static void test_windows(void)
 {
+    double began;
     int port, before;
 
     /* a driver whose reads end a moment later than they were asked for */
@@ -3725,6 +3727,31 @@ static void test_windows(void)
     CHECK(d.closes == 1 && d.misuse == 0);
     device_sends(HOLD); /* and now it does write there */
     g_left += 5;
+
+    /* one that keeps a write whose bytes were thrown away is asked for it
+     * back: the next bytes go, and closing the port does not wait for the old
+     * ones. (Wine's kept one, and the port sent nothing any more.) */
+    plug_in();
+    d.pends = d.keeps = d.no_abort = 1;
+    port = srx_open(NAME, 9600);
+    CHECK(put(port, "old"));
+    SOON(device_holds());
+    CHECK(srx_discard(port, 2) == 1);
+    CHECK(put(port, "new"));
+    SOON(IS(g_write != NULL && memcmp(g_writing, "new", 3) == 0));
+    CHECK(srx_write_pending(port) == 3);
+    device_sends(HOLD);
+    SOON(was_sent("new"));
+    CHECK(next_is(port, EVT_SENT, 0));
+    CHECK(srx_status(port, 2) == 3.0);
+    CHECK(put(port, "old"));
+    SOON(device_holds());
+    CHECK(srx_discard(port, 2) == 1);
+    began = from_now();
+    srx_close(port);
+    CHECK(net(began) < 500000.0);
+    CHECK(was_sent("new"));
+    CHECK(d.closes == 1 && d.misuse == 0);
 
     /* one that does not give it back when the stack throws it away, and does
      * not count it either: a break that is asked for then comes behind it */

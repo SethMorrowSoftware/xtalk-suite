@@ -81,7 +81,7 @@ foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pLength as CUInt,
 
 metadata title is "Serial Ports for OpenXTalk"
 metadata author is "OpenXTalk"
-metadata version is "0.1.0"
+metadata version is "0.1.1"
 metadata summary is "Serial ports, USB serial adapters and Arduino boards: list, open, read lines, write, and follow the signal lines, with simulated ports for every platform."
 
 -- =====================================================================

@@ -168,6 +168,16 @@ def main():
         "a library block line led by an unknown word fails", LCS,
         once(r"^(Author: xTalk Suite contributors\n)", "\\1closeStack: there is no automatic unload.\n", re.M),
         "of the library block as a new element named 'closeStack'"))
+    # mailxt's, from 2026-11-30 until the IDE's log showed it on 2026-12-27
+    results.append(mutate_case(
+        "a library block line led by `the result:` fails", LCS,
+        once(r"^(Author: xTalk Suite contributors\n)", "\\1the result: text that begins with the name.\n", re.M),
+        "of the library block as a new element named 'the result'"))
+    # check 9: why nobody had seen it
+    results.append(mutate_case(
+        "a package whose source has no CORPUS row fails", GATE,
+        once(r'^    "mailxt/src/mailxt\.livecodescript",\n', "", re.M),
+        "mailxt/src/mailxt.livecodescript: a package of the extensions site is made from it"))
     results.append(mutate_case(
         "a second Description: line in one block fails", LCB,
         once(r"^(Description:\n)", "\\1Description:\n", re.M),

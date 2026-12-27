@@ -15,8 +15,7 @@
 #   wine          the WINDOWS code built with MinGW-w64 and run under Wine,
 #                 whose COM1 and COM2 are that same pair: the only place
 #                 where the Win32 backend moves bytes from one port to
-#                 another, because nothing answers at the one port a Windows
-#                 runner has; then
+#                 another, because a Windows runner has one; then
 #                 the binding on OXT-Beyond's WINDOWS server engine over that
 #                 DLL, its self-test with the same COM1 and COM2;
 #   engine        the binding compiled with OXT-Beyond's lc-compile -Werror
@@ -33,7 +32,8 @@
 #                 among it (tests/run-on-engines.py);
 #   build-matrix  every desktop platform the release workflow builds, tested;
 #                 on Windows its one port (COM2) opened, set and closed too,
-#                 on Windows and macOS the tests again under a sanitizer, and
+#                 and then written to, on Windows and macOS the tests again
+#                 under a sanitizer, and
 #                 on both, over the library just built, what engine-arm64
 #                 does: OXT-Beyond's own three engines for that system (on a
 #                 Mac each of them twice, as the ARM and the Intel program).
@@ -45,8 +45,10 @@
 # virtual machine they made; the runner's own ports are listed and left alone
 # (on a cloud machine the first of them is often its console). The exception
 # is COM2 of a Windows runner, the spare port of a machine that is thrown
-# away: it is opened, set and closed, and nothing is written to it. It is the
-# only place here where the Win32 code meets Windows' own serial driver.
+# away, with nobody at its far end: it is opened, set, written to and closed.
+# It is the only place here where the Win32 code meets Windows' own serial
+# driver. Nothing ever comes back from it, so no byte has ARRIVED through
+# that driver yet.
 #
 # No web job and no Android job: the member is desktop only (its README says
 # why).
@@ -195,6 +197,28 @@ jobs:
             echo "- TSan: $(tail -n 1 "$RUNNER_TEMP/pair-thread.log")"
             grep '^NOTE pair' "$RUNNER_TEMP/pair-address.log" | sort -u | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The part for one port whose TX and RX somebody has joined with a wire,
+      # which is how an adapter is tried with nothing at its other end. Here
+      # the wire is socat's PIPE, which gives back what it is given. `-b 4096`:
+      # socat fills and empties that pipe itself, and with bigger blocks it
+      # can wait for ever for room that only it can make.
+      - name: The smoke test over one pseudo terminal that sends everything back, under both
+        run: |
+          set -o pipefail
+          socat -b 4096 pty,raw,echo=0,link="$RUNNER_TEMP/vcom-echo" PIPE &
+          for _ in $(seq 1 50); do
+            [ -e "$RUNNER_TEMP/vcom-echo" ] && break
+            sleep 0.1
+          done
+          test -e "$RUNNER_TEMP/vcom-echo"
+          export SERIALXT_TEST_PORT="$RUNNER_TEMP/vcom-echo" SERIALXT_TEST_ECHO=wire
+          echo "One pseudo terminal that sends everything back:" >> "$GITHUB_STEP_SUMMARY"
+          for build in address thread; do
+            ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 TSAN_OPTIONS=halt_on_error=1 \
+              "./build-$build/serialxt_smoke" | tee "$RUNNER_TEMP/echo-$build.log"
+            grep -q '^NOTE echo: 100 bytes' "$RUNNER_TEMP/echo-$build.log"
+            echo "- $build sanitizer: $(tail -n 1 "$RUNNER_TEMP/echo-$build.log")" >> "$GITHUB_STEP_SUMMARY"
+          done
       # THE KERNEL'S OWN SERIAL DRIVERS, WITH DEVICES THAT ARE EMULATED. A
       # pseudo terminal has no driver behind it, so what serialxt gets on
       # with there says nothing about a board. tests/vm/run.py starts a
@@ -654,7 +678,14 @@ jobs:
       # emulated 16550 behind Windows' own driver, with nothing known at its
       # far end). A runner without one says so and passes: the port is
       # GitHub's to give.
-      - name: COM2 opened, set and closed, on Windows' own driver
+      #
+      # Nobody answers there, so the bytes go one way: held back by the driver
+      # (its CTS is off), thrown away, sent, and left to go by a port that is
+      # closed. For the other way the test asks the driver to join the port to
+      # itself inside the chip, which a 16550 can do (its loopback); this one
+      # did not keep the request on 2026-12-27, and the test says so. On a
+      # machine whose port does, the whole of it runs.
+      - name: COM2 on Windows' own driver, opened, set and closed, and then written to
         if: startsWith(matrix.os, 'windows')
         shell: bash
         run: |
@@ -668,9 +699,24 @@ jobs:
           grep '^NOTE port' port.txt
           grep -q '^NOTE port: opened COM2,' port.txt
           tail -n 1 port.txt | grep '^serialxt smoke test: OK'
+          SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_ECHO=chip timeout 300 build/Release/serialxt_smoke.exe \
+            | tr -d '\r' > echo.txt || { cat echo.txt; exit 1; }
+          grep '^NOTE echo' echo.txt
+          tail -n 1 echo.txt | grep '^serialxt smoke test: OK'
+          SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_SEND=1 timeout 300 build/Release/serialxt_smoke.exe \
+            | tr -d '\r' > send.txt || { cat send.txt; exit 1; }
+          grep '^NOTE send' send.txt
+          grep -q '^NOTE send: 65536 bytes went' send.txt
+          tail -n 1 send.txt | grep '^serialxt smoke test: OK'
           {
             echo "${{ matrix.name }}, COM2 opened, set and closed twice: $(tail -n 1 port.txt)"
             grep '^NOTE port' port.txt | sort -u | sed 's/^NOTE /- /'
+            echo
+            echo "${{ matrix.name }}, COM2 joined to itself: $(tail -n 1 echo.txt)"
+            grep '^NOTE echo' echo.txt | sed 's/^NOTE /- /'
+            echo
+            echo "${{ matrix.name }}, COM2 written to: $(tail -n 1 send.txt)"
+            grep '^NOTE send' send.txt | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
 
       # The `sanitize` job builds the Linux code and no other, and the `wine`
@@ -687,8 +733,15 @@ jobs:
           cmake --build build-asan --config RelWithDebInfo --parallel 4
           cl=$(sed -n 's/^set(CMAKE_C_COMPILER "\(.*cl\.exe\)")$/\1/p' build-asan/CMakeFiles/*/CMakeCCompiler.cmake)
           if [ -n "$cl" ]; then PATH="$(cygpath -u "$(dirname "$cl")"):$PATH"; fi
-          ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+          export ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
           ctest --test-dir build-asan --build-config RelWithDebInfo --output-on-failure --no-tests=error
+          # and over Windows' own driver, which writes into the library's
+          # memory when it likes
+          if [ -n "$cl" ] && grep -q '^NOTE listing: COM2 ' smoke.txt; then
+            SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_SEND=1 timeout 300 \
+              build-asan/RelWithDebInfo/serialxt_smoke.exe | tr -d '\r' > send-asan.txt || { cat send-asan.txt; exit 1; }
+            tail -n 1 send-asan.txt | grep '^serialxt smoke test: OK'
+          fi
 
       # ctest ran the arm64 slice. The x86_64 slice is EXECUTED too, under
       # Rosetta, each test binary launched through `arch` itself (a fat test

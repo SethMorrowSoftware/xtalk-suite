@@ -809,6 +809,13 @@ def test_docs_log(tmp):
     expect('docs-log: a script library\'s error names its stack',
            len(problems) == 1 and 'stack "/runner/stage/onionxt/onionxt.livecodescript"' in problems[0],
            repr(problems))
+    # as the same engine printed it over mailxt's source of 2026-11-30, once
+    # the docs step read back what it had written (2026-12-27)
+    read_back = lines(DOCS_INFO, DOCS_STAGE + '/mailxt/api.lcdoc: error: Error: the result is invalid '
+                      'library-level element', 'PASS mailxt api.lcdoc', 'SUMMARY 1 0')
+    problems, _ = lce.docs_log(read_back)
+    expect('docs-log: an error from reading the docs back is refused (mailxt)',
+           len(problems) == 1 and '/mailxt/api.lcdoc' in problems[0] and 'the result' in problems[0], repr(problems))
     engine_fail = lines('FAIL x api.lcdoc - Execution error: error: at line 3', 'SUMMARY 0 1')
     expect('docs-log: the engine check\'s own lines are not read as the parser\'s',
            lce.docs_log(engine_fail) == ([], []), repr(lce.docs_log(engine_fail)))

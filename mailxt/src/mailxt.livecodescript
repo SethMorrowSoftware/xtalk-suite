@@ -42,30 +42,6 @@ script "mailxt"
 -- what it does not. No run has reached Gmail or Microsoft 365 itself yet:
 -- verified against local servers; needs a live-provider pass.
 
-/**
-Title: mailxt
-Author: xTalk Suite
-Version: 0.1.0
-Description:
-mailxt composes, sends and reads email. It builds standard messages
-with plain text, HTML, attachments and inline pictures, sends them over
-SMTP, reads a mailbox over IMAP, takes received messages apart, and
-signs in to Gmail and Microsoft 365 with OAuth2.
-
-It uses the engine's own sockets, so it needs no extension and works in
-OXT-Beyond, HyperXTalk and LiveCode Community 9 on desktop and mobile.
-It does not work in a web page, which has no sockets.
-
-Commands that talk to a server put their answer in it, and an error in
-the result: text beginning "mailxt:". Functions do no network work.
-
-The library defines the engine's socketClosed, socketError and
-socketTimeout messages for its own sockets and passes every other
-socket's message on.
-
-Tags: Networking, Email
-*/
-
 constant kMailVersion = "0.1.0"
 -- How long one server answer may take before the connection is given up.
 constant kMailTimeoutMs = 30000
@@ -101,6 +77,31 @@ local sMailHeld
 -- "script" when they do not (OXT-Beyond 0.2.7 on Windows throws), empty
 -- until the first use asks.
 local sMailLatin1
+
+-- The library's own entry in the Dictionary: the first doc block, with the
+-- first handler's right below it (tools/check-dictionary-docs.py, in the suite).
+/**
+Title: mailxt
+Author: xTalk Suite
+Description:
+mailxt composes, sends and reads email. It builds standard messages
+with plain text, HTML, attachments and inline pictures, sends them over
+SMTP, reads a mailbox over IMAP, takes received messages apart, and
+signs in to Gmail and Microsoft 365 with OAuth2.
+
+It uses the engine's own sockets, so it needs no extension and works in
+OXT-Beyond, HyperXTalk and LiveCode Community 9 on desktop and mobile.
+It does not work in a web page, which has no sockets.
+
+Commands that talk to a server put their answer in it, and an error,
+which begins "mailxt:", in the result. Functions do no network work.
+
+The library defines the engine's socketClosed, socketError and
+socketTimeout messages for its own sockets and passes every other
+socket's message on.
+
+Tags: Networking, Email
+*/
 
 /**
 Summary: Returns the mailxt name and version.
@@ -530,9 +531,10 @@ be a bare address or a name and an address, such as
 Returns: One line per address: the name, a tab, then the address.
 
 Example:
-repeat for each line tLine in mailParseAddresses(field "To")
-   put item 2 of tLine after tList -- with the itemDelimiter set to tab
-end repeat
+set the itemDelimiter to tab
+put line 1 of mailParseAddresses(field "To") into tFirst
+put item 1 of tFirst into field "Name"
+put item 2 of tFirst into field "Address"
 
 Description:
 Commas inside quotes or angle brackets do not split, so
@@ -1858,11 +1860,9 @@ Returns: The server's acceptance line in it, which usually carries the
 id it gave the message.
 
 Example:
-repeat for each line tCustomer in tCustomers
-   -- build tMessage for this customer ...
-   mailSmtpSend tConnection, tMessage
-   if the result is not empty then put tCustomer & tab & the result & return after tFailed
-end repeat
+-- once for each customer, over the one connection
+mailSmtpSend tConnection, tMessage
+if the result is not empty then put tCustomer & tab & the result & return after tFailed
 
 Description:
 If the server refuses any recipient, nothing is sent and the result
@@ -2441,10 +2441,9 @@ Returns: In it, the matching messages' UIDs, one per line, oldest first.
 
 Example:
 mailImapSearch tImap, "UNSEEN"
-repeat for each line tUid in it
-   mailImapFetch tImap, tUid
-   put mailParse(it) into tMail
-end repeat
+put it into tUids
+mailImapFetch tImap, line 1 of tUids
+put mailParse(it) into tMail
 
 Description:
 A UID names a message in its folder for as long as it stays there, so
@@ -2488,9 +2487,7 @@ Example:
 mailImapSearch tImap, "ALL"
 mailImapList tImap, line -20 to -1 of it
 put it into tList
-repeat with i = 1 to the number of elements of tList
-   put tList[i]["from"] & tab & tList[i]["subject"] & return after field "Inbox"
-end repeat
+put tList[1]["from"] & tab & tList[1]["subject"] & return after field "Inbox"
 
 Description:
 It reads only the headers, and does not mark anything as read.
@@ -2909,9 +2906,8 @@ Example:
 put mailParse(URL ("binfile:" & tPath)) into tMail
 put tMail["subject"] into field "Subject"
 put tMail["text"] into field "Body"
-repeat with i = 1 to the number of elements of tMail["attachments"]
-   put tMail["attachments"][i]["data"] into URL ("binfile:" & tFolder & "/" & tMail["attachments"][i]["name"])
-end repeat
+put tMail["attachments"][1]["name"] into field "Attachment"
+put tMail["attachments"][1]["data"] into URL ("binfile:" & tFolder & "/attachment-1")
 
 Description:
 Text is decoded from its character set (UTF-8, ISO-8859-1, Windows-1252
@@ -3400,10 +3396,7 @@ a new access token without asking the person again), "expires_in" and
 
 Example:
 mailOAuthSignIn "gmail", kClientID, kClientSecret
-if the result is not empty then
-   answer error the result
-   exit mouseUp
-end if
+if the result is not empty then exit mouseUp
 put it into tTokens
 put mailAccount("gmail", "smtp", "me@gmail.com", , tTokens["access_token"]) into tAccount
 
@@ -3504,6 +3497,8 @@ end mailOAuthCancel
 /**
 Summary: Accepts the browser's connection after a sign-in.
 
+pSocket: The browser's socket.
+
 Description:
 The engine sends this message to mailxt during <mailOAuthSignIn>. It is
 not for you to call.
@@ -3514,6 +3509,10 @@ end mailOAuthConnection
 
 /**
 Summary: Reads the browser's request after a sign-in.
+
+pSocket: The browser's socket.
+
+pData: What the browser sent.
 
 Description:
 The engine sends this message to mailxt during <mailOAuthSignIn>. It is
@@ -3576,13 +3575,12 @@ Returns: In it, a token array as from <mailOAuthSignIn>. When the
 provider sends no new refresh token, the old one is kept in it.
 
 Example:
-if the seconds > tTokens["expires_at"] - 60 then
-   mailOAuthRefresh "microsoft", kClientID, empty, tTokens["refresh_token"]
-   if the result is empty then put it into tTokens
-end if
+mailOAuthRefresh "microsoft", kClientID, empty, tTokens["refresh_token"]
+if the result is empty then put it into tTokens
 
 Description:
-Access tokens last about an hour. Refresh before each batch of mail.
+Access tokens last about an hour. Refresh before a batch of mail when
+the seconds are close to the "expires_at" of the token array.
 If the person withdrew the app's access, the result is an error and the
 person must sign in again.
 */

@@ -81,6 +81,14 @@ WHAT IT CHECKS, per CORPUS file
        implements ...`). Rewrap the comment so another word leads the
        line.
 
+    9. EVERY PACKAGED LIBRARY IS READ: the source of each package on the
+       extensions site (PACKAGES in tools/build-lce-packages.py) has its
+       row in CORPUS, or none of the above is asked of it. mailxt had none
+       from 2026-11-30 to 2026-12-27, and "the result:" led a line of its
+       library block: every IDE that read its docs logged "the result is
+       invalid library-level element", and the Dictionary lost the end of
+       its description and its tags.
+
     It does not judge the prose; that is review. It mirrors the parser's
     entry rules, so a change to Beyond's revdocsparser can outdate it.
 
@@ -93,6 +101,7 @@ A member that leaves the suite takes its CORPUS rows with it
 (docs/MEMBER-REPO-SPLIT.md section 8).
 """
 import argparse
+import importlib.util
 import os
 import re
 import sys
@@ -154,6 +163,9 @@ CORPUS = [
     "gpioxt/src/gpioxt.lcb",
     # camxt (2026-12-06), not shipped by Beyond yet either.
     "camxt/src/camxt.lcb",
+    # mailxt (2026-11-30), a script library like docxt; its row came on
+    # 2026-12-27 (check 9).
+    "mailxt/src/mailxt.livecodescript",
     # mqttxt (2026-12-26), a script library like docxt, and like it on the
     # extensions site and not shipped by Beyond yet.
     "mqttxt/src/mqttxt.livecodescript",
@@ -218,6 +230,11 @@ EXEMPT = {
         "socketError": "engine socket message; thin wrapper over nxrSocketError, which is the documented API",
         "socketClosed": "engine socket message; thin wrapper over nxrSocketClosed, which is the documented API",
         "socketTimeout": "engine socket message; thin wrapper over nxrSocketTimeout, which is the documented API",
+    },
+    "mailxt/src/mailxt.livecodescript": {
+        "socketClosed": "engine socket message; thin wrapper over mailSocketClosed, which is the documented API",
+        "socketError": "engine socket message; thin wrapper over mailSocketError, which is the documented API",
+        "socketTimeout": "engine socket message; thin wrapper over mailSocketTimeout, which is the documented API",
     },
     "mqttxt/src/mqttxt.livecodescript": {
         "mqttOnSocketOpen": "with-message target of the library's open socket; engine-called, not API",
@@ -476,6 +493,16 @@ def check_file(path, text, exempt, problems, documented_names, links):
     return len(documented)
 
 
+def packaged_sources(root):
+    """The source of every package of the extensions site, as CORPUS
+    spells it, from the table that builds them (check 9)."""
+    path = os.path.join(root, "tools", "build-lce-packages.py")
+    spec = importlib.util.spec_from_file_location("build_lce_packages", path)
+    table = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(table)
+    return [row["member"] + "/" + row["main"] for row in table.PACKAGES]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -493,6 +520,10 @@ def main(argv=None):
         with open(path, encoding="utf-8") as f:
             text = f.read().replace("\r\n", "\n")
         total += check_file(rel, text, EXEMPT.get(rel, {}), problems, names, links)
+    for rel in packaged_sources(root):
+        if rel not in CORPUS:
+            problems.append(f"{rel}: a package of the extensions site is made from it, and it has no CORPUS row, "
+                            f"so nobody has read its doc blocks")
     for rel in EXEMPT:
         if rel not in CORPUS:
             problems.append(f"{rel}: EXEMPT row for a file outside CORPUS")

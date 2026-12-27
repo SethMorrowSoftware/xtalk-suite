@@ -91,8 +91,8 @@ library is this member's own C11, in three layers.
     and a PEER. The machine's own ports are listed and left alone:
     a test has no business with whatever is plugged into the machine it runs on. (On a CI
     runner or a container, `/dev/ttyS0` is often the machine's console.) The lane names one
-    port that nobody made, COM2 of a GitHub Windows machine, which is thrown away
-    afterwards: opened, set and closed, and nothing written to it. The guide's
+    port that nobody made, COM2 of a GitHub Windows machine, which has nobody at its far end
+    and is thrown away afterwards: opened, set, written to and closed. The guide's
     example looks for an Arduino before it settles for the simulated board, so its test
     takes that search out; a new example that opens what it finds needs the same.
 12. **A worked example in the docs is run.** `tests/guide-example.livecodescript` takes the

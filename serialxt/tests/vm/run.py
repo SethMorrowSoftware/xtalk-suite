@@ -15,8 +15,13 @@ machine that has several, runs in it what needs them, and turns it off:
   adapter    tests/smoke_test.c over the FTDI adapter and the UART, joined
              here
   uart       tests/smoke_test.c with the UART alone, which it opens, sets and
-             closes and writes nothing to: what the member's native lane does
-             to the one port a Windows machine of GitHub's has
+             closes and writes nothing to
+  echo       tests/smoke_test.c with the UART alone again, joined to itself
+             inside the chip, so that it hears what it sends
+  send       tests/smoke_test.c with the UART alone, which it writes to while
+             nobody has opened the adapter at its far end: these three are
+             what the member's native lane does to the one port a Windows
+             machine of GitHub's has
   unplug     tests/smoke_test.c with the FTDI adapter open while it is pulled
              out
   engine     tests/vm/engine-ports.lc: the public handlers on OXT-Beyond's
@@ -81,7 +86,7 @@ CONTROLLER = ("-device", "qemu-xhci")
 
 PROGRAMS = ("serialxt_drivers", "serialxt_bluetooth", "serialxt_smoke")
 
-TESTS = ("drivers", "bluetooth", "boards", "adapter", "uart", "unplug")
+TESTS = ("drivers", "bluetooth", "boards", "adapter", "uart", "echo", "send", "unplug")
 
 # What a test must have SAID. The smoke test notes what a pair of ports does
 # not carry and passes, because most pairs are poor. These two boards carry a
@@ -93,6 +98,11 @@ NEEDED = {
         "DTR at one end moved DSR at the other",
     ),
     "uart": ("NOTE port: opened /dev/ttyS1,",),
+    "echo": (
+        "NOTE echo: DTR at one end moved DSR at the other",
+        "NOTE echo: RTS at one end moved CTS at the other",
+    ),
+    "send": ("NOTE send: 65536 bytes went",),
     "unplug": ("NOTE unplug: the port said: the device was disconnected",),
 }
 

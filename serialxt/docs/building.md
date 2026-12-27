@@ -92,6 +92,24 @@ them alone). What it does open:
 - **One port alone**: `SERIALXT_TEST_PORT=<name>` opens it, sets it, listens to it and
   closes it, twice, and writes nothing to it. With `SERIALXT_TEST_UNPLUG=1` beside it, the
   test opens the port and waits for you to pull it out.
+- **One port that hears itself**, which then does what a pair does. Join the TX and RX pins
+  of a USB adapter with one wire, leave everything else off them, and say so:
+
+  ```sh
+  SERIALXT_TEST_PORT=/dev/ttyUSB0 SERIALXT_TEST_ECHO=wire build/serialxt_smoke
+  ```
+
+  64 KiB go out and come back whole, single bytes are timed, and so are the speeds from 1200
+  to 921600 baud that the adapter takes. `SERIALXT_TEST_ECHO=chip` needs no wire: the test
+  asks the driver to join the two inside the UART, which a 16550 can do (most USB adapters
+  cannot), and nothing leaves the port. Its RTS is then its CTS as well, so hardware flow
+  control is tried too. Without an adapter, `socat -b 4096
+  pty,raw,echo=0,link=/tmp/vcom0 PIPE` makes such a port (with bigger blocks than that,
+  socat can wait for ever for room in a pipe that only it empties).
+- **One port that nobody answers at**: `SERIALXT_TEST_SEND=1` beside `SERIALXT_TEST_PORT`
+  says that it may be written to, and the half that sends is tried: bytes that hardware flow
+  control holds back, thrown away or left there by a port that closes, 64 KiB counted out,
+  thrown away on their way, and a break in its turn.
 
 ### A Linux kernel's own drivers, without a device
 
@@ -110,7 +128,7 @@ python3 tests/vm/run.py build --engine <engine>/server-community --module serial
 |---|---|
 | `tests/vm/drivers_test.c` | USB boards that are the test itself, over USB/IP, behind the kernel's `cdc_acm`: an Uno listed with its maker and numbers, what opening it tells the board, every setting, breaks and bytes in the order they were asked for, its lines, a break and damaged bytes as events, a board that takes no more bytes, one that takes them as fast as USB brings them, one that is pulled out, and a menu of ports that follows a board coming and going while the machine is kept busy. An FTDI adapter that is the test too, and sends at the speed the port has, behind the kernel's `ftdi_sio`: breaks among bytes, how much still goes out after a stack has thrown it away or closed the port, and a far end that holds it off. QEMU's FTDI adapter and 16550 (`8250`): the speeds each takes and refuses, a break heard. |
 | `tests/vm/bluetooth_test.c` | A radio and an HC-05 that are the test itself, behind the kernel's Bluetooth: a device that is switched off, bytes both ways, its lines, closed and opened again at once, out of range. |
-| `tests/smoke_test.c` | Its two-port part over two such boards, and over the FTDI adapter joined to the 16550; its one-port part on the 16550; its unplugging part on the adapter. |
+| `tests/smoke_test.c` | Its two-port part over two such boards, and over the FTDI adapter joined to the 16550; its one-port part on the 16550, that port joined to itself inside the chip, and only written to; its unplugging part on the adapter. |
 | `tests/vm/engine-ports.lc` | With `--engine`: the public handlers on OXT-Beyond's engine, over the boards and the adapter. |
 
 It needs no root and touches nothing of the machine it runs on: the kernel comes from
@@ -155,8 +173,9 @@ made by hand.
 
 This runs `serial_win.c` for real (overlapped reads and writes, the port's thread, the
 events), over Wine's serial layer and not over Windows' drivers. The one meeting with those
-is in the suite's native lane, which opens, sets and closes the spare port (COM2) that
-GitHub's Windows machines have.
+is in the suite's native lane, which opens, sets, writes to and closes the spare port (COM2)
+that GitHub's Windows machines have. Nobody is at its far end, so nothing has been received
+through them.
 
 OXT-Beyond's Windows engine runs there too: `oxt-beyond-server.exe`, or
 `livecode-community-server.exe`, of a release's `-win-x86_64-server.zip`. Wine has this

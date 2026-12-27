@@ -234,7 +234,9 @@ The gates whose reason is not in their name:
 - `check-dictionary-docs.py` (fixture `test-dictionary-docs.py`): the libraries OXT-Beyond ships
   built in reach its two dictionaries only through `/** */` doc blocks, which Beyond's docs parser
   hands to the NEXT entry it recognises. Every public handler of its `CORPUS` has its own block
-  (a Summary, its own parameters), no block is orphaned, a script library's first block is its
+  (a Summary, its own parameters), every package's source has its `CORPUS` row (since
+  2026-12-27: mailxt had none, and one line of its library block cost the Dictionary the rest
+  of it), no block is orphaned, a script library's first block is its
   library entry, and every `<link>` resolves; `EXEMPT` names the send targets left out, each
   with a reason. The parser reads a plain `/* */` comment as source, so no line of one may
   start with a word that opens an entry there (`library`, `handler`, `on`, ...): on 2026-11-21

@@ -36,9 +36,18 @@
  *     Windows code is run without Windows hardware: built with MinGW and
  *     run under Wine, whose COM1 and COM2 are two pseudo terminals.
  *   - SERIALXT_TEST_PORT alone: that port is opened, set, listened to and
- *     closed, and nothing is written to it. The member's native lane does
- *     this to the one port GitHub's Windows machines have, which is how the
- *     Windows code meets Windows' own serial driver.
+ *     closed, and nothing is written to it.
+ *   - SERIALXT_TEST_ECHO beside SERIALXT_TEST_PORT: that port hears itself,
+ *     so that one port does what a pair does. "wire" says that its two data
+ *     pins are joined outside it, as by a wire from TX to RX on a USB
+ *     adapter. "chip" has the test ask the driver to join them inside the
+ *     UART, and then nothing leaves the port.
+ *   - SERIALXT_TEST_SEND beside SERIALXT_TEST_PORT: that port may be written
+ *     to though nobody answers, and its sending half is tried: held back,
+ *     thrown away, sent, and closed with bytes still to go.
+ *     The member's native lane does these three to the one port that
+ *     GitHub's Windows machines have, which is how the Windows code meets
+ *     Windows' own serial driver.
  *   - SERIALXT_TEST_UNPLUG beside SERIALXT_TEST_PORT: the port is opened
  *     and the test waits for it to be taken away.
  * Without those the section says what it skipped. The listing calls run
@@ -57,8 +66,15 @@
 
 #if defined(_WIN32)
     #include <windows.h>
+    #include <winioctl.h>
     static void sleep_ms(int ms) { Sleep((DWORD)ms); }
-    static double now_ms(void) { return (double)GetTickCount64(); }
+    static double now_ms(void) /* the clock the library goes by; GetTickCount64 is up to 17 behind it */
+    {
+        LARGE_INTEGER now, frequency;
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&now);
+        return (double)now.QuadPart * 1e3 / (double)frequency.QuadPart;
+    }
     static double wall_seconds(void) /* the time of day, as an event's is told: seconds since 1970 */
     {
         FILETIME ft;
@@ -74,6 +90,7 @@
     #include <poll.h>
     #include <pthread.h>
     #include <sys/file.h>
+    #include <sys/ioctl.h>
     #include <sys/stat.h>
     #include <unistd.h>
     static void sleep_ms(int ms)
@@ -1138,8 +1155,10 @@ static void test_real_time(void)
     after = wall_seconds();
     most = 1;
     for (i = 0; i < 12; i++) {
+        int have;
         sleep_ms(2);
-        if (srx_available(port) > (now_ms() - began + 16.0) * 0.96 + 1.0) most = 0; /* 16: Windows' clock counts in steps of that */
+        have = srx_available(port); /* first, and then the time: the two sides of a comparison come in any order */
+        if (have > (now_ms() - began) * 0.96 + 1.0) most = 0;
     }
     CHECK(most);
     sleep_ms(150);
@@ -1155,7 +1174,7 @@ static void test_real_time(void)
     CHECK(put(port, "x") == 1);
     while (srx_available(port) == 0 && now_ms() - began < 5000.0) sleep_ms(1);
     CHECK(srx_available(port) == 1);
-    CHECK(now_ms() - began > 60.0 - 16.0); /* (as above) */
+    CHECK(now_ms() - began > 60.0);
     srx_close(port);
 
     /* a far end that is plugged in later does not get what went before it */
@@ -2276,77 +2295,50 @@ static int line_falls(int from, int signal, int to, int bit)
     return 0;
 }
 
-/* Two real ports joined end to end (SERIALXT_TEST_PORT and _PEER): a
- * null-modem cable, a com0com pair, two pseudo terminals joined by socat.
- * What every such pair does is CHECKed. What only a pair with handshake
- * lines does is CHECKed when the line is seen to be carried, and NOTEd when
- * it is not. */
-static void test_pair(const char *name, const char *peer_name)
+/* All of `sent`, which went out at `from`, arrives at `to`, each byte in its
+ * place, within `ms`. Where it does not, what was wrong is printed. */
+static void arrives_whole(const char *what, int from, int to, const unsigned char *sent, int count, int ms)
+{
+    double deadline = now_ms() + ms;
+    int total = 0, wrong = -1, got, at;
+    while (total < count && now_ms() < deadline) {
+        got = srx_read(to, 0);
+        for (at = total; at < total + got && wrong < 0; at++) {
+            if (at >= count || srx_bytes()[at - total] != sent[at]) wrong = at;
+        }
+        total += got;
+        if (got == 0) sleep_ms(2);
+    }
+    CHECK(total == count);
+    CHECK(wrong < 0);
+    if (total != count || wrong >= 0) {
+        printf("NOTE %s: %s was sent %d bytes and gave %d; ", what, srx_name(to), count, total);
+        if (wrong < 0) printf("each of those was in its place");
+        else printf("byte %d was the first that was not in its place", wrong);
+        printf("; the sender still had %d, and the reader counts %.0f lost\n", srx_write_pending(from), srx_status(to, 5));
+    }
+}
+
+/* What two open ports do that are each other's far end; or one that is its
+ * own, which is then both `a` and `b`. What every such pair does is CHECKed.
+ * What only a pair with handshake lines does is CHECKed when the line is
+ * seen to be carried, and NOTEd when it is not. */
+static void test_joined(const char *what, int a, int b)
 {
     static unsigned char stream[16 * 4096];
     unsigned char block[4096];
     double deadline;
-    int a, b, i, total, got, at, ok;
-
-    a = srx_open(name, 115200);
-    CHECK(a > 0);
-    if (a <= 0) {
-        printf("NOTE pair: %s was not opened: %s\n", name, srx_last_error());
-        return;
-    }
-    b = srx_open(peer_name, 115200);
-    CHECK(b > 0);
-    if (b <= 0) {
-        printf("NOTE pair: %s was not opened: %s\n", peer_name, srx_last_error());
-        srx_close(a);
-        return;
-    }
-    CHECK(srx_setting(a, 5) == 0);
-    CHECK(srx_status(a, 0) == 1.0);
-    REFUSED(srx_open(name, 9600), 0);
-    CHECK(error_has("already open here"));
-    /* an adapter may say a byte or two as it wakes: not this test's */
-    sleep_ms(60);
-    CHECK(srx_discard(a, 1) == 1);
-    CHECK(srx_discard(b, 1) == 1);
-    printf("NOTE pair: %s lines %d, %s lines %d\n", srx_name(a), srx_signals(a), peer_name, srx_signals(b));
-    CHECK(put(a, "over the cable\n") == 1);
-    CHECK(wait_available(b, 15, 5000));
-    LINE(b, "over the cable");
-    CHECK(put(b, "and back\n") == 1);
-    CHECK(wait_available(a, 9, 5000));
-    LINE(a, "and back");
-    CHECK(wait_event(a, EVT_SENT, 5000));
-    CHECK(srx_write_pending(a) == 0);
+    int i, got, at, ok;
 
     /* 64 KiB each way at once, every byte checked. The bytes do not repeat
      * from one page to the next, so where some are missing can be said. */
     for (i = 0; i < (int)sizeof stream; i++) stream[i] = (unsigned char)((i * 7 + 3) ^ (i >> 8));
     for (i = 0; i < 16; i++) {
         CHECK(srx_write(a, stream + i * 4096, 4096) == 1);
-        CHECK(srx_write(b, stream + i * 4096, 4096) == 1);
+        if (b != a) CHECK(srx_write(b, stream + i * 4096, 4096) == 1);
     }
-    for (i = 0; i < 2; i++) {
-        int port = i ? b : a, from = i ? a : b, wrong = -1;
-        total = 0;
-        deadline = now_ms() + 60000;
-        while (total < (int)sizeof stream && now_ms() < deadline) {
-            got = srx_read(port, 0);
-            for (at = total; at < total + got && wrong < 0; at++) {
-                if (at >= (int)sizeof stream || srx_bytes()[at - total] != stream[at]) wrong = at;
-            }
-            total += got;
-            if (got == 0) sleep_ms(2);
-        }
-        CHECK(total == (int)sizeof stream);
-        CHECK(wrong < 0);
-        if (total != (int)sizeof stream || wrong >= 0) {
-            printf("NOTE pair: %s was sent %d bytes and gave %d; ", srx_name(port), (int)sizeof stream, total);
-            if (wrong < 0) printf("each of those was in its place");
-            else printf("byte %d was the first that was not in its place", wrong);
-            printf("; the sender still had %d, and the reader counts %.0f lost\n", srx_write_pending(from), srx_status(port, 5));
-        }
-    }
+    if (b != a) arrives_whole(what, b, a, stream, (int)sizeof stream, 60000);
+    arrives_whole(what, a, b, stream, (int)sizeof stream, 60000);
     CHECK(srx_status(a, 2) >= 16.0 * 4096.0);
     CHECK(srx_status(a, 5) == 0.0 && srx_status(b, 5) == 0.0); /* nothing was lost */
 
@@ -2398,12 +2390,12 @@ static void test_pair(const char *name, const char *peer_name)
         deadline = now_ms() + 5000;
         while ((srx_signals(a) & LINE_BREAK) != 0 && now_ms() < deadline) sleep_ms(5);
         CHECK((srx_signals(a) & LINE_BREAK) == 0);
-        if (wait_event(b, EVT_BREAK, 300)) printf("NOTE pair: a 30 millisecond break was sent, and heard at the other end\n");
-        else printf("NOTE pair: a 30 millisecond break was sent; this pair does not carry one to the other end\n");
+        if (wait_event(b, EVT_BREAK, 300)) printf("NOTE %s: a 30 millisecond break was sent, and heard at the other end\n", what);
+        else printf("NOTE %s: a 30 millisecond break was sent; this pair does not carry one to the other end\n", what);
         sleep_ms(40);
         CHECK(srx_discard(b, 1) == 1); /* a UART reads a break as a zero byte */
     } else {
-        printf("NOTE pair: a break was refused: %s\n", srx_last_error());
+        printf("NOTE %s: a break was refused: %s\n", what, srx_last_error());
         CHECK(srx_text_length(srx_last_error()) > 0);
     }
 
@@ -2416,25 +2408,66 @@ static void test_pair(const char *name, const char *peer_name)
         while ((srx_signals(b) & LINE_DSR) == 0 && now_ms() < deadline) sleep_ms(5);
         CHECK((srx_signals(b) & LINE_DSR) != 0);
         CHECK(wait_event(b, EVT_DSR, 2000));
-        printf("NOTE pair: DTR at one end moved DSR at the other\n");
+        printf("NOTE %s: DTR at one end moved DSR at the other\n", what);
     } else {
-        printf("NOTE pair: this pair does not carry DTR to DSR\n");
+        printf("NOTE %s: this pair does not carry DTR to DSR\n", what);
     }
     if (line_falls(a, 2, b, LINE_CTS)) {
         CHECK(srx_set_signal(a, 2, 1) == 1);
         deadline = now_ms() + 2000;
         while ((srx_signals(b) & LINE_CTS) == 0 && now_ms() < deadline) sleep_ms(5);
         CHECK((srx_signals(b) & LINE_CTS) != 0);
-        printf("NOTE pair: RTS at one end moved CTS at the other\n");
+        printf("NOTE %s: RTS at one end moved CTS at the other\n", what);
     } else {
-        printf("NOTE pair: this pair does not carry RTS to CTS\n");
+        printf("NOTE %s: this pair does not carry RTS to CTS\n", what);
     }
     sleep_ms(40);
     CHECK(srx_discard(a, 1) == 1);
     CHECK(srx_discard(b, 1) == 1);
+}
+
+/* Two real ports joined end to end (SERIALXT_TEST_PORT and _PEER): a
+ * null-modem cable, a com0com pair, two pseudo terminals joined by socat. */
+static void test_pair(const char *name, const char *peer_name)
+{
+    unsigned char block[2048];
+    int a, b, i;
+
+    a = srx_open(name, 115200);
+    CHECK(a > 0);
+    if (a <= 0) {
+        printf("NOTE pair: %s was not opened: %s\n", name, srx_last_error());
+        return;
+    }
+    b = srx_open(peer_name, 115200);
+    CHECK(b > 0);
+    if (b <= 0) {
+        printf("NOTE pair: %s was not opened: %s\n", peer_name, srx_last_error());
+        srx_close(a);
+        return;
+    }
+    CHECK(srx_setting(a, 5) == 0);
+    CHECK(srx_status(a, 0) == 1.0);
+    REFUSED(srx_open(name, 9600), 0);
+    CHECK(error_has("already open here"));
+    /* an adapter may say a byte or two as it wakes: not this test's */
+    sleep_ms(60);
+    CHECK(srx_discard(a, 1) == 1);
+    CHECK(srx_discard(b, 1) == 1);
+    printf("NOTE pair: %s lines %d, %s lines %d\n", srx_name(a), srx_signals(a), peer_name, srx_signals(b));
+    CHECK(put(a, "over the cable\n") == 1);
+    CHECK(wait_available(b, 15, 5000));
+    LINE(b, "over the cable");
+    CHECK(put(b, "and back\n") == 1);
+    CHECK(wait_available(a, 9, 5000));
+    LINE(a, "and back");
+    CHECK(wait_event(a, EVT_SENT, 5000));
+    CHECK(srx_write_pending(a) == 0);
+    test_joined("pair", a, b);
 
     /* written, then closed at once: the bytes still go, and the name can
      * be opened again straight away */
+    for (i = 0; i < (int)sizeof block; i++) block[i] = (unsigned char)(i * 7 + 3);
     CHECK(srx_write(a, block, 2048) == 1);
     srx_close(a);
     CHECK(srx_is_valid(a) == 0);
@@ -2454,6 +2487,349 @@ static void test_pair(const char *name, const char *peer_name)
     CHECK(wait_available(b, 6, 5000));
     LINE(b, "again");
     CHECK(srx_close_all() == 2);
+    CHECK(srx_open_count() == 0);
+}
+
+/* Asks the driver to join an open port's output to its input inside the chip
+ * or, for 0, to part them again. A 16550 can do that, to be tested by: what
+ * it sends it hears, its DTR is its DSR and its RTS its CTS, and NOTHING
+ * LEAVES the port. The library has no call for it and a port opens once, so
+ * the driver is asked through the library's own handle of the port, which is
+ * looked for among this process's. 0 if there is no asking or nothing came
+ * of it; 1 says no more than that the driver did not refuse, for some take
+ * the request and have no such chip. */
+#if defined(_WIN32)
+static DWORD modem_control(HANDLE h, DWORD request, DWORD *bits)
+{
+    OVERLAPPED call;
+    DWORD got = 0, error = 0;
+    memset(&call, 0, sizeof call);
+    call.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!DeviceIoControl(h, request, bits, sizeof *bits, bits, sizeof *bits, &got, &call)) error = GetLastError();
+    if (error == ERROR_IO_PENDING) error = GetOverlappedResult(h, &call, &got, TRUE) ? 0 : GetLastError();
+    CloseHandle(call.hEvent);
+    return error;
+}
+
+static int join_in_chip(int port, int on)
+{
+    /* these are ntddser.h's, which not every compiler's folders have */
+    const DWORD get = CTL_CODE(FILE_DEVICE_SERIAL_PORT, 37, METHOD_BUFFERED, FILE_ANY_ACCESS); /* ..._GET_MODEM_CONTROL */
+    const DWORD set = CTL_CODE(FILE_DEVICE_SERIAL_PORT, 38, METHOD_BUFFERED, FILE_ANY_ACCESS); /* ..._SET_MODEM_CONTROL */
+    const DWORD loop = 0x10;                                                                   /* SERIAL_IOC_MCR_LOOP */
+    HANDLE h = NULL;
+    DWORD bits = 0, error;
+    DCB dcb;
+    uintptr_t at;
+    for (at = 4; at < 0x10000 && h == NULL; at += 4) {
+        memset(&dcb, 0, sizeof dcb);
+        dcb.DCBlength = sizeof dcb;
+        if (GetFileType((HANDLE)at) == FILE_TYPE_CHAR && GetCommState((HANDLE)at, &dcb)) h = (HANDLE)at;
+    }
+    if (h == NULL) {
+        printf("NOTE echo: %s is open, and no handle of this process is a serial port's\n", srx_name(port));
+        return 0;
+    }
+    error = modem_control(h, get, &bits);
+    if (error == 0) {
+        bits = on ? bits | loop : bits & ~loop;
+        error = modem_control(h, set, &bits);
+    }
+    if (error == 0) error = modem_control(h, get, &bits);
+    if (error != 0) {
+        printf("NOTE echo: the driver of %s refused (Windows error %lu)\n", srx_name(port), (unsigned long)error);
+        return 0;
+    }
+    /* GitHub's Windows machines have such a port: nothing it sends comes back */
+    if (on && (bits & loop) == 0) {
+        printf("NOTE echo: the driver of %s took the request, and the chip did not keep it\n", srx_name(port));
+        return 0;
+    }
+    return 1;
+}
+#elif defined(__linux__)
+    #ifndef TIOCM_LOOP
+        #define TIOCM_LOOP 0x8000 /* <linux/termios.h>'s, which <termios.h> does not go together with */
+    #endif
+static int join_in_chip(int port, int on)
+{
+    struct stat want, have;
+    int fd, bits = TIOCM_LOOP;
+    if (stat(srx_name(port), &want) != 0) return 0;
+    for (fd = 3; fd < 1024; fd++) {
+        if (fstat(fd, &have) != 0 || !S_ISCHR(have.st_mode) || have.st_rdev != want.st_rdev) continue;
+        if (ioctl(fd, on ? TIOCMBIS : TIOCMBIC, &bits) == 0) return 1;
+        printf("NOTE echo: the driver of %s refused (%s)\n", srx_name(port), strerror(errno));
+        return 0;
+    }
+    printf("NOTE echo: %s is open, and no file of this process is it\n", srx_name(port));
+    return 0;
+}
+#else
+static int join_in_chip(int port, int on)
+{
+    (void)on;
+    printf("NOTE echo: this system has no way to ask the driver of %s\n", srx_name(port));
+    return 0;
+}
+#endif
+
+/* A write that nobody reads, with the port's RTS wired to its own CTS and
+ * hardware flow control on. Everything on the way fills up, the library's
+ * buffer and then the driver's; the driver lowers RTS, so CTS falls, and the
+ * same driver stops sending, with the rest still to go. Then it is read, RTS
+ * comes up, and the rest follows, each byte in its place. */
+static void test_held_off(int port)
+{
+#if defined(_WIN32)
+    enum { WRITTEN = 90000 }; /* the driver holds 65536: what serial_win.c asks of it */
+#else
+    enum { WRITTEN = 20000 }; /* the kernel lowers RTS when its 4096 are full */
+#endif
+    static unsigned char sent[WRITTEN];
+    double deadline;
+    int i, left, before;
+    for (i = 0; i < WRITTEN; i++) sent[i] = (unsigned char)((i * 11 + 5) ^ (i >> 8));
+    CHECK(srx_set_buffers(port, 1024, 1024 * 1024) == 1);
+    CHECK(srx_set_flow(port, SXF_HARDWARE) == 1);
+    drop_events(port);
+    CHECK(srx_write(port, sent, WRITTEN) == 1);
+    /* until none has gone for half a second, or all have */
+    deadline = now_ms() + 30000;
+    left = WRITTEN;
+    do {
+        before = left;
+        sleep_ms(500);
+        left = srx_write_pending(port);
+    } while (left > 0 && left != before && now_ms() < deadline);
+    if (left > 0) {
+        printf("NOTE echo: with hardware flow control and nobody reading, it stopped with %d of %d bytes to go\n", left, WRITTEN);
+        CHECK((srx_signals(port) & LINE_CTS) == 0);
+        CHECK(srx_set_buffers(port, 1024 * 1024, 1024 * 1024) == 1);
+        arrives_whole("echo", port, port, sent, WRITTEN, 30000);
+        CHECK(srx_status(port, 5) == 0.0); /* nothing was lost */
+        CHECK((srx_signals(port) & LINE_CTS) != 0);
+    } else {
+        printf("NOTE echo: with hardware flow control and nobody reading, it sent all %d bytes: this driver does not see its own CTS\n",
+               WRITTEN);
+        CHECK(srx_set_buffers(port, 1024 * 1024, 1024 * 1024) == 1);
+    }
+    CHECK(srx_set_flow(port, SXF_NONE) == 1);
+    sleep_ms(60);
+    CHECK(srx_discard(port, 1) == 1);
+}
+
+/* One port that hears itself (SERIALXT_TEST_ECHO beside SERIALXT_TEST_PORT),
+ * and so is a pair: through a `wire` between its two data pins, which
+ * somebody has put there, or inside its `chip`, which this asks for. Nothing
+ * is written before the lines have shown that the chip does it: until then,
+ * whatever is at the far end is not this test's to talk to. */
+static void test_echo(const char *name, const char *how)
+{
+    static const int SPEED[] = {1200, 9600, 38400, 250000, 921600};
+    static unsigned char block[4096];
+    const int chip = strcmp(how, "chip") == 0;
+    double began;
+    int port, i, count;
+
+    CHECK(chip || strcmp(how, "wire") == 0);
+    port = srx_open(name, 115200);
+    CHECK(port > 0);
+    if (port <= 0) {
+        printf("NOTE echo: %s was not opened: %s\n", name, srx_last_error());
+        return;
+    }
+    sleep_ms(60);
+    printf("NOTE echo: %s lines %d\n", srx_name(port), srx_signals(port));
+    if (chip) {
+        if (!join_in_chip(port, 1)) {
+            srx_close(port);
+            return;
+        }
+        sleep_ms(60);
+        printf("NOTE echo: %s lines %d, joined to itself\n", srx_name(port), srx_signals(port));
+        if (!line_falls(port, 1, port, LINE_DSR)) {
+            printf("NOTE echo: the driver of %s took the request, and the port does not hear itself: nothing was sent\n", srx_name(port));
+            join_in_chip(port, 0);
+            srx_close(port);
+            return;
+        }
+        CHECK(srx_set_signal(port, 1, 1) == 1);
+    }
+    CHECK(srx_discard(port, 1) == 1);
+
+    CHECK(put(port, "to itself\n") == 1);
+    if (!wait_available(port, 10, 5000)) {
+        CHECK(!"what was sent did not come back");
+        printf("NOTE echo: of 10 bytes sent %d came back%s\n", srx_available(port), chip ? "" : ": does a wire join TX and RX?");
+        if (chip) join_in_chip(port, 0);
+        srx_close(port);
+        return;
+    }
+    LINE(port, "to itself");
+    CHECK(wait_event(port, EVT_SENT, 5000));
+    CHECK(srx_write_pending(port) == 0);
+    /* byte by byte, each sent when the last has come: whether the port's
+     * thread is woken by a byte, or only finds it at its next look */
+    began = now_ms();
+    for (i = 0; i < 100; i++) {
+        block[0] = (unsigned char)(i + 1);
+        if (srx_write(port, block, 1) != 1 || !wait_available(port, 1, 5000)) break;
+        if (srx_read(port, 0) != 1 || srx_bytes()[0] != block[0]) break;
+    }
+    CHECK(i == 100);
+    printf("NOTE echo: %d bytes, each sent when the last had come: %.1f ms each\n", i, (now_ms() - began) / 100);
+
+    test_joined("echo", port, port);
+
+    /* half a second's bytes at each speed the port takes, and how long they
+     * were on their way (an emulated port may not keep to a speed) */
+    for (i = 0; i < (int)sizeof block; i++) block[i] = (unsigned char)(i * 13 + 1);
+    for (i = 0; i < (int)(sizeof SPEED / sizeof SPEED[0]); i++) {
+        if (srx_set_baud(port, SPEED[i]) != 1) {
+            printf("NOTE echo: %d baud was refused: %s\n", SPEED[i], srx_last_error());
+            continue;
+        }
+        count = SPEED[i] / 20 < (int)sizeof block ? SPEED[i] / 20 : (int)sizeof block;
+        began = now_ms();
+        CHECK(srx_write(port, block, count) == 1);
+        arrives_whole("echo", port, port, block, count, 10000);
+        printf("NOTE echo: %d bytes at %d baud came back in %.0f ms (the line needs %.0f)\n", count, SPEED[i], now_ms() - began,
+               count * 10000.0 / SPEED[i]);
+    }
+    CHECK(srx_set_baud(port, 115200) == 1);
+
+    /* another shape of a byte */
+    if (srx_set_format(port, 7, SXP_EVEN, 1) == 1) {
+        CHECK(put(port, "seven bits and even parity\n") == 1);
+        CHECK(wait_available(port, 27, 5000));
+        LINE(port, "seven bits and even parity");
+        CHECK(srx_set_format(port, 8, SXP_NONE, 1) == 1);
+    } else {
+        printf("NOTE echo: 7E1 was refused: %s\n", srx_last_error());
+    }
+
+    if (chip) {
+        test_held_off(port);
+        CHECK(join_in_chip(port, 0) == 1);
+    }
+    CHECK(srx_status(port, 0) == 1.0);
+    srx_close(port);
+    CHECK(srx_is_valid(port) == 0);
+    CHECK(srx_open_count() == 0);
+}
+
+/* One port that may be written to, whoever is or is not at its far end
+ * (SERIALXT_TEST_SEND beside SERIALXT_TEST_PORT): the half of a port that
+ * sends. Where the far end's CTS is off, hardware flow control has the
+ * driver hold everything back, and what is asked of a write that a driver
+ * has and does not end is tried first: that it is thrown away, that the next
+ * one is taken, and that the port closes and opens again. Then bytes go:
+ * counted, "sent" said once, thrown away on their way, around a break, and
+ * left to go by a port that is closed at once. */
+static void test_send(const char *name)
+{
+    static unsigned char stream[16 * 4096];
+    double began, sent, deadline;
+    int port, i, left;
+
+    port = srx_open(name, 115200);
+    CHECK(port > 0);
+    if (port <= 0) {
+        printf("NOTE send: %s was not opened: %s\n", name, srx_last_error());
+        return;
+    }
+    for (i = 0; i < (int)sizeof stream; i++) stream[i] = (unsigned char)((i * 7 + 3) ^ (i >> 8));
+    sleep_ms(60);
+    printf("NOTE send: %s lines %d\n", srx_name(port), srx_signals(port));
+
+    if ((srx_signals(port) & LINE_CTS) == 0) {
+        CHECK(srx_set_flow(port, SXF_HARDWARE) == 1);
+        drop_events(port);
+        CHECK(srx_write(port, stream, 10000) == 1);
+        sleep_ms(400);
+        left = srx_write_pending(port);
+        if (left == 10000) {
+            CHECK(srx_status(port, 2) == 0.0);
+            CHECK(!wait_event(port, EVT_SENT, 0));
+            began = now_ms();
+            CHECK(srx_discard(port, 2) == 1);
+            while (srx_write_pending(port) > 0 && now_ms() - began < 2000) sleep_ms(2);
+            CHECK(srx_write_pending(port) == 0);
+            sleep_ms(60);
+            CHECK(srx_status(port, 0) == 1.0);
+            CHECK(srx_status(port, 2) == 0.0);
+            CHECK(srx_write(port, stream, 100) == 1);
+            sleep_ms(100);
+            CHECK(srx_write_pending(port) == 100);
+            /* it has a second to go, and does not */
+            began = now_ms();
+            srx_close(port);
+            began = now_ms() - began;
+            CHECK(began > 800 && began < 5000);
+            printf("NOTE send: 10000 bytes were held back with CTS off, and thrown away; closed with 100 more waiting in %.0f ms\n", began);
+            port = srx_open(name, 115200);
+            CHECK(port > 0);
+            if (port <= 0) return;
+        } else {
+            printf("NOTE send: with CTS off and hardware flow control %d of 10000 bytes waited\n", left);
+            CHECK(srx_discard(port, 2) == 1);
+            CHECK(srx_set_flow(port, SXF_NONE) == 1);
+        }
+    } else {
+        printf("NOTE send: CTS is on, so nothing holds bytes back\n");
+    }
+
+    /* 64 KiB: every one of them counted, and "sent" said once, at the end.
+     * In ONE write: "sent" is said when all that was written has gone, and
+     * between two writes a fast port and a busy machine make that true */
+    drop_events(port);
+    sent = srx_status(port, 2);
+    began = now_ms();
+    CHECK(srx_write(port, stream, (int)sizeof stream) == 1);
+    CHECK(wait_event(port, EVT_SENT, 30000));
+    printf("NOTE send: 65536 bytes went in %.0f ms (the line needs 5689)\n", now_ms() - began);
+    CHECK(srx_write_pending(port) == 0);
+    CHECK(srx_status(port, 2) - sent == 65536.0);
+    CHECK(!wait_event(port, EVT_SENT, 100));
+
+    /* thrown away on their way, and the port goes on */
+    sent = srx_status(port, 2);
+    CHECK(srx_write(port, stream, (int)sizeof stream) == 1);
+    sleep_ms(50);
+    CHECK(srx_discard(port, 2) == 1);
+    deadline = now_ms() + 2000;
+    while (srx_write_pending(port) > 0 && now_ms() < deadline) sleep_ms(2);
+    CHECK(srx_write_pending(port) == 0);
+    printf("NOTE send: of 65536 bytes thrown away after 50 ms %.0f had gone\n", srx_status(port, 2) - sent);
+    CHECK(srx_status(port, 2) - sent <= 65536.0);
+    drop_events(port);
+    CHECK(put(port, "and on\n") == 1);
+    CHECK(wait_event(port, EVT_SENT, 5000));
+
+    /* bytes, a break in its turn, bytes */
+    sent = srx_status(port, 2);
+    CHECK(srx_write(port, stream, 1000) == 1);
+    if (srx_send_break(port, 30) == 1) {
+        CHECK((srx_signals(port) & LINE_BREAK) != 0);
+        CHECK(put(port, "after it\n") == 1);
+        deadline = now_ms() + 5000;
+        while ((srx_signals(port) & LINE_BREAK) != 0 && now_ms() < deadline) sleep_ms(2);
+        CHECK((srx_signals(port) & LINE_BREAK) == 0);
+        while (srx_write_pending(port) > 0 && now_ms() < deadline) sleep_ms(2);
+        CHECK(srx_status(port, 2) - sent == 1009.0);
+        printf("NOTE send: a break took its turn between 1000 bytes and 9\n");
+    } else {
+        printf("NOTE send: a break was refused: %s\n", srx_last_error());
+    }
+
+    /* closed at once: they go first, and the port opens again */
+    CHECK(srx_write(port, stream, 2048) == 1);
+    srx_close(port);
+    CHECK(srx_is_valid(port) == 0);
+    port = srx_open(name, 115200);
+    CHECK(port > 0);
+    srx_close(port);
     CHECK(srx_open_count() == 0);
 }
 
@@ -2998,6 +3374,7 @@ static void test_system(void)
 {
     const char *name = getenv("SERIALXT_TEST_PORT");
     const char *peer = getenv("SERIALXT_TEST_PEER");
+    const char *echo = getenv("SERIALXT_TEST_ECHO");
     test_listing();
 #if !defined(_WIN32)
     test_pty();
@@ -3014,6 +3391,10 @@ static void test_system(void)
         printf("NOTE system: no SERIALXT_TEST_PORT, so no named port was opened\n");
     } else if (getenv("SERIALXT_TEST_UNPLUG") != NULL) {
         test_unplug(name);
+    } else if (echo != NULL && echo[0] != 0) {
+        test_echo(name, echo);
+    } else if (getenv("SERIALXT_TEST_SEND") != NULL) {
+        test_send(name);
     } else if (peer == NULL || peer[0] == 0) {
         test_one(name);
     } else {

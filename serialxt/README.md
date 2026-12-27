@@ -196,7 +196,13 @@ Joined the suite on 2026-12-26. What has run, and where:
 - **Over Windows' own serial driver**, the same day, in the next run of that lane: those
   Windows machines have one port, COM2, an emulated 16550 with nothing known at its far end.
   Both builds listed it, opened it twice, set it to 9600, 57600 and 115200 baud and to 7E2,
-  were refused 31250 and 250000, and closed it (1182 checks each). Nothing was written to it.
+  were refused 31250 and 250000, and closed it (1182 checks each). Nothing was written to it
+  then. On 2026-12-27 both wrote to it, and the 64-bit one again under Microsoft's
+  AddressSanitizer (2668 checks each, run 52060693152): 10,000 bytes that hardware flow control held back were
+  thrown away, a port with bytes still held closed after its second and opened again, 64 KiB
+  went and were counted, and a break took its turn. **Nothing has been received through
+  Windows' own driver**: nobody is at that port's far end, and its emulated chip did not keep
+  a request to send its own bytes back.
 - **Behind a Linux kernel's own drivers, with devices that are emulated**, the same day:
   `tests/vm/run.py` started a virtual machine (QEMU 8.2) with Ubuntu's 6.8.0-163 kernel as
   it ships and ran the tests in it. USB boards that are the test itself, behind the
@@ -284,22 +290,24 @@ Joined the suite on 2026-12-26. What has run, and where:
   the desktop engine), and the same stack script, by hand, found, read and switched the
   sketch on the emulated Uno.
 - **The libraries in `src/code/`** are the suite's release run 52007595788's, of the same
-  day (the six desktop platforms), and these very files ran that day. The one for 64-bit
+  day (the six desktop platforms), bar the two for Windows, which run 52060691310 built anew
+  on 2026-12-27 for 0.1.1, and these very files ran on those days. The one for 64-bit
   Linux: on the three engines of OXT-Beyond 0.2.7-rc.6, under the smoke test and the
   self-test over two joined pseudo terminals (2922 and 203 checks), in the virtual machine
   above (every test in it, with the same counts), and beside the sketch on the emulated
   Uno. The one for 32-bit Linux: on OXT-Beyond 0.2.10's engine for such apps. The two for
-  Windows: under Wine on those releases' engines, on LiveCode Community 9.6.3's and on
-  OpenXTalk Lite 9.7.1's, the 64-bit one over COM1 and COM2 there too (205 checks), and on
-  the Windows 11 machine on the engines of the IDEs installed there: LiveCode Community
-  9.6.3's and OXT-Beyond's of 64 and of 32 bits, and OpenXTalk Lite 9.7.1's (185 checks
-  each, no port opened). The self-test passed on every one of these engines, and the demo in
+  Windows, under Wine: on that release's engines, and the 64-bit one on LiveCode Community
+  9.6.3's, OpenXTalk Lite 9.7.1's and HyperXTalk's as well, and under the smoke test over
+  COM1 and COM2 (2752 checks). The two of 0.1.0 before them had also run on the Windows 11
+  machine, on the engines of the IDEs installed there: LiveCode Community 9.6.3's and
+  OXT-Beyond's of 64 and of 32 bits, and OpenXTalk Lite 9.7.1's (185 checks each, no port
+  opened). The self-test passed on every one of these engines, and the demo in
   its three states and the guide's example on each IDE's and on those of 32 bits. A package
   of them was installed, used and uninstalled in the Linux IDE above. The ones for macOS and
   for ARM Linux passed their C tests where they were built, and met their first engines in
   the published package, below.
 - **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`),
-  which holds these libraries, passed the self-test on OXT-Beyond 0.2.8's server engines for
+  0.1.0 with its libraries, passed the self-test on OXT-Beyond 0.2.8's server engines for
   Windows, Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program),
   2026-12-26: 183 checks and one more for each port the machine has, none failed (the suite's
   run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64
@@ -308,9 +316,9 @@ Joined the suite on 2026-12-26. What has run, and where:
 - **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device
   has been opened by this member on any system. On Linux the speeds, the lines, breaks,
   error counts and a pulled plug have met the kernel's drivers with emulated devices
-  behind them. On Windows its own driver has been asked for speeds and shapes, over the
-  one port above; bytes, lines and breaks have met Wine's serial layer; and its listing
-  has met that port and a Bluetooth device's two, and USB boards only in tables a test
+  behind them. On Windows its own driver has been asked for speeds and shapes, and given
+  bytes and a break, over the one port above; bytes that arrive and lines that change have
+  met Wine's serial layer alone; and its listing has met that port and a Bluetooth device's two, and USB boards only in tables a test
   makes up. On macOS nothing has met more than a pseudo terminal, and the Mac listing no
   port at all, since GitHub's Macs have none: it is read over a registry the test makes up
   (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth

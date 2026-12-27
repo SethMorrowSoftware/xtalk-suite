@@ -266,7 +266,8 @@ end checkEvents
   **"full"** that the port's own buffer filled because the stack was not reading. (macOS
   does not report "framing", "parity", "overrun" or "break", and Windows says only that one
   happened, so its "count" there is always 1.)
-- **"sent"** means everything written has gone out.
+- **"sent"** means everything written has gone out. Write twice, and it may come twice: once
+  for each, if the first had gone before you wrote the second.
 - **"cts"**, **"dsr"**, **"dcd"** and **"ring"** mean that line changed. A port that has
   just been opened reports the lines that are already on.
 
@@ -404,6 +405,12 @@ known to do; it has not been checked at a bench.
   0): the device ends its lines with something else. See `serialSetLineEnding`.
 - **A write never finishes with hardware flow control on**: the cable has no CTS wire, or
   the device does not raise it. Use "none".
+- **An adapter and a device joined by single wires say nothing to each other**: each one's TX
+  goes to the other one's RX, and their grounds are joined as well.
+- **Which of them is at fault?** Take the device off the adapter and join the adapter's own
+  TX and RX pins with one wire. What you write then comes back to you. If it does, the
+  adapter, its driver and your stack are well, and the trouble is the device, its wiring or
+  its speed.
 - **The device was unplugged**: a "lost" event arrives once and the port refuses everything
   after it. Close the port; open it again when the device is back.
 - **A Bluetooth port is a connection**, and when it is made depends on the system. Windows
