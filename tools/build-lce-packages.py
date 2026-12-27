@@ -338,7 +338,9 @@ def P(kind, member, ident, main, file, probe, expect, **extra):
 # "file" names the .lce (the Extension Manager reads the id and version from
 # the manifest and of the file name only that it ends in .lce). A probe is an
 # expression tools/lce-engine-check.lc evaluates after loading the package,
-# and expect a regular expression its value must match.
+# and expect a regular expression its value must match. That is on Linux: a
+# library that names the system it is on says expect_windows= and
+# expect_macos= too, for tools/run-packages-in-ide.py, which asks it there.
 PACKAGES = [
     P('lcb', 'sodiumxt', 'org.openxtalk.library.sodium', 'src/sodium.lcb', 'sodiumxt',
       'sxVersion()', '^SodiumXT [0-9]'),
@@ -535,10 +537,11 @@ PACKAGES = [
     # into the Linux libraries; the Windows and macOS ones are its simulator
     # alone. Desktop only. It joined with no library committed, so this row
     # WAITS until its first release-binaries dispatch lands them.
-    # gpioLibraryVersion() checks the ABI first and opens no device; the
-    # probe runs on Linux, so it names lg.
+    # gpioLibraryVersion() checks the ABI first and opens no device.
     P('lcb', 'gpioxt', 'org.openxtalk.library.gpioxt', 'src/gpioxt.lcb', 'gpioxt',
-      'gpioLibraryVersion()', '^gpioxt ABI [0-9]+; lg [0-9]+\\.[0-9]+'),
+      'gpioLibraryVersion()', '^gpioxt ABI [0-9]+; lg [0-9]+\\.[0-9]+',
+      expect_windows='^gpioxt ABI [0-9]+; simulator only$',
+      expect_macos='^gpioxt ABI [0-9]+; simulator only$'),
     # camxt (2026-12-06): webcams over openpnp-capture (Video4Linux2,
     # DirectShow, AVFoundation), with libjpeg-turbo inside the Linux
     # libraries, and a simulated camera. Desktop only. It joined with no
@@ -550,9 +553,10 @@ PACKAGES = [
     # serialxt (2026-12-26): serial ports through the operating system's own
     # calls, with nothing vendored, and simulated ports. Desktop only.
     # serialLibraryVersion() checks the ABI first and opens no port; it
-    # ends with the system's name, and the probe runs on Linux.
+    # ends with the system's name.
     P('lcb', 'serialxt', 'org.openxtalk.library.serialxt', 'src/serialxt.lcb', 'serialxt',
-      'serialLibraryVersion()', '^serialxt ABI [0-9]+; Linux$'),
+      'serialLibraryVersion()', '^serialxt ABI [0-9]+; Linux$',
+      expect_windows='^serialxt ABI [0-9]+; Windows$', expect_macos='^serialxt ABI [0-9]+; macOS$'),
     # spellxt (2026-12-26): spelling checked and words suggested through
     # Hunspell, compiled in. No dictionary is in a package: a stack
     # downloads the ones it uses, each with its authors' own license. Its
@@ -859,6 +863,10 @@ def check_table():
                         raise Problem('%s: requires %s, which no earlier row provides' % (where, r))
             else:
                 raise Problem('%s: kind %r' % (where, row['kind']))
+            for key in row:
+                if key.startswith('expect_') and key not in ('expect_windows', 'expect_macos'):
+                    raise Problem('%s: %s= names no system anything asks on (expect_windows=, expect_macos=)'
+                                  % (where, key))
             for rel, _, _ in LICENCES[row['member']]:
                 if rel != OPENSSL and not os.path.isfile(member_path(row['member'], rel)):
                     raise Problem('%s: licence file %s/%s is missing' % (where, row['member'], rel))

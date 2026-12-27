@@ -706,20 +706,21 @@ script (as of 2026-09-23). The 2026-09-09 delimiter fix: its ten Kit handlers
 passed v32 under a caller's tab on Win32 and on Linux, where a caller's tab does
 not reach a called handler, so no engine has yet exercised the fix itself
 (gotcha 5). The fix on macOS, the builder's eight restores and the card-fade
-pins: verified statically; need an OXT pass. The committed `universal-mac` dylib
-(ABI 4, arm64 + x86_64) has not been loaded by an engine. It is byte-identical
-to what the release lane builds: runs 33025459610 (2026-08-27) and 34657390798
-(2026-09-12) both built, verified and installed it, and the installer reported
-it `(unchanged)` (a sha256 match; the shim and `CMakeLists.txt` have not changed
-since the fold), which is why git shows only the fold's commit for it. The
-suite's `release-binaries.yml` has box2dxt rows since 2026-08-23: run 12
-committed the Linux libraries 2026-08-27 (resolving D-03; the `x86_64-linux` one
-first met an engine, on the record, on 2026-09-25, 64-bit by the maintainer's
-account), the Windows DLLs again 2026-09-12 (the `x86_64-win32` one first met an
-engine on 2026-09-24, 64-bit OXT by the maintainer's account given 2026-09-26;
-the `x86-win32` one has not). That `x86-linux` library requires GLIBC_2.34
-(stock ubuntu-24.04 multilib), `x86_64-linux` only 2.17. Open work lives in the
-suite's `docs/WORK-PLAN.md`.
+pins: verified statically; need an OXT pass. The committed `universal-mac` dylib (ABI 4, arm64 +
+x86_64) first met an engine on 2026-12-27, as did the `arm64-linux` library: OXT-Beyond 0.2.10's IDE
+installed the published package (`v2026.12.26.7`) on a Mac with Apple silicon, on ARM Linux, on
+Windows and on x86_64 Linux, and `b2Version()` answered 4 on each (the suite's run 52034978284).
+Nothing else has run on a Mac. It is byte-identical to what the release lane builds: runs
+33025459610 (2026-08-27) and 34657390798 (2026-09-12) both built, verified and installed it, and the
+installer reported it `(unchanged)` (a sha256 match; the shim and `CMakeLists.txt` have not changed
+since the fold), which is why git shows only the fold's commit for it. The suite's
+`release-binaries.yml` has box2dxt rows since 2026-08-23: run 12 committed the Linux libraries
+2026-08-27 (resolving D-03; the `x86_64-linux` one first met an engine, on the record, on
+2026-09-25, 64-bit by the maintainer's account), the Windows DLLs again 2026-09-12 (the
+`x86_64-win32` one first met an engine on 2026-09-24, 64-bit OXT by the maintainer's account given
+2026-09-26; the `x86-win32` one has not). That `x86-linux` library requires GLIBC_2.34 (stock
+ubuntu-24.04 multilib), `x86_64-linux` only 2.17. Open work lives in the suite's
+`docs/WORK-PLAN.md`.
 
 ## 14. Build and gates
 

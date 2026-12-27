@@ -93,6 +93,11 @@ gallery's WebP Studio encoded a picture and decoded it back; and OXT-Beyond's An
 by hand, release run 44965414934 rebuilt the ten others (commit 3d35c4a), and the engine
 self-test passed over the rebuilt `x86_64-linux` library on that server engine (93 checks,
 none failed; over the 2026-11-21 library it fails exactly its five new checks). The Windows
-and Android records above are of the 2026-11-21 libraries. No IDE on Linux or a Mac, no engine
-on macOS or the web, no ARM or 32-bit library, and no IDE or app on the rebuilt libraries has
-run it: verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+and Android records above are of the 2026-11-21 libraries. The published package
+(`v2026.12.26.7`) passed the engine self-test on OXT-Beyond 0.2.8's server engines for Windows,
+Linux (x86_64 and ARM) and macOS on 2026-12-26 (the suite's run 52027642081: 93 checks on each,
+on the rebuilt libraries), and OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and
+ARM) installed it and had one answer from it the next day (run 52034978284). More than that in an
+IDE on Linux or a Mac, or in one on the rebuilt libraries, an app on those, an engine on the web,
+and any 32-bit or ARM Android library: verified statically; needs an OXT pass. Open work is in
+the suite's `docs/WORK-PLAN.md`.

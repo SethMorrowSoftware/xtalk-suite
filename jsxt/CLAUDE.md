@@ -100,6 +100,9 @@ binding, and a line in the engine self-test's `sweepEveryHandler`.
 
 Verified natively (smoke and fuzz, ASan/UBSan with the leak check, x86_64 Linux) and on the
 headless Linux server engine (`tests/engine-selftest.lc`, 2026-12-06, a locally built
-library, 92 checks, none failed). No library is committed yet, and no IDE and no engine on
-Windows, macOS, Android or the web has loaded it: verified statically; needs an OXT pass. Open
-work is in the suite's `docs/WORK-PLAN.md`.
+library, 92 checks, none failed), and, as the published package, on the server engines for
+Linux (x86_64 and ARM), Windows and macOS (2026-12-26, the suite's run 52009337041, 92 on each).
+OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed the package and
+had one answer from it on 2026-12-27 (run 52034978284). More than that in an IDE, and an engine
+on Android or the web: verified statically; needs an OXT pass. Open work is in the suite's
+`docs/WORK-PLAN.md`.

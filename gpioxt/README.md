@@ -93,13 +93,20 @@ Joined the suite on 2026-12-06. What has run, and where:
   failed. It loaded the module, passed the ABI check, drove the simulator through every
   kind of call, read events and pin states as arrays, carried every byte value both ways
   through I2C and SPI, and called every public handler once.
+- **As people install it**, on 2026-12-26: the package from the suite's extensions site
+  (`v2026.12.26.6`) passed the same self-test on OXT-Beyond 0.2.8's server engines for Linux
+  (x86_64 and ARM), Windows and macOS (Apple silicon, and as an Intel program): 90 checks on
+  each, on the simulator, none failed (the suite's `published-selftests.yml`, run 52009337041).
+  On 2026-12-27 OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed
+  the next release's (`v2026.12.26.7`), and it loaded, answered one call and was there again
+  after a restart (run 52034978284). The suite repeats both after every release. The libraries
+  in it are the ones in `src/code/`, from a release build of 2026-12-06.
 - **Not yet: no real pin.** No Raspberry Pi and no other board has run this. The path from
   the shim through lg to the kernel is compiled and its refusals are tested (a chip, a bus
   or a device that is not there), and the native test drives real kernel lines when a CI
   machine can load the kernel's own `gpio-sim` and `i2c-stub` test devices, but no LED has
-  lit. No library is committed under `src/code/` (the suite's release dispatch builds them),
-  and no IDE and no engine on Windows, macOS or ARM has loaded it. Beyond the records above
-  it is verified statically; needs an OXT pass on a Raspberry Pi.
+  lit. An IDE has made the one call above and no more. Beyond the records above it is verified
+  statically; needs an OXT pass on a Raspberry Pi.
 
 ## Building and testing
 

@@ -121,6 +121,9 @@ hears and finds alike is the smoke test's REAL section, which the native lane ru
 downloads: first green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux). Its four
 libraries were committed on 2026-12-01 (release run 46571526482, commit 4370097), and the
 engine self-test passed over the committed `x86_64-linux` one that day (70 checks, none
-failed). No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an
-OXT pass. Open work is in the suite's
-`docs/WORK-PLAN.md`.
+failed). The published package (`v2026.12.26.7`) passed the engine self-test on OXT-Beyond
+0.2.8's server engines for Windows, Linux (x86_64 and ARM) and macOS on 2026-12-26 (the
+suite's run 52027642081: 60 checks on each, no speech model there), and OXT-Beyond 0.2.10's
+IDE on Windows, macOS and Linux (x86_64 and ARM) installed it and had one answer from it the
+next day (run 52034978284). More than that in an IDE, and a real model through an engine:
+verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

@@ -103,8 +103,10 @@ handler with a doc block in the binding, and a line in the engine self-test's
 
 Verified natively (smoke and fuzz, ASan/UBSan with the leak check, x86_64 Linux; real
 multicast between two sockets on one machine) and on the headless Linux server engine
-(`tests/engine-selftest.lc`, 2026-12-06, a locally built library, 57 checks, none failed).
-No library is committed yet; two machines have not found each other on the record, nothing
-has been exchanged with another mDNS program, and no IDE and no engine on Windows or macOS
-has loaded it: verified statically; needs an OXT pass. Open work is in the suite's
-`docs/WORK-PLAN.md`.
+(`tests/engine-selftest.lc`, 2026-12-06, a locally built library, 57 checks, none failed),
+and, as the published package, on the server engines for Linux (x86_64 and ARM), Windows and
+macOS (2026-12-26, the suite's run 52009337041, 57 on each). OXT-Beyond 0.2.10's IDE on
+Windows, macOS and Linux (x86_64 and ARM) installed the package and had one answer from it on
+2026-12-27 (run 52034978284). Two machines have not found each other on the record, nothing
+has been exchanged with another mDNS program, and an IDE has made no more than that one call:
+verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

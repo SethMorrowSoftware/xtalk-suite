@@ -2716,6 +2716,8 @@ went on. It ended spellxt's self-test at 151 of its 227 checks, and the message
 named a line that had no fault. serialxt's met it the same day on both IDEs'
 64-bit engines, on Windows 11 and under Wine: after `serialSetBaud(tPort,
 "fast")` the call that threw was `serialABIVersion()`, which takes nothing.
+HyperXTalk's engine for 64-bit Windows apps (0.9.14) has it too: under Wine, with
+serialxt, three times of three, on 2026-12-27.
 **What it strikes** (0.2.4-rc.6, with a small module beside spellxt): the next
 handler of ANY extension that calls into a library, or only adds two numbers. A
 handler that just gave its parameter back went through and left the error
@@ -2735,7 +2737,7 @@ its own.
 when the engine has this; serialxt's does it in `dropLeftover`.
 **Does NOT mean:** that `try` fails there: it catches the first error, and the
 second as well. Nor that text is refused where a number belongs: `"19200"` is
-19200 on all of these engines. HyperXTalk was not tried.
+19200 on all of these engines.
 
 ## 7. How to add to this file
 

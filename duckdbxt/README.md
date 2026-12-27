@@ -101,8 +101,16 @@ Joined the suite on 2026-11-30. What has run, and where:
 - **Release libraries (2026-12-01):** release run 46690429266 built and committed the six
   desktop and four Android libraries under `src/code/`. The same day the committed
   `x86_64-linux` library passed `tests/engine-selftest.lc` 61/0 on the same server engine.
-- **Not yet:** no engine on Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has
-  loaded it: there, it is verified statically; needs an OXT pass.
+- **As people install it**: the package from the suite's extensions site
+  (`v2026.12.26.7`) passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server
+  engines for Windows, Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel
+  program), 2026-12-26: 68 checks on each, none failed (the suite's run 52027642081). On
+  2026-12-27 OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM)
+  installed it, and it loaded, answered one call and was there again after a restart (run
+  52034978284). The suite repeats both after every release.
+- **Not yet:** no engine of 32 bits or on Android has loaded it, and no IDE has
+  made more than that one call: there, it is verified statically; needs an OXT
+  pass.
 
 ## Building and testing
 

@@ -78,11 +78,18 @@ Joined the suite on 2026-11-20. What has run, and where:
     millisecond (`bcCreateMatrix`, `bcCreateAdvanced`) and read back.
   - **On Android**: OXT-Beyond's Android check built the extension into an app (its pull
     request 614), and on an Android 16 x86_64 emulator `bcLibraryVersion()` answered the same.
-- **Not yet:** no IDE on Linux or a Mac has loaded it; no engine on macOS or the web, and no
-  ARM or 32-bit library on any engine, has run it; and on Windows and Android only what is
-  listed above ran. Beyond these records it is verified statically; needs an OXT pass. No
-  photograph from a real camera has been read by it here: every picture the tests and the
-  demo read was drawn by the library's own writer.
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`)
+  passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines for Windows, Linux
+  (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program), 2026-12-26: 80 checks
+  on each, none failed (the suite's run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE
+  on Windows, macOS and Linux (x86_64 and ARM) installed it, and it loaded, answered one
+  call and was there again after a restart (run 52034978284). The suite repeats both after
+  every release.
+- **Not yet:** an IDE on Linux or a Mac has made that one call and no more; no engine on the
+  web, and no 32-bit or ARM Android library on any engine, has run it; and on Android only
+  what is listed above ran. Beyond these records it is verified statically; needs an OXT
+  pass. No photograph from a real camera has been read by it here: every picture the tests
+  and the demo read was drawn by the library's own writer.
 
 ## Building and testing
 

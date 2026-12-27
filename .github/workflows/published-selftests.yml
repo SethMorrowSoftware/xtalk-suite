@@ -24,6 +24,13 @@
 # what a self-test could not reach it says in its INFO lines, which the
 # job summary carries. macOS x86-64 runs under Rosetta on an arm64 runner
 # (curlxt's driver excepted: it starts the engine itself).
+#
+# IN AN IDE (2026-12-27). A server engine is not what people install a
+# package in. The second job starts OXT-Beyond's IDE itself on Windows, Linux
+# (x86-64 and ARM) and macOS, three times over one user's folders, and does
+# with every package what the Extension Manager does (tools/run-packages-in-ide.py):
+# installed, asked its probe, looked up in the Dictionary, there again after
+# a restart, uninstalled, gone after another, and installed anew.
 name: published self-tests
 
 on:
@@ -36,6 +43,9 @@ on:
       - '.github/workflows/published-selftests.yml'
       - 'tools/run-published-selftests.py'
       - 'tools/test-run-published-selftests.py'
+      - 'tools/run-packages-in-ide.py'
+      - 'tools/test-run-packages-in-ide.py'
+      - 'tools/ide-packages.livecodescript'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -56,6 +66,12 @@ env:
   OXT_BEYOND_REPO: SethMorrowSoftware/OpenXTalk-Beyond
   OXT_BEYOND_TAG: v0.2.8
   OXT_BEYOND_VERSION: 0.2.8
+  # The release whose IDE the packages go into (its "core" download, which has
+  # none of them built in; each checked against its pin below), and the commit
+  # that release was cut from, for the driver that starts it.
+  OXT_IDE_TAG: v0.2.10
+  OXT_IDE_VERSION: 0.2.10
+  OXT_IDE_COMMIT: 50c14b474c02409f0c8ff36fb03096f3b7c5c429
 
 defaults:
   run:
@@ -152,7 +168,8 @@ jobs:
       # The newest PUBLISHED release that holds .lce packages (a draft and a
       # release without them are passed over), or the one a dispatch names.
       # Every file is checked against the release's own SHA256SUMS.
-      - name: Fetch the published packages
+      - &fetch-packages
+        name: Fetch the published packages
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
@@ -206,5 +223,124 @@ jobs:
         with:
           name: published-selftests-${{ matrix.server }}${{ matrix.wrap != '' && '-rosetta' || '' }}
           path: ${{ runner.temp }}/logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ide:
+    name: IDE, ${{ matrix.name }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            asset: linux-x86_64-core.tar.xz
+            sha256: 43805a89588c04f9b947760a5a2bff82360c1aebd55210c7d01aadd0cd610cdc
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            asset: linux-arm64-core.tar.xz
+            sha256: 7adea9ad69512ecc10858b72dd0dc0538d64deb91e7aff5e02bc82efa476a49e
+          - name: windows-x86_64
+            os: windows-2025
+            asset: win-x86_64-core-portable.zip
+            sha256: 95fbdc3faadb34e4a53fdb6bc345f3b3142ef90460b137a6c5f05581263d659f
+          - name: macos-arm64
+            os: macos-15
+            asset: mac-universal-core.zip
+            sha256: d166ef581b22bafe699210310ed42510bbc7047057a199841eb7fd81bbf3948f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: The runner's fixture
+        if: runner.os == 'Linux'
+        run: python tools/test-run-packages-in-ide.py
+
+      # tools/ci/ui_tour.py, which OXT-Beyond's own CI starts its IDE with on
+      # these systems, and what it imports
+      - name: Fetch OXT-Beyond's IDE driver
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OXT_BEYOND_REPO }}
+          ref: ${{ env.OXT_IDE_COMMIT }}
+          path: beyond
+          persist-credentials: false
+          sparse-checkout: |
+            tools/ci
+            tools/oxt
+            Installer/linux
+
+      # The libraries that release's own list names, by the name this Ubuntu
+      # has them under, and a screen
+      - name: Install what the IDE needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          bash beyond/tools/ci/apt-install.sh --update
+          packages=(xvfb xauth fonts-dejavu-core)
+          while read -r soname use deb rest; do
+            case "$soname" in ''|'#'*) continue ;; esac
+            if apt-cache show --no-all-versions "${deb}t64" > /dev/null 2>&1; then deb="${deb}t64"; fi
+            packages+=("$deb")
+          done < beyond/Installer/linux/libraries.txt
+          bash beyond/tools/ci/apt-install.sh "${packages[@]}"
+
+      - name: Fetch OXT-Beyond's IDE
+        env:
+          ASSET: ${{ matrix.asset }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          file="$RUNNER_TEMP/$ASSET"
+          curl -sSfL --retry 4 -o "$file" \
+            "https://github.com/$OXT_BEYOND_REPO/releases/download/$OXT_IDE_TAG/OXT-Beyond-$OXT_IDE_VERSION-$ASSET"
+          python - "$file" "$SHA256" <<'PY'
+          import hashlib, sys
+          got = hashlib.file_digest(open(sys.argv[1], "rb"), "sha256").hexdigest()
+          if got != sys.argv[2]:
+              sys.exit("the IDE's archive is %s, not the pinned %s" % (got, sys.argv[2]))
+          PY
+          mkdir -p "$RUNNER_TEMP/ide"
+          if [ "$RUNNER_OS" = macOS ]; then
+            ditto -x -k "$file" "$RUNNER_TEMP/ide"
+            echo "IDE=$RUNNER_TEMP/ide" >> "$GITHUB_ENV"
+          else
+            # the driver's own unpacker keeps links and the right to run a file
+            python - "$file" "$RUNNER_TEMP/ide" <<'PY'
+          import sys
+          sys.path.insert(0, "beyond/tools/ci")
+          import run_livecode_check
+          print(run_livecode_check.extract_package(sys.argv[1], sys.argv[2]))
+          PY
+            echo "IDE=$RUNNER_TEMP/ide/OXT-Beyond-$OXT_IDE_VERSION" >> "$GITHUB_ENV"
+          fi
+          rm "$file"
+
+      - *fetch-packages
+
+      - name: Every package in the IDE
+        run: |
+          set -o pipefail
+          status=0
+          python tools/run-packages-in-ide.py beyond/tools/ci/ui_tour.py "$IDE" "$RUNNER_TEMP/lce" \
+            --out "$RUNNER_TEMP/ide-logs" | tee "$RUNNER_TEMP/run.txt" || status=$?
+          {
+            echo "### The $PACKAGES_TAG packages in OXT-Beyond $OXT_IDE_TAG's IDE (${{ matrix.name }})"
+            echo; echo '```'; cat "$RUNNER_TEMP/run.txt"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-in-ide-${{ matrix.name }}
+          path: ${{ runner.temp }}/ide-logs
           if-no-files-found: ignore
           retention-days: 14

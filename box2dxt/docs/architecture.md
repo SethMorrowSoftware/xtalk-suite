@@ -38,9 +38,9 @@ How the pieces fit, why the shim exists, and how to extend the binding.
   Those libraries are committed and pinned by `MANIFEST.sha256` (the Linux and
   Windows ones from the suite's `release-binaries.yml` dispatch; the
   `universal-mac` dylib is byte-identical to what that dispatch builds - the
-  2026-08-27 and 2026-09-12 runs both rebuilt it and found it unchanged - and
-  has not yet been loaded on a Mac); `tools/package-extension.py`
-  refreshes the tree from a newer build.
+  2026-08-27 and 2026-09-12 runs both rebuilt it and found it unchanged - and was first
+  loaded on a Mac on 2026-12-27, by OXT-Beyond 0.2.10's IDE, for one call);
+  `tools/package-extension.py` refreshes the tree from a newer build.
 - **`src/box2dxt.lcb`** is the xTalk Builder (LCB) extension. It declares
   `private foreign handler` bindings to the `b2lc_*` symbols
   (`binds to "c:box2dxt>b2lc_...!cdecl"`) and wraps each in a friendly public

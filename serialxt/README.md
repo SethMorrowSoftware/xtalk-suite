@@ -250,6 +250,11 @@ Joined the suite on 2026-12-26. What has run, and where:
   9.6.3 measured five paragraphs taller than their box; why is not known, and neither the
   nine runs after it nor 2400 more measurements of the same paragraphs on each engine
   showed it again.
+- **On HyperXTalk's engine**, on 2026-12-27: the one its 64-bit Windows apps are made with (it
+  says version 0.9.14; from its repository as of 2026-11-30), under Wine, over the files of the
+  published package below. The self-test (186 checks), the guide's example, and the demo with
+  serialxt, without it and with its library missing, and once in a window, clicked and typed
+  into: nothing failed. A refused value's error comes back at the next extension call there too.
 - **The demo**: `tests/demo-drive.livecodescript` drove Serial Bench on OXT-Beyond's Linux
   desktop engine: headless, every scene and every button, with serialxt, without it, and
   with its native library missing; and on a virtual display, clicked and typed into with
@@ -262,7 +267,11 @@ Joined the suite on 2026-12-26. What has run, and where:
   saved, closed and opened, and opened from the suite's `start-here` as well: its scenes,
   its buttons, typed lines, the port list, Unplug and Pause, and its port closed with its
   window. That run found typing dead after a click in the port list (the suite's engine
-  note 5.26); the demo now puts the caret back.
+  note 5.26); the demo now puts the caret back. The package from the extensions page went
+  through all of it again there, and in the same release's IDE for Windows, under Wine:
+  53 checks in each (2026-12-26 and 27). It worked with OpenXTalk Lite 1.15's IDE scripts
+  as well, on OXT-Beyond's Windows engine under Wine and not on Lite's own: 52 checks, and
+  only Lite's Extension Manager window, which listed serialxt, threw an error of its own.
 - **The sketch**: `tests/board-sketch/run.sh` compiled it for an Uno (avr-gcc 7.3, the
   Arduino AVR core 1.8.6), ran it on simavr 1.6's emulated ATmega328P with its serial port
   joined to a pseudo terminal, and opened that through serialxt on the server engine beside
@@ -287,9 +296,15 @@ Joined the suite on 2026-12-26. What has run, and where:
   each, no port opened). The self-test passed on every one of these engines, and the demo in
   its three states and the guide's example on each IDE's and on those of 32 bits. A package
   of them was installed, used and uninstalled in the Linux IDE above. The ones for macOS and
-  for ARM Linux passed their C tests where they were built, and no engine has loaded these
-  two files yet: on those machines the engines above ran over the lane's own builds of the
-  same code.
+  for ARM Linux passed their C tests where they were built, and met their first engines in
+  the published package, below.
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`),
+  which holds these libraries, passed the self-test on OXT-Beyond 0.2.8's server engines for
+  Windows, Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program),
+  2026-12-26: 183 checks and one more for each port the machine has, none failed (the suite's
+  run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64
+  and ARM) installed it, and it loaded, answered one call and was there again after a restart
+  (run 52034978284). The suite repeats both after every release.
 - **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device
   has been opened by this member on any system. On Linux the speeds, the lines, breaks,
   error counts and a pulled plug have met the kernel's drivers with emulated devices
@@ -300,9 +315,10 @@ Joined the suite on 2026-12-26. What has run, and where:
   port at all, since GitHub's Macs have none: it is read over a registry the test makes up
   (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth
   devices). What no driver has met is tested on the simulated ports and compiled, not
-  observed. HyperXTalk's engine has not loaded it anywhere, and no IDE has but the Linux
-  one. Beyond the records above it is verified statically; needs an OXT pass with a real
-  device on each platform.
+  observed. An IDE on a real Windows or on a Mac has made one call to it and no more, and
+  LiveCode Community's, OpenXTalk Lite's and HyperXTalk's own IDEs have not run with it.
+  Beyond the records above it is verified statically; needs an OXT pass with a real device
+  on each platform.
 
 ## Building and testing
 

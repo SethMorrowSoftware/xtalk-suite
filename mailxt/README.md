@@ -77,9 +77,13 @@ Joined the suite on 2026-11-30. What has run, and where:
   every IMAP call, the sign-in end to end, and the refusals (untrusted and wrong-name
   certificates, injected bytes, a silent server, a closed port, bad input). Python's own
   email package then reads every message the library sent. Also with `explicitVariables`.
-- **Not yet:** no run has reached Gmail, Microsoft 365 or any real server; it has not run on
-  Windows, macOS, Android or iOS, in an IDE, or in HyperXTalk or LiveCode Community: verified
-  statically; needs an OXT pass (and a live-provider pass).
+- **As people install it**, on 2026-12-27: OXT-Beyond 0.2.10's IDE on Windows, macOS and
+  Linux (x86_64 and ARM) installed the package from the suite's extensions site
+  (`v2026.12.26.7`), and it loaded, answered one call and was there again after a restart
+  (the suite's run 52034978284, repeated after every release).
+- **Not yet:** no run has reached Gmail, Microsoft 365 or any real server; no mail has been
+  sent or read in an IDE, it has not run on Android or iOS, or in HyperXTalk or LiveCode
+  Community: verified statically; needs an OXT pass (and a live-provider pass).
 
 ## Building and testing
 

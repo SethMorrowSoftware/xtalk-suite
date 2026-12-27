@@ -136,14 +136,20 @@ Joined the suite on 2026-11-20. What has run, and where:
   end and About's checks passed 39/0; nothing else in it was clicked there. On macOS, and
   in Firefox and WebKit, the new window is verified statically; needs an OXT pass. The
   gallery lists it at https://oxt-stacks.github.io/oxt-community-stacks/s/spreadsheet-studio/.
-- **Not yet:** no engine on macOS or on an ARM Android has run it, and no desktop IDE but
-  the Windows one above: on macOS, on an ARM Android and in an IDE on Linux, it is verified
-  statically; needs an OXT pass. No file it wrote has been opened in Excel itself on the
-  record: what is checked is that the library's own reader reads them and that their parts
-  are the ones libxlsxwriter writes. The release libraries committed under `src/code/` on
-  2026-11-21 (six desktop platforms, four Android ABIs) were tested where they were built,
-  and two of them have run on an engine, the `x86_64-android` and `x86_64-linux` ones
-  (above); the Windows run used the native lane's DLL.
+- **As people install it**: the package from the suite's extensions site
+  (`v2026.12.26.7`) passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines
+  for Windows, Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program),
+  2026-12-26: 64 checks on each, none failed (the suite's run 52027642081). On 2026-12-27
+  OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed it, and it
+  loaded, answered one call and was there again after a restart (run 52034978284). The
+  suite repeats both after every release.
+- **Not yet:** no engine on an ARM Android has run it, and an IDE on Linux or macOS has made that
+  one call and no more: there it is verified statically; needs an OXT pass. No file it wrote has
+  been opened in Excel itself on the record: what is checked is that the library's own reader reads
+  them and that their parts are the ones libxlsxwriter writes. The release libraries committed under
+  `src/code/` on 2026-11-21 (six desktop platforms, four Android ABIs) were tested where they were
+  built; an engine has run the 64-bit desktop ones and the `x86_64-android` one (above), and none of
+  the others. The Windows IDE's run used the native lane's DLL.
 
 ## Building and testing
 

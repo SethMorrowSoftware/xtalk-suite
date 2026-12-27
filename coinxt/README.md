@@ -170,8 +170,11 @@ library; this member's selftest has not run on an Android engine, and no engine 
   load, and on 2026-09-25 on the same release's `x86_64-linux` library (the maintainer's account:
   64-bit Kubuntu 24.04, the latest committed builds), its first engine load, and on Windows again.
   Every Windows run since 2026-09-12 was 64-bit OXT (the maintainer's account, given 2026-09-26), so
-  that DLL is the `x86_64-win32` one: the `x86-win32` DLL may still never have executed anywhere, and
-  no engine has loaded the `x86-linux` or mac builds.
+  that DLL is the `x86_64-win32` one: the `x86-win32` DLL may still never have executed anywhere,
+  and no engine has loaded the `x86-linux` build. The mac and `arm64-linux` ones met an engine on
+  2026-12-27: OXT-Beyond 0.2.10's IDE installed the published package (`v2026.12.26.7`) on a Mac
+  with Apple silicon, on ARM Linux, on Windows and on x86_64 Linux, and on each it loaded, answered
+  one call and was there again after a restart (the suite's run 52034978284).
 - **Independent acceptance:** 2026-08-12, and 2026-08-13 for all four transaction families
   (python-bitcointx 1.1.5 and eth-account 0.13.7, 31 checks, a negative control in each).
 - **Broadcast:** Bitcoin testnet spends built over the `cx*` sighash and encoder were accepted from the

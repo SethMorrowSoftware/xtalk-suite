@@ -441,7 +441,12 @@ worse than no gate, because it answers the question nobody asks twice.
   (a gate) refuses an extension member of the registry with no package and no `NOT_PACKAGED`
   reason, and package files the workflow's `paths:` would not notice; a member with no committed
   library yet WAITs, and a pure LCB module (`native=False`) needs none. A new extension member
-  is not done until its package row is in.
+  is not done until its package row is in. After each publication `published-selftests.yml` tests
+  the files people download: every engine self-test over its package on five engines, and every
+  package in OXT-Beyond's IDE on Windows, macOS and Linux (`tools/run-packages-in-ide.py`, since
+  2026-12-27: installed, asked, in the Dictionary, there after a restart, uninstalled, installed
+  anew). A library whose version names its system has `expect_windows=` and `expect_macos=` in
+  its row.
 - **macOS:** `macos-15` runners are arm64-only, so a plain build emits a thin dylib. sodiumxt,
   coinxt, enetxt and box2dxt build universal in one pass; torrentxt and datachannelxt use a
   two-slice lipo job. arm64 is tested natively, x86_64 under Rosetta. Unsigned, not notarized
@@ -518,14 +523,17 @@ worse than no gate, because it answers the question nobody asks twice.
   `x86_64-win32` DLLs first met an engine on 2026-11-14, as the built-in extensions of
   OXT-Beyond 0.2.8-dp.1 on the Windows machine (hashed there: five the 2026-11-07 builds, coinxt's
   the 2026-10-16 one): the preflight LOADED all six at their ABIs and the suite paste ran
-  2983/0/8 twice in one launch, both loopbacks completing (runbook section 8); no engine has
-  loaded either dispatch's Linux, 32-bit or mac files yet. Since the 2026-12-25 dispatch (run
-  51847472751 from 64dc15e, commit bd6d885) enetxt's and box2dxt's Windows DLLs link the C runtime
-  statically and import only Windows' own, and torrentxt's mac dylib takes `net/route.h` from the
-  SDK (its rebuilt torrentxt DLLs were put back, as nothing in them had changed); verified
-  statically; needs an OXT pass. The older records below are of the 2026-09-12 dispatch's
-  (run 34657390798 from 0f17ab5, commit 421bab3). Its `x86_64-win32` builds first met an engine
-  on 2026-09-24: the D-23 suite paste loaded all six and ran every member's sections (runbook section 8), on a 64-bit OXT by the maintainer's
+  2983/0/8 twice in one launch, both loopbacks completing (runbook section 8). The committed
+  64-bit Linux files are loaded at every package build (`lce-packages.yml`), and the mac and ARM
+  Linux ones first met an engine on 2026-12-27, from the published packages in OXT-Beyond
+  0.2.10's IDE (section 8 again): one call each. No engine has loaded the 32-bit files yet.
+  Since the 2026-12-25 dispatch (run 51847472751 from 64dc15e, commit bd6d885) enetxt's and
+  box2dxt's Windows DLLs link the C runtime statically and import only Windows' own, and
+  torrentxt's mac dylib takes `net/route.h` from the SDK (its rebuilt torrentxt DLLs were put
+  back, as nothing in them had changed); all three answered one call in that IDE too, and for
+  more are verified statically; need an OXT pass. The older records below are of the 2026-09-12
+  dispatch's (run 34657390798 from 0f17ab5, commit 421bab3). Its `x86_64-win32` builds first
+  met an engine on 2026-09-24: the D-23 suite paste loaded all six and ran every member's sections (runbook section 8), on a 64-bit OXT by the maintainer's
   account (given 2026-09-26), and again on 2026-09-25 on that machine (the builds INFERRED the
   same: nothing newer is committed, and torrentxt's 997-byte refusals pass). Their
   `x86_64-linux` builds (sodiumxt's and box2dxt's still run 12's) first met an engine on the
@@ -538,9 +546,10 @@ worse than no gate, because it answers the question nobody asks twice.
   and libsodium 1.0.20, enet 1.3.18 and libdatachannel v0.24.5, the tree's Linux pins (runbook
   section 8). That evening the Windows machine, the same one by the maintainer's account, ran
   the preflight (all six LOADED at their ABIs on OXT 9.6.3) and the batch paste twice in one
-  launch (2857/2/10, the loopbacks stalled). No engine has loaded the 32-bit (`x86-win32`,
-  `x86-linux`) or mac builds yet. The Windows DLLs carry libsodium 1.0.22 (D-08) and libtorrent
-  2.1.1, not the versions pinned for the other platforms, and the 2026-09-24 runs exercised both
+  launch (2857/2/10, the loopbacks stalled). No engine loaded that dispatch's 32-bit
+  (`x86-win32`, `x86-linux`) or mac builds. The Windows DLLs carry libsodium 1.0.22 (D-08) and
+  libtorrent 2.1.1, not the versions pinned for the other platforms, and the 2026-09-24 runs
+  exercised both
   by the maintainer's account, the later Windows runs by that inference; the 2026-09-26
   preflight READ libsodium's (`libsodium 1.0.22`), and no report prints libtorrent's.
 

@@ -181,11 +181,15 @@ keys and mouse driven, built into a stack file for the community gallery (README
 the version calls, a drop that came to rest, ray casts, a contact event, and a picture read as
 data with picking and a ray through a pixel (README "Status"); no window, frame loop or game
 has run there. On Android the ABI 2 `x86_64-android` library answered one call in an app that
-OXT-Beyond's pull request 606 built (2026-11-21). No engine on macOS has loaded it: verified
-statically; needs an OXT pass. Release libraries were committed on 2026-11-20 at ABI 2 (six
-desktop platforms, four Android ABIs; the web archive built separately with emsdk 6.0.12), and
-the browser, Windows and Android records are of those files; the ones committed now are ABI 3
-(release run 44914775780, 2026-11-21; the web archive again built separately), and of them only
-the `x86_64-linux` library has met an engine (OXT-Beyond 0.2.8-dp.1's Linux server engine,
-2026-11-21: `tests/engine-selftest.lc`, `tests/engine-kit.lc` and `tests/engine-demo.lc`
-passed with it, with render3dxt and without). Open work is in the suite's `docs/WORK-PLAN.md`.
+OXT-Beyond's pull request 606 built (2026-11-21). The published package (`v2026.12.26.7`) passed the
+engine self-test on OXT-Beyond 0.2.8's server engines for Windows, Linux (x86_64 and ARM) and macOS
+on 2026-12-26 (the suite's run 52027642081: 107 checks on each), and OXT-Beyond 0.2.10's IDE on
+Windows, macOS and Linux (x86_64 and ARM) installed it and had one answer from it the next day (run
+52034978284). More than that on a Mac: verified statically; needs an OXT pass. Release libraries
+were committed on 2026-11-20 at ABI 2 (six desktop platforms, four Android ABIs; the web archive
+built separately with emsdk 6.0.12), and the browser, Windows and Android records are of those
+files; the ones committed now are ABI 3 (release run 44914775780, 2026-11-21; the web archive again
+built separately), and of them the `x86_64-linux` library was the first to meet an engine
+(OXT-Beyond 0.2.8-dp.1's Linux server engine, 2026-11-21: `tests/engine-selftest.lc`,
+`tests/engine-kit.lc` and `tests/engine-demo.lc` passed with it, with render3dxt and without). Open
+work is in the suite's `docs/WORK-PLAN.md`.

@@ -110,5 +110,10 @@ Verified natively on x86_64 Linux (the smoke test 229/0 with English data, clean
 ASan/UBSan) and on the headless Linux server engine (`tests/engine-selftest.lc` 73/0 on
 OXT-Beyond's 9.7.1-OXT, 2026-11-30, locally built library). Release run 46690429266
 (2026-12-01) committed the six desktop and four Android libraries, and the committed
-`x86_64-linux` one passed the engine self-test 73/0 that day; on every other platform and in any IDE, it is verified statically; needs an OXT pass.
-Open work is in the suite's `docs/WORK-PLAN.md`.
+`x86_64-linux` one passed the engine self-test 73/0 that day. The published package
+(`v2026.12.26.7`) passed the engine self-test on OXT-Beyond 0.2.8's server engines for Windows,
+Linux (x86_64 and ARM) and macOS on 2026-12-26 (the suite's run 52027642081: 18 checks on each, no
+language data there), and OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM)
+installed it and had one answer from it the next day (run 52034978284). A picture read on any of
+those but Linux on x86_64, engines of 32 bits, Android, and more than that in an IDE: verified
+statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

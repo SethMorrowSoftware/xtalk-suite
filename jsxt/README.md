@@ -75,9 +75,16 @@ Joined the suite on 2026-12-06. What has run, and where:
   failed. It loaded the module, passed the ABI check, moved text (beyond ASCII, with a NUL)
   and binary data both ways, ran modules, timers and promises, read events, and called every
   public handler once.
-- **Not yet:** no library is committed under `src/code/` (the suite's release dispatch builds
-  them), so no IDE and no engine on Windows, macOS, Android or the web has loaded it. Beyond
-  the records above it is verified statically; needs an OXT pass.
+- **As people install it**, on 2026-12-26: the package from the suite's extensions site
+  (`v2026.12.26.6`) passed the same self-test on OXT-Beyond 0.2.8's server engines for Linux
+  (x86_64 and ARM), Windows and macOS (Apple silicon, and as an Intel program): 92 checks on
+  each, none failed (the suite's `published-selftests.yml`, run 52009337041). On 2026-12-27
+  OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed the next release's
+  (`v2026.12.26.7`), and it loaded, answered one call and was there again after a restart (run
+  52034978284). The suite repeats both after every release. The libraries in it are the ones in
+  `src/code/`, from release builds of 2026-12-06 and 2026-12-25.
+- **Not yet:** an IDE has made that one call and no more, and no engine on Android or the
+  web has loaded it. Beyond the records above it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

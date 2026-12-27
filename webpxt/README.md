@@ -81,9 +81,16 @@ Joined the suite on 2026-11-20. What has run, and where:
   written or read): every library under `src/code/` was rebuilt, and the engine self-test,
   grown to 93 checks, passed over the rebuilt `x86_64-linux` library on that server engine,
   none failed. The Windows and Android loads above were of the 2026-11-21 libraries.
-- **Not yet:** no IDE on Linux or a Mac has loaded it, and no IDE or app has loaded the
-  rebuilt libraries; no engine on macOS or the web, and no ARM or 32-bit library on any
-  engine, has run it; and on Windows and Android only what is listed above ran. Beyond these
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`)
+  passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines for Windows, Linux
+  (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program), 2026-12-26: 93 checks
+  on each, none failed, on the libraries rebuilt on 2026-11-22 (the suite's run
+  52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64
+  and ARM) installed it, and it loaded, answered one call and was there again after a
+  restart (run 52034978284). The suite repeats both after every release.
+- **Not yet:** an IDE has made that one call to the rebuilt libraries and no more, and on
+  Linux and a Mac no more of any; no engine on the web, and no 32-bit or ARM Android library
+  on any engine, has run it; and on Android only what is listed above ran. Beyond these
   records it is verified statically; needs an OXT pass.
 
 ## Building and testing

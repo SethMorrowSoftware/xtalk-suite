@@ -173,10 +173,13 @@ headlessly over the built library against `ws://` and, with a certificate made f
 servers. On 2026-11-21 OXT-Beyond's headless Linux server engine opened `ws://` and `wss://` sockets
 through the binding and the helpers, and the same day OXT-Beyond's IDE on Windows opened them too:
 `ws://` in the demo's scenes, and `wss://` over Schannel to a public echo service through the binding
-and the helpers (the records below). No mac or Android engine and no Linux or mac IDE has opened one
-yet: needs an OXT pass there. The ABI number moved from 1 to 2, so the `.lcb` and the
-native library must come from the same build, as always. There is no web (Emscripten) build of
-curlxt, so none of this reaches an HTML5 standalone; a browser has its own WebSocket.
+and the helpers (the records below). On 2026-12-26 `tests/engine-selftest.lc` opened both over the
+published package (`v2026.12.26.7`) on OXT-Beyond 0.2.8's server engines for Windows, macOS (Apple
+silicon) and Linux (x86_64 and ARM): 160 checks on each, none failed (the suite's run 52027642081).
+No Android engine and no Linux or mac IDE has opened one yet: needs an OXT pass there. The ABI
+number moved from 1 to 2, so the `.lcb` and the native library must come from the same build, as
+always. There is no web (Emscripten) build of curlxt, so none of this reaches an HTML5 standalone; a
+browser has its own WebSocket.
 
 **Control frames (2026-11-21).** A review found that pings and pongs had no bound: a peer that
 pinged and never read made the shim queue one pong per ping without limit, and a flood of control

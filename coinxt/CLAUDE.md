@@ -663,7 +663,10 @@ CI executes the committed x86_64-linux library's vectors on every push (`native-
 engine on 2026-09-25 and again on 2026-09-26 (the ledger above; 64-bit, by the maintainer's account). The 2026-09-12 `x86_64-win32` DLL met one
 on 2026-09-24 and again on 2026-09-25 (64-bit OXT, by the maintainer's account given 2026-09-26). The `x86-win32` DLL
 may still never have executed anywhere (CI's Windows KAT step is x86_64 only, and every Windows engine run since
-2026-09-12 was 64-bit, by the same account); no engine has loaded the `x86-linux` or mac builds.
+2026-09-12 was 64-bit, by the same account); no engine has loaded the `x86-linux` build. The mac and
+`arm64-linux` ones met an engine on 2026-12-27: OXT-Beyond 0.2.10's IDE installed the published
+package (`v2026.12.26.7`) on a Mac with Apple silicon, on ARM Linux, on Windows and on x86_64 Linux,
+and on each `cxKeccak256Len()` answered 32 (the suite's run 52034978284).
 
 ### The wallet on an engine
 

@@ -133,12 +133,17 @@ Joined the suite on 2026-11-20. What has run, and where:
   (9.7.1, build 25923) with no display, the binding compiled by that release's
   `lc-compile -Werror`: `tests/demo-drive.livecodescript` passed all 162 checks over it,
   run locally.
-- **Not yet:** no real controller has been read through it on any platform, no IDE on
-  Linux or macOS has loaded it, and no engine on macOS has run it: on those it is verified
-  statically; needs an OXT pass (with a controller plugged in). The six desktop libraries
-  are committed under `src/code/` (2026-11-21); of them the 64-bit Windows DLL (the IDE
-  run above, by its size) and the 64-bit Linux library (above) have met an engine, and
-  the 32-bit Windows, 32-bit and arm64 Linux and Mac ones have not.
+- **As people install it**: the package from the suite's extensions site
+  (`v2026.12.26.7`) passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines
+  for Windows, Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program),
+  2026-12-26: 64 checks on each, none failed (the suite's run 52027642081). On 2026-12-27
+  OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed it, and
+  it loaded, answered one call and was there again after a restart (run 52034978284). The
+  suite repeats both after every release.
+- **Not yet:** no real controller has been read through it on any platform, and an IDE on
+  Linux or macOS has made that one call and no more: there it is verified statically; needs
+  an OXT pass (with a controller plugged in). Of the six desktop libraries committed under
+  `src/code/` (2026-11-21), the two of 32 bits have met no engine.
 - **Linux floors:** the 64-bit libraries need glibc 2.27 or newer; the 32-bit one 2.38 or
   newer (SDL's C23 `__isoc23_*` calls; measured with `objdump -T`, 2026-11-21).
 - **Not built for Android or iOS.** SDL reaches controllers there through its own Java or

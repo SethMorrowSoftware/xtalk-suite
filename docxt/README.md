@@ -94,8 +94,12 @@ Joined the suite on 2026-11-30. What has run, and where:
   in the whole document held a "{{" (`tests/fixtures/splitbraces.docx`); and with two
   documents open, `docxMissingFields` answered for whichever was filled last. Each document
   now keeps its own list.
-- **Not yet:** no desktop IDE and no copy of Microsoft Word has opened its documents; there it
-  is verified statically; needs an OXT pass.
+- **As people install it**, on 2026-12-27: OXT-Beyond 0.2.10's IDE on Windows, macOS and
+  Linux (x86_64 and ARM) installed the package from the suite's extensions site
+  (`v2026.12.26.7`), and it loaded, answered one call and was there again after a restart (the
+  suite's run 52034978284, repeated after every release).
+- **Not yet:** no template has been filled in an IDE, and no copy of Microsoft Word has opened
+  its documents: there it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

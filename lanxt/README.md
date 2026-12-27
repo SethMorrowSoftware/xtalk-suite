@@ -87,11 +87,17 @@ Joined the suite on 2026-12-06. What has run, and where:
   failed. It loaded the module, passed the ABI check, announced and found services with
   names beyond ASCII and TXT entries as text and as bytes, read every event as an array, and
   called every public handler once.
+- **As people install it**, on 2026-12-26: the package from the suite's extensions site
+  (`v2026.12.26.6`) passed the same self-test on OXT-Beyond 0.2.8's server engines for Linux
+  (x86_64 and ARM), Windows and macOS (Apple silicon, and as an Intel program): 57 checks on
+  each, none failed (the suite's `published-selftests.yml`, run 52009337041). On 2026-12-27
+  OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed the next
+  release's (`v2026.12.26.7`), and it loaded, answered one call and was there again after a
+  restart (run 52034978284). The suite repeats both after every release. The libraries in it
+  are the ones in `src/code/`, from a release build of 2026-12-06.
 - **Not yet:** two MACHINES have not found each other with it on the record, nothing has been
-  found from or by another mDNS program (Avahi, Bonjour, a printer), no library is committed
-  under `src/code/` (the suite's release dispatch builds them), and no IDE and no engine on
-  Windows or macOS has loaded it. Beyond the records above it is verified statically; needs
-  an OXT pass.
+  found from or by another mDNS program (Avahi, Bonjour, a printer), and an IDE has made that one
+  call and no more. Beyond the records above it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

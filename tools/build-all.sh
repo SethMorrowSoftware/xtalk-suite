@@ -298,6 +298,14 @@ if [ -f tools/test-run-published-selftests.py ]; then
   echo "== suite: tools/test-run-published-selftests.py =="
   python3 tools/test-run-published-selftests.py
 fi
+# The same workflow puts every published package into OXT-Beyond's IDE on four
+# machines (tools/run-packages-in-ide.py): its fixture holds "green" to every
+# fact of every package told by the script that runs in the IDE, and to a
+# driver that ended well, with a stand-in for the driver.
+if [ -f tools/test-run-packages-in-ide.py ]; then
+  echo "== suite: tools/test-run-packages-in-ide.py =="
+  python3 tools/test-run-packages-in-ide.py
+fi
 # The .lce packages lce-packages.yml builds are made from a TABLE of files
 # (tools/build-lce-packages.py PACKAGES), and a renamed helper, a moved licence
 # or a Windows library that starts importing a runtime DLL nobody bundles

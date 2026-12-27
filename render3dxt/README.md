@@ -147,9 +147,13 @@ Joined the suite on 2026-11-20. What has run, and where:
   over 0.1.0 without a restart, `r3GpuInfo()` answered OpenGL 3.3.0 NVIDIA 610.88, NVIDIA
   GeForce GTX 1650 SUPER, hardware, and box3dxt's Orb Island drew its first island on the
   card with the sun's shadows: a picture of 768 by 456 in 7.3 ms against 18.8 on the
-  processor (thirty of each, drawn at once with the screen locked). The smoke test's own
-  checks have not run on a real card, and no engine has run the macOS context: for those,
-  verified statically; needs an OXT pass.
+  processor (thirty of each, drawn at once with the screen locked). An engine first drew
+  through the macOS one on 2026-12-26: OXT-Beyond 0.2.8's server engine, as an Intel
+  program on a GitHub Mac, with the published package's library and Apple's Software
+  Renderer in place of a card (`tests/engine-selftest.lc`: 93 checks, none failed, the
+  suite's run 52027642081). The smoke test's own checks have not run on a real card, and no
+  real card has drawn through the macOS context: for those, verified statically; needs an
+  OXT pass.
 - **32 lights and bloom** (0.3.0, ABI 3, 2026-12-01), on the same machine: the smoke test
   lights a face by the 32nd of 32 lights on both renderers and 32 patches of floor by 32
   lamps on the GPU, and holds bloom to what it must do (light spreading past a glowing box's
@@ -182,15 +186,25 @@ Joined the suite on 2026-11-20. What has run, and where:
   9.7.1), drew the self-test's sky on an NVIDIA GeForce GTX 1650 SUPER (OpenGL 3.3.0, driver
   610.88) with none of the picture's 12,288 bytes different from the processor's, twenty
   skies of 1280 by 720 in 74 ms, and then Orb Island's painted skies behind its isles, in
-  a hidden stack whose pictures were kept (box3dxt's README, "Status"). The smoke test's
-  own checks have not run on a real card, and no engine on macOS, Android or the web has
-  drawn a sky: for those, verified statically; needs an OXT pass.
-- **Not yet:** no engine on macOS or Android, and no released web engine, has run it: on
-  those it is verified statically; needs an OXT pass. The libraries under `src/code/` (six
-  desktop platforms and four Android ABIs from the suite's release-binaries dispatch,
-  2026-11-21, and the web archive) were tested where they were built; of them only the
-  x86_64-linux library has met an engine: OXT-Beyond 0.2.8-dp.1's Linux server engine loaded
-  it on 2026-11-21 and passed OXT-Beyond's Android functional test for render3dxt with it (a
+  a hidden stack whose pictures were kept (box3dxt's README, "Status"). An engine on macOS
+  drew that sky on 2026-12-26, on the processor and on Apple's Software Renderer (the
+  package, below). The smoke test's own checks have not run on a real card, and no engine on
+  Android or the web has drawn a sky: for those, verified statically; needs an OXT pass.
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`)
+  passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines for Windows, Linux
+  (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program), 2026-12-26: 83 checks
+  on each, and 93 as the Intel program, to which Apple's Software Renderer gave a GPU to
+  draw on; none failed (the suite's run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE
+  on Windows, macOS and Linux (x86_64 and ARM) installed it, and it loaded, answered one
+  call and was there again after a restart (run 52034978284). The suite repeats both after
+  every release.
+- **Not yet:** no engine on Android, and no released web engine, has run it, and on macOS it
+  has drawn in no window: on those it is verified statically; needs an OXT pass. The
+  libraries under `src/code/` (six desktop platforms and four Android ABIs from the suite's
+  release-binaries dispatch, 2026-11-21, and the web archive) were tested where they were
+  built, and no engine has loaded the 32-bit or the Android ones. The x86_64-linux library
+  was the first to meet one: OXT-Beyond 0.2.8-dp.1's Linux server engine loaded it on
+  2026-11-21 and passed OXT-Beyond's Android functional test for render3dxt with it (a
   model, its MTL and a TGA read from disk, drawn, clicked and freed).
 
 How fast it is depends on the machine. As one measure: a 624 by 468 picture of the demo's

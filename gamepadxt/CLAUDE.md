@@ -123,23 +123,28 @@ day it ran in the IDE on the maintainer's Windows PC (OXT-Beyond 0.2.8-dp.1, 64-
 a DLL the size of the committed `x86_64-win32` one): Gamepad Lab opened reading "SDL
 3.4.20, gamepadxt ABI 1: reading controllers" and played its first showcase on the
 software pad, every press read back from `gpEvents()`, SDL's assertions at 0 (the suite
-runbook's section 8). No real controller, no Linux IDE and no Mac engine has run it:
-verified statically; needs an OXT pass. The six desktop libraries and the web archive are
-committed under `src/code/` (2026-11-21: the desktop ones by the suite's release-binaries
-run 44848412320). The committed web archive has run in a browser: OXT-Beyond's pull
-request 612 linked it into the web engine, and on 2026-11-21 that pull request's web IDE
-check attached a virtual pad, pressed a button and read it back, moved a stick, rumbled
-and lit the pad in Chromium, Firefox and WebKit. OXT-Beyond 0.2.8-dp.2.1 ships it (its
-web engine links the archive by SHA-256), and on 2026-11-22 Gamepad Lab, as the community
-gallery shares it (that repository's pull request 20), played in that release's Stack
-Player in headless Chromium: it read "SDL 3.4.20, gamepadxt ABI 1: reading controllers"
-and played its showcases on the software pad, and a pad the test put into the browser's
-Gamepad API (a standard mapping with an Xbox One S id; no device) was taken over when
-plugged in, SDL's Emscripten driver naming it "Xbox One S Controller" and reading its
-south button and left stick (the suite runbook's section 8). From the Gamepad API on,
-that is a real controller's path in a browser; no real one has taken it yet. Of the
-committed desktop libraries two have met an engine: the 64-bit Windows DLL, by its size
-(the IDE run above), and the `x86_64-linux` library, the committed file itself (its hash
-the MANIFEST's), under OXT-Beyond 0.2.8-dp.1's Linux desktop engine with no display, where
-the drive passed all 162 checks over it (run locally, 2026-11-21); the other Linux runs
-used a locally built one. Open work is in the suite's `docs/WORK-PLAN.md`.
+runbook's section 8). The published package (`v2026.12.26.7`) passed the engine self-test on
+OXT-Beyond 0.2.8's server engines for Windows, Linux (x86_64 and ARM) and macOS on
+2026-12-26 (the suite's run 52027642081: 64 checks on each), and OXT-Beyond 0.2.10's IDE on
+Windows, macOS and Linux (x86_64 and ARM) installed it and had one answer from it the next
+day (run 52034978284). No real controller has been read by it, and an IDE on Linux or a Mac
+has had no more than that: verified statically; needs an OXT pass. The six desktop libraries
+and the web archive are committed under `src/code/` (2026-11-21: the desktop ones by the
+suite's release-binaries run 44848412320). The committed web archive has run in a browser:
+OXT-Beyond's pull request 612 linked it into the web engine, and on 2026-11-21 that pull
+request's web IDE check attached a virtual pad, pressed a button and read it back, moved a
+stick, rumbled and lit the pad in Chromium, Firefox and WebKit. OXT-Beyond 0.2.8-dp.2.1
+ships it (its web engine links the archive by SHA-256), and on 2026-11-22 Gamepad Lab, as
+the community gallery shares it (that repository's pull request 20), played in that
+release's Stack Player in headless Chromium: it read "SDL 3.4.20, gamepadxt ABI 1: reading
+controllers" and played its showcases on the software pad, and a pad the test put into the
+browser's Gamepad API (a standard mapping with an Xbox One S id; no device) was taken over
+when plugged in, SDL's Emscripten driver naming it "Xbox One S Controller" and reading its
+south button and left stick (the suite runbook's section 8). From the Gamepad API on, that
+is a real controller's path in a browser; no real one has taken it yet. Of the committed
+desktop libraries the two of 32 bits have met no engine. The first two that met one: the
+64-bit Windows DLL, by its size (the IDE run above), and the `x86_64-linux` library, the
+committed file itself (its hash the MANIFEST's), under OXT-Beyond 0.2.8-dp.1's Linux desktop
+engine with no display, where the drive passed all 162 checks over it (run locally,
+2026-11-21); the other Linux runs used a locally built one. Open work is in the suite's
+`docs/WORK-PLAN.md`.

@@ -141,7 +141,9 @@ headless Chromium; and in 0.2.10's IDE on Linux, on a virtual screen (the packag
 installed, the demo used with the mouse: docs/testing.md). macOS 15 on Apple silicon runs
 it in the suite's lane only, on 0.2.10 and 0.2.7-rc.6, green the same day. On Windows, the
 last changes of that day (a busy app, a slow TLS start) have run on OXT-Beyond's engines
-in the lane and under Wine. No mobile engine, no IDE on Windows or macOS, not LiveCode
-Community's IDE, no HyperXTalk, no real Home Assistant, board or public broker has run it:
+in the lane and under Wine. OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux (x86_64
+and ARM) installed the published package and had one answer from it on 2026-12-27 (the
+suite's run 52034978284). More than that in an IDE on Windows or macOS, a mobile engine,
+LiveCode Community's IDE, HyperXTalk, a real Home Assistant, board or public broker:
 verified statically; needs an OXT pass and a live pass. Open work is in the suite's
 `docs/WORK-PLAN.md`.

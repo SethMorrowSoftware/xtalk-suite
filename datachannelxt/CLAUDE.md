@@ -293,25 +293,25 @@ UDP. The 2026-09-24 and 2026-09-25 Windows pastes ran on the
 2026-09-12 `x86_64-win32` DLL and the 2026-09-25 Linux paste on the 2026-09-12
 `x86_64-linux` file (the maintainer's account: 64-bit OXT on both, the latest builds,
 Kubuntu 24.04 on Linux; the 2026-09-25 Windows DLL INFERRED the same, the ledger), each
-file's first engine load; neither the `x86-win32` or `x86-linux` file nor the
-`universal-mac` dylib has met an engine.
-C++ gotcha 7's two exits are driven natively by `tests/orphan_channel_test.cpp` (2026-09-24,
-ASan/UBSan and TSan), not by an engine. The pump's failure branches (`dcPollLastError`) are
-verified statically; needs an OXT pass, and so is the dht-chat's nonce check at its parse
-boundary (2026-09-27; `tools/check-script-vectors.py` settles its logic headlessly, which
-upgrades no label).
-Still open for this member: browser interop on an engine (the browser page and the OXT half
-exist, with the procedure in `docs/browser-interop.md`; the page ran against the committed
-library in headless Chromium on 2026-09-24, and the OXT script is verified statically; needs
-an OXT pass), a call across two
-networks with real NAT traversal (a `srflx`/`prflx` selected pair; loopback never leaves the
-host), a two-machine run recorded against the dht-chat demo by name (the 2026-08-27 one-LAN
-report does not name its stack), an itemised engine record for
-`examples/datachannel-loopback.livecodescript` (the maintainer's account of 2026-09-26, "seems
-to work as intended", is its only one), and a Mac engine load. Both Linux libraries
-need glibc 2.38 or newer (measured 2026-09-23 with `objdump -T`); the x86_64 one loaded on
-2026-09-25 on Kubuntu 24.04 by the maintainer's account, a release that ships 2.39 (the run
-did not print it). Open work is tracked in the suite's docs/WORK-PLAN.md.
+file's first engine load; neither the `x86-win32` nor the `x86-linux` file has met an engine. The
+`universal-mac` dylib and the `arm64-linux` file first met one on 2026-12-27: OXT-Beyond 0.2.10's
+IDE installed the published package (`v2026.12.26.7`) on a Mac with Apple silicon, on ARM Linux, on
+Windows and on x86_64 Linux, and `dcLibraryVersion()` answered `libdatachannel v0.24.5` on each (the
+suite's run 52034978284). C++ gotcha 7's two exits are driven natively by
+`tests/orphan_channel_test.cpp` (2026-09-24, ASan/UBSan and TSan), not by an engine. The pump's
+failure branches (`dcPollLastError`) are verified statically; needs an OXT pass, and so is the
+dht-chat's nonce check at its parse boundary (2026-09-27; `tools/check-script-vectors.py` settles
+its logic headlessly, which upgrades no label). Still open for this member: browser interop on an
+engine (the browser page and the OXT half exist, with the procedure in `docs/browser-interop.md`;
+the page ran against the committed library in headless Chromium on 2026-09-24, and the OXT script is
+verified statically; needs an OXT pass), a call across two networks with real NAT traversal (a
+`srflx`/`prflx` selected pair; loopback never leaves the host), a two-machine run recorded against
+the dht-chat demo by name (the 2026-08-27 one-LAN report does not name its stack), an itemised
+engine record for `examples/datachannel-loopback.livecodescript` (the maintainer's account of
+2026-09-26, "seems to work as intended", is its only one), and more than that one call on a Mac.
+Both Linux libraries need glibc 2.38 or newer (measured 2026-09-23 with `objdump -T`); the x86_64
+one loaded on 2026-09-25 on Kubuntu 24.04 by the maintainer's account, a release that ships 2.39
+(the run did not print it). Open work is tracked in the suite's docs/WORK-PLAN.md.
 
 ## Build and gates
 

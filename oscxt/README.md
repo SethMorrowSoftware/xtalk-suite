@@ -100,8 +100,12 @@ Joined the suite on 2026-11-21. What has run, and where:
   answered 2, the shipped self-test passed (29 checks and its UDP loopback) and the
   showcase opened and closed clean; on Linux, 0.2.8-dp.2 loaded it, and the self-test passed
   in the standalone engine.
-- **Not yet:** a Mac, a real OSC application (TouchOSC, QLab, Max) and Android: there it is
-  verified statically; needs an OXT pass.
+- **As people install it**, on 2026-12-27: OXT-Beyond 0.2.10's IDE on Windows, macOS and
+  Linux (x86_64 and ARM) installed the package from the suite's extensions site
+  (`v2026.12.26.7`), and its library loaded, it answered one call and it was there again
+  after a restart (the suite's run 52034978284, repeated after every release).
+- **Not yet:** more than that one call on a Mac, a real OSC application (TouchOSC, QLab,
+  Max) and Android: there it is verified statically; needs an OXT pass.
 
 ## Building and testing
 
