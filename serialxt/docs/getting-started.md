@@ -404,6 +404,12 @@ known to do; it has not been checked at a bench.
   0): the device ends its lines with something else. See `serialSetLineEnding`.
 - **A write never finishes with hardware flow control on**: the cable has no CTS wire, or
   the device does not raise it. Use "none".
+- **An adapter and a device joined by single wires say nothing to each other**: each one's TX
+  goes to the other one's RX, and their grounds are joined as well.
+- **Which of them is at fault?** Take the device off the adapter and join the adapter's own
+  TX and RX pins with one wire. What you write then comes back to you. If it does, the
+  adapter, its driver and your stack are well, and the trouble is the device, its wiring or
+  its speed.
 - **The device was unplugged**: a "lost" event arrives once and the port refuses everything
   after it. Close the port; open it again when the device is back.
 - **A Bluetooth port is a connection**, and when it is made depends on the system. Windows
