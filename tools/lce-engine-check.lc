@@ -93,6 +93,12 @@ command writeDocs pStage, pParser
          -- Dictionary would show an empty page
          if tApi begins with "Library:" and tApi contains (return & "Name:") then
             put textEncode(tApi, "utf-8") into url("binfile:" & pStage & "/" & tFolder & "/api.lcdoc")
+            -- and read back, as every IDE that has the package reads it: a
+            -- line of prose can be taken for an element only then ("the
+            -- result:" at the start of one was, in mailxt's), and the
+            -- parser says so in its own lines
+            dispatch function "revDocsParseDocFile" to stack "revDocsParser" with \
+                  (pStage & "/" & tFolder & "/api.lcdoc")
             check tFolder & " api.lcdoc", true
          else
             check tFolder & " api.lcdoc", false, "the parser returned no library with entries: " & \
