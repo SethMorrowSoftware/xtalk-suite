@@ -32,8 +32,8 @@
 #                 among it (tests/run-on-engines.py);
 #   build-matrix  every desktop platform the release workflow builds, tested;
 #                 on Windows its one port (COM2) opened, set and closed too,
-#                 and then joined to itself inside its chip and written to,
-#                 on Windows and macOS the tests again under a sanitizer, and
+#                 and then written to, on Windows and macOS the tests again
+#                 under a sanitizer, and
 #                 on both, over the library just built, what engine-arm64
 #                 does: OXT-Beyond's own three engines for that system (on a
 #                 Mac each of them twice, as the ARM and the Intel program).
@@ -45,9 +45,10 @@
 # virtual machine they made; the runner's own ports are listed and left alone
 # (on a cloud machine the first of them is often its console). The exception
 # is COM2 of a Windows runner, the spare port of a machine that is thrown
-# away: it is opened, set and closed, and what is written to it goes round
-# inside its chip and does not leave it. It is the only place here where the
-# Win32 code meets Windows' own serial driver.
+# away, with nobody at its far end: it is opened, set, written to and closed.
+# It is the only place here where the Win32 code meets Windows' own serial
+# driver. Nothing ever comes back from it, so no byte has ARRIVED through
+# that driver yet.
 #
 # No web job and no Android job: the member is desktop only (its README says
 # why).
@@ -198,11 +199,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       # The part for one port whose TX and RX somebody has joined with a wire,
       # which is how an adapter is tried with nothing at its other end. Here
-      # the wire is socat's PIPE, which gives back what it is given.
+      # the wire is socat's PIPE, which gives back what it is given. `-b 4096`:
+      # socat fills and empties that pipe itself, and with bigger blocks it
+      # can wait for ever for room that only it can make.
       - name: The smoke test over one pseudo terminal that sends everything back, under both
         run: |
           set -o pipefail
-          socat pty,raw,echo=0,link="$RUNNER_TEMP/vcom-echo" PIPE &
+          socat -b 4096 pty,raw,echo=0,link="$RUNNER_TEMP/vcom-echo" PIPE &
           for _ in $(seq 1 50); do
             [ -e "$RUNNER_TEMP/vcom-echo" ] && break
             sleep 0.1
@@ -676,10 +679,13 @@ jobs:
       # far end). A runner without one says so and passes: the port is
       # GitHub's to give.
       #
-      # Nothing answers there, so for bytes the test asks the driver to join
-      # the port to itself inside the chip, which a 16550 can do (its
-      # loopback): what it sends it hears, and none of it leaves the port.
-      - name: COM2 on Windows' own driver, opened, set and closed, and then heard by itself
+      # Nobody answers there, so the bytes go one way: held back by the driver
+      # (its CTS is off), thrown away, sent, and left to go by a port that is
+      # closed. For the other way the test asks the driver to join the port to
+      # itself inside the chip, which a 16550 can do (its loopback); this one
+      # did not keep the request on 2026-12-27, and the test says so. On a
+      # machine whose port does, the whole of it runs.
+      - name: COM2 on Windows' own driver, opened, set and closed, and then written to
         if: startsWith(matrix.os, 'windows')
         shell: bash
         run: |
@@ -700,6 +706,7 @@ jobs:
           SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_SEND=1 timeout 300 build/Release/serialxt_smoke.exe \
             | tr -d '\r' > send.txt || { cat send.txt; exit 1; }
           grep '^NOTE send' send.txt
+          grep -q '^NOTE send: 65536 bytes went' send.txt
           tail -n 1 send.txt | grep '^serialxt smoke test: OK'
           {
             echo "${{ matrix.name }}, COM2 opened, set and closed twice: $(tail -n 1 port.txt)"
@@ -707,6 +714,9 @@ jobs:
             echo
             echo "${{ matrix.name }}, COM2 joined to itself: $(tail -n 1 echo.txt)"
             grep '^NOTE echo' echo.txt | sed 's/^NOTE /- /'
+            echo
+            echo "${{ matrix.name }}, COM2 written to: $(tail -n 1 send.txt)"
+            grep '^NOTE send' send.txt | sed 's/^NOTE /- /'
           } >> "$GITHUB_STEP_SUMMARY"
 
       # The `sanitize` job builds the Linux code and no other, and the `wine`

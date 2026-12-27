@@ -196,7 +196,13 @@ Joined the suite on 2026-12-26. What has run, and where:
 - **Over Windows' own serial driver**, the same day, in the next run of that lane: those
   Windows machines have one port, COM2, an emulated 16550 with nothing known at its far end.
   Both builds listed it, opened it twice, set it to 9600, 57600 and 115200 baud and to 7E2,
-  were refused 31250 and 250000, and closed it (1182 checks each). Nothing was written to it.
+  were refused 31250 and 250000, and closed it (1182 checks each). Nothing was written to it
+  then. On 2026-12-27 both wrote to it, and the 64-bit one again under Microsoft's
+  AddressSanitizer (2683 checks each): 10,000 bytes that hardware flow control held back were
+  thrown away, a port with bytes still held closed after its second and opened again, 64 KiB
+  went and were counted, and a break took its turn. **Nothing has been received through
+  Windows' own driver**: nobody is at that port's far end, and its emulated chip did not keep
+  a request to send its own bytes back.
 - **Behind a Linux kernel's own drivers, with devices that are emulated**, the same day:
   `tests/vm/run.py` started a virtual machine (QEMU 8.2) with Ubuntu's 6.8.0-163 kernel as
   it ships and ran the tests in it. USB boards that are the test itself, behind the
@@ -308,9 +314,9 @@ Joined the suite on 2026-12-26. What has run, and where:
 - **Not yet: no real serial device.** No Arduino, no USB adapter and no Bluetooth device
   has been opened by this member on any system. On Linux the speeds, the lines, breaks,
   error counts and a pulled plug have met the kernel's drivers with emulated devices
-  behind them. On Windows its own driver has been asked for speeds and shapes, over the
-  one port above; bytes, lines and breaks have met Wine's serial layer; and its listing
-  has met that port and a Bluetooth device's two, and USB boards only in tables a test
+  behind them. On Windows its own driver has been asked for speeds and shapes, and given
+  bytes and a break, over the one port above; bytes that arrive and lines that change have
+  met Wine's serial layer alone; and its listing has met that port and a Bluetooth device's two, and USB boards only in tables a test
   makes up. On macOS nothing has met more than a pseudo terminal, and the Mac listing no
   port at all, since GitHub's Macs have none: it is read over a registry the test makes up
   (`tests/maclist_test.c`: an Uno that comes and goes, a clone behind a hub, Bluetooth

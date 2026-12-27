@@ -458,6 +458,21 @@ static int finish_write(srx_native *n)
     return 0;
 }
 
+/* A write whose bytes the stack has thrown away is to end, and PURGE_TXABORT
+ * has told the driver so. One that keeps it even then is asked for it back,
+ * at every look until it gives it: nothing else is sent before it does.
+ * (Wine's keeps it until its bytes have gone, and about once in a thousand
+ * times for ever.) */
+static void call_back_write(srx_native *n)
+{
+    unsigned now = 0;
+    if (!n->writing) return;
+    srxi_lock();
+    srxi_tx_peek(n->port, n->out, 0, &now);
+    srxi_unlock();
+    if (now != n->write_generation) CancelIoEx(n->h, &n->ov_write);
+}
+
 /* Starts sending what the stack has queued, a chunk at a time, until a
  * chunk does not finish at once (then `writing` is set and its event will
  * say when) or there is no more. Without the lock: a driver should not wait
@@ -543,6 +558,7 @@ static int service(srx_native *n, char *lost, size_t lost_size)
      * for a while, and it is not sent before the driver says so. After a
      * write that failed the next one waits for the next turn, or a driver
      * that fails them all would keep the thread running in circles. */
+    call_back_write(n);
     failed = n->writing && WaitForSingleObject(n->ev_write, 0) == WAIT_OBJECT_0 && !finish_write(n);
     if (!failed) start_writes(n);
 
@@ -668,8 +684,9 @@ static void goodbye(srx_native *n)
         COMSTAT stat;
         DWORD errors = 0;
         double wait_us;
-        int left;
-        int failed = n->writing && WaitForSingleObject(n->ev_write, 2) == WAIT_OBJECT_0 && !finish_write(n);
+        int left, failed;
+        call_back_write(n);
+        failed = n->writing && WaitForSingleObject(n->ev_write, 2) == WAIT_OBJECT_0 && !finish_write(n);
         if (!n->writing && !failed) start_writes(n);
         memset(&stat, 0, sizeof stat);
         if (!ClearCommError(n->h, &errors, &stat)) return;

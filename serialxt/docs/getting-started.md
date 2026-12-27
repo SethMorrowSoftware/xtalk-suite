@@ -266,7 +266,8 @@ end checkEvents
   **"full"** that the port's own buffer filled because the stack was not reading. (macOS
   does not report "framing", "parity", "overrun" or "break", and Windows says only that one
   happened, so its "count" there is always 1.)
-- **"sent"** means everything written has gone out.
+- **"sent"** means everything written has gone out. Write twice, and it may come twice: once
+  for each, if the first had gone before you wrote the second.
 - **"cts"**, **"dsr"**, **"dcd"** and **"ring"** mean that line changed. A port that has
   just been opened reports the lines that are already on.
 

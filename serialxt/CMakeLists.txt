@@ -121,8 +121,8 @@ endif()
 #           serial code for real, over a pseudo terminal on Linux and macOS
 #           and over whatever ports the machine has on Windows
 #           (SERIALXT_TEST_PORT names one port to open; a second,
-#           SERIALXT_TEST_PEER, is its other end, or SERIALXT_TEST_ECHO says
-#           that it hears itself)
+#           SERIALXT_TEST_PEER, is its other end, SERIALXT_TEST_ECHO says that
+#           it hears itself, SERIALXT_TEST_SEND that nobody answers there)
 #   fuzz    random calls with random arguments; must end without a crash or
 #           a leak
 # The others compile the sources they test into themselves, with the system

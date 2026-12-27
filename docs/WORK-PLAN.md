@@ -2060,8 +2060,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   whose made-up device makes that moment every time): output that was thrown away went out
   after all, old input turned up after a discard, a second timed break ended with the first,
   a line's older state was told after its newer one, and on Windows "sent" was told while a
-  driver still held the bytes, and a driver that failed every write and still answered was
-  asked for ever. On GitHub's Windows, Mac (as ARM and as Intel programs) and ARM Linux
+  driver still held the bytes, a driver that failed every write and still answered was
+  asked for ever, and one that kept a write whose bytes had been thrown away (Wine's does,
+  about once in a thousand times) left the port unable to send. On GitHub's Windows, Mac (as ARM and as Intel programs) and ARM Linux
   machines all three engines of OXT-Beyond 0.2.7-rc.6 for that system, the server's, the
   IDE's and an app's, ran the self-test over the library built there, and the IDE's the demo
   and the guide's example (`serialxt/tests/run-on-engines.py`), and 0.2.10's engines for
@@ -2093,7 +2094,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 5 | PARTLY DONE 2026-12-26 and 27: the package is on the extensions site, and OXT-Beyond 0.2.10's IDE installed it on Windows, macOS and Linux (1.2 #29), and it was used there with mouse and keyboard, on Linux and, under Wine, in the one for Windows. OWED: the IDEs of HyperXTalk, LiveCode Community 9 and OpenXTalk | those IDEs | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 6 | The web: the browser's Web Serial (Chromium only) behind the same handlers, in the web archive | coding + OXT-Beyond | - | Serial Bench opens a board from a web page |
 | 7 | An in-engine harness folded into the suite paste (the simulated ports need no device), replacing its NO_HARNESS entry | coding | - | the board's serialxt row has a pill and a Run |
-| 8 | Bytes, lines and events through Windows' own serial driver in CI. The lane opens, sets and closes the one spare port a runner has (COM2, nothing written to it); a pair it can talk through is under Wine alone. A virtual pair of COM ports on the runner, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
+| 8 | PARTLY DONE 2026-12-27: the lane opens, sets, writes to and closes the one spare port a runner has, COM2 (run 52052921641: held back by flow control, thrown away, sent, a break, closed with bytes waiting; x64, Win32, and x64 under the address checker). OWED: bytes, lines and events ARRIVING through Windows' own driver. Nobody is at that port's far end, and its emulated chip did not keep the request for a loopback; a pair to talk through is under Wine alone. A virtual pair of COM ports on the runner, if a signed driver for one installs without a restart, or a USB adapter with TX and RX joined (#3) | CI, or an adapter | - | the smoke test's pair section, or `SERIALXT_TEST_ECHO=wire`, passes on Windows' own driver |
 | 9 | DONE 2026-12-26: the simulated board dropped whole readings when its 2048 bytes of output were full (a `RATE` below about 35 ms at 9600 baud) where a real board waits for its line. It waits now, and so does the demo's recording | - | - | the sketch's test runs at `RATE 10` on both |
 
 ### 2.33 spellxt

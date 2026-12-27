@@ -41,9 +41,13 @@
  *     so that one port does what a pair does. "wire" says that its two data
  *     pins are joined outside it, as by a wire from TX to RX on a USB
  *     adapter. "chip" has the test ask the driver to join them inside the
- *     UART, and then nothing leaves the port. The member's native lane does
- *     this and the one above to the one port that GitHub's Windows machines
- *     have, which is how the Windows code meets Windows' own serial driver.
+ *     UART, and then nothing leaves the port.
+ *   - SERIALXT_TEST_SEND beside SERIALXT_TEST_PORT: that port may be written
+ *     to though nobody answers, and its sending half is tried: held back,
+ *     thrown away, sent, and closed with bytes still to go.
+ *     The member's native lane does these three to the one port that
+ *     GitHub's Windows machines have, which is how the Windows code meets
+ *     Windows' own serial driver.
  *   - SERIALXT_TEST_UNPLUG beside SERIALXT_TEST_PORT: the port is opened
  *     and the test waits for it to be taken away.
  * Without those the section says what it skipped. The listing calls run
@@ -2491,9 +2495,9 @@ static void test_pair(const char *name, const char *peer_name)
  * it sends it hears, its DTR is its DSR and its RTS its CTS, and NOTHING
  * LEAVES the port. The library has no call for it and a port opens once, so
  * the driver is asked through the library's own handle of the port, which is
- * looked for among this process's. 0 if there is no asking; 1 says no more
- * than that the driver did not refuse, for some take the request and have no
- * such chip. */
+ * looked for among this process's. 0 if there is no asking or nothing came
+ * of it; 1 says no more than that the driver did not refuse, for some take
+ * the request and have no such chip. */
 #if defined(_WIN32)
 static DWORD modem_control(HANDLE h, DWORD request, DWORD *bits)
 {
@@ -2532,9 +2536,16 @@ static int join_in_chip(int port, int on)
         error = modem_control(h, set, &bits);
     }
     if (error == 0) error = modem_control(h, get, &bits);
-    if (error == 0) printf("NOTE echo: the modem control register of %s is %lu\n", srx_name(port), (unsigned long)bits);
-    if (error != 0) printf("NOTE echo: the driver of %s refused (Windows error %lu)\n", srx_name(port), (unsigned long)error);
-    return error == 0;
+    if (error != 0) {
+        printf("NOTE echo: the driver of %s refused (Windows error %lu)\n", srx_name(port), (unsigned long)error);
+        return 0;
+    }
+    /* GitHub's Windows machines have such a port: nothing it sends comes back */
+    if (on && (bits & loop) == 0) {
+        printf("NOTE echo: the driver of %s took the request, and the chip did not keep it\n", srx_name(port));
+        return 0;
+    }
+    return 1;
 }
 #elif defined(__linux__)
     #ifndef TIOCM_LOOP
@@ -2639,12 +2650,6 @@ static void test_echo(const char *name, const char *how)
         printf("NOTE echo: %s lines %d, joined to itself\n", srx_name(port), srx_signals(port));
         if (!line_falls(port, 1, port, LINE_DSR)) {
             printf("NOTE echo: the driver of %s took the request, and the port does not hear itself: nothing was sent\n", srx_name(port));
-#if defined(_WIN32)
-            /* TEMPORARY, for one run on GitHub's machine: do its bytes come back all the same? */
-            CHECK(put(port, "to itself\n") == 1);
-            wait_available(port, 10, 1000);
-            printf("NOTE echo: TRIED: of 10 bytes sent %d came back\n", srx_available(port));
-#endif
             join_in_chip(port, 0);
             srx_close(port);
             return;
@@ -2775,11 +2780,13 @@ static void test_send(const char *name)
         printf("NOTE send: CTS is on, so nothing holds bytes back\n");
     }
 
-    /* 64 KiB: every one of them counted, and "sent" said once, at the end */
+    /* 64 KiB: every one of them counted, and "sent" said once, at the end.
+     * In ONE write: "sent" is said when all that was written has gone, and
+     * between two writes a fast port and a busy machine make that true */
     drop_events(port);
     sent = srx_status(port, 2);
     began = now_ms();
-    for (i = 0; i < 16; i++) CHECK(srx_write(port, stream + i * 4096, 4096) == 1);
+    CHECK(srx_write(port, stream, (int)sizeof stream) == 1);
     CHECK(wait_event(port, EVT_SENT, 30000));
     printf("NOTE send: 65536 bytes went in %.0f ms (the line needs 5689)\n", now_ms() - began);
     CHECK(srx_write_pending(port) == 0);
