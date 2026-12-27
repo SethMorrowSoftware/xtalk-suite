@@ -84,7 +84,7 @@ CONTROLLER = ("-device", "qemu-xhci")
 
 PROGRAMS = ("serialxt_drivers", "serialxt_bluetooth", "serialxt_smoke")
 
-TESTS = ("drivers", "bluetooth", "boards", "adapter", "uart", "echo", "unplug")
+TESTS = ("drivers", "bluetooth", "boards", "adapter", "uart", "echo", "send", "unplug")
 
 # What a test must have SAID. The smoke test notes what a pair of ports does
 # not carry and passes, because most pairs are poor. These two boards carry a

@@ -77,6 +77,9 @@ run uart serialxt_smoke SERIALXT_TEST_NO_PTY=1 SERIALXT_TEST_PORT=/dev/ttyS1
 # And that port once more, its output joined to its input inside the UART.
 run echo serialxt_smoke SERIALXT_TEST_NO_PTY=1 SERIALXT_TEST_PORT=/dev/ttyS1 SERIALXT_TEST_ECHO=chip
 
+# And with only its sending half: nobody has opened the port at the far end.
+run send serialxt_smoke SERIALXT_TEST_NO_PTY=1 SERIALXT_TEST_PORT=/dev/ttyS1 SERIALXT_TEST_SEND=1
+
 # The binding, on an engine, when run.py was given one. The test makes /pull
 # when it wants the boards gone. Its input is a pipe nobody writes to: at the
 # end of one the server engine's waits do not wait.

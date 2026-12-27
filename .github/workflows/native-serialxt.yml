@@ -697,6 +697,10 @@ jobs:
             | tr -d '\r' > echo.txt || { cat echo.txt; exit 1; }
           grep '^NOTE echo' echo.txt
           tail -n 1 echo.txt | grep '^serialxt smoke test: OK'
+          SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_SEND=1 timeout 300 build/Release/serialxt_smoke.exe \
+            | tr -d '\r' > send.txt || { cat send.txt; exit 1; }
+          grep '^NOTE send' send.txt
+          tail -n 1 send.txt | grep '^serialxt smoke test: OK'
           {
             echo "${{ matrix.name }}, COM2 opened, set and closed twice: $(tail -n 1 port.txt)"
             grep '^NOTE port' port.txt | sort -u | sed 's/^NOTE /- /'
@@ -724,9 +728,9 @@ jobs:
           # and over Windows' own driver, which writes into the library's
           # memory when it likes
           if [ -n "$cl" ] && grep -q '^NOTE listing: COM2 ' smoke.txt; then
-            SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_ECHO=chip timeout 300 \
-              build-asan/RelWithDebInfo/serialxt_smoke.exe | tr -d '\r' > echo-asan.txt || { cat echo-asan.txt; exit 1; }
-            tail -n 1 echo-asan.txt | grep '^serialxt smoke test: OK'
+            SERIALXT_TEST_PORT=COM2 SERIALXT_TEST_SEND=1 timeout 300 \
+              build-asan/RelWithDebInfo/serialxt_smoke.exe | tr -d '\r' > send-asan.txt || { cat send-asan.txt; exit 1; }
+            tail -n 1 send-asan.txt | grep '^serialxt smoke test: OK'
           fi
 
       # ctest ran the arm64 slice. The x86_64 slice is EXECUTED too, under

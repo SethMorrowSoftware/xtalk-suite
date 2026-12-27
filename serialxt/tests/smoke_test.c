@@ -64,7 +64,13 @@
     #include <windows.h>
     #include <winioctl.h>
     static void sleep_ms(int ms) { Sleep((DWORD)ms); }
-    static double now_ms(void) { return (double)GetTickCount64(); }
+    static double now_ms(void) /* the clock the library goes by; GetTickCount64 is up to 17 behind it */
+    {
+        LARGE_INTEGER now, frequency;
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&now);
+        return (double)now.QuadPart * 1e3 / (double)frequency.QuadPart;
+    }
     static double wall_seconds(void) /* the time of day, as an event's is told: seconds since 1970 */
     {
         FILETIME ft;
@@ -1145,8 +1151,10 @@ static void test_real_time(void)
     after = wall_seconds();
     most = 1;
     for (i = 0; i < 12; i++) {
+        int have;
         sleep_ms(2);
-        if (srx_available(port) > (now_ms() - began + 16.0) * 0.96 + 1.0) most = 0; /* 16: Windows' clock counts in steps of that */
+        have = srx_available(port); /* first, and then the time: the two sides of a comparison come in any order */
+        if (have > (now_ms() - began) * 0.96 + 1.0) most = 0;
     }
     CHECK(most);
     sleep_ms(150);
@@ -1162,7 +1170,7 @@ static void test_real_time(void)
     CHECK(put(port, "x") == 1);
     while (srx_available(port) == 0 && now_ms() - began < 5000.0) sleep_ms(1);
     CHECK(srx_available(port) == 1);
-    CHECK(now_ms() - began > 60.0 - 16.0); /* (as above) */
+    CHECK(now_ms() - began > 60.0);
     srx_close(port);
 
     /* a far end that is plugged in later does not get what went before it */
@@ -2523,6 +2531,8 @@ static int join_in_chip(int port, int on)
         bits = on ? bits | loop : bits & ~loop;
         error = modem_control(h, set, &bits);
     }
+    if (error == 0) error = modem_control(h, get, &bits);
+    if (error == 0) printf("NOTE echo: the modem control register of %s is %lu\n", srx_name(port), (unsigned long)bits);
     if (error != 0) printf("NOTE echo: the driver of %s refused (Windows error %lu)\n", srx_name(port), (unsigned long)error);
     return error == 0;
 }
@@ -2629,6 +2639,12 @@ static void test_echo(const char *name, const char *how)
         printf("NOTE echo: %s lines %d, joined to itself\n", srx_name(port), srx_signals(port));
         if (!line_falls(port, 1, port, LINE_DSR)) {
             printf("NOTE echo: the driver of %s took the request, and the port does not hear itself: nothing was sent\n", srx_name(port));
+#if defined(_WIN32)
+            /* TEMPORARY, for one run on GitHub's machine: do its bytes come back all the same? */
+            CHECK(put(port, "to itself\n") == 1);
+            wait_available(port, 10, 1000);
+            printf("NOTE echo: TRIED: of 10 bytes sent %d came back\n", srx_available(port));
+#endif
             join_in_chip(port, 0);
             srx_close(port);
             return;
@@ -2695,6 +2711,118 @@ static void test_echo(const char *name, const char *how)
     CHECK(srx_status(port, 0) == 1.0);
     srx_close(port);
     CHECK(srx_is_valid(port) == 0);
+    CHECK(srx_open_count() == 0);
+}
+
+/* One port that may be written to, whoever is or is not at its far end
+ * (SERIALXT_TEST_SEND beside SERIALXT_TEST_PORT): the half of a port that
+ * sends. Where the far end's CTS is off, hardware flow control has the
+ * driver hold everything back, and what is asked of a write that a driver
+ * has and does not end is tried first: that it is thrown away, that the next
+ * one is taken, and that the port closes and opens again. Then bytes go:
+ * counted, "sent" said once, thrown away on their way, around a break, and
+ * left to go by a port that is closed at once. */
+static void test_send(const char *name)
+{
+    static unsigned char stream[16 * 4096];
+    double began, sent, deadline;
+    int port, i, left;
+
+    port = srx_open(name, 115200);
+    CHECK(port > 0);
+    if (port <= 0) {
+        printf("NOTE send: %s was not opened: %s\n", name, srx_last_error());
+        return;
+    }
+    for (i = 0; i < (int)sizeof stream; i++) stream[i] = (unsigned char)((i * 7 + 3) ^ (i >> 8));
+    sleep_ms(60);
+    printf("NOTE send: %s lines %d\n", srx_name(port), srx_signals(port));
+
+    if ((srx_signals(port) & LINE_CTS) == 0) {
+        CHECK(srx_set_flow(port, SXF_HARDWARE) == 1);
+        drop_events(port);
+        CHECK(srx_write(port, stream, 10000) == 1);
+        sleep_ms(400);
+        left = srx_write_pending(port);
+        if (left == 10000) {
+            CHECK(srx_status(port, 2) == 0.0);
+            CHECK(!wait_event(port, EVT_SENT, 0));
+            began = now_ms();
+            CHECK(srx_discard(port, 2) == 1);
+            while (srx_write_pending(port) > 0 && now_ms() - began < 2000) sleep_ms(2);
+            CHECK(srx_write_pending(port) == 0);
+            sleep_ms(60);
+            CHECK(srx_status(port, 0) == 1.0);
+            CHECK(srx_status(port, 2) == 0.0);
+            CHECK(srx_write(port, stream, 100) == 1);
+            sleep_ms(100);
+            CHECK(srx_write_pending(port) == 100);
+            /* it has a second to go, and does not */
+            began = now_ms();
+            srx_close(port);
+            began = now_ms() - began;
+            CHECK(began > 800 && began < 5000);
+            printf("NOTE send: 10000 bytes were held back with CTS off, and thrown away; closed with 100 more waiting in %.0f ms\n", began);
+            port = srx_open(name, 115200);
+            CHECK(port > 0);
+            if (port <= 0) return;
+        } else {
+            printf("NOTE send: with CTS off and hardware flow control %d of 10000 bytes waited\n", left);
+            CHECK(srx_discard(port, 2) == 1);
+            CHECK(srx_set_flow(port, SXF_NONE) == 1);
+        }
+    } else {
+        printf("NOTE send: CTS is on, so nothing holds bytes back\n");
+    }
+
+    /* 64 KiB: every one of them counted, and "sent" said once, at the end */
+    drop_events(port);
+    sent = srx_status(port, 2);
+    began = now_ms();
+    for (i = 0; i < 16; i++) CHECK(srx_write(port, stream + i * 4096, 4096) == 1);
+    CHECK(wait_event(port, EVT_SENT, 30000));
+    printf("NOTE send: 65536 bytes went in %.0f ms (the line needs 5689)\n", now_ms() - began);
+    CHECK(srx_write_pending(port) == 0);
+    CHECK(srx_status(port, 2) - sent == 65536.0);
+    CHECK(!wait_event(port, EVT_SENT, 100));
+
+    /* thrown away on their way, and the port goes on */
+    sent = srx_status(port, 2);
+    CHECK(srx_write(port, stream, (int)sizeof stream) == 1);
+    sleep_ms(50);
+    CHECK(srx_discard(port, 2) == 1);
+    deadline = now_ms() + 2000;
+    while (srx_write_pending(port) > 0 && now_ms() < deadline) sleep_ms(2);
+    CHECK(srx_write_pending(port) == 0);
+    printf("NOTE send: of 65536 bytes thrown away after 50 ms %.0f had gone\n", srx_status(port, 2) - sent);
+    CHECK(srx_status(port, 2) - sent <= 65536.0);
+    drop_events(port);
+    CHECK(put(port, "and on\n") == 1);
+    CHECK(wait_event(port, EVT_SENT, 5000));
+
+    /* bytes, a break in its turn, bytes */
+    sent = srx_status(port, 2);
+    CHECK(srx_write(port, stream, 1000) == 1);
+    if (srx_send_break(port, 30) == 1) {
+        CHECK((srx_signals(port) & LINE_BREAK) != 0);
+        CHECK(put(port, "after it\n") == 1);
+        deadline = now_ms() + 5000;
+        while ((srx_signals(port) & LINE_BREAK) != 0 && now_ms() < deadline) sleep_ms(2);
+        CHECK((srx_signals(port) & LINE_BREAK) == 0);
+        while (srx_write_pending(port) > 0 && now_ms() < deadline) sleep_ms(2);
+        CHECK(srx_status(port, 2) - sent == 1009.0);
+        printf("NOTE send: a break took its turn between 1000 bytes and 9\n");
+    } else {
+        printf("NOTE send: a break was refused: %s\n", srx_last_error());
+    }
+
+    /* closed at once: they go first, and the port opens again */
+    CHECK(srx_write(port, stream, 2048) == 1);
+    srx_close(port);
+    CHECK(srx_is_valid(port) == 0);
+    port = srx_open(name, 115200);
+    CHECK(port > 0);
+    srx_close(port);
     CHECK(srx_open_count() == 0);
 }
 
@@ -3258,6 +3386,8 @@ static void test_system(void)
         test_unplug(name);
     } else if (echo != NULL && echo[0] != 0) {
         test_echo(name, echo);
+    } else if (getenv("SERIALXT_TEST_SEND") != NULL) {
+        test_send(name);
     } else if (peer == NULL || peer[0] == 0) {
         test_one(name);
     } else {
