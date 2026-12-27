@@ -12,8 +12,9 @@ script "xtIdePackages"
 --             Dictionary is asked for its entries
 --   again     the IDE was started again: each is there by itself and
 --             answers; then each is uninstalled, a package before the ones
---             it requires
---   gone      the IDE was started once more: none is there
+--             it requires, installed anew, and uninstalled
+--   gone      the IDE was started once more: none is there; then each is
+--             installed anew, and uninstalled
 --
 -- Nothing is decided here. Each fact is one line in the driver's log,
 --   PASS <fact> <package file> <detail>   or   FAIL <fact> <file> <why>
@@ -68,10 +69,10 @@ on ipRun
          put "packages,dictionary" into tTasks
          break
       case "again"
-         put "again,uninstall" into tTasks
+         put "again,uninstall,anew,uninstall" into tTasks
          break
       case "gone"
-         put "gone" into tTasks
+         put "gone,anew,uninstall" into tTasks
          break
       default
          ipRecord "STEP phase FAILED XT_PHASE names no phase"
@@ -197,7 +198,8 @@ end ipEntries
 
 -- ---- the phases -------------------------------------------------------------
 
-on ip_packages
+-- Each package through revIDEExtensionInstall, and its probe: told as pFact
+command ipInstallAll pFact
    local tLine, tFile, tId, tProbe, tExpect, tStart, tTook, tSaid, tError, tBad
    repeat for each line tLine in sTable
       set the itemDelimiter to tab
@@ -207,7 +209,7 @@ on ip_packages
       put item 6 of tLine into tExpect
       put empty into tError
       if ipInstalled(tId) then
-         ipRecord "FAIL installed" && tFile && "it was there before it was installed"
+         ipRecord "FAIL" && pFact && tFile && "it was there before it was installed"
          put tFile & " " after tBad
          next repeat
       end if
@@ -226,15 +228,26 @@ on ip_packages
          put "no status" && quote & revIDEExtensionProperty(tId, "status") & quote && ipJoin(tError) into tSaid
       end if
       if tSaid begins with "ok" then
-         ipRecord "PASS installed" && tFile && char 4 to -1 of tSaid && "after" && tTook && "ms"
+         ipRecord "PASS" && pFact && tFile && char 4 to -1 of tSaid && "after" && tTook && "ms"
       else
-         ipRecord "FAIL installed" && tFile && char 4 to -1 of tSaid
+         ipRecord "FAIL" && pFact && tFile && char 4 to -1 of tSaid
          put tFile & " " after tBad
       end if
       wait 50 milliseconds with messages
    end repeat
    if tBad is not empty then throw "not these:" && tBad
+end ipInstallAll
+
+on ip_packages
+   ipInstallAll "installed"
 end ip_packages
+
+-- After an uninstall, as people do when something seems wrong. On Windows a
+-- package then meets the folder it left, with a library in it that is still
+-- loaded (again), or no longer (gone)
+on ip_anew
+   ipInstallAll "anew"
+end ip_anew
 
 on ip_dictionary
    local tLeft, tStill, tLine, tEnd, tCount

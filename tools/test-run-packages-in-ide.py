@@ -35,6 +35,8 @@ LIBRARY = ("a-torrent-0.1.0.lce", "org.openxtalk.library.torrent", "TorrentXT")
 HELPERS = ("a-helpers-0.1.0.lce", "torrentHelpers", "TorrentXT helpers")
 OTHER = ("mqttxt-0.1.1.lce", "mqttxt", "mqttxt")
 THREE = (HELPERS, LIBRARY, OTHER)
+# one whose probe names the system it runs on
+SYSTEM = ("serialxt-0.1.0.lce", "org.openxtalk.library.serialxt", "Serial ports for OpenXTalk")
 
 # two entries and the library's own; a word led by "Name:" in a description
 # is indented, as Beyond's docs parser writes it
@@ -59,7 +61,8 @@ print("the driver's own words in " + phase)
 if phase not in plan.get("no_log", []):
     with open(os.path.join(out, "tour.txt"), "w", encoding="utf-8") as f:
         f.write("STARTED\nINFO phase %s\n" % phase)
-        for fact in {"install": ["installed", "dictionary"], "again": ["again", "uninstalled"], "gone": ["gone"]}[phase]:
+        for fact in {"install": ["installed", "dictionary"], "again": ["again", "uninstalled", "anew"],
+                     "gone": ["gone", "anew", "uninstalled"]}[phase]:
             for row in rows:
                 line = "PASS %s %s it did" % (fact, row[0])
                 for (p, a, n, what) in plan.get("say", []):
@@ -136,12 +139,13 @@ def main():
     # one fact at a time, not told and told as a failure
     for phase, fact in runner.FACTS:
         status, said, _ = run(plan={"say": [[phase, fact, LIBRARY[0], ""]]})
-        expect("%s: a package the log does not name fails" % fact,
-               status == 1 and line_of(said, LIBRARY[0]).startswith("FAILED") and "says nothing of it" in said
-               and "2 of 3 packages" in said, said)
+        expect("%s, %s: a package the log does not name fails" % (phase, fact),
+               status == 1 and line_of(said, LIBRARY[0]).startswith("FAILED")
+               and "%s (%s): the log says nothing of it" % (fact, phase) in said and "2 of 3 packages" in said, said)
         status, said, _ = run(plan={"say": [[phase, fact, LIBRARY[0], "FAIL %s %s no such thing" % (fact, LIBRARY[0])]]})
-        expect("%s: a FAIL line fails it, and says why" % fact,
-               status == 1 and "%s: no such thing" % fact in line_of(said, LIBRARY[0]) and "2 of 3 packages" in said, said)
+        expect("%s, %s: a FAIL line fails it, and says why" % (phase, fact),
+               status == 1 and "%s (%s): no such thing" % (fact, phase) in line_of(said, LIBRARY[0])
+               and "2 of 3 packages" in said, said)
 
     status, said, _ = run(plan={"say": [["install", "installed", LIBRARY[0],
                                          "FAIL installed {0} first\nPASS installed {0} then".format(LIBRARY[0])]]})
@@ -160,10 +164,25 @@ def main():
     status, said, _ = run(plan={"no_log": ["again"]})
     expect("a start that left no log fails every package", status == 1 and "0 of 3 packages" in said, said)
 
-    status, said, _ = run(plan={"say": [["again", "uninstalled", LIBRARY[0],
-                                         "PASS uninstalled %s but its folder is still there: C:/x" % LIBRARY[0]]]})
-    expect("a folder that outlives its uninstall is named", status == 0 and
-           "still there when they had been uninstalled: " + LIBRARY[0] in said, said)
+    status, said, _ = run(plan={"say": [[phase, "uninstalled", LIBRARY[0],
+                                         "PASS uninstalled %s but its folder is still there: C:/x" % LIBRARY[0]]
+                                        for phase in ("again", "gone")]})
+    expect("a folder that outlives its uninstall is named, once", status == 0
+           and "still there when they had been uninstalled" in said and said.count(LIBRARY[0]) == 2, said)
+
+    # what a probe must give is the row's own word for the system it is asked on
+    row = runner.load_probes()[SYSTEM[1]]
+    for platform, wants in (("linux-x86_64", row["expect"]), ("linux-arm64", row["expect"]),
+                            ("windows-x86_64", row["expect_windows"]), ("macos-arm64", row["expect_macos"])):
+        status, said, calls = run((SYSTEM, OTHER), extra=("--platform", platform))
+        rows = {r[0]: r for r in calls[0]["rows"]} if calls else {}
+        expect("%s: a library that names its system is asked for that one, and the others for theirs" % platform,
+               status == 0 and rows[SYSTEM[0]][5] == wants and rows[OTHER[0]][5] == runner.load_probes()[OTHER[1]]["expect"],
+               rows)
+        expect("%s: the driver is told of it" % platform,
+               all(c["argv"][-2:] == ["--platform", platform] for c in calls), calls)
+    expect("this machine's own name does where none is given",
+           [runner.system_of(x) for x in ("linux", "win32", "darwin")] == ["linux", "windows", "macos"])
 
     # refused before any IDE is started
     stranger = ("stranger-1.0.0.lce", "org.example.stranger", "A stranger")
@@ -185,11 +204,15 @@ def main():
     text = open(runner.SCRIPT, encoding="utf-8").read()
     tasks = dict(re.findall(r'case "(\w+)"\n\s+put "([\w,]+)" into tTasks', text))
     expect("the script knows the runner's phases and no other", sorted(tasks) == sorted(runner.PHASES), tasks)
+    installs = re.findall(r"(?ms)^command ipInstallAll pFact$.*?^end ipInstallAll$", text)
+    expect("what installs them tells the fact it is given, and can say no",
+           len(installs) == 1 and '"PASS" && pFact' in installs[0] and '"FAIL" && pFact' in installs[0])
     for phase, fact in runner.FACTS:
         bodies = "".join(re.findall(r"(?ms)^on ip_%s$.*?^end ip_%s$" % (t, t), text)[0]
                          for t in tasks.get(phase, "").split(",") if "on ip_%s\n" % t in text)
         expect('the script tells "%s" in %s, and can say no' % (fact, phase),
-               '"PASS %s"' % fact in bodies and '"FAIL %s"' % fact in bodies)
+               'ipInstallAll "%s"' % fact in bodies or
+               ('"PASS %s"' % fact in bodies and '"FAIL %s"' % fact in bodies))
 
     # the real table has what the script needs, for every row
     probes = runner.load_probes()

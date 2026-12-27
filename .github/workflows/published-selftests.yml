@@ -30,7 +30,7 @@
 # (x86-64 and ARM) and macOS, three times over one user's folders, and does
 # with every package what the Extension Manager does (tools/run-packages-in-ide.py):
 # installed, asked its probe, looked up in the Dictionary, there again after
-# a restart, uninstalled, gone after another.
+# a restart, uninstalled, gone after another, and installed anew.
 name: published self-tests
 
 on:

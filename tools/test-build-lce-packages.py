@@ -138,6 +138,12 @@ def test_table():
         row['stack'] = 'bad.name'
         expect('table sees a stack name with a dot', any('without dots' in p for p in lce.check_table()))
         lce.PACKAGES[:] = copy.deepcopy(saved)
+        # misspelled, a row's word for Windows would be nobody's: the IDE
+        # there would be asked for Linux's
+        lce.PACKAGES[0]['expect_win32'] = '^x$'
+        expect('table sees an answer for a system nothing asks on',
+               any('expect_win32= names no system' in p for p in lce.check_table()))
+        lce.PACKAGES[:] = copy.deepcopy(saved)
         # Android is all four ABIs or none: `libraries` answering with one
         # (as a tree holding a single <abi>-android folder would) must be
         # refused, and with all four accepted

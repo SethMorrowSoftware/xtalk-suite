@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run-packages-in-ide.py - every .lce package of a release in a running IDE,
 as a person has it: installed, answering, in the Dictionary, there again
-after a restart, uninstalled, and gone.
+after a restart, uninstalled, gone, and installed anew.
 
     run-packages-in-ide.py TOUR IDE LCE_DIR --out DIR
                            [--platform ID] [--only a,b] [--timeout SECONDS]
@@ -24,17 +24,18 @@ Manager does:
     install   revIDEExtensionInstall, the package's probe, its entries in
               the Dictionary
     again     the IDE started again: every package there by itself and
-              answering, then uninstalled
-    gone      the IDE started once more: none is there
+              answering, then uninstalled, installed anew and uninstalled
+    gone      the IDE started once more: none is there; then installed anew
+              and uninstalled
 
-WHAT GREEN MEANS. Every package of LCE_DIR owes all five FACTS below, each a
+WHAT GREEN MEANS. Every package of LCE_DIR owes all the FACTS below, each a
 PASS line of its own in its phase: a package the script never came to is a
 failure, not a silence. The driver must have ended each phase well too (every
 step done, no script error in any of the IDE's windows, no dialog). The
 probes and what they must give are the ones lce-packages.yml uses
-(tools/build-lce-packages.py PACKAGES); a package that has none there is
-refused. The Dictionary must hold exactly the entries the package's own
-api.lcdoc does.
+(tools/build-lce-packages.py PACKAGES), with a row's own word for Windows or
+macOS where it has one; a package that has none there is refused. The
+Dictionary must hold exactly the entries the package's own api.lcdoc does.
 
 The packages go into the extensions folder of whoever runs this, and out of
 it again. To keep a computer's own out of it on Linux, give HOME another
@@ -63,7 +64,10 @@ FACTS = (
     ("install", "dictionary"),
     ("again", "again"),
     ("again", "uninstalled"),
+    ("again", "anew"),
     ("gone", "gone"),
+    ("gone", "anew"),
+    ("gone", "uninstalled"),
 )
 PHASES = ("install", "again", "gone")
 
@@ -80,6 +84,15 @@ def load_probes():
     return module.rows_by_id()
 
 
+def system_of(platform):
+    """linux, windows or macos, of the driver's --platform or Python's name
+    for this machine's."""
+    for start, system in (("win", "windows"), ("mac", "macos"), ("darwin", "macos")):
+        if platform.startswith(start):
+            return system
+    return "linux"
+
+
 def read_package(path):
     """(id, title, how many Dictionary entries it documents) of a package."""
     with zipfile.ZipFile(path) as z:
@@ -89,7 +102,7 @@ def read_package(path):
         len(ENTRY.findall(docs))
 
 
-def table(folder, probes, only=()):
+def table(folder, probes, only=(), system="linux"):
     """([(file, id, title, entries, probe, expect)] in the order to install
     them, [what is wrong])."""
     found, problems = {}, []
@@ -109,7 +122,8 @@ def table(folder, probes, only=()):
         elif not title or not entries:
             problems.append("%s has %s" % (name, "no title" if not title else "no entry in its api.lcdoc"))
         else:
-            found[ident] = (name, ident, title, str(entries), probes[ident]["probe"], probes[ident]["expect"])
+            found[ident] = (name, ident, title, str(entries), probes[ident]["probe"],
+                            probes[ident].get("expect_" + system, probes[ident]["expect"]))
     rows = [found[ident] for ident in probes if ident in found]
     for row in rows:
         if any("\t" in field or "\n" in field for field in row):
@@ -177,7 +191,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     only = [x.strip() for x in args.only.split(",") if x.strip()]
 
-    rows, problems = table(args.packages, load_probes(), only)
+    rows, problems = table(args.packages, load_probes(), only, system_of(args.platform or sys.platform))
     if problems:
         for x in problems:
             print("run-packages-in-ide: " + x)
@@ -200,21 +214,23 @@ def main(argv=None):
         for phase, fact in FACTS:
             passed, detail = seen.get((phase, fact, row[0]), (False, "the log says nothing of it"))
             if not passed:
-                why.append("%s: %s" % (fact, detail))
+                why.append("%s (%s): %s" % (fact, phase, detail))
         if why:
             print("FAILED  %-34s %s" % (row[0], "; ".join(why)))
         else:
             good += 1
             print("ok      %-34s %s, %s" % (row[0], seen[("install", "installed", row[0])][1],
                                             seen[("install", "dictionary", row[0])][1]))
-    kept = [n for (p, fact, n), told in seen.items() if fact == "uninstalled" and told[0] and "still there" in told[1]]
+    kept = {n for (p, fact, n), told in seen.items() if fact == "uninstalled" and told[0] and "still there" in told[1]}
     if kept:
-        print("\nTheir folders were still there when they had been uninstalled: %s" % ", ".join(sorted(kept)))
+        print("\nTheir folders were still there when they had been uninstalled (Windows keeps the file of a library "
+              "the engine has loaded): %s" % ", ".join(sorted(kept)))
     broken = [phase for phase in PHASES if ended[phase] != 0]
     if broken:
         print("\nThe IDE's driver did not end well: %s" % ", ".join(broken))
     print("\nrun-packages-in-ide: %d of %d packages installed, answered, were in the Dictionary, were there again "
-          "after a restart, and were uninstalled%s" % (good, len(rows), "" if good == len(rows) and not broken else ": FAILED"))
+          "after a restart, were uninstalled, and installed anew%s"
+          % (good, len(rows), "" if good == len(rows) and not broken else ": FAILED"))
     return 0 if good == len(rows) and not broken else 1
 
 
