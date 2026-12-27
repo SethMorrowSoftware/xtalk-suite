@@ -91,9 +91,12 @@ Joined the suite on 2026-11-21. What has run, and where:
   against it.
 - **In a desktop IDE**, the same day: OXT-Beyond 0.2.8-dp.1 on Windows (64-bit) compiled the
   binding with its own lc-compile, loaded it and ran the showcase (above).
-- **Not yet:** the self-test has not run in an IDE, no engine on macOS or Android has run it,
-  and no hardware node has received its packets: there it is verified statically; needs an
-  OXT pass.
+- **As people install it**, on 2026-12-27: OXT-Beyond 0.2.10's IDE on Windows, macOS and
+  Linux (x86_64 and ARM) installed the package from the suite's extensions site
+  (`v2026.12.26.7`), and it loaded, answered one call and was there again after a restart
+  (the suite's run 52034978284, repeated after every release).
+- **Not yet:** the self-test has not run in an IDE, no Android engine has run it, and no
+  hardware node has received its packets: there it is verified statically; needs an OXT pass.
 
 ## Building and testing
 

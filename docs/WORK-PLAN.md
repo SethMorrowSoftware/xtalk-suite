@@ -139,14 +139,14 @@ result. Every "engine-proven" below quotes a dated record already in the tree.
 
 | Member | Latest dated engine record | Headless work open | Engine work open | Needs |
 |---|---|---|---|---|
-| sodiumxt | `sxSelfTest()` 106/106 in the suite paste on Linux, 2026-09-25 (again 2026-09-26), on the `x86_64-linux` file (run 12's) by the maintainer's account (the ABI-10 ChaCha20 section's first recorded Linux run), and on Windows, 2026-09-24 to 09-26, on the `x86_64-win32` MSVC DLL by the maintainer's account (64-bit; the 2026-09-12 build's first engine load; the 2026-09-26 Windows preflight read its `libsodium 1.0.22`) | only optional: the unbound length accessors | the 32-bit MSVC DLL; first Mac load; 32-bit Linux; the demo | S1, S5 |
+| sodiumxt | `sxSelfTest()` 106/106 in the suite paste on Linux, 2026-09-25 (again 2026-09-26), on the `x86_64-linux` file (run 12's) by the maintainer's account (the ABI-10 ChaCha20 section's first recorded Linux run), and on Windows, 2026-09-24 to 09-26, on the `x86_64-win32` MSVC DLL by the maintainer's account (64-bit; the 2026-09-12 build's first engine load; the 2026-09-26 Windows preflight read its `libsodium 1.0.22`) | only optional: the unbound length accessors | the 32-bit MSVC DLL; its section of the paste on a Mac; 32-bit Linux; the demo | S1, S5 |
 | torrentxt | harness 106/106 in the suite paste on Linux, 2026-09-25 (again 2026-09-26), the 2026-09-12 `x86_64-linux` build's first engine load by the maintainer's account (the 996-byte caps included, which agree), and on Windows, 2026-09-24 to 09-26, on the 2026-09-12 `x86_64-win32` build by the maintainer's account (64-bit; its first engine load, and libtorrent 2.1.1's first recorded Windows run; the 09-25 and 09-26 builds INFERRED the same); 101/101 on 2026-08-17, 08-20 and 08-24 | ABI 12 alert codes; Windows libtorrent pin; the shim's btih hex check; Windows short names past the dotfile guard (#22) | the 32-bit rows (row 47); demo re-opens; Tor toggle and #31-#33; closing-pass C/D; a real swarm | S1-S5, NET |
 | enetxt | folded 34/34 and the paste's live loopback COMPLETED, Linux, 2026-09-25 and 09-26, on the 2026-09-12 `x86_64-linux` build by the maintainer's account; folded 34/34 on the 2026-09-12 `x86_64-win32` DLL, Windows, 2026-09-24 to 09-26 (the paste's loopback stalled there all six times, 5.5); folded with the loopback 50/0 and the loopback COMPLETED on Windows, 2026-11-14, on the 2026-11-07 `x86_64-win32` DLL (OXT-Beyond 0.2.8-dp.1, twice in one launch), where the standalone `enet-selftest` ran 68/0/0 with its async loopback COMPLETE on 2026-09-26 (presumably that DLL); async loopback 2026-08-13 | the second pump chain a mid-run Re-run leaves (#5) | the standalone re-run with its counted holds (#7); leg B and the LAN chat on two machines; internet chat; Mac | S1, S3, 2NET, S5 |
 | datachannelxt | folded 39/39 and the paste's live loopback COMPLETED, Linux, 2026-09-25 and 09-26, on the 2026-09-12 `x86_64-linux` build by the maintainer's account; folded 39/39 on the 2026-09-12 `x86_64-win32` DLL, Windows, 2026-09-24 to 09-26 (the paste's loopback stalled there all six times, 5.5); folded with the loopback 56/0 and the loopback COMPLETED on Windows, 2026-11-14, on the 2026-11-07 `x86_64-win32` DLL (OXT-Beyond 0.2.8-dp.1, twice in one launch); standalone async loopback 2026-08-15; the loopback demo "seems to work as intended", Windows, 2026-09-26, by the maintainer's account (not itemised) | the process-wide `dcCleanup` (owner, then dispatch), and its script half, the windows that call it with no hold (#10); owner calls: the Windows OpenSSL pin and notice, the legacy shim removal | the loopback demo's itemised record; leg E; two-network call; browser interop; Mac | S1, S3, 2NET, S5 |
 | onionxt | offline self-test 74/0/1 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (its floor held each time: 75 against 51); the live-Tor core from the early bring-up | Mode B's lifecycle (after leg F) | Mode B (leg F); the B.12 probes; negative paths; the round trip | S1, S2, S4 |
 | coinxt | 299/299 in the suite paste, Linux and Windows 2026-09-26 (row #8's three bech32 lines green on both, engine note 2.12); 296/296 in the suite paste, Linux 2026-09-25 (the 2026-09-12 `x86_64-linux` library by the maintainer's account, at ABI 7) and Windows 2026-09-24 and 09-25 on the 2026-09-12 `x86_64-win32` DLL (64-bit by the maintainer's account; ABI 7's six `cxPubkeyCombine` checks included each time); wallet logs to 2026-09-03 | D-17; per-push Windows/mac CI; Core residue; gap limit; the wallet's own typed and saved integers | row Q's wallet half (silent payments); demo; broadcast; the wallet's post-2026-09-04 surface; Core regtest | S1, S2, NET, S5 |
 | nostrxt | core 277/0/2 in the suite paste, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (its floor held each time: 279 against 278); relay SEND live 2026-08-24 | owner scope only: phase 9 (NIP-17/59, the outbox, `.onion` relays) | relay receive, NIP-42, `ws://`, a bad certificate, forced negatives | S1, NET, a local relay |
-| box2dxt | harness v32 385/0 in the suite paste on its 1200-wide card, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (on the 2026-09-12 DLL there, `playLoudness` exact); every run's delimiter lines settle engine note 2.3's itemDelimiter half | x86-linux glibc regression; platformer polish; three shim defects (dispatch) | harness v33 and the platformer's first-run import and quiet build; the five games; R1; first Mac load; feel pass | S1, S5, PERSON |
+| box2dxt | harness v32 385/0 in the suite paste on its 1200-wide card, Linux 2026-09-25 and 09-26 and Windows 2026-09-24 to 09-26 (on the 2026-09-12 DLL there, `playLoudness` exact); every run's delimiter lines settle engine note 2.3's itemDelimiter half | x86-linux glibc regression; platformer polish; three shim defects (dispatch) | harness v33 and the platformer's first-run import and quiet build; the five games; R1; the paste on a Mac; feel pass | S1, S5, PERSON |
 | riptide | phases 1-4 on two machines (to 2026-08-15); 512/0/2 at 0.13.0's harness in the suite paste, Linux and then Windows 2026-09-26 (on each a second Run all in one launch, by the maintainer's account; `rsSeqCompare` green; its fourth probe line read the same on both, engine note 2.11); 489/0/2 in the suite paste, Linux 2026-09-25 (a second Run all in one launch, by the maintainer's account; its third probe line read the engine source's comparison rule, engine notes 2.10 and 2.11), Windows 2026-09-25 (the same three probe lines) and Windows 2026-09-24 (the day's second and third runs; its first read 487/2/2, both FAILs fixed that day); phase-8 boot 2026-08-29 | bridge reader; RSL1 magic; own-head refresh; per-identity app state; how far to widen the persona-index cap (owner) | row 35; phases 5, 6, 7 live; phase 8 live; faststart re-run | S1-S4, NET |
 | nocloud | 2.0 on OXT-Beyond 0.2.9 on Linux and in Chromium, 2026-12-24; Private over the public Tor network on Windows, and the web version on openxtalk.org, 2026-12-25 | a headless boot gate (#4); the D-02 menu (deferred) | the rest of its checklist: Windows bar Private, macOS, the checklist's own Tor items, a direct link between two networks, Firefox, Safari and a phone | S1, S2 |
 | holde-em | the standalone `heSelfTest()` 1230/0/5 at v0.28.0 / harness 52 with web tables of browsers (Chromium) and desktop copies played on one machine, Linux, OXT-Beyond 0.2.9, 2026-12-24; 1174/0/5 at v0.27.0 / harness 51 with the turn clock run and a player, a dealer and the host each cut off mid-hand among three copies on one machine, Linux, OXT-Beyond 0.2.9, 2026-12-23; 1072/0/5 at v0.26.0 / harness 50 with its new table played (the computer, pass and play, and three online games between two copies on one machine), Linux, OXT-Beyond 0.2.9, 2026-12-23; the standalone `heRunSelftest` 929/0/5 green and a six-seat hotseat session of four hands (the table before v0.26.0; its transcript re-derived by `tools/fold-kat.py`), Windows, 2026-09-26; 929/0/5 folded at v0.25.6 / harness 48, Linux and then Windows, 2026-09-26 (its first engine runs, single-machine lines); 751/0/5 folded at v0.25.5 / harness 47, Linux and Windows, 2026-09-25 (the v0.25.4 and v0.25.5 pins' first recorded engine runs; the 5 skips are the live legs); 721/0/5 at v0.25.3 / harness 45, Windows, 2026-09-24 | **Level 2 not wired into play**; the untested handlers; a keyless dealt seat (owner) | the v0.26.0 table on Windows and macOS (#10); web tables beyond Chromium and one machine (#11); 2d/2e/2f on real machines; the oracle round | S1-S4, 3M, PERSON |
@@ -183,7 +183,7 @@ on 2026-09-25, and the preflight LOADED all six at their ABIs). The
 reports agree where they can: torrentxt enforced the 996-byte
 BEP44 cap, which entered the shim on 2026-09-08 (`aad430a`) and which among
 committed builds only `421bab3`'s carry, and coinxt's `cxCheckABI` passed, so
-its library answered ABI 7. No engine has loaded the
+its library answered ABI 7. No engine loaded that commit's
 `x86-win32`, `x86-linux` or mac builds.
 `release-binaries.yml` run
 `34657390798` from `0f17ab5` was committed as `421bab3` on 2026-09-12. That commit
@@ -281,13 +281,13 @@ imports and those availability tables. The first Mac report, a forum tester on
 OXT-Beyond on 2026-10-08, never reached a library: by its error text, box2dxt's
 extension was not loaded (INFERRED, engine note 4.1).
 
-**Platform rows with no engine record** (runbook rows 23, 24, 47): universal-mac for
-all six members (CI built and tested every dylib; box2dxt's was rebuilt
-byte-identical by both release runs, see above); x86-win32 for sodiumxt, torrentxt
-and coinxt (the Windows runs of 2026-09-24 to 09-26 were 64-bit by the
-maintainer's account; coinxt's 32-bit DLL has not executed even in CI: its Windows
-KAT step is x86_64 only); x86-linux for sodiumxt and torrentxt (the 2026-09-25
-Linux run was 64-bit by the maintainer's account).
+**Platform rows with no engine record** (runbook rows 23 and 47; row 24 for the Mac,
+where all six dylibs have answered one call each since 2026-12-27, in OXT-Beyond 0.2.10's
+IDE, runbook section 8, and no section of the paste): x86-win32 for sodiumxt, torrentxt
+and coinxt (the Windows runs of 2026-09-24 to 09-26 were 64-bit by the maintainer's
+account; coinxt's 32-bit DLL has not executed even in CI: its Windows KAT step is x86_64
+only); x86-linux for sodiumxt and torrentxt (the 2026-09-25 Linux run was 64-bit by the
+maintainer's account).
 
 **State writes are best-effort, not durable.** No `.c`, `.cpp`, `.h` or
 `.livecodescript` file in the tree calls `fsync`, `fdatasync` or `FlushFileBuffers`.
@@ -338,13 +338,13 @@ keeping the scaffold for its report.
 | 25 | *(optional)* A second Run all in the `--full` profile: press the board's Re-run (`stRerun`) after the first run finishes and hold the second to the same facts, as the maintainer's Linux run of 2026-09-25 did on the engine | `--full` reproduces only the first Run all, and state left over from it is where check 6b's class of fault lives; about double the profile's run time | S | none |
 | 26 | **Free text meets the number path.** Where user-typed or wire text (names, labels, tags, JSON keys, routes, device names) meets a bare `is`, `is not`, `=`, `<>` or an ordering, `strtod`'s `nan`, `inf`, `infinity` and hex-float spellings compare as NUMBERS, beside the exponent and leading-zero forms engine note 2.11 already names: on Linux and on Windows a "nan" is never `is` another "nan" held apart from it, "inf" is "1e999", "0x1.8" is "1.5" and "0x10" is "16" (riptide's fourth probe line, read on both 2026-09-26; "Infinity" and "INF" INFERRED from the same parse). Sweep every member's shipped script for a bare comparison where BOTH operands can be free text, or free text and a number-like literal or number, and route each through a text compare: a letter on both sides (never `i` or `n`: engine note 2.11's free-text rule), `set the caseSensitive to true` where case matters, or a byte compare (holde-em's `heTSame` and nocloud's `qsSameText` are two such helpers). Pin each fixed site with vectors that pair different spellings of one value ("inf" against "Infinity", "0x1.8" against "1.5", "1e5" against "100000") and bring a "nan" (against a "nan" built apart): the family interpreter REFUSES a bare comparison of each such pair (#22), so a site left bare stops its gate instead of passing. A vector that feeds one spelling to both sides does not: the interpreter ANSWERS identical text other than a NaN ("Infinity" is "Infinity" is true under every reading, so a bare site passes it). Filed already, and not duplicated here: riptide 3.1 coding #12 (the LAN draft's change detection; closed 2026-09-26, riptide/CLAUDE.md trap 16, whose review on 2026-09-27 also took riptide's UTF-8 round trip off the number path: `rsBytesAreUtf8` and riptide-social's `raProfileLine` compared a text with its own re-encoding by bare `is`, so every valid text reading nan was refused as not UTF-8) and datachannelxt 2.4 coding #9 (the DHT chat's offer nonce, where the "n" prefix before a wire `an` spells "nan"; closed 2026-09-27, `wxNonceValid` refusing all but 8 lowercase hex at the split, datachannelxt/CLAUDE.md, the DHT chat's decision 4), two sites of this class; #21 covers hex beside a number-like literal, and check 23 (a name rule for hex) cannot see free text | Under a bare `is`, a display name "nan" never matches its own copy read back, the tags "inf" and "Infinity" are one tag, and a device named "0x10" is the one named "16" (on Linux and on Windows; the "Infinity" spelling, and "NaN" in other cases, INFERRED from the same parse): any lookup, dedupe, own-post or change check over such text answers wrong, silently, and a person or a peer chooses the spelling. Items 2, 3, 4 and 6 of the probe line are the C library's, so a site's answer may differ by platform too (Windows read the same as Linux on 2026-09-26; macOS unread). Found from the line's first engine reading, 2026-09-26; no sweep has run. One more site, found by reading the same day: coin-wallet's separator guards compare a value with its own stripped copy (`waSafeText(X) is not X` in `waSerializeWallet` and its label loop), so a wallet named "nan", or one holding an address labelled "nan" (a label a BIP-21 URI can carry), would refuse every Save, naming a tab or newline it does not have (INFERRED from the Linux reading; the wallet is not in the paste). The same shape, found by the riptide review of 2026-09-27: nostrxt's `nxNip44Unpad` validates a decrypted NIP-44 plaintext by round trip, `textEncode(tText, "UTF-8") is not tBytes`, so a direct message reading "nan" (any case, or "nan(...)") is refused as not valid UTF-8 (INFERRED from the Linux reading; its carriers are nostrxt/src/nostrxt.livecodescript, the nostrxt and riptide-social demos' embeds and the suite paste; riptide's own round trip took `("b" & ...) is ("b" & ...)` under `set the caseSensitive to true`, a pattern that fits here) | M | none |
 | 27 | **The family interpreter rounds digit text just past 2^53 without its stop firing.** `_n` reads text through Python's `float()` and then `_exact()`, which refuses a DOUBLE past 2^53, so text whose decimal value is past 2^53 but whose nearest double is not ("9007199254740993", 2^53 + 1, reads as 2^53; "9007199254740992.4" as the whole 2^53) goes into arithmetic as that double with no refusal, exactly as the engine rounds it (engine note 2.4), where trap 20 in `coinxt/CLAUDE.md` says the model refuses any value past 2^53. Found 2026-09-26 by coinxt row #10's vectors: the old `cxVarInt` wrote `ff0000000000002000` (2^53's bytes) for "9007199254740993" headlessly. Decide it on the text in `_n` (the digits' value against 2^53, before `float()`), in both byte-identical copies (`coinxt/tools/lcs-interp.py` and nostrxt's), with a tier-0 row in coinxt's `check-script-vectors.py` that fails with the refusal removed, and re-run the census over every member's gate list for new refusals in shipped script | A headless gate is the only thing that runs this code between engine sessions, and a model looser than the engine at 2^53 is how row #8's class hid from every gate; stricter than the engine is acceptable, looser is a bug (trap 19) | S | none |
-| 28 | **Rebuild the six mac dylibs at the macOS floor.** Dispatch `release-binaries.yml` with `platforms: universal-mac` (or `all`) once the floor is on the branch it runs from: every committed universal-mac dylib was built for macOS 15.0, and by their imports torrentxt's and datachannelxt's cannot load before macOS 15 nor enetxt's before 11 (section 1.1). Until then the installer's selftest notes box2dxt's committed dylib as pre-floor | Two native members cannot load on any Mac older than macOS 15, and a third before 11 | S | dispatch |
-| 29 | **Install the .lce packages through an IDE's Extension Manager.** `lce-packages.yml` (2026-10-21) builds one `.lce` per extension and, on every run, validates each with extension-utils' own `extensionValidateLCEPackage`, extracts it with revZip, maps its code folder and loads and probes it on OXT-Beyond's server engine, Linux x86-64 only. The IDE installs on record: on 2026-10-21 `sodiumxt-0.1.0.lce` (built by this tool from 1d4557c's tree) was installed through `revIDEExtensionInstall` in the maintainer's OXT-Beyond IDE on Windows x86-64: it landed in the user extensions folder with `api.lcdoc`, `module.lcm`, `manifest.xml`, the source and all six code folders, loaded, mapped `code/x86_64-win32/sodiumxt`, and `sxVersion()` answered `SodiumXT 0.1.0 (libsodium 1.0.22)`. On 2026-12-26, in OXT-Beyond 0.2.10's Linux IDE: `spellxt-0.1.0.lce`, downloaded from the extensions site, was installed through the Extension Manager, loaded, its demo used, and it loaded again by itself after the IDE was quit and started; mqttxt's package was installed there too (its section's #4). Still owed: every other package in a running IDE on Windows (the enetxt and box2dxt packages on a PC WITHOUT the Visual C++ Redistributable, which their libraries, linking it statically since 2026-12-25, do not need), macOS and stock LiveCode Community 9.6.3 (whose IDE loads a `module.lcm` from OXT-Beyond's lc-compile, same bytecode header, or recompiles it from the `.lcb` beside it), and the Dictionary entry each `api.lcdoc` gives | A package that only one engine and one platform have loaded; verified statically for the rest; needs an IDE pass | S | an engine session |
+| 28 | DONE 2026-10-16 (run 38837804799, commit e7300f5): **the six mac dylibs rebuilt at the macOS floor**. Each slice says 10.15 (x86_64) or 11.0 (arm64), those of the later rebuilds too (section 1.1; read again 2026-12-27), and the arm64 ones answered in an IDE on macOS 15.8.3 that day (#29). Not on the record: a load on a Mac older than macOS 15 | Two native members could not load on any Mac older than macOS 15, and a third before 11 | S | - |
+| 29 | **Install the .lce packages through an IDE's Extension Manager.** DONE for OXT-Beyond's IDE, 2026-12-27: `tools/run-packages-in-ide.py` starts it on Windows, macOS and Linux (x86-64 and ARM) after every publication (the `ide` jobs of `published-selftests.yml`) and does with each package what the Extension Manager does: installed, asked for its version, looked up in the Dictionary, there again after a restart, uninstalled, installed anew. 44 of 44 on each that day (run 52034978284; runbook section 8). Before it a few had been installed by hand: sodiumxt's on Windows (2026-10-21), spellxt's, mqttxt's and serialxt's on Linux (2026-12-26). STILL OWED: stock LiveCode Community 9.6.3's, OpenXTalk Lite's and HyperXTalk's own IDEs (they load a `module.lcm` from OXT-Beyond's lc-compile, same bytecode header, or recompile it from the `.lcb` beside it; Lite 1.15's IDE scripts took all 44 on OXT-Beyond's Windows engine under Wine on 2026-12-27, and eight of HyperXTalk's need an engine of its own), and the enetxt and box2dxt packages on a PC WITHOUT the Visual C++ Redistributable, which their libraries, linking it statically since 2026-12-25, do not need | The packages are for those IDEs too, and only OXT-Beyond's is tested | S | a PC with each IDE |
 | 31 | **The script members and the apps on Android.** onionxt needs a Tor it can reach (an app cannot start a daemon the way a desktop does): decide whether a Tor app's SOCKS port (Orbot) is the supported path, and what becomes of the control-port calls there; nostrxt should need nothing (pure script over coinxt, sodiumxt and sockets): its two library files were read on 2026-11-18 and call nothing a desktop alone has ([ANDROID.md](ANDROID.md)), and it has not run on an Android engine; riptide, nocloud and holde-em build 1200 x 640 desktop windows and have no phone layout | The pivot of 2026-11-18 asked for as much of the suite on Android as possible; the native members came first | L | owner (onionxt's path) |
 | 32 | **The dangling `else if`.** Check 20 refuses a bare `else` after a single-line `if`, but not an `else if ... then` there, which the engine binds to the single-line `if` just the same (engine note 3.6: `190` "if: missing 'end if'" at the handler's end; gamepadxt's demo had it twice, found only by compiling). The form is legal when that else is meant for the single-line `if`, so the rule is the indentation: refuse an `else` or `else if` written to the LEFT of the single-line `if` before it. Every carrier's copy, with `tools/test-checker.py` fixtures both ways | The checker passed a script the engine refused | S | none |
 | 34 | **Check the suite's script servers against engine note 6.20.** On Windows an accepted socket's id is its handle, which the next connection gets as soon as the engine closes the old one, so a `close socket` by id that can run after the client has closed (in a write's message, a timer, `socketClosed` or `socketError`) closes the NEXT connection. curlxt Live lost one request in four to it on 2026-11-21 and now lets the client close, forgets on `socketClosed` without closing, and closes a straggler only by a serial (`cdSrvTakeId`, `cdSrvReap`). Read each other server for the same shape: holde-em (`holde-em/src/holdem.livecodescript`), torrentxt's `torrent-dht-channels` and `torrent-quickshare`, coinxt's `coin-wallet`, onionxt (`onionxt/src/onionxt.livecodescript`, its demo, its tests and the `onion-httpd` spike), the suite closing pass, nocloud and riptide-social; fix each site that has it, with a headless check where the family interpreter can drive one | Found on the maintainer's Windows PC through curlxt Live's server (engine note 6.20); the other servers were not looked at, and most of them run on Windows | M | none |
 | 36 | **Typing dies after a click in the kit's table.** The UI kit's `uiTable` is a list with `traversalOn` false, so after a click on a row an EMPTY `uiInput` that has the focus takes no typing, clicked again or not (engine note 5.26; reproduced with the kit's own two on 2026-12-26). Five demos have both: `torrent-client`, `torrent-quickshare`, `torrent-dht-channels`, `coin-wallet` and `xlsxt-demo`. Put the caret back after a click on a row in each (`select after text of field ...`, in `mouseUp` and `mouseRelease`), or teach the kit one handler they call; look at the lists that are not the kit's too (`pdfxt-demo`, the chat demos). Serial Bench did it first, with a drive that clicks and types on a virtual display (`serialxt/tests/demo-drive.livecodescript`, `SB_MODE=screen`), whose recipe carries over. An engine that made the clicked line active again would mend every stack at once: OXT-Beyond's to decide | A person clicks a row, then the empty line, and nothing they type appears | S | none |
-| 37 | **The members' engine tests on LiveCode Community 9's and OpenXTalk's engines.** Every package is published for them too, and a member's `tests/engine-selftest.lc` has run on OXT-Beyond's engines only, bar mqttxt's tests, spellxt's and serialxt's, which ran on both on a Windows 11 PC on 2026-12-26. Fourteen end early there for one reason that is no fault of the member's (engine note 6.26): they pass a wrong value on purpose, catch the error, and the engine gives it again at the next call. Seen the same day with the packages as built from main, on OXT-Beyond 0.2.4-rc.6's Linux server engine, which has it too (`tools/run-published-selftests.py`): aixt, audioxt, barcodext, box3dxt, duckdbxt, gamepadxt, gpioxt, jsxt, lanxt, mssqlxt, ocrxt, pdfxt, webpxt and xlsxt stopped at that call, and camxt, curlxt, render3dxt and spellxt passed whole. Give each one more call after the error, in a `try` of its own, as `testTypedBoundary` of `spellxt/tests/engine-selftest.lc` has (and `dropLeftover` of serialxt's), and run the packages on that engine again: what else differs there is hidden behind the stop. Then run them on the two IDEs' own engines: `spellxt/tools/run-app-engine-tests.py` turns such a file into a stack for the engine an IDE installs (its `Standalone`), and would serve every member from `tools/` | The packages are for these engines too, and nothing tests them there | M | none; a Windows PC with both IDEs for the last step |
+| 37 | **The members' engine tests on LiveCode Community 9's and OpenXTalk's engines.** Every package is published for them too, and a member's `tests/engine-selftest.lc` has run on OXT-Beyond's engines only, bar mqttxt's tests, spellxt's and serialxt's, which ran on both on a Windows 11 PC on 2026-12-26. Fourteen end early there for one reason that is no fault of the member's (engine note 6.26): they pass a wrong value on purpose, catch the error, and the engine gives it again at the next call. Seen the same day with the packages as built from main, on OXT-Beyond 0.2.4-rc.6's Linux server engine, which has it too (`tools/run-published-selftests.py`): aixt, audioxt, barcodext, box3dxt, duckdbxt, gamepadxt, gpioxt, jsxt, lanxt, mssqlxt, ocrxt, pdfxt, webpxt and xlsxt stopped at that call, and camxt, curlxt, render3dxt and spellxt passed whole. Give each one more call after the error, in a `try` of its own, as `testTypedBoundary` of `spellxt/tests/engine-selftest.lc` has (and `dropLeftover` of serialxt's), and run the packages on that engine again: what else differs there is hidden behind the stop. Then run them on the two IDEs' own engines: `spellxt/tools/run-app-engine-tests.py` turns such a file into a stack for the engine an IDE installs (its `Standalone`), and would serve every member from `tools/`. HyperXTalk's app engine for 64-bit Windows is in its public repository (`ide/Runtime/Windows/x86-64/Standalone`, 0.9.14): serialxt's self-test and demo ran on it under Wine on 2026-12-27 | The packages are for these engines too, and nothing tests them there | M | none; a Windows PC with both IDEs for the last step |
 | 38 | **Demos that stop, or report a fault, where their extension is not installed.** `start-here` opens any of its 43 stacks, whatever is installed. Each was opened on OXT-Beyond 0.2.10's app engine with no extension loaded, saved, and opened again in another session (2026-12-26). Eight stop at the engine's own error as they open: `torrent-dht-channels`, `torrent-quickshare` and `torrent-rp1-chat` (at `btStartSession`), `box2dxt-demo` (at `b2NewWorld`), and the harness windows of enetxt, datachannelxt, torrentxt and coinxt. In four more the boot self-check reports a failure where there is none: `enet-lan-chat` and `enet-internet-chat` ("the 1 Hz dashboard chain is armed", under their own "is not installed" line), `onionxt-demo` ("oxIsValidAddress refuses a tampered one": the checksum needs SodiumXT), and `datachannel-dht-chat` when it was saved before ("the phase machine starts idle (got empty)": `wxStart` leaves before it sets the phase). Name the missing extension in the first eight, and skip those checks there, as the demos' other checks are skipped | A person who opens a demo first and installs second sees an engine error or a red line, not the name of what to install | S | none |
 
 ### 1.3 Engine work (suite-level)
@@ -354,7 +354,7 @@ keeping the scaffold for its report.
 | 2 | Engine-notes probes: the 2^53 line and the `or` probe | S1 | P | notes 2.4 and 2.5 promoted to OBSERVED with the exact text, or 2.5 rewritten |
 | 3 | Other engine-notes probes: 5.3 (a second stack in front, and a `send ... in` handler writing an unqualified field: record where the write lands); 2.6 (`the number of chars of X + 1`, and `field "x" & tKind`); optionally 1.1 (a second `script "..."` line mid-file with a declared local read below it); 2.3's lineDelimiter half (a caller's lineDelimiter into a called handler and back, as box2dxt v32 probes the itemDelimiter; never probed on any platform) | S1 | - | each note promoted with a date, or left DOCUMENTED / UNEVIDENCED |
 | 4 | The demo re-open fleet, including `start-here.livecodescript`: open one card-hook box2dxt game and one stack-hook demo from the launcher and record whether each builds on first open (its `go invisible stack` / parked-closed create path, engine note 5.5; two stack-hook demos did in OXT-Beyond 0.2.10's Linux IDE on 2026-12-26, mqttxt's and spellxt's) | S1 items 3, 5 | 37, 38 | per row; this is the largest engine item |
-| 5 | Platform rows: 32-bit Windows and Linux, and the first Mac load of all six dylibs (the 64-bit Windows and Linux rows ran 2026-09-24 and 09-25; a forum tester's Mac run on 2026-10-08 stopped before any library, its error text saying box2dxt's extension was not loaded, engine note 4.1). Load the mac dylibs rebuilt at the macOS floor (1.2 #28) | S5 | 23, 24, 47 | preflight LOADED and the member sections green on that row, bitness recorded, and on a Mac the macOS version |
+| 5 | Platform rows: 32-bit Windows and Linux, and the first Mac load of all six dylibs (the 64-bit Windows and Linux rows ran 2026-09-24 and 09-25; a forum tester's Mac run on 2026-10-08 stopped before any library, its error text saying box2dxt's extension was not loaded, engine note 4.1). The mac dylibs rebuilt at the macOS floor (1.2 #28) have answered one call each, on a GitHub Mac (macOS 15.8.3, Apple silicon) in OXT-Beyond 0.2.10's IDE on 2026-12-27; owed there: the preflight and the paste | S5 | 23, 24, 47 | preflight LOADED and the member sections green on that row, bitness recorded, and on a Mac the macOS version |
 | 6 | *(optional)* Cheap measurements nothing schedules: FFI-crossing cost and interpreter op rate; whether `byte N of X` on a 60,000-byte Data is O(1) or O(N); `seek to N in file` (a standing nocloud VERIFY) and `rename file` semantics; whether `open file ... for binary write` truncates an existing longer file (engine note 6.14 gives the four-line probe: the reference and engine source say it does, the tree's comments said it does not); whether OXT exposes SQLite through revDB | S1 | - | numbers recorded in engine notes; 6.14 promoted to OBSERVED with a date, or rewritten as a divergence |
 | 7 | Model C Phase 4 exit: a FRESH user on each of macOS, Windows and Linux, following only section 13 of [ONIONXT-INTEGRATION-PLAN.md](ONIONXT-INTEGRATION-PLAN.md), completes a two-machine anonymous transfer | S4 on each OS + PERSON | - | all three done; the phase does not close before |
 | 8 | The suite board's first engine run (D-23), in item 1's launch. PARTLY RUN 2026-09-24 (Windows): the build at 1200x640 with every row, the boot self-check green (9/0/0) with its summary note, Run all with the rows accounting for every check, box2dxt at 1200 wide, Copy results unchanged; the board review's fixes that a report can show (the merged skips, the banner, the renamed pump) ran in the day's third run. The same half ran on Linux on 2026-09-25 (2672/0/10, both loopbacks completing, Copy results by the maintainer's account), and there a SECOND Run all in one launch, TorrentXT installed (the maintainer's account): riptide's session sections green, which closed 3.1 engine #10. Windows ran the report half again that day (2653/2/10; whether a launch's first or second Run all, and how the text was copied, not stated). RAN again 2026-09-26 on Linux with the batch's paste, a fresh stack (2876/0/10): the derived stamp's boot line (`suite-board-0961bb91e5ee`, 1.2 #17), the teardown's counted ENet release (3 counted `enInitialize` calls, one `enDeinitialize` each, 1.2 #16), and by the maintainer's account a second Run all in one launch, copied with Copy results; a second report that day (5:11 PM) read the same, line for line, on its launch's on-open Run all, the only one, by the maintainer's account (box2dxt's joint handles had INFERRED it; its copying not stated). RAN on Windows that evening too, the same batch paste on a fresh stack, twice in ONE launch by the maintainer's account (2857/2/10 each; runbook section 8): the on-open Run all and a second one, each to its summary with the rows adding up, the derived stamp's boot line, the counted ENet release, and on the second run riptide's session sections green, so the second-Run-all item has run on both platforms; Copy results not stated for either. What a text report cannot show is still owed, and so are the halves of those two changes that need another stack: the rebuild over an old-stamp board (the 4:23 PM Linux stack and the Windows one were fresh by the maintainer's account; the 5:11 PM one not stated, and no text report shows a rebuild) and the counted holds beside a live `enet-selftest` | S1 item 1 | 48 | the pills' look after Run all; Run on sodiumxt, on torrentxt twice and on enetxt; each filter and a row's Show; whether a pressed Run stays hilited and whether the press arms the run; opening, running and closing the paste beside a live `enet-selftest` loopback leaves that loopback's hosts alone, and (since 2026-09-26) closing `enet-selftest` or pressing its Re-run beside a live paste run leaves the paste's loopback hosts alone; the first open of a window built under the old `suite-board-1` stamp rebuilds it once |
@@ -494,7 +494,7 @@ keeping the scaffold for its report.
 | 4 | Closing-pass legs C (seed/leech hash-verified, resume across an OXT restart) and D (rp1 chat); `torrent-dht-channels` and `torrent-rp1-chat` on two machines | S3 items 1, 6 | 6 | each leg's PASS lines |
 | 5 | #32, #33 and the Model C gate (plan 12.4); measure throughput in MB/s for register #28 in the same session | S4 | 21, 5 | the feed over the onion with the DHT off; a sha256-identical download; a capture with no swarm/DHT traffic; **settles D-04** |
 | 6 | A legal ISO magnet to `torrentFinished` with a hash match; `btMoveStorage` moving a live torrent and `btRemoveTorrent` with deleteFiles=true deleting for real, by hand (the harness skips the delete path by design: its `stNote` in `torrentxt/tests/torrent-selftest.livecodescript` ("deletes real files: manual only")); a packaged fresh install per platform, whose standalone Model C probe reports "needs SodiumXT" distinctly from "no Tor" | NET; S1 per platform | 45 | as named |
-| 7 | x86-win32, x86-linux, and the first Mac load | S5 | 47, 24 | 106/0 on each row |
+| 7 | x86-win32, x86-linux, and a Mac (whose first load, one call, was on 2026-12-27) | S5 | 47, 24 | 106/0 on each row |
 | 8 | The helper stack, `torrentxt/examples/torrent-helpers.livecodescript`: `btStartPolling`, `btStopPolling`, `btTorrentPollOnce`, `btFormatBytes`, `btStateName`. No harness calls them. `enet-internet-chat` carries a verbatim copy and calls `btStartPolling` when it hosts, but its 2026-08-27 record does not say the host path ran. A short check in the member harness, or a demo pass recorded by name, closes it | S1 | - | events drained to the target card, polling stopped cleanly, the two formatters' outputs recorded |
 
 ### 2.3 enetxt
@@ -752,10 +752,10 @@ keeping the scaffold for its report.
   is `playLoudness` readback, engine note 5.4, a printed note since v31, and the
   2026-09-25 Linux run read the same constant 0). v31 (374 expected) has no record
   of its own: the 2026-08-24 paste's zero failures make it green by inference only.
-- Five platforms committed; the universal-mac dylib (ABI 4) has never been loaded by an
-  engine. It was rebuilt byte-identical by both release runs (1.1). CI's smoke test
-  enters all 370 LC_API exports under ASan/UBSan. Risk R1 has Win32 verdicts only
-  (2026-06-10).
+- Six desktop platforms committed; the universal-mac dylib (ABI 4) first met an engine
+  on 2026-12-27, for one call (runbook section 8). It was rebuilt byte-identical by both
+  release runs (1.1). CI's smoke test enters all 370 LC_API exports under ASan/UBSan.
+  Risk R1 has Win32 verdicts only (2026-06-10).
 - Harness v32 (2026-09-24) drives the ten 2026-09-09 delimiter-fixed Kit handlers
   under a caller's tab; it ran 385/0 on Windows on 2026-09-24, on the suite paste's
   1200-wide card, and its two lines answered engine note 2.3 there: a caller's tab
@@ -828,7 +828,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 |---|---|---|---|---|
 | 2 | The five games from `start-here.livecodescript`: `box2dxt-demo`, `-platformer`, `-slingshot`, `-contraption-builder`, `-spike-gamekit` | S1 item 5 (Windows, Linux) | 38 | each builds on FIRST open; the contraption Images panel does not throw; the platformer card fade reveals the level and the L7 camera works; slingshot's own list passes |
 | 3 | Risk R1: `box2dxt-spike-gamekit` on Linux and a Mac, recording the S1-S12 verdicts | S1 + S5 | 38 | the verdicts |
-| 4 | First Mac load: install the `.lce`, `put b2Version()` returns 4, then the paste section and the spike | S5 | 24 | as named |
+| 4 | PARTLY DONE 2026-12-27: the first Mac load, the published `.lce` installed on a GitHub Mac and `b2Version()` 4 (runbook section 8). OWED: the paste section and the spike on a Mac | S5 | 24 | as named |
 | 5 | The platformer polish pass with the owner: facing and scale clean on every sprite in all 7 levels (hitbox vs art, bind offsets, HUD scale, the heart/portrait row); feel locked (move and jump speeds, coyote/buffer/jump-cut, air and wall jumps, dash, springs, swimming, lifts, conveyors); fair hazard timing and an intentional L1-to-L7 ramp; scenery placed by eye; consistent particles; every action audibly cued, nothing doubled; an accurate pause/help overlay; the first 30 s need no unexplained move; transition-card cosmetics and light card text on L6/L7; the parallax seam; each hero skin clean across idle/walk/jump/duck/climb | S1 + PERSON | - | the owner's sign-off |
 | 6 | A fresh-machine package run: build with `tools/make-release.py`, install on a clean machine, play end to end | S1 (a clean machine) | - | installs and runs |
 | 7 | The platformer's first-run import (harness v33, 2026-10-08): open it from a fresh launch with its art folder present, let the import finish and accept the save; quit, move the art folder away, reopen the SAVED stack and play L1 to L7; then Shift+Reset re-imports | S1 item 5 (Windows, Linux) | 38 | no folder prompt after the save; every sprite, flip and sound present in the saved copy; the paste's box2dxt row at 405/0 |
@@ -866,17 +866,17 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   `engine` job runs it on every change. OXT-Beyond 0.2.8-dp.1's IDE on Windows opened them
   the same day: `ws://` in curlxt Live's scenes, and `wss://` over Schannel to a public echo
   service through the binding and the helpers, every WebSocket call over run 44925581646's
-  library (`curlxt/README.md`, Status). No mac or Android engine and no Linux or mac IDE has
-  opened one yet: needs an OXT pass there (row 3).
-  curlxt has no web archive, so none
-  of it reaches an HTML5 standalone. A review's finding, fixed 2026-11-21: control frames
-  had no bound (a peer that pinged without reading grew the pong queue without limit, and
-  a flood of control frames held one pump); at most one automatic pong now waits behind
-  the frame in flight, and a pass handles at most 1024 control frames, both pinned by the
-  smoke test (`curlxt/README.md`, Status). The same day, by the owner's choice, `cuWsWait`
-  with a message already waiting moves the socket once before it answers, so a loop that
-  waits for the close with a message unread ends (curlxt gotcha 6; the former row 5, pinned
-  by the smoke test and the engine test).
+  library (`curlxt/README.md`, Status). OXT-Beyond 0.2.8's macOS server engine opened both
+  on 2026-12-26, in the published package's self-test (runbook section 8). No Android engine
+  and no Linux or mac IDE has opened one yet: needs an OXT pass there (row 3). curlxt has no
+  web archive, so none of it reaches an HTML5 standalone. A review's finding, fixed
+  2026-11-21: control frames had no bound (a peer that pinged without reading grew the pong
+  queue without limit, and a flood of control frames held one pump); at most one automatic
+  pong now waits behind the frame in flight, and a pass handles at most 1024 control frames,
+  both pinned by the smoke test (`curlxt/README.md`, Status). The same day, by the owner's
+  choice, `cuWsWait` with a message already waiting moves the socket once before it answers,
+  so a loop that waits for the close with a message unread ends (curlxt gotcha 6; the former
+  row 5, pinned by the smoke test and the engine test).
 - The demo, 2026-11-21: `curlxt/examples/curlxt-live.livecodescript` (curlxt Live), five
   scenes that run themselves in OXT-Beyond's dark look against a server the stack runs on
   the engine's own sockets, launched from `start-here`. It ran start to finish the same day
@@ -1016,7 +1016,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   pictures a second (2.2 ms a picture) and the demo at 34 to 36 (about 10 ms a picture,
   textures on), its boot self-check green there too (#4). That was the archive as merged
   (fa0a07a); the one rebuilt with the fix below has run its own tests under node only.
-  macOS and Android have not run it, nor has a released web engine: there it is verified
+  The published package's self-test passed on OXT-Beyond 0.2.8's server engines for Windows,
+  macOS and Linux (x86_64 and ARM) on 2026-12-26 (runbook section 8). Android has not run it,
+  nor has a released web engine, and it has opened no window on a Mac: there it is verified
   statically; needs an OXT pass.
 - Review of #182 found a leak, fixed 2026-11-21 (457c244): the materials a model's file made
   were found at destroy time through the mesh's slots, so one the script had moved out of its
@@ -1059,7 +1061,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   46546654750), so the test picture draws that floor since 2026-12-01 and refuses a driver
   that drops it; on the next run that driver drew it, and every smoke picture, right
   (run 46564695438), for a reason not known.
-  No real graphics card, and no Windows, macOS or Android engine, has drawn with it (#14).
+  A real graphics card and a Windows engine first drew with it on 2026-12-03
+  (`render3dxt/README.md`, Status), and a macOS engine, on Apple's Software Renderer, on
+  2026-12-26. No card on a Mac or Linux, and no Android engine, has (#14).
 - **32 lights and bloom** (0.3.0, ABI 3, 2026-12-01): a scene holds 32 lights where it held
   8 (on both renderers; a scene of up to 8 draws the bytes it drew), and on the GPU a scene
   may ask for bloom (`r3SceneSetBloom`), a soft halo round what shines. The b3k Kit asks for
@@ -1216,8 +1220,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   controllers" and played its first showcase, every button pressed on its software pad
   and each press read back from `gpEvents()`, SDL's assertions at 0 (runbook section 8).
   EVERY one of those drives SDL's virtual pads: no real controller has been read through
-  it, and no Linux IDE and no Mac engine has run it. For everything beyond those runs it
-  is verified statically; needs an OXT pass.
+  it, and an IDE on Linux or a Mac has made one call to it and no more (2026-12-27); the
+  published package's self-test passed on OXT-Beyond 0.2.8's server engines for Windows,
+  macOS and Linux (x86_64 and ARM) on 2026-12-26 (runbook section 8). For everything beyond
+  those runs it is verified statically; needs an OXT pass.
 - Binaries: none committed when it joined. The web archive was committed on 2026-11-21
   (built with Emscripten 6.0.12, its tests run under node), and the six desktop libraries
   the same day by its first release-binaries dispatch (run 44848412320 from 4719e46,
@@ -1240,8 +1246,9 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   UTC); and the `x86_64-linux` library, the committed file itself (by its hash), under
   OXT-Beyond 0.2.8-dp.1's Linux desktop engine with no display, where the drive passed all
   162 checks over it (run locally, 2026-11-21). The other Linux runs used a locally built
-  library, and no engine has loaded the committed 32-bit Windows, 32-bit or arm64 Linux or
-  Mac ones.
+  library. On 2026-12-26 and 27 the published package's libraries for Windows, macOS and Linux
+  (x86_64 and ARM) ran on OXT-Beyond's server engines and in its IDE (above); no engine has
+  loaded the committed 32-bit ones.
 - Publishing: `SethMorrowSoftware/gamepadxt` (created empty by the owner on 2026-11-20) was
   adopted on 2026-11-22 (publish-members run 45057822892 at 75d0713, 3 commits), and each
   green main publishes it from then on.
@@ -1279,7 +1286,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   from 17cbef6, commit 3d35c4a), beside a web archive rebuilt by hand (17cbef6), and
   `tests/engine-selftest.lc` passed over the rebuilt `x86_64-linux` library on the same server
   engine (93 checks, none failed). The Windows IDE and Android app records above are of the
-  2026-11-21 libraries; no engine has loaded the other rebuilt ones.
+  2026-11-21 libraries. On 2026-12-26 the self-test passed over the published package's rebuilt
+  libraries on OXT-Beyond 0.2.8's server engines for Windows, macOS and Linux (x86_64 and ARM;
+  93 checks on each), and 0.2.10's IDE on those systems made one call to it the next day (runbook
+  section 8); no engine has loaded the rebuilt 32-bit and Android ones.
 - Publishing: `SethMorrowSoftware/webpxt` was adopted on 2026-11-22 (publish-members run
   45057822892 at 75d0713, 3 commits; row 7), and each green main publishes it from then on.
 
@@ -1311,7 +1321,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   `x86_64-win32` library loaded in the Windows IDE as webpxt's did (`bcLibraryVersion()`
   answered, and the gallery's Barcode Studio made a QR Code and read it back; runbook
   section 8), and its `x86_64-android` one answered `bcLibraryVersion()` in OXT-Beyond's
-  Android check app. No engine has loaded the other committed libraries.
+  Android check app. The published package's self-test passed on OXT-Beyond 0.2.8's server
+  engines for Windows, macOS and Linux (x86_64 and ARM) on 2026-12-26 (80 checks on each), and
+  0.2.10's IDE on those systems made one call to it the next day (runbook section 8). No engine
+  has loaded the other committed libraries.
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
@@ -1377,7 +1390,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 |---|---|---|---|---|
 | 1 | DONE 2026-11-22 (run 44985328988, commit 0996fba): the first release-binaries dispatch with `members: oscxt midixt`, then the `ships` row | - | - | `oscxt/src/code/` holds every desktop platform and the freshness gate demands them |
 | 2 | The first IDE pass: install the extension, `oscVersion()`, then `examples/osc-selftest.livecodescript` and a message to and from a real OSC peer (TouchOSC, QLab, Max) on Windows, Linux and a Mac. (2026-11-22: installed on Windows, `oscVersion()` 2 and the self-test's 29 checks and UDP loopback passed in the IDE; installed on Linux, the self-test passed in the standalone engine; no real peer yet, no Mac.) | S1, after #1 | - | the self-test is green and the peer shows and sends what the README says |
-| 3 | Its place on the extensions site: its package row went in when it joined (2026-11-21; the probe, `oscVersion()`, must answer 2) and waited for #1's libraries; since they landed the package builds (2026-11-22: built here, installed and loaded on the pinned Linux server engine, the probe answering 2), and the first lce-packages run on main after them published it the same day (run 45013496611 from 2b3fb81: pre-release v2026.11.22.5; the site rebuilt by run 45014091443). No IDE has installed it from the site yet | after #1 | - | the package installs from the site in an IDE |
+| 3 | Its place on the extensions site: its package row went in when it joined (2026-11-21; the probe, `oscVersion()`, must answer 2) and waited for #1's libraries; since they landed the package builds (2026-11-22: built here, installed and loaded on the pinned Linux server engine, the probe answering 2), and the first lce-packages run on main after them published it the same day (run 45013496611 from 2b3fb81: pre-release v2026.11.22.5; the site rebuilt by run 45014091443). DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | after #1 | - | the package installs from the site in an IDE |
 | 4 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's oscxt row has a pill and a Run |
 | 5 | An Android library, built and run on the emulator like the other members' | coding | - | `build-android.sh` lists oscxt and its tests run on the x86 emulators |
 | 6 | DONE 2026-11-22 (publish-members run 45074787966 at ce705cb, 2 commits): the adoption of `SethMorrowSoftware/oscxt` | - | - | the repository holds the member's history |
@@ -1410,15 +1423,15 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   loaded it, `midiVersion()` answered 2, the ports listed were the GS Wavetable synth alone,
   and the self-test passed (29; 2 skipped, Windows MM having no virtual ports). Two port-less
   ALSA clients, the shim's two port listers, stay for the life of the process
-  (`midixt/CLAUDE.md`, "As built"). No engine has loaded the mac, 32-bit or ARM libraries. No
-  Android library: RtMidi's Android backend needs API 29 and JNI, above the suite's API 21
-  floor. The web archive (`wasm32-emscripten/midixt.a`, 2026-11-22, built by hand with
+  (`midixt/CLAUDE.md`, "As built"). OXT-Beyond 0.2.10's IDE loaded the mac and ARM Linux
+  libraries on 2026-12-27, for one call (runbook section 8); no engine has loaded the 32-bit
+  ones. No Android library: RtMidi's Android backend needs API 29 and JNI, above the suite's
+  API 21 floor. The web archive (`wasm32-emscripten/midixt.a`, 2026-11-22, built by hand with
   Emscripten 6.0.12 as the other members' are): the same shim over midixt's own Web MIDI
-  layer, `src/midi_web.c` (RtMidi 6.0.0's Web MIDI backend delivers input only to a
-  callback, which a poll never reads), its tests run under node against a stand-in for the
-  browser's Web MIDI (`tests/web/fake-web-midi.js`), and the `ships` row lists it. No web
-  engine links it yet (row 7) and no browser has run it: verified statically; needs a pass
-  in a browser.
+  layer, `src/midi_web.c` (RtMidi 6.0.0's Web MIDI backend delivers input only to a callback,
+  which a poll never reads), its tests run under node against a stand-in for the browser's
+  Web MIDI (`tests/web/fake-web-midi.js`), and the `ships` row lists it. No web engine links
+  it yet (row 7) and no browser has run it: verified statically; needs a pass in a browser.
 - The showcase, `examples/midi-stage.livecodescript` (2026-11-21): its
   engine tests passed on OXT-Beyond's headless Linux engine the same day, over the mock
   library and over the real one with no MIDI service (where it decodes and says why). On
@@ -1462,7 +1475,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 |---|---|---|---|---|
 | 1 | DONE 2026-11-22 (run 44985328988, commit 0996fba): the first release-binaries dispatch with `members: oscxt midixt`, then the `ships` row | - | - | `midixt/src/code/` holds every desktop platform and the freshness gate demands them |
 | 2 | Real MIDI on the record: `examples/midi-selftest.livecodescript`'s Tier 3 (a virtual port looped back) and a hardware keyboard or a DAW sending notes in, on Linux (ALSA), a Mac (CoreMIDI) and Windows (where only hardware or a loopback driver works: Windows MM has no virtual ports). (Linux, 2026-11-22: Tier 3 passed through ALSA on the maintainer's PC, every check run; no keyboard or DAW yet.) | S1 + MIDI gear, after #1 | - | notes in and out arrive in order with their timing, and a DAW's saved routing finds "ShowControl In" / "ShowControl Out" |
-| 3 | Its place on the extensions site: its package row went in when it joined (2026-11-21; the probe, `midiVersion()`, must answer 2) and waited for #1's libraries; since they landed the package builds (2026-11-22: built here, installed and loaded on the pinned Linux server engine, the probe answering 2), and the first lce-packages run on main after them published it the same day (run 45013496611 from 2b3fb81: pre-release v2026.11.22.5; the site rebuilt by run 45014091443). No IDE has installed it from the site yet | after #1 | - | the package installs from the site in an IDE |
+| 3 | Its place on the extensions site: its package row went in when it joined (2026-11-21; the probe, `midiVersion()`, must answer 2) and waited for #1's libraries; since they landed the package builds (2026-11-22: built here, installed and loaded on the pinned Linux server engine, the probe answering 2), and the first lce-packages run on main after them published it the same day (run 45013496611 from 2b3fb81: pre-release v2026.11.22.5; the site rebuilt by run 45014091443). DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | after #1 | - | the package installs from the site in an IDE |
 | 4 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's midixt row has a pill and a Run |
 | 5 | DONE 2026-11-22 (publish-members run 45074787966 at ce705cb, 5 commits): the adoption of `SethMorrowSoftware/midixt` | - | - | the repository holds the member's history |
 | 6 | The showcase on a desktop engine with a real MIDI service: `examples/midi-stage.livecodescript` on a Mac and Linux (its virtual port), on Windows with and without a loopMIDI port, Sound through the GS Wavetable synth, and a keyboard plugged in. (2026-11-22, hidden in OXT-Beyond's IDE on the maintainer's PCs, 10 s of play each: on Linux, over its virtual port through ALSA, the stage read all 86 messages the player sent, 3 ms from send to stage, and its close left no port; on Windows with no loopMIDI port it decoded all 86. Not yet on a screen, heard, on a Mac, through a loopMIDI port or with a keyboard. 2026-11-30, by a tester's forum report: on an M4 Mac it played a USB keyboard over CoreMIDI once its Sound output was forced in the script; the output chooser and the earlier program changes that report led to need a Mac pass, and an old Yamaha PSR's lost first note a pass on one; runbook section 8.) | S1 + a MIDI keyboard, after #1 | - | it opens whole on the screen within two seconds, the footer names the cable, the stage shows every note the player sends, Sound plays and stops with nothing left sounding, the keyboard's notes show in blue, and closing its window closes every port it opened |
@@ -1511,7 +1524,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 |---|---|---|---|---|
 | 1 | The first IDE pass: install the extension, then `examples/artnet-selftest.livecodescript` on Windows, Linux and a Mac | S1 | - | the self-test is green on each |
 | 2 | A real node or desk: ArtPoll discovery finds it and a DMX universe drives a fixture (or a node's own monitor), and a desk's ArtDmx arrives in script | S1 + Art-Net gear | - | the fixture follows the faders, and the desk's levels read back |
-| 3 | Its place on the extensions site: its package row, a pure LCB module with no code folder, went in when it joined (2026-11-21; the probe builds an ArtPoll, which must be 14 bytes), and the lce-packages run of the push to main that brings it publishes the package. Staged, documented by Beyond's docs parser and packed here with the workflow's tools the same day. Published 2026-11-22 by the run of #200's merge (run 44973801763 from 9d534bd: pre-release v2026.11.22.2; the site rebuilt by run 44973913732). No IDE has installed it from the site yet | S1, after the merge | - | the package installs from the site in an IDE |
+| 3 | Its place on the extensions site: its package row, a pure LCB module with no code folder, went in when it joined (2026-11-21; the probe builds an ArtPoll, which must be 14 bytes), and the lce-packages run of the push to main that brings it publishes the package. Staged, documented by Beyond's docs parser and packed here with the workflow's tools the same day. Published 2026-11-22 by the run of #200's merge (run 44973801763 from 9d534bd: pre-release v2026.11.22.2; the site rebuilt by run 44973913732). DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1, after the merge | - | the package installs from the site in an IDE |
 | 4 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's artnetxt row has a pill and a Run |
 | 5 | On Android, broadcast discovery and DMX from an engine (Internet permission ticked) | S1 | - | the virtual node or a real one sees the app |
 | 6 | DONE 2026-11-22 (publish-members run 45074787966 at ce705cb, 2 commits): the adoption of `SethMorrowSoftware/artnetxt` | - | - | the repository holds the member's history |
@@ -1588,7 +1601,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 1 | DONE 2026-11-22 (run 44990932105, commit c7acd39): the first release-binaries dispatch with `members: pdfxt`, then the `ships` row | - | - | `pdfxt/src/code/` holds both files for every platform and the freshness gate demands them |
 | 2 | The first IDE pass: install the extension, `pdfLibraryVersion()`, open a PDF, a page into an image both ways (`pdfRenderPageBMP` as its text, `pdfRenderPage` as its imageData), `pdfPageText`, a search with its highlight rectangles, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `pdfxt/docs/api-reference.md` says, and the colours are right (red is red) on each platform |
 | 3 | A standalone on each desktop platform and on Android 6.0 or later: the builder carries BOTH libraries and the shim finds PDFium beside itself (on Android as `libpdfium.so`) | S1, after #1 | - | a built app opens a PDF |
-| 4 | The extensions site's package, installed: `tools/build-lce-packages.py` has pdfxt's row since 2026-11-21 (it waited for #1's libraries; a package carries every file of a platform's folder, so both go in, and GDI32.dll, which the pinned `pdfium.dll` imports, is a system DLL there). Since they landed the package builds (2026-11-22: built here from the committed libraries, 40 MB, installed and loaded on the pinned Linux server engine, the probe answering, and the engine self-test passing over the installed copy, Binaries above), and the first lce-packages run on main after them published it the same day (run 45077570248 from 077ea0e: pre-release v2026.11.22.8; the site rebuilt by run 45077717801). No IDE has installed it from the site yet | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform, with both libraries, and `pdfLibraryVersion()` answers |
+| 4 | The extensions site's package, installed: `tools/build-lce-packages.py` has pdfxt's row since 2026-11-21 (it waited for #1's libraries; a package carries every file of a platform's folder, so both go in, and GDI32.dll, which the pinned `pdfium.dll` imports, is a system DLL there). Since they landed the package builds (2026-11-22: built here from the committed libraries, 40 MB, installed and loaded on the pinned Linux server engine, the probe answering, and the engine self-test passing over the installed copy, Binaries above), and the first lce-packages run on main after them published it the same day (run 45077570248 from 077ea0e: pre-release v2026.11.22.8; the site rebuilt by run 45077717801). DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1, after #1 | - | the package installs from the site in an IDE on each desktop platform, with both libraries, and `pdfLibraryVersion()` answers |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's pdfxt row has a pill and a Run |
 | 6 | `pdfxt/examples/pdfxt-demo.livecodescript` used by a person: the tour it opens playing (five scenes; any click stops it), each scene's button and Play them all, then Open on a PDF of your own, zoom and scroll, the outline, a search, a click on a link and on a word, a box dragged out, the locked sample, Save page, Run every check (driven without a display on the Linux engine by `pdfxt/tests/demo-drive.livecodescript` since 2026-11-21; its earlier kit look drew two fields white on white in the Windows IDE's dark appearance that day, which the dark look of the same day was made to end; the dark look then played its whole tour there and opened partly off the screen with every label's words 5 pixels above it, both fixed that day, and the fixed window seen there the same day, on the screen with no label cut; nobody has used it by hand yet) | S1, after #1 | - | the window looks right on each desktop platform in both the light and the dark system appearance, the tour moves smoothly, the pages draw in the right colours, and the saved BMP opens |
 | 7 | The suite board on an engine with pdfxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | pdfxt's name shows whole in the band, and the band ends above the members caption |
@@ -1605,8 +1618,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   day (59 checks over five generated templates), every document it wrote read again by
   Python's zip and XML readers (`tools/verify-output.py`, itself proven by fifteen breaks it
   must refuse) and by LibreOffice. Its native lane repeats the run on Linux, Windows and a
-  Mac. No IDE and no copy of Microsoft Word has opened its documents: verified statically;
-  needs an OXT pass.
+  Mac. OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux installed the published package
+  on 2026-12-27 and made one call to it (runbook section 8). No template has been filled in
+  an IDE, and no copy of Microsoft Word has opened its documents: verified statically; needs
+  an OXT pass.
 - Binaries: none, ever; there is no `src/code/`. Its lce package carries the library alone.
 - Publishing: `SethMorrowSoftware/docxt` was created empty on 2026-11-30 and adopted on
   2026-12-01 (publish-members run 46583870589 from 611cfb6: one commit, `9b123e8`); later
@@ -1647,7 +1662,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 1 | DONE 2026-12-01 (run 46690429266, the three new members in one dispatch): the first release-binaries dispatch with `build: named`, `members: duckdbxt`, then the `ships` row | - | - | `duckdbxt/src/code/` holds every platform and the freshness gate demands them |
 | 2 | DONE 2026-12-01: adopted and published `SethMorrowSoftware/duckdbxt` (publish-members run 46767643872 from e5cae04: three commits, the last `7b64784`) | - | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 3 | The first IDE pass: install the extension, `duckLibraryVersion()`, a CSV file queried into a field, a prepared statement, a stepped query with its progress, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `duckdbxt/docs/api-reference.md` says |
-| 4 | The extensions site's package (published 2026-12-01, pre-release v2026.12.01.5), installed | S1 | - | the package installs from the site in an IDE on each desktop platform, and `duckLibraryVersion()` answers |
+| 4 | The extensions site's package (published 2026-12-01, pre-release v2026.12.01.5), installed. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE on each desktop platform, and `duckLibraryVersion()` answers |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's duckdbxt row has a pill and a Run |
 | 6 | A demo stack: a CSV or Parquet file opened, queried and charted, with a long query stepped and stopped | coding | - | the demo's drive passes on the Linux desktop engine |
 | 7 | The suite board on an engine with duckdbxt's name in the band of the members with no harness (2.13 #9 has the band) | S1 | 48 | duckdbxt's name shows whole in the band, and the band ends above the members caption |
@@ -1669,8 +1684,11 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   failed. Its native lane repeats both on every change. What a REAL model writes, hears and
   finds alike is the smoke test's REAL section, over pinned downloads in the native lane:
   green on 2026-12-01 (run 46569035259, 199 checks, x86_64 Linux).
-  No IDE and no engine on Windows or macOS has loaded it: verified statically; needs an OXT
-  pass.
+  The published package's self-test passed on OXT-Beyond 0.2.8's server engines for Windows,
+  macOS and Linux (x86_64 and ARM) on 2026-12-26 (60 checks on each, no speech model there),
+  and 0.2.10's IDE on those systems made one call to it the next day (runbook section 8).
+  More than that in an IDE, and a real model through an engine: verified statically; needs
+  an OXT pass.
 - Binaries: committed 2026-12-01 (release run 46571526482, commit 4370097; row 2), and the
   engine self-test passed over the committed `x86_64-linux` one that day (70 checks). 64-bit
   desktop only by design (`aixt/CLAUDE.md`, "As built"): `x86_64-linux`, `arm64-linux`,
@@ -1722,7 +1740,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 3 | The first IDE pass: install the extension, `mssqlLibraryVersion()`, connect to a server, a query into a field, a prepared statement, a stepped query with a cancel, on Windows, Linux and a Mac | S1, after #1, a server | - | each answers as `mssqlxt/docs/api-reference.md` says |
 | 4 | Azure SQL: a connection with `encrypt=strict` and one with the default, and a query | an Azure SQL database | - | both connect and the strict one checks the certificate |
 | 5 | `strict` on Windows, macOS and Android, where OpenSSL's default trust store is not the system's: read the system store (as curlxt does) or document the CA file to pass | coding | - | `strict` connects to a server with a publicly trusted certificate on each platform |
-| 6 | The extensions site's package (published 2026-12-01, pre-release v2026.12.01.5), installed | S1 | - | the package installs from the site in an IDE on each desktop platform with both files, and `mssqlLibraryVersion()` answers |
+| 6 | The extensions site's package (published 2026-12-01, pre-release v2026.12.01.5), installed. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE on each desktop platform with both files, and `mssqlLibraryVersion()` answers |
 | 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs a server, so its live half skips without one) | coding | - | the board's mssqlxt row has a pill and a Run |
 | 8 | The suite board's band of members with no harness is full at fifteen names: rethink it (a fourth column or a smaller step) before the next harness-less member joins | coding | 48 | DONE 2026-12-01: the rows' pitch 26 and the band's step 14, seven lines, room for twenty-one (drawn on an engine that day; nineteen names since aixt's) |
 | 9 | The suite board on an engine with mssqlxt's name in the band (2.13 #9 has the band) | S1 | 48 | DONE 2026-11-30 on OXT-Beyond's Linux desktop engine under a virtual display (runbook section 8): mssqlxt's name whole in the band, the band above the members caption; a desktop IDE's fonts still need an OXT pass |
@@ -1757,7 +1775,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 2 | Android: the first build of the four ABIs (with the pinned cpu_features stage), which no machine has run yet | the native lane's `android` job | - | all four built, the x86 two tested on the emulator (in part: no language data on the device) |
 | 3 | DONE 2026-12-01: adopted and published `SethMorrowSoftware/ocrxt` (publish-members run 46767643872 from e5cae04: two commits, the last `9cb7f6e`) | - | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 4 | The first IDE pass: install the extension, download English with `ocrLanguageURL`, read a receipt photo into a field, `ocrItems`, a background reading with a progress bar, a searchable PDF opened in a viewer, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `ocrxt/docs/api-reference.md` says |
-| 5 | The extensions site's package (published 2026-12-01, pre-release v2026.12.01.5), installed | S1 | - | the package installs from the site in an IDE on each desktop platform and `ocrLibraryVersion()` answers |
+| 5 | The extensions site's package (published 2026-12-01, pre-release v2026.12.01.5), installed. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE on each desktop platform and `ocrLibraryVersion()` answers |
 | 6 | A web build over tesseract.js (WebAssembly), behind the same `ocr*` handlers | a design decision on size and download | - | a web stack reads the receipt fixture |
 | 7 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry (it needs language data, so its reading half skips without it) | coding | - | the board's ocrxt row has a pill and a Run |
 | 8 | pdfxt plus ocrxt: a scanned PDF's pages drawn by pdfxt, read by ocrxt, written back as a searchable PDF, in a demo or the docs | coding | - | a demo or a documented script does it end to end |
@@ -1784,7 +1802,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 1 | A live-provider pass: a Gmail and a Microsoft 365 test mailbox of the tester's own, signed in with `mailOAuthSignIn` (and a Gmail app password), mail sent to that mailbox only and read back over IMAP | S1 + test mailboxes + registered OAuth clients | - | both providers send and read, and a token refresh works |
 | 2 | The first IDE pass on Windows, Linux and a Mac, and in HyperXTalk and LiveCode Community 9 | S1 | - | the example's dry run writes its .eml files, and a send to a local test server works |
 | 3 | Report the engine's dropped host-name check (a pending message read during a TLS handshake; `mailxt/docs/engine-findings.md`, finding 3) to OXT-Beyond | the owner | - | fixed there, or an issue open |
-| 4 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE |
+| 4 | Its place on the extensions site: the package row went in when it joined. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | those IDEs | - | the package installs from the site in an IDE |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's mailxt row has a pill and a Run |
 | 6 | The adoption of `SethMorrowSoftware/mailxt` | a publish-members dispatch | - | the repository holds the member's history |
 
@@ -1804,18 +1822,21 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   x86_64) over a locally built library: 92 checks, none failed. The web archive built with
   Emscripten 6.0.12, its tests run by node (there a context's stack limit is fixed small,
   as a browser's own stack cannot be measured). Its native lane repeats all of it on every
-  change, on six desktop platforms and four Android ABIs. No IDE, and no engine on Windows,
-  macOS, Android or the web, has loaded it: verified statically; needs an OXT pass.
-- Binaries: none committed yet (row 1).
+  change, on six desktop platforms and four Android ABIs. The package from the extensions
+  site passed that self-test on 0.2.8's server engines for Linux (x86_64 and ARM), Windows
+  and macOS, 2026-12-26 (run 52009337041). OXT-Beyond 0.2.10's IDE on those systems made one call to
+  it the next day (runbook section 8). More than that in an IDE, and an engine on Android or the
+  web: verified statically; needs an OXT pass.
+- Binaries: the six desktop platforms and four Android ABIs, committed 2026-12-06 (row 1).
 - Publishing: `SethMorrowSoftware/jsxt` does not exist yet; the owner creates it empty and a
   publish-members dispatch adopts it (row 3).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: jsxt`, the web archive committed by hand beside it, then the `ships` row | dispatch | - | `jsxt/src/code/` holds every platform and the freshness gate demands them |
+| 1 | PARTLY DONE 2026-12-06 (run 47704336105, with lanxt, gpioxt and camxt; pull request 269): the ten libraries and the `ships` row. OWED: the web archive, committed by hand beside them | emsdk | - | `jsxt/src/code/` holds every platform and the freshness gate demands them |
 | 2 | The first IDE pass: install the package from the site, `jsLibraryVersion()`, a script evaluated into a field, a JavaScript library loaded as a module and called, a timer pumped, a runaway loop stopped by the time limit, on Windows, Linux and a Mac | S1, after #1 | - | each answers as `jsxt/docs/getting-started.md` says |
 | 3 | The repository `SethMorrowSoftware/jsxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
-| 4 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 4 | Its package is on the extensions site. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 5 | An in-engine harness folded into the suite paste, replacing its NO_HARNESS entry | coding | - | the board's jsxt row has a pill and a Run |
 | 6 | A demo stack: a JavaScript library (a Markdown or date library) loaded and used from a field, with the kit's look | coding | - | a paste-and-run example in `jsxt/examples/` |
 | 7 | The web archive (`wasm32-emscripten/jsxt.a`) linked into OXT-Beyond's web engine | OXT-Beyond | - | `jsLibraryVersion()` answers in the web IDE |
@@ -1835,20 +1856,23 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   (60 seeds), both clean under ASan/UBSan with the leak check; `tests/engine-selftest.lc`
   on OXT-Beyond's headless Linux server engine (9.7.1-OXT, x86_64) over a locally built
   library, 57 checks, none failed. Its native lane repeats all of it on six desktop
-  platforms. Two machines have not found each other with it on the record, nothing has been
-  exchanged with another mDNS program, and no IDE and no engine on Windows or macOS has
-  loaded it: verified statically; needs an OXT pass.
-- Binaries: none committed yet (row 1). Desktop only, by design (`lanxt/CLAUDE.md`).
+  platforms. The package from the extensions site passed that self-test on 0.2.8's server
+  engines for Linux (x86_64 and ARM), Windows and macOS, 2026-12-26 (run 52009337041). Two
+  machines have not found each other with it on the record, nothing has been exchanged with
+  another mDNS program, and an IDE has made one call to it and no more (2026-12-27, runbook
+  section 8): verified statically; needs an OXT pass.
+- Binaries: the six desktop platforms, committed 2026-12-06 (row 1). Desktop only, by design
+  (`lanxt/CLAUDE.md`).
 - Publishing: `SethMorrowSoftware/lanxt` does not exist yet; the owner creates it empty and
   a publish-members dispatch adopts it (row 4).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: lanxt`, then the `ships` row | dispatch | - | `lanxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 1 | DONE 2026-12-06 (run 47704336105, with jsxt, gpioxt and camxt; pull request 269): the first release-binaries dispatch with `build: named`, `members: lanxt`, then the `ships` row | dispatch | - | `lanxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
 | 2 | The first IDE pass, on TWO machines on one network (Windows, Linux or a Mac, in any pair): each announces, each finds the other, a socket opened to the address found, a withdrawal seen as lost; and the firewall or local-network prompt each system shows written down | S1 + a second machine, after #1 | - | each side lists the other within two seconds and loses it on close |
 | 3 | Other mDNS programs: a printer or `_http._tcp` device found; a service of ours seen by `avahi-browse` and by `dns-sd -B`; a service of Avahi's and of Bonjour's found by us | S1 + those programs | - | each direction on the record, with what the names and TXT entries looked like |
 | 4 | The repository `SethMorrowSoftware/lanxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
-| 5 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 5 | Its package is on the extensions site. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 6 | Probing before announcing (RFC 6762 section 8.1): a name already in use on the network is refused or renamed, and a conflict heard later is an event | coding | - | two contexts announcing one name are told, on loopback and on a network |
 | 7 | IPv6 transport (ff02::fb) beside IPv4, and known-answer suppression in queries | coding | - | a v6-only network finds services; a busy network's answers shrink |
 | 8 | A demo stack: a network explorer (types, services, a service's record) and a two-machine chat that finds its peers, with the kit's look | coding | - | paste-and-run examples in `lanxt/examples/` |
@@ -1868,24 +1892,26 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   SIMULATOR: the shim's smoke test over every export (438 checks) and its random-call
   test (60 seeds), both clean under ASan/UBSan with the leak check, with lg compiled in
   and without; `tests/engine-selftest.lc` on OXT-Beyond's headless Linux server engine
-  (9.7.1-OXT, x86_64) over a locally built library, 90 checks, none failed.
+  (9.7.1-OXT, x86_64) over a locally built library, 90 checks, none failed; and the package
+  from the extensions site passed that self-test on 0.2.8's server engines for Linux
+  (x86_64 and ARM), Windows and macOS, 2026-12-26 (run 52009337041).
   **No real pin has met it**: no Raspberry Pi, no `/dev/gpiochip`, no I2C or SPI device.
   Its native lane tries the kernel's `gpio-sim` and `i2c-stub` on the Linux runner
   (`tests/kernel-sim.sh`), best effort, and says which it reached. The lg path is
   verified statically; needs a Raspberry Pi pass.
-- Binaries: none committed yet (row 1). Desktop only; no arm64 Linux lane exists yet, so
-  the release would not yet put a library on a Raspberry Pi (row 2).
+- Binaries: the six desktop platforms, committed 2026-12-06 (row 1), 64-bit ARM Linux among
+  them, a Raspberry Pi's own kind (row 2).
 - Publishing: `SethMorrowSoftware/gpioxt` does not exist yet; the owner creates it empty
   and a publish-members dispatch adopts it (row 5).
 
 | # | What | Needs | Runbook | Done when |
 |---|---|---|---|---|
-| 1 | The first release-binaries dispatch with `build: named`, `members: gpioxt`, then the `ships` row | dispatch | - | `gpioxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
-| 2 | An arm64 Linux library (and armv7 for 32-bit Raspberry Pi OS): a lane, a platform id the engine loads there, and an OXT-Beyond engine for the board | coding + OXT-Beyond | - | `gpioLibraryVersion()` answers on a Raspberry Pi |
+| 1 | DONE 2026-12-06 (run 47704336105, with jsxt, lanxt and camxt; pull request 269): the first release-binaries dispatch with `build: named`, `members: gpioxt`, then the `ships` row | dispatch | - | `gpioxt/src/code/` holds the six desktop platforms and the freshness gate demands them |
+| 2 | PARTLY DONE 2026-12-06: the arm64 Linux library is built, committed and answers on OXT-Beyond's ARM Linux engine, on the simulator (run 52009337041). OWED: the same on a Raspberry Pi, and an armv7 one for 32-bit Raspberry Pi OS | a Raspberry Pi; coding for armv7 | - | `gpioLibraryVersion()` answers on a Raspberry Pi |
 | 3 | The Raspberry Pi pass: an LED, a button with its events and debounce, PWM on a lamp, a servo, one I2C sensor and one SPI device, on a Pi 4 and a Pi 5 (whose chip number differs) | a Raspberry Pi, after #2 | - | each on the record with what was wired, and the labels in `gpioxt/README.md` narrowed to what ran |
 | 4 | The kernel simulators in CI on the record: which of `gpio-sim` and `i2c-stub` the runner's kernel offers, and the smoke test's hardware section over them | CI | - | a lane run that names what it reached |
 | 5 | The repository `SethMorrowSoftware/gpioxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
-| 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 6 | Its package is on the extensions site. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 7 | A demo stack: a board drawn on the card over the simulator (LEDs, a button, a servo dial), the same script running on a board, with the kit's look | coding | - | a paste-and-run example in `gpioxt/examples/` |
 | 8 | An in-engine harness folded into the suite paste (the simulator needs no board), replacing its NO_HARNESS entry | coding | - | the board's gpioxt row has a pill and a Run |
 | 9 | COVERED by serialxt since 2026-12-26 (2.32): a board's UART is a serial port like any other there, listed and opened by name, with simulated ones for tests. Serial (UART), which lg's library half also offers | - | - | - |
@@ -1921,7 +1947,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 3 | The same on Linux (a UVC camera: its YUYV and its MJPG formats both) and on macOS (the permission question: ask, yes, no, and a standalone with and without the usage text) | S1 + a webcam, after #1 | - | each on the record; the labels in `camxt/README.md` narrowed to what ran |
 | 4 | The kernel test camera in CI on the record: whether the runner's kernel offers `vivid`, and the smoke test's real-camera section over it | CI | - | a lane run that names what it reached |
 | 5 | The repository `SethMorrowSoftware/camxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
-| 6 | Its place on the extensions site: the package row went in when it joined and WAITs on #1 | after #1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 6 | Its package is on the extensions site, and OXT-Beyond's IDE on Windows had one installed on 2026-12-06 (row 2). DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | S1 | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 7 | OXT-Beyond's macOS application and its standalone builder carry an `NSCameraUsageDescription` (without it `camOpen` refuses on a Mac, by design) | OXT-Beyond | - | `camPermission()` answers "ask" in the IDE on a Mac, then "granted" |
 | 8 | A demo stack: a camera chooser, a live picture, the settings as sliders, a snapshot, and a barcode reader over barcodext, with the kit's look, running on the simulated camera when there is none | coding | - | a paste-and-run example in `camxt/examples/` |
 | 9 | An in-engine harness folded into the suite paste (the simulated camera needs no camera), replacing its NO_HARNESS entry | coding | - | the board's camxt row has a pill and a Run |
@@ -1961,7 +1987,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 4 | PARTLY DONE 2026-12-26 (OXT-Beyond 0.2.10's IDE on Linux x86-64, on a virtual screen, driven by a script and the screen's mouse: the package installed, the demo opened from the launcher and used against a local broker; `mqttxt/docs/testing.md`). OWED: the same by hand, and on Windows, a Mac, and in HyperXTalk and LiveCode Community 9: `examples/mqtt-desk` from the launcher, its thermometer and switch against a local broker, and its protocol log | S1 + Mosquitto on the tester's own machine | - | the window on the record on each, and the demo's honesty paragraph narrowed |
 | 5 | Android and iOS: a client on a phone, the app sent to the background and brought back (the keep-alive, the reconnect) | S1 + a device | - | on the record, or the limits written into the guide |
 | 6 | DONE 2026-12-26: OXT-Beyond 0.2.10 refuses a trusted certificate that has no common name and names only other hosts (`mqttxt/docs/engine-findings.md`, finding 12; 0.2.9 is the last that takes it), and the lane's rows on 0.2.10 hold it to that (`--strict-names`) | - | - | the lane shows the refusal on that release, and the finding names the last engine that took it |
-| 7 | Its place on the extensions site: the package row went in when it joined | after the merge | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 7 | Its place on the extensions site: the package row went in when it joined. DONE for OXT-Beyond's IDE, 2026-12-27: 0.2.10's on Windows, macOS and Linux (x86-64 and ARM) installed it from the published release, and repeats that after every one (1.2 #29, which keeps the other IDEs) | those IDEs | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 8 | An in-engine harness folded into the suite paste (the tests that need no broker: topics, the packet codec, addresses, the refusals), replacing its NO_HARNESS entry | coding | - | the board's mqttxt row has a pill and a Run |
 | 9 | The repository `SethMorrowSoftware/mqttxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
 | 10 | OXT-Beyond carries it built in: a row in its `tools/oxt/xtalk-extensions.json` pinned to the suite commit that holds the member, as mailxt's is | OXT-Beyond, after the merge | - | `mqttVersion()` answers in a released IDE with nothing installed |
@@ -2046,9 +2072,14 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   script with the system's mouse and keyboard: a package of a locally built library
   installed, loaded, called and uninstalled, and the demo pasted and opened from
   `start-here`, played, clicked and typed into, which found and mended typing dead after a
-  click in its port list (engine note 5.26). **No real serial device has been opened by it
-  on any system**, and no IDE on Windows or macOS has loaded it: verified statically there;
-  needs an OXT pass with a board.
+  click in its port list (engine note 5.26). The package people download (`v2026.12.26.7`)
+  went through all of that again in that IDE and, under Wine, in 0.2.10's for Windows; its
+  self-test passed on the five engines of the suite's `published-selftests.yml` (183 checks
+  and one for each port a machine has); OXT-Beyond's IDE on a real Windows, a Mac and ARM
+  Linux made one call to it; and HyperXTalk's own engine for 64-bit Windows apps ran the
+  self-test, the demo and the guide's example over its files under Wine (2026-12-26 and 27,
+  runbook section 8). **No real serial device has been opened by it on any system**: verified
+  statically there; needs an OXT pass with a board.
 - Binaries: the six desktop platforms from the first release dispatch (run 52007595788
   from 4a9c847, 2026-12-26). Desktop only, by design (`serialxt/CLAUDE.md`).
 - Publishing: `SethMorrowSoftware/serialxt` does not exist yet; the owner creates it empty
@@ -2059,7 +2090,7 @@ extension, true multi-layer parallax (waits on transparent overlay art).
 | 2 | The first pass with a REAL board, on Windows: the sketch `serialxt-board` on an Arduino, the board in the list with its maker and numbers, opened from Serial Bench at 9600, its readings drawn and its lamp switched, DTR restarting it, another speed, unplugged and plugged in while open, and refused while the Arduino IDE's monitor holds the port | S1 + an Arduino | - | each on the record with the board's name and its USB chip; the labels in `serialxt/README.md` narrowed to what ran |
 | 3 | The same on Linux (the `dialout` group's refusal read too) and on a Mac (the `cu.` name), and a USB adapter with its TX and RX joined at 921600 and at 250000 | S1 + the devices | - | each on the record |
 | 4 | The repository `SethMorrowSoftware/serialxt` created empty, then adopted by a publish-members dispatch | the owner, then a dispatch | - | the repository holds the member with its `Suite-Commit:` trailers |
-| 5 | Its package on the extensions site, where `lce-packages.yml` puts it when its libraries reach main | the merge, then an IDE | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
+| 5 | PARTLY DONE 2026-12-26 and 27: the package is on the extensions site, and OXT-Beyond 0.2.10's IDE installed it on Windows, macOS and Linux (1.2 #29), and it was used there with mouse and keyboard, on Linux and, under Wine, in the one for Windows. OWED: the IDEs of HyperXTalk, LiveCode Community 9 and OpenXTalk | those IDEs | - | the package installs from the site in an IDE, in HyperXTalk and LiveCode Community 9 too |
 | 6 | The web: the browser's Web Serial (Chromium only) behind the same handlers, in the web archive | coding + OXT-Beyond | - | Serial Bench opens a board from a web page |
 | 7 | An in-engine harness folded into the suite paste (the simulated ports need no device), replacing its NO_HARNESS entry | coding | - | the board's serialxt row has a pill and a Run |
 | 8 | Bytes, lines and events through Windows' own serial driver in CI. The lane opens, sets and closes the one spare port a runner has (COM2, nothing written to it); a pair it can talk through is under Wine alone. A virtual pair of COM ports on the runner, if a signed driver for one installs without a restart | CI | - | the smoke test's pair section runs on `windows-2025` |
@@ -2122,9 +2153,10 @@ extension, true multi-layer parallax (waits on transparent overlay art).
   library loaded by itself, the saved demo opened with German still chosen, and `start-here`
   opened it from its row. That package's self-test passed on 0.2.8's server engines for Linux,
   on x86_64 and ARM, for Windows, and for macOS, on Apple silicon and as an Intel program (run
-  51978036417: 212 checks on each, the ones that want no real dictionary, none failed). No
-  person at a real screen, no IDE on Windows or macOS, and no engine on Android or the web has
-  loaded it: verified statically; needs an OXT pass.
+  51978036417: 212 checks on each, the ones that want no real dictionary, none failed). An IDE
+  on Windows or macOS has made one call to it and no more (2026-12-27, runbook section 8), and
+  no person at a real screen, and no engine on Android or the web, has used it: verified
+  statically; needs an OXT pass.
 - Binaries: all six desktop platforms and the four Android ABIs, from release run
   51964033903 (2026-12-26, built from 74a8d34), and the web archive, placed by hand that day
   (three builds gave the same bytes). Over the committed ones both engine tests passed again

@@ -118,7 +118,10 @@ the x86-64 Linux one keeps the glibc 2.17 floor, but the 32-bit `x86-linux` one
 (built on a stock Ubuntu 24.04 runner) requires glibc 2.34. The `universal-mac`
 dylib is byte-identical to what both release dispatches built (2026-08-27 and
 2026-09-12: the installer reported it unchanged, so git shows no commit for
-it); no Mac has loaded it.
+it); a Mac first loaded it on 2026-12-27, when OXT-Beyond 0.2.10's IDE installed the
+published package (`v2026.12.26.7`) on a Mac with Apple silicon, on ARM Linux, on
+Windows and on x86_64 Linux, and `b2Version()` answered 4 on each (the suite's run
+52034978284).
 
 **Android (2026-11-18).** `src/code/` also carries this library for `arm64-android`,
 `armv7-android`, `x86_64-android` and `x86-android` (Android 5.0, API 21, and up), built by the

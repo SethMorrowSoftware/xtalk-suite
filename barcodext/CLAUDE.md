@@ -106,6 +106,11 @@ self-test passed over the `x86_64-linux` library on that server engine (80 check
 failed); the IDE on the maintainer's Windows PC (OXT-Beyond 0.2.8-dp.1, 64-bit) loaded the
 `x86_64-win32` library as an installed extension, `bcLibraryVersion()` answered and the
 gallery's Barcode Studio made a QR Code and read it back; and OXT-Beyond's Android check app
-(its pull request 614) called `bcLibraryVersion()` on an Android 16 x86_64 emulator. No IDE on
-Linux or a Mac, no engine on macOS or the web, and no ARM or 32-bit library has run it:
-verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+(its pull request 614) called `bcLibraryVersion()` on an Android 16 x86_64 emulator. The
+published package (`v2026.12.26.7`) passed the engine self-test on OXT-Beyond 0.2.8's server
+engines for Windows, Linux (x86_64 and ARM) and macOS on 2026-12-26 (the suite's run
+52027642081: 80 checks on each), and OXT-Beyond 0.2.10's IDE on Windows, macOS and Linux
+(x86_64 and ARM) installed it and had one answer from it the next day (run 52034978284). An IDE
+on Linux or a Mac has had no more than that, and no engine on the web, and none over a 32-bit
+or an ARM Android library, has run it: verified statically; needs an OXT pass. Open work is in
+the suite's `docs/WORK-PLAN.md`.

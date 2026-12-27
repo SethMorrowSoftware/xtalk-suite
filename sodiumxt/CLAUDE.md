@@ -163,9 +163,11 @@ and zeroes the state. There is no LCB unload hook: apps free what they open (`cl
 The suite's `tools/build-preflight.py` parses the `universal-mac` row and needs exactly one;
 `tools/check-binary-freshness.py` decodes ABI 10 from every row, both mac slices included.
 `sxVersion()` reports libsodium 1.0.22 on every committed native file since 2026-11-07 (read
-from the files' strings, not yet from an engine; before, the Linux and mac files were 1.0.20,
-and the Linux 1.0.20 and `x86_64-win32` 1.0.22 readings are on record from 2026-09-26, the
-ledger). The experimental `wasm32-emscripten` archive is still a 1.0.20 build.
+from the files' strings, and by OXT-Beyond 0.2.10's IDE on 2026-12-27 from the 64-bit
+Windows, 64-bit Linux, ARM Linux and mac ones, the suite's run 52034978284; before, the Linux
+and mac files were 1.0.20, and the Linux 1.0.20 and `x86_64-win32` 1.0.22 readings are on
+record from 2026-09-26, the ledger). The experimental `wasm32-emscripten` archive is still a
+1.0.20 build.
 
 **CI executes the committed library (since 2026-08-16).** The build-matrix step "Execute
 the COMMITTED library's ristretto and ChaCha20 vectors" in `native-sodiumxt.yml` dlopen()s

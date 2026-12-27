@@ -146,8 +146,13 @@ Joined the suite on 2026-11-21. What has run, and where:
   engine with every check run, its loopback through an ALSA virtual port among them; on
   Windows, 0.2.8-dp.1 compiled the binding and loaded it, `midiVersion()` answered 2 and the
   self-test passed (29 checks; Windows MM has no virtual ports, so 2 skipped).
+- **As people install it**, on 2026-12-27: OXT-Beyond 0.2.10's IDE on Windows, macOS and
+  Linux (x86_64 and ARM) installed the package from the suite's extensions site
+  (`v2026.12.26.7`), and its library loaded, it answered one call and it was there again
+  after a restart (the suite's run 52034978284, repeated after every release).
 - **Not yet:** a message through CoreMIDI, Windows MM or a MIDI keyboard on the record, and
-  a Mac: there it is verified statically; needs an OXT pass.
+  on a Mac anything but that one call and the tester's account above: there it is verified
+  statically; needs an OXT pass.
 
 ## Building and testing
 

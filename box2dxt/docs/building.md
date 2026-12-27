@@ -191,5 +191,5 @@ Windows DLLs 2026-09-12): x86-64 Linux keeps the glibc 2.17 floor, but the
 requires glibc 2.34. The `universal-mac` dylib is byte-identical to what the
 dispatch builds: the 2026-08-27 and 2026-09-12 runs both rebuilt it, and the
 installer reported it unchanged, so it has no commit of its own after the
-2026-08-14 fold. No Mac has loaded it. This member's
-`.github/workflows/` are generated from the suite's lanes.
+2026-08-14 fold. A Mac first loaded it on 2026-12-27 (OXT-Beyond 0.2.10's IDE, for one call). This
+member's `.github/workflows/` are generated from the suite's lanes.

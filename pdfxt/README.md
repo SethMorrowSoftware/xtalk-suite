@@ -186,8 +186,8 @@ Joined the suite on 2026-11-20. What has run, and where:
   46571526482 rebuilt them again for 0.2.1 (commit 4370097, the same way), whose `cmap_read`
   refuses a font table whose offsets wrap (a check in the smoke test feeds it four). The engine
   self-test then passed over the committed 0.2.1 `x86_64-linux` pair on OXT-Beyond's headless
-  Linux server engine (9.7.1-OXT): 107 checks, writing included, none failed. No other ABI 2
-  library has met an engine.
+  Linux server engine (9.7.1-OXT): 107 checks, writing included, none failed. The other 64-bit
+  desktop ones met theirs on 2026-12-26 (below).
 - **Writing (ABI 2, 0.2.0, 2026-11-30)**: the smoke test makes documents and pages, writes text
   in the standard fonts and in a system TrueType font (Greek, an accented letter and the euro
   sign, read back after a save, and a font whose letters share drawings, `tests/fixtures/twins.ttf`,
@@ -198,9 +198,17 @@ Joined the suite on 2026-11-20. What has run, and where:
   under ASan/UBSan. The engine self-test does the same from script (107 checks, 2026-11-30, a
   locally built library on OXT-Beyond 0.2.7-rc.6's Linux server engine). On every other
   platform and in any IDE, writing is verified statically; needs an OXT pass.
-- **Not yet:** no IDE on Linux or a Mac has loaded it, and no engine on macOS or Android has
-  run it: on those it is verified statically; needs an OXT pass. Of the committed libraries,
-  only the `x86_64-linux` pair has met an engine.
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`)
+  passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines for Windows, Linux
+  (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program), 2026-12-26: 107
+  checks on each, none failed, the two first-load checks that a used IDE session could not
+  hold among them (the suite's run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE on
+  Windows, macOS and Linux (x86_64 and ARM) installed it, and it loaded, answered one call
+  and was there again after a restart (run 52034978284). The suite repeats both after every
+  release.
+- **Not yet:** no engine of 32 bits or on Android has loaded it, and an IDE on Linux or a
+  Mac has made that one call and no more: there it is verified statically; needs an OXT
+  pass.
 
 ## Building and testing
 

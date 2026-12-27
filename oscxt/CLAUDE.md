@@ -136,6 +136,9 @@ self-test passed (29 checks and its UDP loopback) and closed its sockets, and th
 opened hidden, said "Nothing to set up" and left no socket and nothing queued when closed;
 on Linux, 0.2.8-dp.2's IDE loaded it and the self-test passed in the standalone engine. Its
 showcase had opened without it in 0.2.8-dp.1's IDE on Windows (2026-11-21) and said what
-was missing; that run found the two faults above. No engine has loaded the mac, 32-bit or
-ARM libraries, and no OSC application (TouchOSC, QLab, Max) has talked to it: verified
-statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+was missing; that run found the two faults above. OXT-Beyond 0.2.10's IDE on Windows, macOS
+and Linux (x86_64 and ARM) installed the published package, loaded its library and had one
+answer from it on 2026-12-27 (the suite's run 52034978284). No engine has loaded the 32-bit
+libraries, a Mac has made no more than that one call, and no OSC application (TouchOSC,
+QLab, Max) has talked to it: verified statically; needs an OXT pass. Open work is in the
+suite's `docs/WORK-PLAN.md`.

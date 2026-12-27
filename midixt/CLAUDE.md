@@ -205,9 +205,12 @@ built from the fix, it opened again after either kind of close on both PCs, with
 and left playing 10 s on Linux it read back through ALSA all 86 messages its player sent
 (3 ms from send to stage on average): its first messages through a MIDI service. It had
 opened without midixt in 0.2.8-dp.1's IDE on Windows (2026-11-21) and said what was
-missing; that run found the two Windows faults above. By a tester's account (2026-11-30) it played a USB keyboard through CoreMIDI on an M4 Mac;
-no message through Windows MM is on the record, the mac library has loaded only by that
-account, and no engine has loaded the 32-bit or ARM libraries: verified statically; needs an OXT pass. The web archive (2026-11-22) has run
-only under node, against a stand-in for the browser's Web MIDI, and no web engine links it
-yet: verified statically; needs a pass in a browser. Open work is in the suite's
-`docs/WORK-PLAN.md`.
+missing; that run found the two Windows faults above. By a tester's account (2026-11-30) it
+played a USB keyboard through CoreMIDI on an M4 Mac. On 2026-12-27 OXT-Beyond 0.2.10's IDE on
+Windows, macOS and Linux (x86_64 and ARM) installed the published package, loaded its library
+and had one answer from it (the suite's run 52034978284). No message through Windows MM is on
+the record, a Mac has run no more than that one call and what the tester's account says, and
+no engine has loaded the 32-bit libraries: verified statically; needs an OXT pass. The web
+archive (2026-11-22) has run only under node, against a stand-in for the browser's Web MIDI,
+and no web engine links it yet: verified statically; needs a pass in a browser. Open work is
+in the suite's `docs/WORK-PLAN.md`.

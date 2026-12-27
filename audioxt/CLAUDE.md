@@ -164,22 +164,26 @@ the headless Linux server engine (`tests/engine-selftest.lc`, 2026-11-20, a loca
 library, through the silent device), in headless Chromium (`tests/web/`, the archive called
 from C) and in the IDE on Windows (2026-11-21, the maintainer's 64-bit OXT-Beyond: a CI-built
 `x86_64-win32` DLL loaded on WASAPI and `tests/engine-selftest.lc`, run as a script-only
-stack, passed 89 and failed 0). No engine on macOS or Android has loaded it, and nobody has
-HEARD it: verified statically; needs an OXT pass. The demo ran on the Linux desktop engine
-through the silent device, headless and in a window (`tests/demo-drive.livecodescript`,
-2026-11-21). The same day it played in the IDE on the maintainer's Windows PC (0.2.8-dp.1)
-through a real sound device, by its own status line, meters and oscilloscope (nobody
-listened), and opened off the screen and in 59 s there; both were fixed that day: the
-fixed stack opened in 0.14 s in that release's IDE on Linux, against 1.8 s before, and in
-796 ms back on that Windows PC, on the screen, the beat playing by its meters. Release
-libraries were committed on 2026-11-21 (six desktop platforms and four Android ABIs from the
-suite's release run; the web archive, Emscripten 6.0.12, built separately). The `x86_64-linux`
-one was loaded that day by OXT-Beyond 0.2.8-dp.1's desktop engine (the drive) and its IDE
-(Sound Stage opened there), and the web archive on 2026-11-22 by OXT-Beyond 0.2.8-dp.2.1's
-web engine, which links it by SHA-256: its Stack Player played Sound Stage in headless
-Chromium in a play page made as the community stacks gallery makes one, every scene of Play
-all after one click, by the demo's own status line, oscilloscope and meters (nobody
-listened). There the microphone scene, given no microphone, showed its reason for one frame,
-and its status line was cut off at its end; both were fixed that day, and in that player the
-fixed stack showed the reason for four seconds and the whole line. No engine has loaded the
-other libraries yet. Open work is in the suite's `docs/WORK-PLAN.md`.
+stack, passed 89 and failed 0). The published package (`v2026.12.26.7`) passed the engine
+self-test on OXT-Beyond 0.2.8's server engines for Windows, Linux (x86_64 and ARM) and macOS
+on 2026-12-26 (the suite's run 52027642081: 89 checks on each), and OXT-Beyond 0.2.10's IDE on
+Windows, macOS and Linux (x86_64 and ARM) installed it and had one answer from it the next day
+(run 52034978284). No engine on Android has loaded it, and nobody has HEARD it: verified
+statically; needs an OXT pass. The demo ran on the Linux desktop engine through the silent
+device, headless and in a window (`tests/demo-drive.livecodescript`, 2026-11-21). The same day
+it played in the IDE on the maintainer's Windows PC (0.2.8-dp.1) through a real sound device,
+by its own status line, meters and oscilloscope (nobody listened), and opened off the screen
+and in 59 s there; both were fixed that day: the fixed stack opened in 0.14 s in that
+release's IDE on Linux, against 1.8 s before, and in 796 ms back on that Windows PC, on the
+screen, the beat playing by its meters. Release libraries were committed on 2026-11-21 (six
+desktop platforms and four Android ABIs from the suite's release run; the web archive,
+Emscripten 6.0.12, built separately). The `x86_64-linux` one was loaded that day by OXT-Beyond
+0.2.8-dp.1's desktop engine (the drive) and its IDE (Sound Stage opened there), and the web
+archive on 2026-11-22 by OXT-Beyond 0.2.8-dp.2.1's web engine, which links it by SHA-256: its
+Stack Player played Sound Stage in headless Chromium in a play page made as the community
+stacks gallery makes one, every scene of Play all after one click, by the demo's own status
+line, oscilloscope and meters (nobody listened). There the microphone scene, given no
+microphone, showed its reason for one frame, and its status line was cut off at its end; both
+were fixed that day, and in that player the fixed stack showed the reason for four seconds and
+the whole line. No engine has loaded the 32-bit or the Android libraries yet. Open work is in
+the suite's `docs/WORK-PLAN.md`.

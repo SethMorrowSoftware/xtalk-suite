@@ -150,14 +150,22 @@ Joined the suite on 2026-11-20. What has run, and where:
   microphone by the page, showed its reason for one frame, and its status line was cut off
   at its end; both were fixed the same day, and in that player the fixed stack showed the
   reason for four seconds and the whole line.
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`)
+  passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines for Windows,
+  Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program), 2026-12-26:
+  89 checks on each, none failed (the suite's run 52027642081). On 2026-12-27 OXT-Beyond
+  0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed it, and it loaded,
+  answered one call and was there again after a restart (run 52034978284). The suite
+  repeats both after every release.
 - **Not yet:** nobody has HEARD it: the runs above played through the silent device,
   rendered into memory or, for the demo on Windows and in the browser, played through a
-  real device with nobody listening. No engine on macOS or Android has run it: on those it
-  is verified statically; needs an OXT pass. The libraries committed under `src/code/` on
-  2026-11-21 (six desktop platforms, four Android ABIs, a web archive) were tested where
-  they were built; of them, the `x86_64-linux` one (OXT-Beyond 0.2.8-dp.1's desktop engine
-  and IDE, running the demo, 2026-11-21) and the web archive (0.2.8-dp.2.1's web engine,
-  2026-11-22) have been loaded by an engine.
+  real device with nobody listening. No engine on Android has run it, and nothing has
+  played through a Mac's own device: there it is verified statically; needs an OXT pass.
+  The libraries committed under `src/code/` on 2026-11-21 (six desktop platforms, four
+  Android ABIs, a web archive) were tested where they were built; the first an engine
+  loaded were the `x86_64-linux` one (OXT-Beyond 0.2.8-dp.1's desktop engine and IDE,
+  running the demo, 2026-11-21) and the web archive (0.2.8-dp.2.1's web engine,
+  2026-11-22), and none has loaded the 32-bit or the Android ones.
 
 ## Building and testing
 

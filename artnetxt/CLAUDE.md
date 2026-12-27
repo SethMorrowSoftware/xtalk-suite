@@ -127,6 +127,8 @@ suite under lc-compile `-Werror` and lc-run, and the Script suite in the standal
 with `-ui`, real UDP and the virtual node included. In a desktop IDE on 2026-11-21:
 OXT-Beyond 0.2.8-dp.1 on Windows (64-bit) compiled the binding with its own lc-compile,
 loaded it and ran the showcase, ArtDmx out to 127.0.0.1:6454 and the rig lit from what
-arrived (that run found the two faults above; the suite's runbook, section 8). The self-test
-has not run in an IDE, and no macOS or Android engine and no hardware node has met it:
-verified statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.
+arrived (that run found the two faults above; the suite's runbook, section 8). OXT-Beyond
+0.2.10's IDE on Windows, macOS and Linux (x86_64 and ARM) installed the published package
+and had one answer from it on 2026-12-27 (the suite's run 52034978284). The self-test has
+not run in an IDE, and no Android engine and no hardware node has met it: verified
+statically; needs an OXT pass. Open work is in the suite's `docs/WORK-PLAN.md`.

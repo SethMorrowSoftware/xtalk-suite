@@ -833,20 +833,27 @@ Joined the suite on 2026-11-20. What has run, and where:
   centre pixel named the box at 9 m, a corner landed where the arithmetic says and the ray
   through a pixel found the shape that pixel showed; Box3D counted no assert. The steps ran
   in a loop, not on a timer, and nothing was drawn in a window.
-- **Not yet:** no engine on macOS has run it, nor a released web engine (the one browser run
-  is above); on Windows only the script checks above have run (no window, frame loop or
-  game) and on Android one call (below): beyond those it is verified statically; needs an
-  OXT pass. Of the ABI 2 libraries committed on 2026-11-20 (six desktop platforms, four
-  Android ABIs, a web archive) three met an engine: the web archive in that browser, the
-  `x86_64-win32` one in that Windows IDE, and the `x86_64-android` one, which answered
-  `b3LibraryVersion()` ("box3dxt ABI 2; Box3D 0.2.0") in an app that OXT-Beyond's pull
-  request 606 built and ran on x86_64 emulators (Android 13, and Android 16 with 16 KB pages;
-  its run 44863595033). The libraries committed now are ABI 3, from release run 44914775780
-  on 2026-11-21 (the web archive built separately), tested where they were built; of them
-  only the `x86_64-linux` library has met an engine: the same day OXT-Beyond 0.2.8-dp.1's
-  Linux server engine loaded it (its SHA-256 as committed, dc3280f7...) and passed with it
-  the engine self-test (107 checks, the sky's among them), the Kit's test (204 with
-  render3dxt, 193 without) and Orb Island's (102 with render3dxt, 99 without).
+- **As people install it**: the package from the suite's extensions site (`v2026.12.26.7`)
+  passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server engines for Windows, Linux
+  (x86_64 and ARM) and macOS (Apple silicon, and as an Intel program), 2026-12-26: 107 checks
+  on each, none failed (the suite's run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE
+  on Windows, macOS and Linux (x86_64 and ARM) installed it, and it loaded, answered one call
+  and was there again after a restart (run 52034978284). The suite repeats both after every
+  release.
+- **Not yet:** no released web engine has run it (the one browser run is above); on Windows
+  and macOS only checks from script have run (no window, frame loop or game) and on Android
+  one call (below): beyond those it is verified statically; needs an OXT pass. Of the ABI 2
+  libraries committed on 2026-11-20 (six desktop platforms, four Android ABIs, a web archive)
+  three met an engine: the web archive in that browser, the `x86_64-win32` one in that
+  Windows IDE, and the `x86_64-android` one, which answered `b3LibraryVersion()` ("box3dxt
+  ABI 2; Box3D 0.2.0") in an app that OXT-Beyond's pull request 606 built and ran on x86_64
+  emulators (Android 13, and Android 16 with 16 KB pages; its run 44863595033). The libraries
+  committed now are ABI 3, from release run 44914775780 on 2026-11-21 (the web archive built
+  separately), tested where they were built; no engine has loaded the 32-bit or the Android
+  ones. The `x86_64-linux` library was the first to meet one: the same day OXT-Beyond
+  0.2.8-dp.1's Linux server engine loaded it (its SHA-256 as committed, dc3280f7...) and
+  passed with it the engine self-test (107 checks, the sky's among them), the Kit's test (204
+  with render3dxt, 193 without) and Orb Island's (102 with render3dxt, 99 without).
 
 Box3D itself is young (no tagged release yet; `b3LibraryVersion()` reports what it calls itself), which is why this member pins
 it to a commit and why the shim holds every argument to stated limits before Box3D sees it.

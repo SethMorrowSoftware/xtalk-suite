@@ -195,9 +195,14 @@ Joined the suite on 2026-12-26. What has run, and where:
   mistake typed with real keys was underlined, and the suggestion clicked took its place. After
   the IDE was quit and started again the library loaded by itself, the saved demo opened with
   German still chosen, and the suite's `start-here` opened the demo from its row.
-- **Not yet:** no IDE on Windows or macOS has loaded it, nor LiveCode Community's or
-  OpenXTalk's own, no engine on Android or the web has, HyperXTalk was not tried, and no person
-  has used it at a real screen: there, it is verified statically; needs an OXT pass.
+- **As people install it**, on 2026-12-27: OXT-Beyond 0.2.10's IDE on Windows, macOS and
+  Linux (x86_64 and ARM) installed the package from the suite's extensions site
+  (`v2026.12.26.7`), and it loaded, answered one call and was there again after a restart (the
+  suite's run 52034978284, repeated after every release).
+- **Not yet:** an IDE on Windows or macOS has made that one call and no more; LiveCode
+  Community's and OpenXTalk's own have not loaded it, nor has an engine on Android or the web,
+  HyperXTalk was not tried, and no person has used it at a real screen: there, it is verified
+  statically; needs an OXT pass.
 
 ## Building and testing
 

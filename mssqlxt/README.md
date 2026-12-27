@@ -101,9 +101,17 @@ Joined the suite on 2026-11-30. What has run, and where:
   `mssqlxt` and `freetds`, for the six desktop platforms and the four Android ABIs under
   `src/code/`. The same day the committed `x86_64-linux` pair passed the offline half of
   `tests/engine-selftest.lc` (15/0, no server given) on the same server engine.
-- **Not yet:** no engine on Windows, macOS, 32-bit Linux, ARM or Android, and no IDE, has
-  loaded it, and no Azure SQL database has been tried: there, it is verified statically;
-  needs an OXT pass.
+- **As people install it**: the package from the suite's extensions site
+  (`v2026.12.26.7`) passed `tests/engine-selftest.lc` on OXT-Beyond 0.2.8's server
+  engines for Windows, Linux (x86_64 and ARM) and macOS (Apple silicon, and as an Intel
+  program), 2026-12-26: 15 checks on each, none failed, which is the half that needs no
+  server (the suite's run 52027642081). On 2026-12-27 OXT-Beyond 0.2.10's IDE on Windows,
+  macOS and Linux (x86_64 and ARM) installed it, and it loaded, answered one call and was
+  there again after a restart (run 52034978284). The suite repeats both after every
+  release.
+- **Not yet:** no engine but 64-bit Linux's has reached a server, none of 32 bits or on
+  Android has loaded it, no IDE has made more than that one call, and no Azure SQL
+  database has been tried: there, it is verified statically; needs an OXT pass.
 
 ## Building and testing
 
